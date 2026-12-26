@@ -11,8 +11,8 @@ use diacraft_doc::{
 };
 use diacraft_units::Unit;
 
-use super::sheets::{CellChange, Mode, SheetCtx, gather, layer_names};
-use super::show::{HEAD_CHARS, VALUE_CHARS, label, plain, sentence, text_of};
+use super::sheets::{CellChange, Mode, ShapePairs, SheetCtx, gather, layer_names};
+use super::show::{HEAD_CHARS, VALUE_CHARS, cut, label, plain, sentence, text_of};
 use super::{Item, Kind, Mark, MarkStyle, OtherAt, PageRef, ShapeFacts, Side, Walk};
 use crate::check::meter::Stop;
 
@@ -74,6 +74,8 @@ pub(super) struct PageCx<'d> {
     pub(super) other_page: Option<PageRef>,
     pub(super) unit: Unit,
     pub(super) owner: (Owner, Owner),
+    /// For a master, the shapes of its two drawings paired: the older drawing's shape `ID`s, each with the newer drawing's `ID`s its shapes stand for.
+    pub(super) pairs: Option<ShapePairs>,
     /// The older drawing's shape `ID`s paired with the newer's.
     pub(super) ids: HashMap<u32, u32>,
     pub(super) paired_new: HashSet<u32>,
@@ -244,7 +246,7 @@ impl<'d> Walk<'d> {
             });
         }
         // The page sheet: size, scale, orientation and the rest of its cells, and the background page it is given.
-        let ctx = SheetCtx { mode: Mode::PageSheet, unit, layers: None };
+        let ctx = SheetCtx { mode: Mode::PageSheet, unit, layers: None, pairs: None };
         let sheets = (SheetRef::Page(op.id), SheetRef::Page(np.id));
         let mut changes = self.sheet_changes(&ctx, &sheets, &op.sheet, &np.sheet)?;
         let back = |side: &Side<'d>, page: &Page| page.back_page.and_then(|id| side.resolver.page(id)).map(|p| p.name.to_string());
@@ -307,6 +309,9 @@ impl<'d> Walk<'d> {
         let (olds, news) = (live(old), live(new));
         let mut o2n: Vec<Option<usize>> = vec![None; old.len()];
         let mut n2o: Vec<Option<usize>> = vec![None; new.len()];
+        if let Some(pairs) = cx.pairs.as_ref() {
+            pair::pair_by_map(old, new, &olds, &news, pairs, &mut o2n, &mut n2o);
+        }
         pair::pair_by_id(old, new, &olds, &news, &mut o2n, &mut n2o);
         pair::pair_by_unique(old, new, &olds, &news, &mut o2n, &mut n2o);
         let moved = pair::moved_pairs(&olds, &o2n);
@@ -444,8 +449,12 @@ impl<'d> Walk<'d> {
             SheetRef::Shape(ShapeRef { owner: cx.owner.0, path: path_old.to_vec() }),
             SheetRef::Shape(ShapeRef { owner: cx.owner.1, path: path_new.to_vec() }),
         );
-        let ctx =
-            SheetCtx { mode: Mode::Shape, unit: cx.unit, layers: Some((cx.layers.0.as_slice(), cx.layers.1.as_slice(), cx.layers.2.as_slice())) };
+        let ctx = SheetCtx {
+            mode: Mode::Shape,
+            unit: cx.unit,
+            layers: Some((cx.layers.0.as_slice(), cx.layers.1.as_slice(), cx.layers.2.as_slice())),
+            pairs: cx.pairs.as_ref(),
+        };
         let changes = self.sheet_changes(&ctx, &sheets, &so.sheet, &sn.sheet)?;
         for kind in SHAPE_KINDS {
             match kind {
@@ -729,26 +738,6 @@ impl<'d> Walk<'d> {
         Ok(used)
     }
 
-    /// Two masters that stand for one: told as one change when anything in them differs (their shapes are compared as a page's are, and only whether they differ is kept).
-    fn master_pair(&self, so: &'d Arc<Master>, sn: &'d Arc<Master>) -> Result<(), Stop> {
-        let before = self.dry.replace(Some(0));
-        let result = (|| -> Result<(), Stop> {
-            let ctx = SheetCtx { mode: Mode::Master, unit: Unit::Inch, layers: None };
-            let sheets = (SheetRef::Master(so.id), SheetRef::Master(sn.id));
-            if !self.sheet_changes(&ctx, &sheets, &so.sheet, &sn.sheet)?.is_empty() {
-                self.dry.set(Some(self.dry.get().unwrap_or(0).saturating_add(1)));
-            }
-            let mut cx = page_cx(None, None, Unit::Inch, (Owner::Master(so.id), Owner::Master(sn.id)), (u32::MAX, u32::MAX));
-            self.shape_lists(&mut cx, &so.shapes, &sn.shapes, so.connects.iter().collect(), sn.connects.iter().collect())
-        })();
-        let found = self.dry.replace(before).unwrap_or(0);
-        result?;
-        if found > 0 {
-            self.drawing_item(Kind::Masters, &format!("Master {}", master_name(sn)), Some("Master".to_owned()), None, Some("changed".to_owned()));
-        }
-        Ok(())
-    }
-
     /// Styles paired by name; one that only a drawing holds is added or removed, and one whose cells differ is told once.
     fn styles(&self) -> Result<(), Stop> {
         let (old, new) = (&self.old.doc.styles, &self.new.doc.styles);
@@ -767,7 +756,7 @@ impl<'d> Walk<'d> {
                     if let Some(slot) = taken.get_mut(at) {
                         *slot = true;
                     }
-                    let ctx = SheetCtx { mode: Mode::Style, unit: Unit::Inch, layers: None };
+                    let ctx = SheetCtx { mode: Mode::Style, unit: Unit::Inch, layers: None, pairs: None };
                     let sheets = (SheetRef::Style(so.id), SheetRef::Style(sn.id));
                     if !self.sheet_changes(&ctx, &sheets, &so.sheet, &sn.sheet)?.is_empty() {
                         self.drawing_item(Kind::Styles, &format!("Style {name}"), Some("Style".to_owned()), None, Some("changed".to_owned()));
@@ -783,11 +772,11 @@ impl<'d> Walk<'d> {
         Ok(())
     }
 
-    /// The drawing's own properties: what a person typed into them. The dates of a file and who saved it last are the file's bookkeeping.
+    /// The drawing's own properties: what a person typed into them, compared whole. The dates of a file and who saved it last are the file's bookkeeping.
     fn properties(&self) -> Result<(), Stop> {
         let (a, b) = (&self.old.doc.props, &self.new.doc.props);
         self.step(a.custom.len().saturating_add(b.custom.len()).saturating_add(16))?;
-        let text = |v: &Option<Arc<str>>| v.as_deref().map(|t| plain(t, VALUE_CHARS)).filter(|t| !t.is_empty());
+        let text = |v: &Option<Arc<str>>| v.as_deref().map(|t| plain(t, usize::MAX)).filter(|t| !t.is_empty());
         let fields: [(&str, Option<String>, Option<String>); 10] = [
             ("Title", text(&Some(self.old.doc.title.clone())), text(&Some(self.new.doc.title.clone()))),
             ("Subject", text(&a.subject), text(&b.subject)),
@@ -802,7 +791,7 @@ impl<'d> Walk<'d> {
         ];
         for (name, was, now) in fields {
             if was != now {
-                self.drawing_item(Kind::Properties, "Document", Some(name.to_owned()), was, now);
+                self.drawing_item(Kind::Properties, "Document", Some(name.to_owned()), cut(was), cut(now));
             }
         }
         // Custom properties by name (the first of a name wins), so that every lookup costs one probe.
@@ -905,6 +894,7 @@ pub(super) fn page_cx<'d>(
         other_page,
         unit,
         owner,
+        pairs: None,
         ids: HashMap::new(),
         paired_new: HashSet::new(),
         old_by_id: HashMap::new(),

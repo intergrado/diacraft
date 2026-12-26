@@ -1,34 +1,40 @@
 //! The frame, child equations and path phases of reading a custom shape's geometry.
 
-use diacraft_container::xml::El;
+use std::sync::Arc;
 
+use diacraft_container::xml::El;
+use diacraft_doc::Row;
+
+use super::box_of_frame::{PER_INCH, sides_of_the_frame};
+use super::faces::read_faces;
 use super::path_fault::PathFault;
-use super::{Ctx, Custom, Space, path_sections, preset_name, preset_sections, sections_of};
+use super::path_sections::path_sections;
+use super::{Ctx, Custom, Parts, Space, Tok, box_of_shape, preset_name, preset_sections, sections_of, tokens};
 use crate::error::OdgError;
 use crate::read::Reader;
-use crate::read::elements::equations;
-use crate::read::elements::geometry::{Budget, ViewBox, view_box};
+use crate::read::elements::equations::{self, FrameSize};
+use crate::read::elements::geometry::{Budget, ViewBox};
 use crate::read::elements::shapes::Units;
 use crate::read::values::names::{Attrs, Names, Ns};
 use crate::read::values::units;
 
+/// The type of a shape that names none (ODF 1.4 part 3 section 19.144).
+const NO_TYPE: &str = "non-primitive";
+
 pub(super) struct Frame<'t> {
-    pub(super) ty: &'t str,
+    /// The `draw:type` as the file has it.
+    pub(super) ty: Option<&'t str>,
     pub(super) vb: ViewBox,
     pub(super) space: Space,
+    /// What `logwidth` and `logheight` stand for.
+    pub(super) log: FrameSize,
 }
 
-pub(super) fn custom_frame<'t>(
-    r: &mut Reader,
-    attrs: &mut Attrs<'t>,
-    space_of: (f64, f64, Units),
-    object_first: bool,
-    out: &mut Custom,
-) -> Option<Frame<'t>> {
+pub(super) fn custom_frame<'t>(r: &mut Reader, attrs: &mut Attrs<'t>, space_of: (f64, f64, Units), out: &mut Custom) -> Option<Frame<'t>> {
     let (w, h, u) = space_of;
     let flag = |attrs: &mut Attrs<'_>, local: &str| attrs.peek(Ns::Draw, local).and_then(units::boolean).unwrap_or(false);
     (out.mirror_x, out.mirror_y) = (flag(attrs, "mirror-horizontal"), flag(attrs, "mirror-vertical"));
-    if object_first && flag(attrs, "text-path") {
+    if flag(attrs, "text-path") {
         out.object = Some("fontwork");
         return None;
     }
@@ -36,8 +42,9 @@ pub(super) fn custom_frame<'t>(
     if flag(attrs, "extrusion") {
         r.keep("extrusion");
     }
-    let ty = attrs.peek(Ns::Draw, "type").unwrap_or("non-primitive");
-    let vb = match attrs.peek(Ns::Svg, "viewBox").map(view_box) {
+    let ty = attrs.peek(Ns::Draw, "type");
+    let stated = attrs.peek(Ns::Svg, "viewBox");
+    let vb = match stated.map(|text| box_of_shape(text, ty, (w, h))) {
         Some(Some(Ok(vb))) => vb,
         Some(Some(Err(_))) => {
             r.warn("view_box_empty", || "a custom shape's view box has a width or height of 0; it is drawn as its frame".to_owned());
@@ -48,7 +55,9 @@ pub(super) fn custom_frame<'t>(
             ViewBox { left: 0.0, top: 0.0, width: 21600.0, height: 21600.0 }
         }
     };
-    Some(Frame { ty, vb, space: Space { w, h, u, vb } })
+    let of_the_frame = stated.map_or((false, false), |text| sides_of_the_frame(text, ty));
+    let size = |inches: f64, is_the_box: bool| (!is_the_box).then_some(inches * PER_INCH);
+    Some(Frame { ty, vb, space: Space { w, h, u, vb }, log: (size(w, of_the_frame.0), size(h, of_the_frame.1)) })
 }
 
 pub(super) fn child_equations<'t>(names: &mut Names<'t>, eg: &'t El) -> Result<Vec<&'t El>, OdgError> {
@@ -67,42 +76,79 @@ pub(super) fn child_equations<'t>(names: &mut Names<'t>, eg: &'t El) -> Result<V
     Ok(equations_in)
 }
 
+/// The sections of the outline, and the row of the `User` section that lists its faces when it has them. `paths` are the second path of the element, which is read where it
+/// reads, and its `draw:enhanced-path`.
 pub(super) fn custom_path(
     r: &mut Reader,
     ctx: &mut Ctx<'_>,
     budget: &mut Budget,
-    space: Space,
-    path: Option<&str>,
-    ty: &str,
+    (space, own_path): (Space, bool),
+    [second, first]: [Option<&str>; 2],
+    ty: Option<&str>,
     out: &mut Custom,
-) -> Result<(), OdgError> {
-    match path {
-        Some(text) => match path_sections(r, ctx, budget, space, text) {
-            Ok(parts) => out.sections = sections_of(r, parts)?,
+) -> Result<Option<Arc<Row>>, OdgError> {
+    let second = second.filter(|text| !text.trim().is_empty());
+    if !own_path {
+        // The rows of the modifiers that the path names are the shape's whoever its geometry is.
+        second.or(first).map_or(Ok(()), |text| name_modifiers(r, ctx, text))?;
+        return Ok(None);
+    }
+    if let Some(text) = second {
+        let named = ctx.named_mods.clone();
+        match path_sections(r, ctx, budget, space, text) {
+            Ok(parts) => return drawn(r, space, ty, parts, out),
             Err(PathFault::Error(e)) => return Err(e),
-            Err(PathFault::Malformed) => {
-                r.warn("geometry_unreadable", || "a custom shape's path breaks the syntax; it is drawn as its frame".to_owned());
-                out.as_box = true;
-            }
-        },
-        None => {
-            // A type and no path. An `ooxml-` name the preset gallery holds is drawn from the preset, evaluated at the frame's size
-            // with the modifiers as its adjust values and read as values; any other type is the frame's box and counted. The element is
-            // kept either way.
-            match preset_name(ty).map(|name| preset_sections(r, name, space, &ctx.mods)).transpose()? {
-                Some(Some(parts)) => {
-                    r.keep("shape_type_preset");
-                    out.sections = sections_of(r, parts)?;
-                }
-                _ => {
-                    out.as_box = true;
-                    r.keep("shape_type");
-                    // A `rectangle` is its frame's box exactly: counted, as R31 says, and not said to a person as a stand-in (`unknown_shape_type`).
-                    if ty != "rectangle" {
-                        r.report.boxed_shapes = r.report.boxed_shapes.saturating_add(1);
-                    }
-                }
-            }
+            Err(PathFault::Malformed) => ctx.named_mods = named,
+        }
+    }
+    let Some(text) = first else { return preset_or_box(r, ctx, space, ty, out) };
+    match path_sections(r, ctx, budget, space, text) {
+        Ok(parts) => drawn(r, space, ty, parts, out),
+        Err(PathFault::Error(e)) => Err(e),
+        Err(PathFault::Malformed) => {
+            r.warn("geometry_unreadable", || "a custom shape's path breaks the syntax; it is drawn as its frame".to_owned());
+            out.as_box = true;
+            Ok(None)
+        }
+    }
+}
+
+/// Makes the sections of the outline `parts`, and the row of its faces.
+fn drawn(r: &mut Reader, space: Space, ty: Option<&str>, mut parts: Parts, out: &mut Custom) -> Result<Option<Arc<Row>>, OdgError> {
+    let faces = read_faces(r, space, ty, &mut parts)?;
+    out.sections = sections_of(r, parts)?;
+    Ok(faces)
+}
+
+/// A type and no path. An `ooxml-` name the preset gallery holds is drawn from the preset, evaluated at the frame's size with the modifiers as its adjust values and read as values; any other
+/// type is the frame's box and counted. The element is kept either way.
+fn preset_or_box(r: &mut Reader, ctx: &Ctx<'_>, space: Space, ty: Option<&str>, out: &mut Custom) -> Result<Option<Arc<Row>>, OdgError> {
+    let named = ty.unwrap_or(NO_TYPE);
+    if let Some(Some(parts)) = preset_name(named).map(|name| preset_sections(r, name, space, &ctx.mods)).transpose()? {
+        r.keep("shape_type_preset");
+        return drawn(r, space, ty, parts, out);
+    }
+    out.as_box = true;
+    r.keep("shape_type");
+    // A `rectangle` is its frame's box exactly: counted, as R31 says, and not said to a person as a stand-in (`unknown_shape_type`).
+    if named != "rectangle" {
+        r.report.boxed_shapes = r.report.boxed_shapes.saturating_add(1);
+    }
+    Ok(None)
+}
+
+/// Reads the parameters of a path that name a modifier, and makes no rows of it.
+fn name_modifiers(r: &mut Reader, ctx: &mut Ctx<'_>, path: &str) -> Result<(), OdgError> {
+    if !path.contains('$') {
+        return Ok(());
+    }
+    r.take_model_bytes(path.len())?;
+    for token in tokens(path) {
+        if let Tok::Param(text) = token
+            && text.contains('$')
+        {
+            ctx.param_strict(text);
+            ctx.charge(r)?;
         }
     }
     Ok(())

@@ -1,0 +1,167 @@
+# Translations of the website into Brazilian Portuguese: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the Brazilian Portuguese note of docs/translating.md and by i18n/app/locales/pt-br/glossary.tsv.
+# No other program's website, help or translation was read.
+	Free diagram software for Visio and draw.io files · DiaCraft	Programa para fazer diagramas Visio e draw.io · DiaCraft
+	Free, open-source diagram software for flowcharts and architecture. Edit and convert Visio, draw.io, Excalidraw and OpenDocument files on Linux, Mac, Windows.	Programa gratuito e de código aberto para fazer fluxogramas e diagramas. Edite e converta Visio, draw.io, Excalidraw e OpenDocument no Linux, Mac e Windows.
+	Free, open-source diagram software	Programa para fazer diagramas, gratuito e de código aberto
+	Open, edit and convert {em1}Visio, draw.io, Excalidraw and OpenDocument drawings.{/em1}	Abra, edite e converta {em1}desenhos do Visio, draw.io, Excalidraw e OpenDocument.{/em1}
+	Draw {a1}flowcharts{/a1}, {a2}BPMN processes{/a2}, {a3}org charts{/a3} and {a4}architecture diagrams{/a4}, or bring the files you already have. Open drawings from Visio, draw.io, Excalidraw, LibreOffice Draw and DiaCraft. Convert them, and save editable files you can use in Visio, draw.io, LibreOffice Draw and DiaCraft. OpenDocument is the format of LibreOffice Draw and OpenOffice.	Desenhe {a1}fluxogramas{/a1}, {a2}processos BPMN{/a2}, {a3}organogramas{/a3} e {a4}diagramas de arquitetura{/a4}, ou traga os arquivos que você já tem. Abra desenhos do Visio, do draw.io, do Excalidraw, do LibreOffice Draw e do DiaCraft. Converta-os e salve arquivos editáveis, que você pode usar no Visio, no draw.io, no LibreOffice Draw e no DiaCraft. OpenDocument é o formato do LibreOffice Draw e do OpenOffice.
+	Watch the overview {span1}	Veja a apresentação {span1}
+	Getting started {span1}	Primeiros passos {span1}
+	DiaCraft opens	O DiaCraft abre
+	The DiaCraft diagram editor with three drawings open in tabs, parcel-line.diacraft, review.vsdx and a draw.io diagram. In front is a drawing of six parcel-line steps whose fill color, load bar and alert mark come from the rows of an imported table, shown in the External Data window below the page.	O editor de diagramas DiaCraft com três desenhos abertos em abas: parcel-line.diacraft, review.vsdx e um diagrama do draw.io. Na frente, um desenho de seis etapas de uma linha de encomendas cuja cor de preenchimento, barra de carga e marca de alerta vêm das linhas de uma tabela importada, mostrada na janela de dados externos abaixo da página.
+	DiaCraft writes	O DiaCraft grava
+	Save as	Salvar como
+	Export a page	Exportar uma página
+	Drawings from Visio, draw.io, Excalidraw, LibreOffice Draw and DiaCraft go into the editor. It saves a drawing as a DiaCraft, Visio, draw.io, OpenDocument or Excalidraw file, or exports it as a PDF or a page as a picture.	Desenhos do Visio, do draw.io, do Excalidraw, do LibreOffice Draw e do DiaCraft entram no editor. Ele salva um desenho como arquivo do DiaCraft, do Visio, do draw.io, OpenDocument ou do Excalidraw, ou o exporta como PDF, ou uma página como imagem.
+	Video	Vídeo
+	See DiaCraft {em1}in five minutes.{/em1}	Veja o DiaCraft {em1}em cinco minutos.{/em1}
+	An overview of DiaCraft 0.2.6: templates and stencils, org charts and Gantt charts, UML, BPMN and C4, and draw.io files. It also shows copy and paste with other programs, drawing scales, shape operations, alt text, the browser version, the command line and AI agents.	Uma apresentação do DiaCraft 0.2.6: modelos e estênceis, organogramas e gráficos de Gantt, UML, BPMN e C4, e arquivos do draw.io. Ela mostra também como copiar e colar com outros programas, escalas de desenho, operações com formas, texto alternativo, a versão web, a linha de comando e agentes de IA.
+	More videos are on the {a1}DiaCraft YouTube channel{/a1}: a short clip for each of these features, and deep dives into UML, BPMN and C4.	Há mais vídeos no {a1}canal do DiaCraft no YouTube{/a1}: um clipe curto para cada um desses recursos e vídeos aprofundados sobre UML, BPMN e C4.
+	Watch the overview on YouTube {span1}	Veja a apresentação no YouTube {span1}
+	Watch the 55-second Short {span1}	Veja o Short de 55 segundos {span1}
+	Subscribe on YouTube {span1}	Inscreva-se no YouTube {span1}
+	The overview's title picture: DiaCraft 0.2.6, what's new, beside a cloud diagram, an office floor plan and a C4 context diagram drawn in DiaCraft.	A imagem de abertura da apresentação: DiaCraft 0.2.6, novidades, ao lado de um diagrama de nuvem, da planta de um escritório e de um diagrama de contexto C4 desenhados no DiaCraft.
+	DiaCraft 0.2.6 overview: 95 templates, UML, draw.io files, drawing scales and more	Apresentação do DiaCraft 0.2.6: 95 modelos, UML, arquivos do draw.io, escalas de desenho e mais
+	On YouTube since {time1}9 December 2026{/time1}	No YouTube desde {time1}9 de dezembro de 2026{/time1}
+	Formats	Formatos
+	One drawing, {em1}four file types.{/em1}	Um desenho, {em1}quatro tipos de arquivo.{/em1}
+	Save keeps a Visio, draw.io, OpenDocument or DiaCraft file in its own format. Save As writes a drawing as another type, and {code1} does the same from a terminal.	Salvar mantém um arquivo do Visio, do draw.io, OpenDocument ou do DiaCraft no próprio formato. Salvar como grava um desenho em outro tipo, e {code1} faz o mesmo em um terminal.
+	Save As	Salvar como
+	The Draft column of a cross-functional flowchart titled From draft to release, from the .diacraft file: the lanes Author, Reviewer and Publisher, and a Start shape.	A coluna Draft de um fluxograma interfuncional com o título From draft to release, do arquivo .diacraft: as raias Author, Reviewer e Publisher e uma forma Start.
+	convert	convert
+	The Review column, from the .vsdx file: Draw the flow, the decision Clear? and Export a PDF, joined by connectors that run on from the first sheet.	A coluna Review, do arquivo .vsdx: Draw the flow, a decisão Clear? e Export a PDF, ligados por conectores que continuam os da primeira folha.
+	The Release column, from the .odg file: Mark changes and Share, with the connectors that reach them from the second sheet.	A coluna Release, do arquivo .odg: Mark changes e Share, com os conectores que chegam a eles da segunda folha.
+	One swimlane drawing: Save As wrote the {code1} file from the {code2} one, and {code3} made the {code4} from that. DiaCraft draws the same picture from each, so every sheet here is cut from a different file.	Um só desenho com raias: Salvar como gravou o arquivo {code1} a partir do arquivo {code2}, e {code3} fez o {code4} a partir dele. O DiaCraft desenha a mesma imagem a partir de cada um, então cada folha aqui foi recortada de um arquivo diferente.
+	Open & save	Abrir e salvar
+	Visio drawings, stencils and templates ({code1}, {code2}, {code3}, {code4}, {code5}, {code6}), OpenDocument ({code7}, {code8}), draw.io diagrams and native {code9} files. A {code10} file may be compressed, or inside a {code11} or {code12} picture.	Desenhos, estênceis e modelos do Visio ({code1}, {code2}, {code3}, {code4}, {code5}, {code6}), OpenDocument ({code7}, {code8}), diagramas do draw.io e arquivos nativos {code9}. Um arquivo {code10} pode estar compactado ou dentro de uma imagem {code11} ou {code12}.
+	Import	Importar
+	draw.io diagrams saved as {code1}, Excalidraw drawings, older XML drawings ({code2}), and Graphviz DOT, GraphML, BPMN 2.0, XPDL and Mermaid files. They open as new drawings you can edit and save in the types above. A BPMN process can be saved as {code3} again.	Diagramas do draw.io salvos como {code1}, desenhos do Excalidraw, desenhos XML mais antigos ({code2}) e arquivos Graphviz DOT, GraphML, BPMN 2.0, XPDL e Mermaid. Eles abrem como desenhos novos, que você pode editar e salvar nos tipos acima. Um processo BPMN pode ser salvo de novo como {code3}.
+	Convert	Converter
+	Save a drawing of one family as a type of another. Where the new type cannot hold part of a drawing, the save tells you what, in words.	Salve um desenho de uma família como um tipo de outra. Quando o novo tipo não comporta uma parte do desenho, o DiaCraft explica, ao salvar, que parte é essa.
+	Export	Exportar
+	A page, or the shapes you select, as PNG, JPG, GIF, TIFF, BMP, SVG, EMF or WMF. All pages or some as a PDF, every page as one web page or as slides, and a page as a Mermaid flowchart.	Uma página, ou as formas que você selecionar, como PNG, JPG, GIF, TIFF, BMP, SVG, EMF ou WMF. Todas as páginas ou algumas como PDF, todas as páginas como uma única página web ou como slides, e uma página como fluxograma Mermaid.
+	Print	Imprimir
+	Preview the sheets, choose the pages, add headers and footers, and print.	Veja a prévia das folhas, escolha as páginas, adicione cabeçalhos e rodapés e imprima.
+	The older binary drawing type ({code1}) does not open. {a1}What works with Visio files today{/a1}	O tipo de desenho binário mais antigo ({code1}) não abre. {a1}O que funciona hoje com arquivos do Visio{/a1}
+	File format guide {span1}	Guia de formatos de arquivo {span1}
+	The editor	O editor
+	Inside {em1}the editor{/em1}	Por dentro {em1}do editor{/em1}
+	A flowchart on a sheet whose frame and title block belong to a background page. The numbers mark what the notes below describe.	Um fluxograma em uma folha cuja moldura e cujo carimbo pertencem a uma página de fundo. Os números marcam o que as notas abaixo descrevem.
+	Screenshot of the editor, with numbered pins	Captura de tela do editor, com marcas numeradas
+	A process flowchart in the DiaCraft diagram editor, with the Design tab open: eight shapes on a sheet with a frame and a title block, one connector selected, and the Basic Flowchart stencil in the Shapes window.	Um fluxograma de processo no editor de diagramas DiaCraft, com a aba Design aberta: oito formas em uma folha com moldura e carimbo, um conector selecionado e o estêncil Basic Flowchart na janela Formas.
+	Scroll the picture sideways to see the whole window.	Role a imagem para o lado para ver a janela inteira.
+	{span1}1{/span1}Start with a stencil	{span1}1{/span1}Começar por um estêncil
+	Drag shapes from 276 built-in stencils, including Basic Flowchart, UML, BPMN, the C4 model, database notations, network and cloud diagrams, floor plans, plumbing, electrical drawings and a raised bed garden. Open a stencil file to add your own choices.	Arraste formas de 276 estênceis integrados, entre eles Basic Flowchart, UML, BPMN, o modelo C4, notações de banco de dados, diagramas de rede e de nuvem, plantas baixas, instalações hidráulicas, desenhos elétricos e uma horta em canteiros elevados. Abra um arquivo de estêncil para adicionar os que você escolher.
+	{span1}2{/span1}Route a connector	{span1}2{/span1}Definir a rota de um conector
+	Use AutoConnect to join a neighbor. Drag a handle on a right-angle connector to move a leg around a label.	Use a Conexão automática para ligar uma forma à vizinha. Em um conector em ângulo reto, arraste uma alça para que um trecho contorne um rótulo.
+	{span1}3{/span1}Change the color scheme	{span1}3{/span1}Mudar o esquema de cores
+	Choose a theme from the Design tab, then try its variants to change the colors across a page.	Escolha um tema na aba Design e experimente as variantes dele para mudar as cores de toda a página.
+	{span1}4{/span1}Reuse a background	{span1}4{/span1}Reaproveitar um fundo
+	Give a background page a title block or frame. Assign it to the pages that need it and edit it in one place.	Dê um carimbo ou uma moldura a uma página de fundo. Atribua essa página às que precisam dela e edite tudo em um só lugar.
+	Draw a custom shape	Desenhar uma forma própria
+	Draw rectangles, ellipses and arcs, or sketch a freeform path and close it to make a filled shape.	Desenhe retângulos, elipses e arcos, ou esboce um traçado livre e feche-o para fazer uma forma preenchida.
+	Runs in your browser	Funciona no navegador
+	Nothing to install: a current desktop browser runs the editor in a tab, opens your {code1}, {code2} and {code3} files and keeps your drawing on your computer.	Nada para instalar: um navegador atual de computador roda o editor em uma aba, abre seus arquivos {code1}, {code2} e {code3} e mantém o desenho no seu computador.
+	What it needs and what it {span1}keeps {span2}{/span1}	Do que a versão web precisa e o que ela {span1}guarda {span2}{/span1}
+	Double the connection points	Dobrar os pontos de conexão
+	Press Ctrl+Alt+K (Command+Option+K on a Mac), or choose Double Connection Points, to add a point in the middle of each gap along a shape’s edges. Glued connectors stay put, and Halve Connection Points (Ctrl+Alt+Shift+K) takes the new points away again.	Pressione Ctrl+Alt+K (Command+Option+K em um Mac), ou escolha Dobrar pontos de conexão, para adicionar um ponto no meio de cada espaço ao longo das bordas de uma forma. Os conectores presos ficam onde estão, e Reduzir pontos de conexão à metade (Ctrl+Alt+Shift+K) retira os pontos novos.
+	Automate {em1}drawing tasks.{/em1}	Automatize {em1}tarefas de desenho.{/em1}
+	Convert files from the command line or connect an AI agent through the MCP server to inspect and edit a drawing.	Converta arquivos pela linha de comando ou conecte um agente de IA pelo servidor MCP para examinar e editar um desenho.
+	From the command line	Na linha de comando
+	Write an editable drawing with {code1}, or a picture of one page with {code2}. Both work without opening a window, and each prints a line of JSON that says what it wrote.	Grave um desenho editável com {code1}, ou uma imagem de uma página com {code2}. Os dois funcionam sem abrir uma janela, e cada um escreve uma linha de JSON que diz o que gravou.
+	Command-line guide {span1}	Guia da linha de comando {span1}
+	MCP client settings	Configurações do cliente MCP
+	With an AI agent	Com um agente de IA
+	An agent can create a diagram in its own session or edit the drawing you see on screen. It finds the drawing commands with {code1}, runs them with {code2} and looks at a page with {code3}.	Um agente pode criar um diagrama em uma sessão própria ou editar o desenho que você vê na tela. Ele encontra os comandos de desenho com {code1}, executa-os com {code2} e olha uma página com {code3}.
+	Agent guide {span1}	Guia dos agentes de IA {span1}
+	Your drawings stay {em1}on your desk.{/em1}	Seus desenhos ficam {em1}com você.{/em1}
+	{b1}No{/b1} account	{b1}Sem{/b1} conta
+	{b1}No{/b1} telemetry	{b1}Sem{/b1} telemetria
+	{b1}Offline{/b1} draw, save, export	{b1}Offline{/b1} para desenhar, salvar e exportar
+	Draw, save and export offline, with no account and no telemetry. A damaged file is refused in words, and your open drawing stays as it was.	Desenhe, salve e exporte offline, sem conta e sem telemetria. Um arquivo danificado é recusado com uma explicação, e o desenho aberto continua como estava.
+	The optional control port listens on your own computer, and an MCP client uses only the connection you give it. Prints go to your own print service.	A porta de controle, que é opcional, escuta no seu próprio computador, e um cliente MCP usa só a conexão que você dá a ele. As impressões vão para o seu próprio serviço de impressão.
+	Privacy details {span1}	Detalhes de privacidade {span1}
+	Get it	Downloads
+	Download DiaCraft	Baixar o DiaCraft
+	Each app download holds the app and the command line tool. The release page lists every version, with a SHA256SUMS.txt file to check them.	Cada download traz o aplicativo e a ferramenta de linha de comando. A página de versões lista todas elas, com um arquivo SHA256SUMS.txt para conferi-las.
+	0.3.1, released @DATE@	0.3.1, lançada em @DATE@
+	This release holds several drawings in one window. BPMN processes can be checked, simulated and saved as {code1} files. Plumbing fittings and AutoCorrect are new. {a1}What changed in 0.3.1{/a1}	Nesta versão, uma janela comporta vários desenhos. Processos BPMN podem ser verificados, simulados e salvos como arquivos {code1}. As conexões hidráulicas e a correção automática são novas. {a1}O que mudou na 0.3.1{/a1}
+	Try the garden and residential panel {a1}example drawings and starter stencils (ZIP){/a1} or download the {a2}full crop and electrical stencil collections (ZIP){/a2}.	Experimente os {a1}desenhos de exemplo e estênceis iniciais (ZIP){/a1} da horta e do quadro elétrico residencial, ou baixe as {a2}coleções completas de estênceis de culturas e de elétrica (ZIP){/a2}.
+	Linux	Linux
+	Needs	Requer
+	A 64-bit Linux desktop with glibc 2.35 or newer, on Intel/AMD or ARM64.	Um Linux de 64 bits com ambiente gráfico e glibc 2.35 ou mais recente, em Intel/AMD ou ARM64.
+	File	Arquivo
+	{code1}, {code2}, {code3} or {code4}	{code1}, {code2}, {code3} ou {code4}
+	Install	Instalar
+	Make the AppImage executable and run it, install the .deb on Debian and Ubuntu, or install the .rpm on Fedora. The archive has an install.sh that adds DiaCraft to your application menu.	Torne o AppImage executável e execute-o, instale o .deb no Debian e no Ubuntu, ou instale o .rpm no Fedora. O arquivo compactado tem um install.sh que adiciona o DiaCraft ao menu de aplicativos.
+	Download DiaCraft for Linux, Intel/AMD (x64), as an AppImage	Baixe o DiaCraft para Linux, Intel/AMD (x64), como AppImage
+	Download .AppImage {span1}	Baixe o .AppImage {span1}
+	All Linux downloads	Todos os downloads para Linux
+	Intel/AMD (x64)	Intel/AMD (x64)
+	Download DiaCraft for Linux, Intel/AMD (x64), as a .deb package	Baixe o DiaCraft para Linux, Intel/AMD (x64), como pacote .deb
+	Download DiaCraft for Linux, Intel/AMD (x64), as a .rpm package	Baixe o DiaCraft para Linux, Intel/AMD (x64), como pacote .rpm
+	Download DiaCraft for Linux, Intel/AMD (x64), as a .tar.gz archive	Baixe o DiaCraft para Linux, Intel/AMD (x64), como arquivo .tar.gz
+	ARM64	ARM64
+	Download DiaCraft for Linux, ARM64, as an AppImage	Baixe o DiaCraft para Linux, ARM64, como AppImage
+	Download DiaCraft for Linux, ARM64, as a .deb package	Baixe o DiaCraft para Linux, ARM64, como pacote .deb
+	Download DiaCraft for Linux, ARM64, as a .rpm package	Baixe o DiaCraft para Linux, ARM64, como pacote .rpm
+	Download DiaCraft for Linux, ARM64, as a .tar.gz archive	Baixe o DiaCraft para Linux, ARM64, como arquivo .tar.gz
+	Windows	Windows
+	Windows 10 or 11, on Intel/AMD (x64) or ARM64.	Windows 10 ou 11, em Intel/AMD (x64) ou ARM64.
+	{code1} installer, or {code2}	Instalador {code1}, ou {code2}
+	Run the installer. It installs for you alone and needs no administrator rights. The download is not signed, so Windows may ask you to confirm the first time. Or unpack the zip and double-click diacraft.exe.	Execute o instalador. Ele instala só para você e não precisa de direitos de administrador. O download não é assinado, então o Windows pode pedir uma confirmação na primeira vez. Ou descompacte o zip e dê um clique duplo em diacraft.exe.
+	Download DiaCraft for Windows, Intel/AMD (x64), as an installer	Baixe o DiaCraft para Windows, Intel/AMD (x64), como instalador
+	Download .msi {span1}	Baixe o .msi {span1}
+	All Windows downloads	Todos os downloads para Windows
+	Download DiaCraft for Windows, Intel/AMD (x64), as a .zip archive	Baixe o DiaCraft para Windows, Intel/AMD (x64), como arquivo .zip
+	Download DiaCraft for Windows, ARM64, as an installer	Baixe o DiaCraft para Windows, ARM64, como instalador
+	Download DiaCraft for Windows, ARM64, as a .zip archive	Baixe o DiaCraft para Windows, ARM64, como arquivo .zip
+	macOS	macOS
+	macOS 11 or newer, on an Apple silicon or Intel Mac. The button is for Apple silicon Macs; Intel Macs use the Intel row below.	macOS 11 ou mais recente, em um Mac com Apple silicon ou Intel. O botão é para Macs com Apple silicon; Macs com Intel usam a linha Intel abaixo.
+	{code1} disk image, or {code2}	Imagem de disco {code1}, ou {code2}
+	Open the disk image and drag DiaCraft.app onto Applications. The download is not signed, so macOS blocks it the first time: open System Settings, Privacy & Security, and choose Open Anyway.	Abra a imagem de disco e arraste DiaCraft.app para Aplicativos. O download não é assinado, então o macOS o bloqueia na primeira vez: abra Ajustes do Sistema > Privacidade e Segurança e escolha “Abrir Mesmo Assim”.
+	Download DiaCraft for macOS, Apple silicon (ARM64), as a disk image	Baixe o DiaCraft para macOS, Apple silicon (ARM64), como imagem de disco
+	Download .dmg {span1}	Baixe o .dmg {span1}
+	All macOS downloads	Todos os downloads para macOS
+	Apple silicon (ARM64)	Apple silicon (ARM64)
+	Download DiaCraft for macOS, Apple silicon (ARM64), as a .zip archive	Baixe o DiaCraft para macOS, Apple silicon (ARM64), como arquivo .zip
+	Intel (x64)	Intel (x64)
+	Download DiaCraft for macOS, Intel (x64), as a disk image	Baixe o DiaCraft para macOS, Intel (x64), como imagem de disco
+	Download DiaCraft for macOS, Intel (x64), as a .zip archive	Baixe o DiaCraft para macOS, Intel (x64), como arquivo .zip
+	Nothing to install. A current desktop browser runs the editor in a tab and keeps your drawing on your computer. It opens, saves and exports your files, with a few limits the desktop app does not have.	Nada para instalar. Um navegador atual de computador roda o editor em uma aba e mantém o desenho no seu computador. Ele abre, salva e exporta seus arquivos, com alguns limites que a versão para computador não tem.
+	Web app for your own server (.zip)	Aplicativo web para o seu próprio servidor (.zip)
+	Unzip it into any folder of a web server; it runs in the browser and sends no drawing or usage data anywhere.	Descompacte-o em qualquer pasta de um servidor web; ele roda no navegador e não envia nenhum desenho nem dado de uso a lugar nenhum.
+	Download the web app for your own server, as a .zip archive	Baixe o aplicativo web para o seu próprio servidor, como arquivo .zip
+	Download .zip {span1}	Baixe o .zip {span1}
+	Five guides, {em1}one route.{/em1}	Cinco guias, {em1}um só caminho.{/em1}
+	From your first flowchart to a conversion you can repeat from a terminal.	Do seu primeiro fluxograma a uma conversão que você pode repetir em um terminal.
+	Drawing guides	Guias de desenho
+	Make a two-step review process: label each step, join the steps, then move one to see how the connector follows.	Faça um processo de revisão com duas etapas: dê um rótulo a cada etapa, ligue as duas e mova uma para ver como o conector a acompanha.
+	Start here {span1}	Comece aqui {span1}
+	Open VSDX, draw.io and OpenDocument files and choose a format for your drawing.	Abra arquivos VSDX, draw.io e OpenDocument e escolha um formato para o seu desenho.
+	Read {span1}	Ler {span1}
+	A new drawing defaults to .diacraft the first time you save. Reopen it to edit its pages, shapes, labels and connections.	Um desenho novo é salvo como .diacraft por padrão na primeira vez. Abra-o de novo para editar as páginas, as formas, os rótulos e as conexões.
+	Write an editable drawing, or make a picture of one page, without opening a window.	Grave um desenho editável, ou faça uma imagem de uma página, sem abrir uma janela.
+	Connect an MCP client, and an agent can create a diagram or edit the drawing you see on screen.	Conecte um cliente MCP, e um agente pode criar um diagrama ou editar o desenho que você vê na tela.
+	FAQ	FAQ
+	Questions	Perguntas frequentes
+	What should I save a new drawing as?	Em que formato devo salvar um desenho novo?
+	Use the default {code1} format to keep an editable drawing. When you open an existing {code2}, {code3} or {code4} file, Save writes back to that format. {a1}Explore the native format{/a1}.	Use o formato padrão, {code1}, para manter um desenho editável. Quando você abre um arquivo {code2}, {code3} ou {code4} que já existe, Salvar grava nesse mesmo formato. {a1}Conheça o formato nativo{/a1}.
+	Is DiaCraft a free alternative to Visio?	O DiaCraft é uma alternativa gratuita ao Visio?
+	It is free and open source, and it opens, edits and saves {code1} files on Linux, macOS and Windows and in a browser. It is an early release: many controls of the window are grayed, and the older binary {code2} files do not open. {a1}What works with Visio files today{/a1}	Ele é gratuito e de código aberto, e abre, edita e salva arquivos {code1} no Linux, no macOS, no Windows e em um navegador. É uma versão inicial: muitos controles da janela estão esmaecidos, e os arquivos binários mais antigos, {code2}, não abrem. {a1}O que funciona hoje com arquivos do Visio{/a1}
+	Can I export just one page?	Posso exportar só uma página?
+	Yes. Export a page from the window, or choose it by number with {code1}. {a1}See command-line examples{/a1}.	Sim. Exporte uma página pela janela, ou escolha-a pelo número com {code1}. {a1}Veja exemplos da linha de comando{/a1}.
+	Can I try DiaCraft without installing it?	Posso experimentar o DiaCraft sem instalar?
+	Yes. {a1}Open DiaCraft in your browser{/a1} to draw in a tab. It opens {code1}, {code2}, {code3}, {code4} and {code5} files, saves editable drawings and exports PNG, SVG and PDF. Your drawings stay on your own computer. Very large drawings, your own fonts and printing are for the desktop app. {a2}What the browser version needs and what it keeps{/a2}	Sim. {a1}Abra o DiaCraft no navegador{/a1} para desenhar em uma aba. Ele abre arquivos {code1}, {code2}, {code3}, {code4} e {code5}, salva desenhos editáveis e exporta PNG, SVG e PDF. Seus desenhos ficam no seu próprio computador. Desenhos muito grandes, suas próprias fontes e a impressão pedem a versão para computador. {a2}Do que a versão web precisa e o que ela guarda{/a2}
+	Does DiaCraft run macros in a drawing?	O DiaCraft executa as macros de um desenho?
+	No. A macro-enabled package can carry its macro project when saved in a macro-enabled type. DiaCraft never executes that project.	Não. Um pacote habilitado para macros pode levar o projeto de macros quando é salvo em um tipo habilitado para macros. O DiaCraft nunca executa esse projeto.
+	How is DiaCraft made?	Como o DiaCraft é feito?
+	AI coding agents write most of the code and documentation, and a human maintainer decides what is built, in what order, and what ships. The agents work from public documentation and public sample files only, never by taking Visio apart.	Agentes de programação de IA escrevem a maior parte do código e da documentação, e uma pessoa, que mantém o projeto, decide o que é feito, em que ordem e o que é lançado. Os agentes trabalham só com documentação pública e arquivos de exemplo públicos, nunca desmontando o Visio.
+	Their rules ask for no {code1} code and fuzzed file readers. {a1}More than 800 Kani proofs{/a1} and more than 39,000 tests pass before anything is pushed. The files DiaCraft writes are being tested by opening them in Visio, draw.io and LibreOffice Draw. {a2}Read the rules the agents follow{/a2}	As regras deles pedem código sem {code1} e leitores de arquivos testados por fuzzing. {a1}Mais de 800 provas com o Kani{/a1} e mais de 39.000 testes passam antes de qualquer envio ao repositório. Os arquivos que o DiaCraft grava estão sendo testados com a abertura deles no Visio, no draw.io e no LibreOffice Draw. {a2}Leia as regras que os agentes seguem{/a2}
+	Open source	Código aberto
+	Help shape DiaCraft.	Ajude a dar forma ao DiaCraft.
+	If a connector takes an unexpected turn or a drawing opens differently than you expected, {a1}open an issue{/a1}. Include the file type, your platform and the steps that led to the result.	Se um conector faz uma curva inesperada, ou se um desenho abre de um jeito diferente do que você esperava, {a1}relate o problema{/a1}. Informe o tipo de arquivo, a sua plataforma e os passos que levaram ao resultado.
+	{a1}Browse the source{/a1} to contribute a fix. The code is available under your choice of the {a2}MIT{/a2} or {a3}Apache 2.0{/a3} license. Credits are in {a4}NOTICE{/a4}, and the licenses of the libraries DiaCraft is built from are in {a5}THIRD-PARTY-LICENSES.txt{/a5}, which every download carries too.	{a1}Explore o código-fonte{/a1} para contribuir com uma correção. O código está disponível, à sua escolha, sob a licença {a2}MIT{/a2} ou {a3}Apache 2.0{/a3}. Os créditos estão em {a4}NOTICE{/a4}, e as licenças das bibliotecas de que o DiaCraft é feito estão em {a5}THIRD-PARTY-LICENSES.txt{/a5}, que também vem em cada download.
+	Draw your {em1}first flowchart.{/em1}	Desenhe seu {em1}primeiro fluxograma.{/em1}
+	Follow the guide {span1}	Siga o guia {span1}

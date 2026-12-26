@@ -102,10 +102,10 @@ impl Reader<'_> {
     /// link that names a row the rows do not hold, and a row that repeats another's number are left out with a note.
     pub(crate) fn read_data_sets(&mut self, doc_rels: &diacraft_opc::Rels, doc: &mut Document) -> Result<(), VsdxError> {
         let Some(recordsets) = self.target_of(doc_rels, &recordsets_type()) else { return Ok(()) };
-        if self.bytes_of(&recordsets).is_none() {
+        if !self.has_part(&recordsets) {
             return Ok(());
         }
-        let connections = self.target_of(doc_rels, &connections_type()).filter(|p| self.bytes_of(p).is_some());
+        let connections = self.target_of(doc_rels, &connections_type()).filter(|p| self.has_part(p));
         let rels = match self.rels_of(&recordsets) {
             Ok(rels) => rels,
             // Damaged relationships are no reason to refuse the drawing: they are held as the bytes they are with the parts (`held.rs`).
@@ -145,8 +145,8 @@ impl Reader<'_> {
         let Some(bytes) = self.bytes_of(name).filter(|bytes| bytes.len() as u64 <= MAX_DATA_PART_BYTES) else { return Ok(None) };
         self.take_xml_bytes(bytes.len()).map_err(|_| Held::because("more XML than the read takes"))?;
         self.current_part = Some(crate::read::unheld::part_label("a data part", name));
-        let Ok(limits) = self.xml_limits(bytes) else { return Ok(None) };
-        let Ok(root) = crate::work::parse(bytes, &limits) else { return Ok(None) };
+        let Ok(limits) = self.xml_limits(&bytes) else { return Ok(None) };
+        let Ok(root) = crate::work::parse(&bytes, &limits) else { return Ok(None) };
         let held = self.xml.note(&root);
         Ok(self.take_exact(held).is_ok().then_some((root, held)))
     }
@@ -413,7 +413,7 @@ impl Reader<'_> {
     ) -> Result<One, Held> {
         let id = e.id.ok_or(Held::because("a data set with no ID"))?;
         let rel = e.rel_id.as_deref().and_then(|id| rels.items.iter().find(|r| r.id == id));
-        let part = rel.and_then(|r| r.target.clone()).filter(|p| self.bytes_of(p).is_some());
+        let part = rel.and_then(|r| r.target.clone()).filter(|p| self.has_part(p));
         let mut why = match &part {
             Some(_) => None,
             None => Some(ReadOnly::NoRows),

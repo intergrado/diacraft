@@ -584,7 +584,7 @@ fn a_users_own_master_of_the_same_name_is_neither_used_nor_replaced() {
     run(&mut s, "file.open", json!({ "path": source }));
     format(&mut s, 1, json!({"end_marker": "reed-spear"}));
     let names: Vec<String> = s.document().unwrap().masters.iter().map(|m| m.name_u.clone().unwrap().to_string()).collect();
-    assert_eq!(names, ["Reed Spear", "Reed Spear (DiaCraft)"]);
+    assert_eq!(names, ["Reed Spear", "Reed Spear.1"]);
     assert_eq!(formatting(&mut s, 1)["end_marker"], "reed-spear");
     let picture = draw(&s);
     check(&picture, at_finish(-20.0, 3.5), TEAL, "the design's master is the one used");

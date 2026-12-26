@@ -14,6 +14,9 @@ use crate::read::cost;
 use diacraft_doc::{Cell, FormulaSlot, Value};
 use diacraft_formula::Formula;
 
+/// The cell that says the family of scales a page's scale is of.
+pub(crate) const SCALE_TYPE: &str = "DrawingScaleType";
+
 /// The longest text of a cell that is compared as it is, or written into a key as it is. A cell's text longer than this is a style's text (a
 /// font's family, a bullet's characters), made once for each distinct text and shared by every cell that shows it (`StyleTexts::value`), so
 /// two such texts are the same exactly when they are the same value, and are told apart by where they are held and not by reading them. The
@@ -60,7 +63,7 @@ impl Forms {
     }
 
     /// The parse of `source`, shared with every earlier cell that holds the same text.
-    fn formula(&mut self, source: &str) -> Arc<Formula> {
+    pub(crate) fn formula(&mut self, source: &str) -> Arc<Formula> {
         if let Some(found) = self.parsed.get(source) {
             return Arc::clone(found);
         }
@@ -161,6 +164,11 @@ fn unit_arc(word: &str) -> Arc<str> {
     static SHARED: OnceLock<[Arc<str>; 7]> = OnceLock::new();
     let shared = SHARED.get_or_init(|| ["CM", "MM", "IN", "PT", "P", "DEG", "DATE"].map(Arc::from));
     shared.iter().find(|u| u.as_ref() == word).cloned().unwrap_or_else(|| Arc::from(word))
+}
+
+/// The type of a scale that a file's settings say: they name no family, so it is a custom one. A page of type 0 is one with no scale, which a drop does not follow.
+pub(crate) fn custom_scale() -> Cell {
+    plain(3.0)
 }
 
 /// A value cell holding a number, with no unit.

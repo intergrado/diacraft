@@ -151,6 +151,22 @@ fn a_file_is_written_through_the_tools_only_inside_a_write_root() {
     assert!(server.run("file.save", json!({})).is_ok());
 }
 
+/// The choices of a picture go through the protocol as the command takes them, and they do not take a file past the write root.
+#[test]
+fn an_export_with_choices_writes_inside_a_write_root_and_is_refused_outside_it() {
+    let world = World::new();
+    let mut server = Server::new(&world);
+    server.run("file.new", json!({})).unwrap();
+    server.run("shape.drop", json!({"master": "rectangle", "page": 1, "x": 3.0, "y": 3.0})).unwrap();
+    for (name, options) in [("p.jpg", json!({"quality": 80})), ("p.tif", json!({"compression": "lzw"})), ("p.gif", json!({"interlace": true}))] {
+        let params = |folder: &str| json!({"path": world.p(&format!("{folder}/{name}")), "scope": "content", "options": options});
+        assert!(server.run("file.export", params("write")).is_ok(), "{name}");
+        assert!(world.exists(&format!("write/{name}")), "{name}");
+        rule(&world, &server.run("file.export", params("outside")).unwrap_err(), "--automation-write-root");
+        assert!(!world.exists(&format!("outside/{name}")), "{name} wrote outside");
+    }
+}
+
 #[test]
 fn file_save_is_refused_for_a_drawing_opened_from_a_read_root() {
     let world = World::new();
@@ -227,6 +243,33 @@ fn the_server_tells_the_client_where_it_may_read_and_write() {
     );
     let words = reply[0]["result"]["instructions"].as_str().unwrap();
     assert!(words.contains("not limited to any folder") && words.contains("network shares and device paths are refused"), "{words}");
+}
+
+/// `page_picture` reads the drawing in memory and writes no file, so it needs no folder granted and works with roots that hold no drawing.
+#[test]
+fn a_picture_of_a_page_needs_no_folder_granted() {
+    let world = World::new();
+    let empty = world.base.join("empty");
+    std::fs::create_dir_all(&empty).unwrap();
+    // Roots that grant one empty folder to write and none to read (no roots at all would confine nothing).
+    let write_only = AutomationRoots::new(&[], &[empty.as_path()]).unwrap().unwrap();
+    let held_elsewhere = AutomationRoots::new(&[empty.as_path()], &[empty.as_path()]).unwrap().unwrap();
+    let steps = [
+        call(1, "command_run", json!({"id": "file.new"})),
+        call(2, "command_run", json!({"id": "shape.drop", "params": {"master": "rectangle", "page": 1, "x": 2, "y": 2}})),
+        call(3, "page_picture", json!({"max_side": 200})),
+    ];
+    let mut pictures = Vec::new();
+    for roots in [None, Some(&write_only), Some(&held_elsewhere), Some(&world.roots)] {
+        let mut backend = Backend::Headless(Box::new(Session::new()));
+        let replies = match roots {
+            Some(roots) => file_access::confine_automation(Some(roots), || talk_on(&mut backend, &lines(&steps))),
+            None => talk_on(&mut backend, &lines(&steps)),
+        };
+        assert_eq!(replies[2]["result"]["isError"], false, "{}", replies[2]);
+        pictures.push(replies[2]["result"]["content"][1]["data"].as_str().unwrap().to_owned());
+    }
+    assert!(!pictures[0].is_empty() && pictures.iter().all(|p| p == &pictures[0]), "the same picture with any roots");
 }
 
 #[test]

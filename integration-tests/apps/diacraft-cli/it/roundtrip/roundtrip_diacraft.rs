@@ -630,7 +630,7 @@ fn compare_content_of_a_file_with_itself_is_the_same() {
     assert_eq!(report["first"]["sha256"].as_str().unwrap().len(), 64);
     assert_eq!(
         report["content"],
-        json!({ "compared": true, "same": true, "count": 0, "differences": [], "class": null, "expected": [] }),
+        json!({ "compared": true, "same": true, "count": 0, "cell_orders": 0, "differences": [], "class": null, "expected": [] }),
         "{}",
         shown(&report)
     );
@@ -925,7 +925,7 @@ fn the_line_has_one_shape_whatever_ended_the_trip() {
         assert!(out.status.success(), "{}", text(&out.stderr));
         assert_eq!(keys(&report), top, "{}", shown(&report));
         assert_eq!(keys(&report["input"]), ["bytes", "sha256"], "{}", shown(&report));
-        assert_eq!(keys(&report["content"]), ["class", "compared", "count", "differences", "expected", "same"], "{}", shown(&report));
+        assert_eq!(keys(&report["content"]), ["cell_orders", "class", "compared", "count", "differences", "expected", "same"], "{}", shown(&report));
         assert_eq!(report["via"], "diacraft");
         if report["content"]["compared"] == true {
             assert!(report["content"]["same"].is_boolean() && report["content"]["count"].is_u64(), "{}", shown(&report));

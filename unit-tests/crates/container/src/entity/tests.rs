@@ -6,6 +6,32 @@ fn the_six_names_and_numbers_are_read() {
     assert_eq!(unescape("&#65;&#x42;&#X43;&AMP;&LT;&GT;&QUOT;"), "ABC&<>\"");
 }
 
+/// The HTML 4.01 reader takes what the six-name reader takes and every name of HTML 4.01: `&beta;` of the row, one name of each of its three
+/// sets, and names that differ only in case.
+#[test]
+fn the_html4_reader_reads_the_names_of_html_401() {
+    assert_eq!(
+        unescape_html4("&beta; &copy; &alefsym; &euro; &Dagger;&dagger; &Alpha;&alpha;"),
+        "\u{3b2} \u{a9} \u{2135} \u{20ac} \u{2021}\u{2020} \u{391}\u{3b1}"
+    );
+    assert_eq!(unescape_html4("&amp; &AMP; &apos; &#65; &#x42; &nbsp; &thetasym;"), "& & ' A B \u{a0} \u{3d1}");
+    for text in ["&nope;", "&BETA;", "&copy", "& beta;", "&beta ;", "&thetasymx;", "&#beta;", "&;"] {
+        assert_eq!(unescape_html4(text), text, "{text}");
+    }
+    assert!(matches!(unescape_html4("no reference"), Cow::Borrowed(_)));
+}
+
+/// The reader of labels that a browser draws: every name of the HTML standard that ends in `;`, and numbers.
+#[test]
+fn the_html_reader_reads_the_names_of_the_standard_and_numbers() {
+    assert_eq!(unescape_html("&check; &star; &lbrack; &NotEqualTilde; &COPY; &eacute;"), "\u{2713} \u{2606} [ \u{2242}\u{338} \u{a9} \u{e9}");
+    assert_eq!(unescape_html("&amp; &apos; &#65; &#x42; &#150; &nbsp;&lang;&rang;"), "& ' A B \u{2013} \u{a0}\u{27e8}\u{27e9}");
+    for text in ["&Copy;", "&copyx;", "&copy", "&;", "& copy;", "&copy ;", "&#copy;"] {
+        assert_eq!(unescape_html(text), text, "{text}");
+    }
+    assert!(matches!(unescape_html("no reference"), Cow::Borrowed(_)));
+}
+
 #[test]
 fn another_name_a_missing_semicolon_and_a_long_body_stay_as_written() {
     for text in ["&copy;", "&hellip;", "&amp", "&amp ;", "&;", "&#;", "&#x;", "&#xZZ;", "&#12a;", "&", "&&", "a & b", "&AmP;", "&NBSP;", "&APOS;"] {

@@ -74,7 +74,11 @@ pub(crate) fn untangle(doc: &mut Document) -> Vec<String> {
         match untangle_page(doc, page, None) {
             Ok(broken) if broken.is_empty() => {}
             Ok(broken) => notes.push(loop_words(page, &broken)),
-            Err(problem) => notes.push(format!("the containers of page {page} were not looked at for a loop: {}", problem.message)),
+            Err(problem) => notes.push(format!(
+                crate::said!("the containers of page {page} were not looked at for a loop: {problem}"),
+                page = page,
+                problem = problem.message
+            )),
         }
     }
     notes
@@ -88,20 +92,21 @@ pub(crate) fn loop_words(page: u32, broken: &[Broken]) -> String {
         .take(NAMED)
         .map(|b| {
             if b.container == b.member {
-                format!("shape {} no longer names itself as its own member or container", b.member)
+                format!(crate::said!("shape {member} no longer names itself as its own member or container"), member = b.member)
             } else {
-                format!("shape {} is no longer a member of container {}", b.member, b.container)
+                format!(crate::said!("shape {member} is no longer a member of container {container}"), member = b.member, container = b.container)
             }
         })
         .collect();
     if n > NAMED {
         named.push(format!("and {} more", n - NAMED));
     }
-    format!(
-        "the containers of page {page} made a loop, a container held through the shapes it holds: {n} tie{} that closed it {} taken out, and nothing else was changed ({})",
-        if n == 1 { "" } else { "s" },
-        if n == 1 { "was" } else { "were" },
-        named.join("; ")
+    crate::counted!(
+        n,
+        "the containers of page {page} made a loop, a container held through the shapes it holds: {n} tie that closed it was taken out, and nothing else was changed ({words})",
+        "the containers of page {page} made a loop, a container held through the shapes it holds: {n} ties that closed it were taken out, and nothing else was changed ({words})",
+        page = page,
+        words = named.join("; ")
     )
 }
 

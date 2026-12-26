@@ -2,7 +2,7 @@
 id: drawing-scales
 title: Set a page's drawing scale
 summary: Draw at a scale: choose no scale, a pre-defined scale of one of four families, or a custom scale, on the Drawing Scale tab of Page Setup.
-keywords: drawing scale, scale, page setup, architectural, civil engineering, metric, mechanical engineering, custom scale, ratio, units, feet, millimetres, floor plan, plan, 1:100
+keywords: drawing scale, scale, page setup, architectural, civil engineering, metric, mechanical engineering, custom scale, ratio, units, feet, millimeters, millimetres, floor plan, plan, 1:100
 site: no
 ---
 A drawing scale lets a page stand for something larger or smaller than the paper, such as a room, a site or a machine part. At 1/4" = 1' 0", a quarter of an inch on the page stands for one foot. The rulers, the grid and the sizes of shapes are then given in the units of the drawing.
@@ -23,7 +23,7 @@ The tab has three choices, one under the other.
 - **Pre-defined scale**: choose a family in the first box, then a scale of that family in the second box. Choosing a family puts its first scale in the second box, so you can choose OK at once or pick another scale of the family.
 - **Custom scale**: type a length on paper and the length it stands for, and choose the unit of each. A custom ratio that one of the listed scales has shows as that scale the next time you open the tab.
 
-The boxes of a choice you have not made are greyed.
+The boxes of a choice you have not made are grayed.
 
 ### The families {#families}
 
@@ -36,7 +36,7 @@ The boxes of a choice you have not made are greyed.
 
 When you choose Pre-defined scale on a page that has no scale, or a custom one, the boxes show Metric and 1 : 1000, whatever units the page uses.
 
-While Pre-defined scale is chosen, the greyed Custom scale boxes show the scale you chose, such as 1 mm on paper = 1 m in the drawing. Cancel keeps the scale the page had, a custom one too.
+While Pre-defined scale is chosen, the grayed Custom scale boxes show the scale you chose, such as 1 mm on paper = 1 m in the drawing. Cancel keeps the scale the page had, a custom one too.
 
 ## Give the page's size in the drawing {#page-size}
 
@@ -47,15 +47,24 @@ To make the page as big as what you draw, type its real size in the two boxes. A
 - At 1/4" = 1' 0", typing 144 ft and 96 ft makes a page of 36 by 24 inches on paper.
 - At 1 : 25, typing 7425 mm and 5250 mm makes a page of 297 by 210 mm.
 
-The boxes are greyed under **No scale (1:1)**. They follow a scale or a size you choose on the other tabs. A length a box cannot read goes back to the page's size when you leave the box.
+The boxes are grayed under **No scale (1:1)**. They follow a scale or a size you choose on the other tabs. A length a box cannot read goes back to the page's size when you leave the box.
 
 The preview at the side shows the drawing page on its printer paper ([the preview](topic:page-setup#preview)).
 
 ## Apply the scale
 
-Choose OK, or **Apply** to keep the dialog open. The dialog sends what you changed on every tab as one step, so [Cmd+Z](key:Cmd+Z) takes it back. Cancel or [Escape](key:Escape) closes the dialog and changes nothing more. If you choose a family and then come back to the scale the page already has, OK changes nothing.
+Choose OK, or **Apply** to keep the dialog open. The dialog sends what you changed on every tab as one step, so [Ctrl+Z](key:Cmd+Z) takes it back. Cancel or [Esc](key:Escape) closes the dialog and changes nothing more. If you choose a family and then come back to the scale the page already has, OK changes nothing.
 
-A new scale keeps the page's size on paper. A page of 11 by 8.5 inches stays that size, and at 1/4" = 1' 0" it holds 44 by 34 feet. The shapes already on the page keep their size on paper.
+A new scale keeps the page's size on paper. A page of 11 by 8.5 inches stays that size, and at 1/4" = 1' 0" it holds 44 by 34 feet. The shapes already on the page keep their size in the drawing, so they print larger or smaller than before.
+
+## Bring shapes to a page of another scale {#bring}
+
+A shape you drop from a stencil, [paste](topic:copy-and-paste#scale) or drag onto another page's tab adjusts to the page's scale.
+
+- **The scales are close**, up to eight times apart: the shape keeps its size in the drawing. A chair of 500 mm is 500 mm at 1 : 20 and at 1 : 50.
+- **The scales are further apart**: the shape keeps its size on paper. A rectangle of 2 by 1 inches from a page with no scale is 8 by 4 feet at 1/4" = 1' 0", and looks the same on paper.
+
+Its text and its lines keep their size on paper in both cases.
 
 ## From a program
 

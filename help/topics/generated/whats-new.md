@@ -1,12 +1,233 @@
 ---
 id: whats-new
 title: What's New
-summary: The release notes of DiaCraft 0.3.0 and of the versions before it.
+summary: The release notes of DiaCraft 0.3.1 and of the versions before it.
 keywords: what's new, new, release, release notes, changes, changelog, version, update, updated
 unlisted: yes
 site: no
 ---
-These are the notes of DiaCraft 0.3.0 and of the releases before it. [All release notes](https://diacraft.dev/changelog) are on the website.
+These are the notes of DiaCraft 0.3.1 and of the releases before it. [All release notes](https://diacraft.dev/changelog) are on the website.
+
+## New in 0.3.1 {#v0-3-1}
+
+One window holds several drawings, each in a tab. BPMN processes can be checked, simulated, documented and saved as `.bpmn` files. The whole window comes in ten languages.
+
+Plumbing fittings, AutoCorrect, a hand-drawn button, six more picture types and a PDF of all pages are new. Many faults of 0.3.0 are fixed. A few things work differently on purpose.
+
+### What works differently {#v0-3-1-what-works-differently}
+
+- **Drawings open in tabs.** New, Open, a template and a dropped file each open a tab. DiaCraft asks no question first. A file you double-click opens in the window that is already open.
+- **Don’t Save keeps a copy.** The desktop app keeps a drawing that you close without saving for seven days. You find it under File, Recover. A box in File, Options, Save turns this off.
+- **AutoCorrect is on.** It corrects words as you type in a shape. Undo right after a correction brings back what you typed. You can turn each rule off in File, Options, Proofing.
+- **Exported pictures.** With nothing selected, a PNG holds the box around the shapes, not the whole page. With shapes selected, it holds only those shapes. An SVG with nothing selected holds the whole page.
+- **An exported picture opens.** The desktop app opens it in your system’s program for pictures. A box in File, Options, Save turns this off.
+- **An exported PDF** holds all pages, unless you choose others.
+- **Hidden layers in an SVG.** An exported SVG holds the shapes of hidden layers, but does not show them. Delete those shapes first if nobody is to have them.
+- **A dark window.** On Windows, macOS and in the browser, the window follows the light or dark look of your computer. You can choose one in File, Options, General.
+- **Clicks.** A click inside a shape with no fill goes to what lies behind it. To select a group, click one of its shapes. To select a container with no fill, click its title or its outline.
+- **Tab** goes from shape to shape on the page, and Enter selects the outlined shape ([issue 89](https://github.com/intergrado/diacraft/issues/89)). F6 goes to the panes.
+- **Connectors.** When you drop an end inside a shape, the connector picks the side of the shape itself. New connectors have text of 8 points and are on the layer Connector.
+- **Connector styles.** With nothing selected, a style also changes the connectors on the page that have no style of their own.
+- **BPMN flows.** Between two BPMN shapes, the Connector tool draws the kind of flow that BPMN allows. It does not draw a flow that BPMN forbids, and says why.
+- **Flowcharts with lanes.** A new one has two lanes and one phase. Drag the line behind a phase to change its width. When you delete a phase, its shapes stay.
+- **Auto Size** removes empty sheets at the edges of a page. It adds a sheet for a connector that runs past an edge.
+- **Pages of another scale.** Shapes keep their size on paper when you paste them on a page of a very different scale. This applies when the scales are more than eight times apart.
+- **Sizes in US drawings.** Basic flowchart shapes, common arrows and swimlanes have sizes in inches. A process is 1 by 0.75 inch.
+- **Words under a theme** are dark or light, so that you can read them on the fill. A color that you chose for the words stays.
+- **3-D rotation.** A positive X Rotation brings the right side of a shape toward you. In 0.3.0 it brought the left side.
+- **Undo** selects again what was selected before the step. Going to another page is a step too.
+- **Locked shapes.** Delete and Cut leave a locked shape on the page and show no message.
+- **Size & Position.** Pin Pos moves the shape and keeps X and Y.
+- **The browser version** loads a larger program. The first visit takes about half a second longer.
+
+### Faults that could lose or overwrite your work {#v0-3-1-faults-that-could-lose-or-overwrite-your-work}
+
+- **Closing during an export.** The window waits until the file is written. Before, closing right after an export or a CSV report lost the file.
+- **A file changed by another program.** Save asks before it replaces such a file. It now asks also when the size and the time of the file are the same.
+- **Drives that do not confirm a save.** The status bar says so, and DiaCraft keeps a recovery copy.
+- **Large drawings.** A page of about 8,000 BPMN tasks can be saved as `.vsdx`. Before, about 1,570 were the most. An `.odg` file holds more than five times as many tasks as before.
+- **Charts, formulas and tables in `.odg` files.** You can copy one, flip it or bring it back with Undo, and still save. One that you delete is not left in a `.diacraft` or `.vsdx` file made from the drawing.
+- **Comments in `.odg` files** stay on their shape when you delete, add or reorder other shapes. So do links to data and the issues of Check Diagram.
+- **Containers.** A container inside a lane or another container keeps its shapes when you move or copy it to another page.
+- **Data graphics** stay on a shape that you cut, copy or move out of a group.
+- **Long numbers** in a CSV file or a workbook keep every digit when you import them (contributed by Djelli96, [pull request 135](https://github.com/intergrado/diacraft/pull/135)).
+- **The command line** does not write a result over the drawing that it read (contributed by Djelli96, [pull request 140](https://github.com/intergrado/diacraft/pull/140)). This applies to reports, process documents and lists of changes.
+- **Delete file on a Mac.** On a network share with no Trash, DiaCraft asks before it deletes the file for good.
+- **Names of people.** After you delete the last comment of a person, a save leaves out the name and the initials of that person.
+
+### Several drawings {#v0-3-1-several-drawings}
+
+- **Tabs.** Up to 20 drawings can be open ([issue 31](https://github.com/intergrado/diacraft/issues/31)). Each has its own Undo list, zoom and stencils. Drag a tab to move it. Close in the File view closes one drawing, and DiaCraft stays open.
+- **Copy and paste** work from one drawing to another. An embedded document is copied whole.
+- **Saving a large drawing** does not block the window. You can work in the other tabs meanwhile.
+- **After a crash**, DiaCraft offers every open drawing that had changes. The browser version does this too. It keeps the copies in the storage of the browser.
+
+### Languages {#v0-3-1-languages}
+
+- **The window** comes in German, French, Spanish, Brazilian Portuguese, Italian, Swedish, Danish, Japanese and Simplified Chinese. Before, only parts were translated, and Japanese and Chinese were missing.
+- **Help and the website** come in German, French, Spanish and Brazilian Portuguese.
+- **Translated with AI.** All these texts were translated with AI. Help says how you can send a correction.
+- **Japanese and Simplified Chinese** words show in the desktop app, also on a computer with no such font.
+- **Spelling.** The Spanish of each American country and the German of Austria are checked with their own dictionary.
+
+### BPMN {#v0-3-1-bpmn}
+
+- **Templates.** Five finished processes are ready to change, such as Purchase Request and Leave Request. BPMN Diagram starts with a pool.
+- **Attached events.** Drop an event on the edge of a task or a sub-process. It then moves with it.
+- **Sub-process pages.** A step can have a page of its own ([issue 102](https://github.com/intergrado/diacraft/issues/102)). You can also move selected steps to a new page. A small square on the shape opens the page.
+- **Who does what.** A drawing keeps a list of roles. Each activity names who is responsible, accountable, consulted and informed.
+- **Descriptions.** Process Properties holds the version, the author and the description of a page. The documentation of a shape can have headings, lists, tables and links.
+- **Notes and pools.** A Text Annotation points at a shape with its own line. A pool can be marked for several participants.
+- **Checks.** Check Diagram has the 76 rules of the BPMN 2.0 Rule Set and 22 rules of DiaCraft. Some issues have a button that fixes them. You can import the rule sets of another drawing.
+- **Simulation.** DiaCraft runs a process with made-up cases. Tables show the counts, the times, the waits, the costs and how busy people are. You can save them as a workbook, CSV or TSV.
+- **Process document.** DiaCraft writes the processes of a drawing as one web page, PDF or Word document.
+- **Saving.** Save As and Export write `.bpmn` files. The settings of other programs, technical details and simulation scenarios of a file go back into it. A card says what the file does not hold.
+- **Opening.** Colors, label places and roles of a `.bpmn` file show. XPDL files open too, from version 1.0 to 2.2.
+
+### Stencils and shapes {#v0-3-1-stencils-and-shapes}
+
+- **Better shapes.** More than 500 built-in shapes have a new drawing. More than 600 now have a body. It hides what lies behind, and a click inside selects the shape. Connectors end on the shape, for example at a pump or a cabinet.
+- **Tiles.** The Shapes window shows the letters and marks of a shape, so that you can tell similar shapes apart.
+- **Plumbing.** The stencil Drain, Waste and Vent Fittings has 20 parts and a template ([issue 40](https://github.com/intergrado/diacraft/issues/40)). Parts join and take the size of each other. An Inventory counts what to buy.
+- **Finding shapes.** You can open a whole stencil from the search results. Help and the website show a picture of every shape ([issue 40](https://github.com/intergrado/diacraft/issues/40)).
+- **Typing mistakes.** The search finds shapes and commands also when a word has one small mistake ([issue 109](https://github.com/intergrado/diacraft/issues/109)). The word needs at least five letters.
+- **Stencil files.** You can use shapes that hold a picture ([issue 119](https://github.com/intergrado/diacraft/issues/119)). Their line patterns, fill patterns and line ends come with them.
+- **Off-page references.** Drop one and choose a page. DiaCraft puts a linked partner there ([issue 88](https://github.com/intergrado/diacraft/issues/88)). A double-click goes from one to the other.
+- **Connectors from a stencil.** Click one in the Shapes window. The Connector tool then draws this kind.
+- **Swimlanes.** A bar shows where a lane goes when you drag it ([issue 93](https://github.com/intergrado/diacraft/issues/93)). A connector between two shapes of a lane moves with the lane.
+- **Containers.** Remove from Container takes a shape out and leaves it where it is.
+- **Rooms.** Doors and windows fit into the walls of the shapes Room, L Room and T Room, and move with them.
+- **UML.** You can change the length of a lifeline and turn it into an actor. Interfaces turn to any side.
+
+### Pages and drawing {#v0-3-1-pages-and-drawing}
+
+- **Layers** go with shapes that you paste, move or copy to another page ([issue 107](https://github.com/intergrado/diacraft/issues/107)). You can paste pictures on another page too.
+- **Rulers.** Hold Ctrl (Command on a Mac) and drag from a ruler to move its zero ([issue 95](https://github.com/intergrado/diacraft/issues/95)). Dotted lines show the edges and the middle of a shape that you move.
+- **Pan & Zoom** shows the page as it is drawn ([issue 92](https://github.com/intergrado/diacraft/issues/92)). A slider beside it changes the zoom.
+- **Pencil.** It changes the points of a shape inside a group too.
+- **Guides** move with the arrow keys, and by numbers in Size & Position.
+
+### The hand-drawn look {#v0-3-1-the-hand-drawn-look}
+
+- **A button.** Hand-Drawn on the Design tab draws the whole drawing as if by hand.
+- **Excalidraw.** A scene with sketched lines or hatched fills keeps them when you open and save it.
+- **Handwriting.** A program can show the labels of a page in a handwriting typeface.
+
+### Export, pictures and Mermaid {#v0-3-1-export-pictures-and-mermaid}
+
+- **Picture types.** Export also writes JPG, GIF, TIFF, BMP, EMF and WMF. SVG, EMF and WMF can be compressed. For a picture made of pixels, a card asks for the size, the resolution, the colors and the compression.
+- **PDF.** Choose all pages, the page, the view, the selection or a range. Links work, and a contents list names the pages. The file can have tags for screen readers, or be PDF/A.
+- **GIF and TIFF** pictures in a drawing are drawn ([issue 106](https://github.com/intergrado/diacraft/issues/106)). DiaCraft shows the first frame or page.
+- **Text in an SVG** stays on its line when another program moves it ([issue 111](https://github.com/intergrado/diacraft/issues/111); contributed by sribalan98, [pull request 121](https://github.com/intergrado/diacraft/pull/121)).
+- **Text in a PDF, SVG or web page** can be selected, searched and copied in more cases.
+- **Opening Mermaid.** Sequence diagrams ([issue 58](https://github.com/intergrado/diacraft/issues/58)) and class diagrams ([issue 59](https://github.com/intergrado/diacraft/issues/59)) become UML shapes. You can open a file or paste the text.
+- **Writing Mermaid.** Export writes a page as a Mermaid flowchart ([issue 60](https://github.com/intergrado/diacraft/issues/60)). Copy as Mermaid is on the right-click menu.
+
+### Organization charts, data and reports {#v0-3-1-organization-charts-data-and-reports}
+
+- **Export.** The people of a chart are saved as a workbook or a CSV file ([issue 103](https://github.com/intergrado/diacraft/issues/103)). Import reads the file back.
+- **Pictures.** Multiple Pictures takes a folder of pictures ([issue 104](https://github.com/intergrado/diacraft/issues/104)). Each person gets the picture with their name.
+- **Shape Data.** With several shapes selected, a value that you type goes to each shape that has the field.
+- **Data graphics.** Rules and colors take dates and percentages. A rule can compare with another field.
+- **External Data.** You can move through the rows and select them with the keyboard.
+- **Reports.** You can go on drawing while DiaCraft writes a CSV report.
+
+### Text {#v0-3-1-text}
+
+- **AutoCorrect** takes your own replacements and exceptions, for each language.
+- **Double lines.** Underline and strikethrough can be double ([issue 94](https://github.com/intergrado/diacraft/issues/94)).
+- **Subscript and superscript.** While you type, Ctrl+= lowers the selected characters, and Ctrl+Shift+= raises them. On a Mac, use Command in place of Ctrl.
+- **More Symbols** shows every character of a font by Unicode block ([issue 105](https://github.com/intergrado/diacraft/issues/105)). It lists special characters by name, and the sixteen characters that you used last.
+- **Find and Replace** can match character width and Kana type ([issue 91](https://github.com/intergrado/diacraft/issues/91)).
+- **Text boxes.** Bold and other formats work while you type in a new text box.
+
+### The window {#v0-3-1-the-window}
+
+- **Quick Access Toolbar.** You can add, remove and reorder its buttons ([issue 100](https://github.com/intergrado/diacraft/issues/100)). You can show it below the ribbon or hide it.
+- **Undo several steps.** A list beside the Undo button shows the steps ([issue 101](https://github.com/intergrado/diacraft/issues/101)).
+- **Options** has the color theme, AutoConnect, freeform smoothing and Enter to end typing ([issue 98](https://github.com/intergrado/diacraft/issues/98)). It also has the name and the initials for your comments ([issue 99](https://github.com/intergrado/diacraft/issues/99)).
+- **Help.** A dialog stands beside the Help pane, not under it ([issue 29](https://github.com/intergrado/diacraft/issues/29)).
+- **Long menus** show an arrow where more rows follow.
+- **Screen readers** say which shape is selected and which pane opens.
+- **The AppImage for Linux** can be updated with AppImageUpdate, starting with 0.3.1.
+
+### Files of other programs {#v0-3-1-files-of-other-programs}
+
+- **`.vsdx` files.** Other programs show the rules and the issues of Check Diagram. They also recognize a flowchart with lanes. Open and save a drawing of an earlier version once for this.
+- **Masters.** When you change a master, its shapes take over text sizes, outlines and Shape Data.
+- **`.odg` files you open.** Line ends, dashes, lists and the shaded sides of cubes look as in LibreOffice. Words that LibreOffice keeps on one line stay on one line.
+- **`.odg` files you save.** LibreOffice shows arcs in groups, half-transparent words and changed shadows as DiaCraft does. A right-angle connector keeps the route that you gave it.
+- **`.odg` saves.** Many saves that were refused now work. When DiaCraft refuses a save, it says in plain words what to do.
+- **Flat `.fodg` files** keep properties, headers, footers, shape data sets, linked data and rules.
+- **.drawio files you open.** Ten more shapes keep their outline, such as the cloud and the lifeline (contributed by foah, [pull request 115](https://github.com/intergrado/diacraft/pull/115)). Wide arrows and double lines are drawn, and follow their shapes. BPMN events, tasks and gateways keep their kind.
+- **.drawio files you save.** Library shapes keep their settings. A connector does not get more points with each save. A page prints on its own paper.
+- **Excalidraw scenes** open also when a value is empty or a reference is not complete. A card says what was left out.
+- **Older XML drawings** that give no page size open at the size of a new page (contributed by Djelli96, [pull request 54](https://github.com/intergrado/diacraft/pull/54)).
+- **DOT and GraphML.** A DOT group that is written in several places keeps its look. A GraphML hyperedge with two ends points the right way (contributed by Djelli96, pull requests [131](https://github.com/intergrado/diacraft/pull/131) and [133](https://github.com/intergrado/diacraft/pull/133)).
+- **SVG pictures** that you turn into shapes keep the colors of their gradients (contributed by Djelli96, pull requests [122](https://github.com/intergrado/diacraft/pull/122) and [125](https://github.com/intergrado/diacraft/pull/125)).
+
+### Other fixes {#v0-3-1-other-fixes}
+
+- **Themes** color more: cubes, ribbons, containers, callouts, flowcharts with lanes, pools, the cards of organization charts and the lines of electrical symbols. Technical symbols and icons keep square corners. Names on UML and BPMN shapes take the font of the theme.
+- **Signs and map marks** look the same under every theme.
+- **Timelines.** Milestones and intervals move with their timeline. When you drag one, it takes the date of its new place. You can choose the form of the dates.
+- **Gantt charts.** A duration that you type moves the finish.
+- **Dates** in fields, calendars and charts are in your own time zone.
+- **Lines.** Arrowheads are at the two ends of a line, not at a gap. A label that you moved on a curved connector stays there.
+- **Line patterns** keep whole marks at ends and corners. The dash list shows how the patterns differ.
+- **Routes.** A connector leaves a connection point outward and not through the shape. Re-Layout Page keeps a connector on its connection point. You can flip a glued connector.
+- **Shadows.** The shadow of a dashed line is dashed. A see-through shadow has one shade.
+- **Lists.** The rows of a list box, a menu or a tree turn and flip with it.
+- **Trim** keeps both copies where two lines run along each other.
+- **Locks.** Replace does not change locked text. A shape that is locked against moving stays on its page.
+- **Groups.** A shape set to Reposition only keeps its size when you resize its group.
+- **Dropped shapes** show their date, size or number at once, for example the Title/Date card.
+- **Check Diagram** no longer says that a pool overlaps its own lanes.
+- **Metafile pictures** show more bitmaps, colored boxes and soft shading.
+- **Formulas.** The name of a page in a formula follows when you rename the page. `RAD` works for very large numbers. Formulas stay with their shape when you change the shape (contributed by Djelli96, pull requests [130](https://github.com/intergrado/diacraft/pull/130), [136](https://github.com/intergrado/diacraft/pull/136) and [138](https://github.com/intergrado/diacraft/pull/138)).
+- **Optional hyphens** show only where a line breaks at them (contributed by Djelli96, [pull request 128](https://github.com/intergrado/diacraft/pull/128)).
+- **Help search** in Turkish and Azerbaijani finds the dotted I in both spellings (contributed by Djelli96, [pull request 132](https://github.com/intergrado/diacraft/pull/132)).
+- **File names in the browser.** A file with a long name keeps its type (contributed by Djelli96, pull requests [123](https://github.com/intergrado/diacraft/pull/123), [124](https://github.com/intergrado/diacraft/pull/124), [127](https://github.com/intergrado/diacraft/pull/127) and [137](https://github.com/intergrado/diacraft/pull/137)).
+- **Faults in the browser.** If the program stops, a card says so and offers Reload.
+- **Speed.** Moving a shape on a page of 5,000 BPMN tasks takes less than half a second. Before, it took several seconds.
+
+### For programs {#v0-3-1-for-programs}
+
+- **A picture of a page.** The MCP tool `page_picture` gives an agent a page as an image ([issue 108](https://github.com/intergrado/diacraft/issues/108)). It needs no window.
+- **Several drawings.** A request can name an open drawing by its number. `window.openDrawing` opens a tab. `file.new` and `file.open` still replace the drawing in front.
+- **Export.** `file.export` writes the new picture types and the PDF with all their choices.
+- **BPMN.** `bpmn.graph` tells what process a page holds. `simulation.run` runs it.
+- **The command line** has three more commands: `simulate`, `document` and `stencil-sheet`. `export` writes the new picture types with their choices, and a PDF of all pages or of some.
+- **Undo.** `edit.undo` and `edit.redo` take `steps`, and `edit.history` names the steps.
+- **Templates.** `convert` recognizes an OpenDocument template when it writes a picture (contributed by Djelli96, [pull request 126](https://github.com/intergrado/diacraft/pull/126)).
+- **Refusals.** `shape.set_text` does not change locked text.
+- **Rule names.** Two rules of the Flowchart Rule Set have new names: `UngluedConnector` and `TerminatorInMiddle`.
+
+### Known issues {#v0-3-1-known-issues}
+
+- **BPMN in `.odg` files.** An `.odg` file holds about 1,900 BPMN tasks. Save a larger drawing as `.vsdx`.
+- **Large drawings.** From about 58,000 plain shapes, a drawing can be saved as `.vsdx` but not as `.diacraft`. Some drawings of about 12,000 shapes or more cannot be saved as `.odg`.
+- **Older drawings.** Shapes that are already in a drawing stay as they were. When you drop the same shape again, the new one is added beside it. Choose the theme again to color older cubes, containers and lanes.
+- **Simulation** knows no shifts, holidays or priorities. It cannot run some shapes, such as tasks with several instances. The check names them.
+- **BPMN files** hold only BPMN shapes. XPDL files open but cannot be saved.
+- **Mermaid.** DiaCraft does not draw the boxes and highlights of a sequence diagram, or the notes and styles of a class diagram.
+- **Editing masters and stencils.** The controls for it in the Shapes window are grayed. Use the command line or the MCP server. The window for it is planned for 0.3.2.
+- **`.odg` files in LibreOffice.** Every page has the size of the first page. The words of a line run along the line. Some connectors take another route.
+- **`.odg` files in other programs.** Words whose color or size comes from a formula can look plain. In rare cases DiaCraft cannot write the colors, lines and fonts of a theme. The save says so.
+- **`.odg` saves.** DiaCraft refuses to save a copy of a form control. Save the drawing as `.diacraft`.
+- **Dense garden beds as `.odg`.** Use a `.diacraft` file for more than about 500 plants of the most detailed crop.
+- **.drawio files.** A right-angle connector with an automatic bend does not follow its shapes there. Most library shapes open as rectangles, and are saved as they were.
+- **Words in .drawio files.** Where the picture and the words of a label overlap, the picture covers the words.
+- **Older objects in files.** An object that you deleted in an earlier version can still be in the file. A program can remove it with `document.remove_unshown_objects`.
+- **Copy and paste between versions.** Shapes do not paste between 0.3.1 and an earlier DiaCraft. Use a file.
+- **Excalidraw scenes.** A scene holds one page. If your drawing has more pages, save it as a `.diacraft` file too.
+- **Languages.** The names of stencils and shapes are in English. So are the dates on a timeline.
+- **DiaCraft’s own looks.** Shape effects, bevels, 3-D rotations, the hand-drawn look, and the icon sets and text styles of data graphics may change.
+- **The browser version** writes no Word document and opens no folder of pictures. A dictionary file that you add stays until you close the page. You need a network connection to open a stencil for the first time.
+- **Not tried by hand.** We did not try to double-click a file in Windows Explorer or a Linux file manager while DiaCraft is open. We did not try to update an AppImage.
+- **The package for Intel Macs.** On a Mac with Apple silicon, take the package for Apple silicon. The package for Intel runs there too, but macOS says that it will not open in macOS 28.
+- **Save As on a Mac with VoiceOver.** On macOS 26, Escape in the list of formats can hide the Save panel. Press Escape once more.
+- **Other versions.** Until 1.0.0, DiaCraft does not promise that one version opens the files of another exactly.
 
 ## New in 0.3.0 {#v0-3-0}
 
@@ -149,7 +370,7 @@ The code and the documents are in order, and the libraries are up to date. The w
 
 - **Themes in `.odg`.** In rare cases DiaCraft cannot write a theme’s colors, lines and fonts into an `.odg`. The save tells you so. Other programs may then show older ones or none; DiaCraft shows the drawing as it is. A later theme does not change the shadows of such a file.
 - **Some text formats in `.odg`.** Half-transparent words, and some words whose color or size comes from a formula, look plain in other programs. DiaCraft shows them right. The save tells you so.
-- **Editing masters and stencils.** The controls for it in the Shapes window are greyed. Use the command line or the MCP server. The window for it is planned for 0.3.2.
+- **Editing masters and stencils.** The controls for it in the Shapes window are grayed. Use the command line or the MCP server. The window for it is planned for 0.3.2.
 - **Groups that draw nothing themselves,** such as a 3-D circle or shapes you grouped, are selected by a click anywhere in their selection box. That holds also where a shape behind them is visible. To select that shape, send the group to the back first. We plan to change this in 0.3.1.
 - **Check Diagram** with the DiaCraft Rule Set can list the lanes and phases of a pool as “Overlapping shapes” though nothing is wrong. We plan to mend this in 0.3.1.
 - **Checks in a saved `.vsdx`.** If you check a new drawing with Check Diagram and save it as `.vsdx`, other programs do not show the file’s rules and issues. They are still in the file, and DiaCraft shows them. A `.vsdx` file that came from another program keeps showing its own. We plan to change this in 0.3.1.
@@ -185,7 +406,7 @@ Opens Mermaid, Graphviz DOT, GraphML and BPMN files and the legacy XML drawings,
 ### Files from other programs {#v0-2-8-files-from-other-programs}
 
 - **Mermaid flowcharts.** `.mmd` and `.mermaid` files open, and Mermaid text pastes, as drawings of DiaCraft’s flowchart shapes with glued connectors (contributed by Djelli96, [pull request 51](https://github.com/intergrado/diacraft/pull/51)).
-- **Graphviz DOT.** `.dot` and `.gv` graphs open as editable drawings, with their labels, colours, arrowheads and compass points. A graph with a layout keeps it, and any other is laid out in the direction it asks for (contributed by Djelli96, [pull request 79](https://github.com/intergrado/diacraft/pull/79)).
+- **Graphviz DOT.** `.dot` and `.gv` graphs open as editable drawings, with their labels, colors, arrowheads and compass points. A graph with a layout keeps it, and any other is laid out in the direction it asks for (contributed by Djelli96, [pull request 79](https://github.com/intergrado/diacraft/pull/79)).
 - **GraphML.** `.graphml` files open with nodes as shapes, groups as containers, edges as connectors glued to their shapes, and data as Shape Data (contributed by Djelli96, [pull request 84](https://github.com/intergrado/diacraft/pull/84)).
 - **BPMN 2.0.** `.bpmn` process models open with a page for each diagram, pools with their lanes, and glued connectors. A model with no diagram is laid out (contributed by Djelli96, [pull request 85](https://github.com/intergrado/diacraft/pull/85)).
 - **Legacy XML drawings.** `.vdx`, `.vsx` and `.vtx` files open as new drawings and stencils, and DiaCraft says what it left out (contributed by Djelli96, [pull request 54](https://github.com/intergrado/diacraft/pull/54)).
@@ -217,7 +438,7 @@ Opens Mermaid, Graphviz DOT, GraphML and BPMN files and the legacy XML drawings,
 - **Distribute.** Home → Arrange → Position has Distribute Horizontally, Distribute Vertically and More Distribute Options…, which space three or more shapes evenly in eight ways. An option adds guides that hold the spacing.
 - **Auto Align and Auto Align & Space** line up connected shapes and space them one gap apart, chain by chain.
 - **Array Shapes and Move Shapes** repeat the selected shapes in rows and columns, or move them or a copy by a distance and an angle.
-- **The pin.** Point at a shape’s rotation handle to see its pin, and drag the pin to change the point the shape turns about. It snaps to the corners, the middles of the sides and the centre.
+- **The pin.** Point at a shape’s rotation handle to see its pin, and drag the pin to change the point the shape turns about. It snaps to the corners, the middles of the sides and the center.
 - **Snapping.** Shapes snap to extension lines, isometric angle lines and more targets, and each snap strength sets how far its kind reaches. Inside a container, the dynamic grid lines shapes up with its margins and middles, and a connection point snaps to a guide and stays on it.
 - **Live previews.** Rest the pointer on Align, Distribute, Auto Align, Auto Space, Quick Styles, Container, Callout or Re-Layout Page to see the result on the page before you choose.
 - **Update Alignment Box** fits the box of a shape or a group to what it draws, without moving anything.
@@ -260,12 +481,12 @@ Opens Mermaid, Graphviz DOT, GraphML and BPMN files and the legacy XML drawings,
 - **Numbers and pictures.** `CEILING`, `FLOOR` and `TRUNC` give the right whole number for very large values. A PNG of a page on white paper has no pale last row or column.
 - **Undo names.** The Undo list names Define Shape Data, Group, Apply Background, Lay Out Shapes, Apply Theme to Page and Size & Position 2-D as the ribbon does.
 - **Spelling.** A shape with a long text and many misspelled words no longer slows the window while you type. A spelling check that fails, or a dictionary change that cannot be saved, says so.
-- **File choosers.** A file chooser that fails says so, in place of looking as if you cancelled. This holds in Open, Save, Export, Print, Insert Picture, Insert Link, Compare Drawings and Reports, and for stencil and dictionary files.
+- **File choosers.** A file chooser that fails says so, in place of looking as if you canceled. This holds in Open, Save, Export, Print, Insert Picture, Insert Link, Compare Drawings and Reports, and for stencil and dictionary files.
 - **Dialogs and panes.** A refused field in Define Shape Data keeps the dialog and what you typed. Page Setup’s custom size follows the orientation of its boxes. In Refresh Conflicts, Delete All Listed Shapes and Keep All Listed Shapes act only on the shapes listed.
 
 ### Known issues {#v0-2-8-known-issues}
 
-- **No window for masters and stencils yet.** Their controls in the Shapes window are greyed: use the command line or the MCP server. The window is planned for 0.3.2.
+- **No window for masters and stencils yet.** Their controls in the Shapes window are grayed: use the command line or the MCP server. The window is planned for 0.3.2.
 - **Languages.** The rest of the window, the help and the command line stay English. Spanish of most American regions is checked with one Latin American dictionary, and Austrian German with German.
 - **Dictionaries in the browser.** A dictionary file you add lasts for the visit.
 - **Excalidraw scenes.** A scene holds one page. Save the drawing as a `.diacraft` file too when it has more.
@@ -275,121 +496,3 @@ Opens Mermaid, Graphviz DOT, GraphML and BPMN files and the legacy XML drawings,
 - **Link rules from 0.2.7.** A Never or Always link replace rule set in DiaCraft 0.2.7 has to be chosen once more.
 - **Touch and pen.** Touch was tried by hand only in the browser version on a phone, where dragging and placing shapes worked. The desktop app’s touch and pen were not tried on a touch screen for this release.
 - **Save As on a Mac with an accessibility tool.** If you open the Save As format list with VoiceOver or another accessibility tool and press Escape, the Save panel can disappear while it is still open. Press Escape once more to get DiaCraft back.
-
-## New in 0.2.7 {#v0-2-7}
-
-Brings data into drawings. Import a text file or a workbook and see its rows in the External Data window. Link them to shapes, refresh them, and show them with data graphics of your own.
-
-Adds shape effects and bevels, theme effects and colours of your own, a hand-drawn look, and a Help pane with F1 help, ScreenTips, KeyTips and a search box. It also adds recovery copies of unsaved drawings, printed headers and footers, document properties, Check Diagram, Compare Drawings and Save as Web Page.
-
-Edit Points, guide points, Rotate Diagram and four new cross-functional flowcharts come too. .drawio library shapes open as DiaCraft’s own, and the browser version fetches its stencils when you open them.
-
-### Data in your drawings {#v0-2-7-data-in-your-drawings}
-
-- **Import.** Data → Quick Import brings a text file (`.csv`, `.tsv`, `.txt`) or a workbook (`.xlsx`, `.xlsm`) into the drawing as a data set. It links the rows to the shapes whose text matches. Custom Import chooses the sheet or a range, the columns, the rows and the key, and marks the key it suggests “(Recommended)”.
-- **Files it reads.** Files in the Windows Western encoding, short lines, dates and formulas that were never calculated are read too. Blank or repeated headings get names of their own, and the file box offers the files you imported before.
-- **The External Data window.** Data → External Data Window shows each data set’s rows on a tab, below the drawing or at the right, with a mark on linked rows. Click a heading to arrange the rows. Set the columns’ names, order, widths and types, and manage the data sets from the right-click menus.
-- **Data sets and linked shapes.** With no data, the window offers Quick Link Data to Shapes. Rename lets you type a new name in the tab, and Linked Shapes names each shape and its page. Show Linked Row finds a shape’s row in each data set it is linked to.
-- **Link.** Link Data links rows to shapes by their text, name or a Shape Data field, and Unlink from Row takes a link away. Drag rows onto a shape to link them, or onto the page to make a linked shape for each, with a data graphic of a flag and a progress bar.
-- **Linked shapes and refresh.** A shape you link gets the data graphic of a shape already linked to the same row. Refresh All reads the files again and updates the linked shapes, keeping what you typed. Configure Refresh sets the key and how often, and a pane settles shapes whose row went away.
-- **Data graphics of your own.** Show a field as a text callout, a data bar, an icon set or a colour by value. Use the Data Graphics gallery, Data Graphic Fields, Edit Item and the Create New and Edit Data Graphic dialogs. All 24 text styles, 13 data bar styles and 18 icon sets draw.
-- **Placing data graphics.** Position offers six ready-made places, and Insert Legend explains the page’s data graphics. They sit on a layer of their own, and Ungroup takes apart a group that you gave a data graphic.
-- **Saved with the drawing.** `.vsdx`, `.diacraft` and `.odg` files keep the data sets, the links and the data graphics. A drawing with data graphics saved as `.vsdx` opens whole in other programs: its shapes, bars, callouts, icons and borders. DiaCraft reads the external data of a `.vsdx` file without contacting its source.
-- **Shape data.** Shape Data Sets… gives a named set of fields to many shapes at once, and stops with a message when a shape is protected against it. When a shape uses the same row name for a field with another label, it keeps its own field and value, and gets the set’s field as well.
-- **Define Shape Data.** The dialog follows the field’s type, shows its formats as examples and lists every language. Run in developer mode (File → Options → Advanced) adds Name, Sort key and Move Up and Down. The Shape Data window has a calendar for dates.
-
-### Cross-functional flowcharts {#v0-2-7-cross-functional-flowcharts}
-
-- **Four ways to start.** File → New → Cross-Functional Flowchart offers lanes and phases ready to name, and Horizontal, Shared Process and Vertical flowcharts with a sample.
-- **Right to left.** On the Cross-Functional Flowchart tab, Direction → Right to Left mirrors a flowchart or a BPMN pool. It mirrors lane titles, phases and shapes, and the routing direction when the lanes lie across the page. A side title, or a pool’s name strip, moves to the right with the frame.
-- **Pages, menus and pools.** Page gives the new page the same lanes and one phase. Shift+F10 and the Menu key open the right-click menu, where a lane has Insert ‘Swimlane’ Before and After. Deleting a BPMN pool’s frame removes the pool even when something in it is locked, and keeps the locked lanes.
-
-### .drawio diagrams {#v0-2-7-draw-io-diagrams}
-
-- **Library shapes.** .drawio’s flowchart, basic, block arrow, BPMN, C4, cloud and Kubernetes shapes open as DiaCraft’s own shapes, with the file’s colours and text. They are saved back as the same .drawio shapes. The older Or and Summing Function shapes open with their own pictures.
-- **Flowchart annotations.** They open as Text Annotations, also when they are turned. They are saved with the same direction and with their note on its side of the bracket ([Issue 32](https://github.com/intergrado/diacraft/issues/32)).
-- **Saving.** Shapes that take their look from the theme are saved with their colours, lines, shadows and gradients, where 0.2.6 wrote them blank. One-dimensional groups keep their look, a connector’s extra labels stay attached to it, and a diagram you open and save gains no data fields.
-- **Connector labels.** A label turned within 3 degrees of its connector is laid along it and follows it ([Issue 21](https://github.com/intergrado/diacraft/issues/21)). A flipped shape keeps its label where the file puts it. A label stays where it was, or where you drag it, when the connector is routed again.
-
-### Groups and comments {#v0-2-7-groups-and-comments}
-
-- **Groups.** Add to Group and Remove from Group work, and the group you select first takes the others. Group works on a single shape, also one inside a group, and Ctrl+G groups too. Convert to Group turns plain shapes into groups, and a drawing from an `.odg` file saves after Group, Ungroup, Add to Group and Remove from Group.
-- **The Comments pane.** Review → Comments Pane has Reveal Tags for the markers. Filter by lists All, Page, Recent, Collapsed, Expanded and each author, comments are listed page by page, and a card has Expand Comment.
-
-### Recovery, properties and printing {#v0-2-7-recovery-properties-and-printing}
-
-- **Recovery copies.** The desktop app keeps copies of drawings with unsaved changes, every 10 minutes at first (File → Options → Save), and offers them again after an unexpected close. Saving a drawing, or closing it without saving, removes its copy (contributed by Djelli96, [pull request 83](https://github.com/intergrado/diacraft/pull/83)).
-- **Properties.** File → Info shows and edits a drawing’s title, author and other summary fields. Custom Properties… adds properties of text, number, date and yes or no kinds, kept in `.vsdx` and `.odg` files (contributed by Djelli96, [pull request 82](https://github.com/intergrado/diacraft/pull/82)).
-- **Headers and footers.** File → Print → Edit Header & Footer prints text at the top and bottom of every sheet. Its fields give the sheet number, the page and file names, the date and the time (contributed by Djelli96, [pull request 81](https://github.com/intergrado/diacraft/pull/81)).
-- **Saving in the browser.** Your drawing stays open until the browser confirms the save, which gives up after 30 seconds so that you can save again (contributed by Djelli96, [pull request 87](https://github.com/intergrado/diacraft/pull/87)). If you answer the browser’s question about the file after that, the file stays as it was, so an older drawing cannot replace a newer one.
-
-### Effects, themes and a hand-drawn look {#v0-2-7-effects-themes-and-a-hand-drawn-look}
-
-- **Shape effects.** Home → Effects and the Format Shape pane set reflection, glow, soft edges, bevel and 3-D rotation. DiaCraft draws them on the page, in PNG, SVG and PDF files and in print.
-- **Bevels and 3-D rotation.** Bevels of ten kinds are lit by the lighting and material you choose, and 3-D rotations draw as solids in a parallel, oblique or perspective view. The Format Painter copies every effect, keeps what comes from the theme linked to it, and leaves a hand-drawn shape its own wobble.
-- **Theme effects and colours.** Design → Variants has Effects, Connectors and Embellishment, with twelve new schemes, and a theme’s effects reach every shape that follows it. Create New Theme Colors… makes colour sets of your own. Allow Themes and Remove Theme work.
-- **Hand-drawn look.** A shape with its sketch on is drawn as if by hand on the page, in exports and in print. Sketch Paper is a new background, and the desktop app carries Caveat, a handwriting font.
-
-### Help and the keyboard {#v0-2-7-help-and-the-keyboard}
-
-- **The Help pane.** Help, or F1, opens topics beside your drawing, offline in the desktop app ([Issue 29](https://github.com/intergrado/diacraft/issues/29)). F1 opens the help of where you are, and every dialog has a help button. The same topics are on the website’s [help pages](https://diacraft.dev/help/).
-- **The Help tab.** Help, Contact Support, Feedback, Show Training, What’s New and About DiaCraft. Feedback opens a new issue on the public repository with your version filled in; DiaCraft sends nothing itself. File → New → Sample Diagrams has five example drawings.
-- **ScreenTips, search and KeyTips.** ScreenTips say what a control does, its key and why it is greyed. Alt+Q (Option+Command+F on a Mac) searches commands and help from the title bar. Alt or F10 shows KeyTips on Windows and Linux, Alt+Period in the browser; on a Mac, turn them on in File → Options → Advanced. Ctrl+F1 folds the ribbon.
-- **Ribbon tabs in your language.** The tab names and four ribbon controls can read in Danish, French, German, Italian, Spanish or Swedish. Set `display_language` in the settings file (contributed by Djelli96, [pull request 42](https://github.com/intergrado/diacraft/pull/42) and [pull request 43](https://github.com/intergrado/diacraft/pull/43)). The About panel links to the public repository (contributed by Djelli96, [pull request 48](https://github.com/intergrado/diacraft/pull/48)).
-
-### Review, reports and exports {#v0-2-7-review-reports-and-exports}
-
-- **Check Diagram** checks a drawing against rule sets and lists the issues in the Issues pane, with fixes. **Compare Drawings** lists what changed between two drawings, also on the command line.
-- **Reports and exports.** Shape Reports can write a CSV file, and the new Inventory report counts shapes by master ([Issue 40](https://github.com/intergrado/diacraft/issues/40)). Save as Web Page writes a drawing as one web page, and Copy Page as Picture on a page tab’s menu copies a whole page.
-- **Formatted words.** Copied words of a shape’s text keep their font and formatting in other programs, and Home → Copy and Cut work on selected words while you edit.
-
-### Drawing and editing {#v0-2-7-drawing-and-editing}
-
-- **Lines you draw.** The Line, Arc and Freeform tools and a Pencil stroke draw lines with two ends that you can drag and glue to connection points, also with Alt held. A connector glued to two whole shapes takes one bend when they stand on a slant.
-- **Edit Points.** With the Pencil, drag, add and delete a shape’s vertices and bend its segments, with the mouse or the keyboard.
-- **Guide points and Rotate Diagram.** Drag a guide point from the rulers’ corner for shapes to snap to, and select every guide at once with Select by Type. Rotate Diagram and Flip Diagram turn a connected diagram, keep the gaps between its shapes and keep every connector glued.
-- **Text.** Vertical Text Box works, and Change Case reads Normal, All Caps, Capitalize Each Word and Small Caps.
-- **Pages with the pointer.** Drag shapes onto another page’s tab to move them there, or hold Ctrl to copy them (contributed by Djelli96, [pull request 77](https://github.com/intergrado/diacraft/pull/77)). Hold Ctrl and drag a page’s edge or corner to resize it (contributed by Djelli96, [pull request 78](https://github.com/intergrado/diacraft/pull/78)).
-- **ScreenTips and the grid.** Insert → ScreenTip gives a shape a tip that shows under the pointer and is not printed (contributed by Djelli96, [pull request 76](https://github.com/intergrado/diacraft/pull/76)). The drawing area’s right-click menu has a Grid submenu (contributed by Djelli96, [pull request 86](https://github.com/intergrado/diacraft/pull/86)).
-- **Pages.** A new page shows at once and takes the size, scale, units and background page of the page you were on. Insert on a page tab puts the page after that tab, and a copy is named like a new page.
-- **Page sizes in the page’s unit.** Page Setup reads a custom page size in the page’s measurement unit, so 250 on an A4 drawing is 250 mm and not 250 inches. It takes a unit you type, such as 10 in or 25 cm.
-- **Layers, links and the status bar.** New Layer is a dialog, and the Hyperlinks dialog can browse to a page or a shape. The status bar shows the language, a line’s length and a shape’s angle.
-
-### Shapes and stencils {#v0-2-7-shapes-and-stencils}
-
-- **Find shapes by subject.** The Shapes window’s search lists results by stencil, A to Z, in place of the stencil list. It finds the built-in shapes by what their stencil is about, such as `plumbing`, `valve` or `flower`, without opening it ([Issue 40](https://github.com/intergrado/diacraft/issues/40)).
-- **More Shapes and templates.** More Shapes stays open while you choose, also from the minimised Shapes window, where its rows no longer shift. You can copy a shape from the Shapes window, and each template shows a picture of its own. File → New has a box that searches the templates (contributed by Djelli96, [pull request 75](https://github.com/intergrado/diacraft/pull/75)).
-- **Stencils on demand.** The browser version holds Basic Shapes and Basic Flowchart Shapes, and fetches each other stencil from its own site the first time you open it. The web download holds them in `stencils/`. The desktop downloads read their stencil files when you first use one.
-- **UML, BPMN and Crow’s Foot.** UML actors are stick figures, names sit in their headings, Alternative fragments have two operands and Deployment and Component shapes show their keyword line. A BPMN Task becomes a collapsed sub-process from Activity Type. Crow’s Foot entities are lists of attribute shapes.
-- **Masters.** Valves, process equipment, pipelines and instruments drop with empty fields; equipment, pipelines and instruments take numbered tags, and valves keep the tag of their stencil. The Valve, Equipment, Pipeline and Instrument lists have columns of their own ([Issue 40](https://github.com/intergrado/diacraft/issues/40)). One-dimensional masters drop at their catalogued sizes.
-
-### Files, pictures and fonts {#v0-2-7-files-pictures-and-fonts}
-
-- **Scene JSON drawings.** `.excalidraw` and scene `.json` files open as new drawings of editable shapes, close to how they were drawn. This came from [pull request 33](https://github.com/intergrado/diacraft/pull/33), contributed by Asàd Al-Badi.
-- **OpenDocument.** 3-D shapes from other programs open with their depth, turn, light and material. A bevel or 3-D rotation is written as an extrusion, and shadows and gradients are kept as you see them.
-- **Pictures and fonts.** 32-bit BMP pictures keep their transparency ([Issue 38](https://github.com/intergrado/diacraft/issues/38)). Text with no font set is drawn in DiaCraft’s default font, so labels no longer wrap ([Issue 39](https://github.com/intergrado/diacraft/issues/39)). Liberation fonts stand in for Arial, Times New Roman and Courier New, and text falls back past a system’s last-resort font ([Issue 20](https://github.com/intergrado/diacraft/issues/20)).
-
-### Fixes {#v0-2-7-fixes}
-
-- **Drawings from other programs.** A page that holds deleted master members takes new shapes again. Values a `.vsdx` file keeps only as cell text show, and a save keeps the cells in their order. Old `.vsd`, `.vss` and `.vst` files are refused with a whole sentence.
-- **Editing.** Undo of a Delete or a Cut selects again what was selected. Undo names a drawn line Add 1-D Shape, a rectangle Add Rectangle, and a page by how you added it.
-- **Formulas and the ShapeSheet.** A save records its time for `DOCLASTSAVE()` and date fields. In the ShapeSheet, Delete clears a cell, and the sketch changes are percentages. The BOUND function no longer loops on a value that is not a number.
-- **Data, formulas and the command line.** Formatted blank cells of a worksheet no longer count as data, and a power such as `3 IN^1e2` is read whole. The command line and the MCP server handle unusual line ends (contributed by Djelli96, [pull request 87](https://github.com/intergrado/diacraft/pull/87)).
-- **Dimensions and fields.** Dimension and measure lines show the new length as soon as a shape they are glued to moves or changes size. So does any other field that reads a value the edit changed.
-- **Crafted files.** Opening or saving some crafted `.odg`, `.vsdx` and .drawio files, and the Refresh Conflicts list, are now bounded in time and memory.
-- **Accessibility and size.** On Linux, DiaCraft’s window has a name for screen readers. The browser version is a smaller download.
-
-### Known issues {#v0-2-7-known-issues}
-
-- **DiaCraft’s own looks.** Shape effects, bevels, 3-D rotations, the hand-drawn look, and the icon sets and text styles of data graphics are drawn by DiaCraft’s own rules, and may change. An EMF picture shows no glow, soft edges, reflection or inner shadow.
-- **No hand-drawn button yet.** Turn the sketch on in the ShapeSheet or with a command.
-- **Data in `.vsdx` files.** Data graphics and data links are saved with a few formulas and connection details of DiaCraft’s own; another program may not show them in every detail.
-- **Stencils in the browser.** The first time you open a stencil other than the two built in needs a network connection.
-- **Lines you draw.** Their ends glue only to connection points.
-- **Ribbon languages.** The rest of the window stays English, and the language is set in the settings file, not yet in File → Options.
-- **Recovery copies.** The browser version writes none.
-- **Matched icons.** .drawio cloud and Kubernetes icons are matched to DiaCraft’s shapes by name; a few may open as a related shape.
-- **Large BPMN diagrams from .drawio.** A .drawio file with about 4,000 to 5,000 BPMN shapes is refused with a message, where 0.2.6 opened it with plain boxes.
-- **EMF copies.** How another program places the text of an EMF copy made by this version, after it ungroups the picture, is not checked yet.
-- **Save As on a Mac with an accessibility tool.** Open the Save As format list with VoiceOver or another accessibility tool and press Escape: the Save panel can disappear while it is still open, and DiaCraft does not respond. Press Escape once more to get DiaCraft back.
-- **Drawings from earlier versions.** DiaCraft no longer reads what only older DiaCraft builds wrote, such as files of builds before 0.2.0. Files of other programs are not affected.

@@ -75,6 +75,31 @@ fn a_filter_the_check_cannot_read_fails_with_its_line() {
 }
 
 #[test]
+fn a_term_that_names_a_part_of_a_sweep_cut_by_the_macro_passes() {
+    // The macro of `testkit-base` makes a test for each part and one for the cover, in a module of the sweep's name, in the module that calls it.
+    let calls =
+        "mod deep {\n    diacraft_testkit_base::in_parts!(walks: part_1, part_2);\n}\nin_parts!(\n    chains:\n        first,\n        second,\n);\n";
+    let files = [
+        (
+            ".config/nextest.toml",
+            "[profile.default]\nretries = 0\n\n[[profile.default.overrides]]\nfilter = '''\n\
+          test(=deep::walks::part_1) | test(=deep::walks::part_2) | test(=deep::walks::the_parts_hold_every_case_once) |\n\
+          test(/^deep::walks::/) | test(=chains::second) |\ntest(=deep::walks::part_3) |\ntest(=walks::part_1) |\ntest(=chains::part_1)\n'''\ntest-group = \"g\"\n",
+        ),
+        ("crates/a/Cargo.toml", "[package]\nname = \"a-kit\"\n"),
+        ("crates/a/src/lib.rs", calls),
+    ];
+    let tree = Tree::new("parts", &files);
+    let found = check(tree.root(), &tree.repo()).unwrap();
+    let expected = [
+        ".config/nextest.toml:8: `test(=deep::walks::part_3)` matches no test of the tree",
+        ".config/nextest.toml:9: `test(=walks::part_1)` matches no test of the tree",
+        ".config/nextest.toml:10: `test(=chains::part_1)` matches no test of the tree",
+    ];
+    assert_eq!(found, expected);
+}
+
+#[test]
 fn a_tree_without_the_configuration_has_no_term_to_match() {
     let tree = Tree::new("unconfigured", &[("crates/a/Cargo.toml", "[package]\nname = \"a-kit\"\n"), ("crates/a/src/lib.rs", "")]);
     assert_eq!(check(tree.root(), &tree.repo()), Ok(Vec::new()));

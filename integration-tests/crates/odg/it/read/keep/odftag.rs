@@ -206,5 +206,5 @@ fn a_shape_that_keeps_nothing_has_no_kept_markup() {
     let shape = doc.pages.get(0).unwrap().shapes.get(0).unwrap();
     let odf = &shape.ext.get().expect("the element it was read from").odf;
     assert!(odf.kept.raw.is_empty() && odf.kept.kept.is_empty() && odf.style_name.is_none() && odf.units.is_empty());
-    assert_eq!(odf.held.len(), 2, "the ends and the element");
+    assert_eq!(odf.held.len(), 3, "the ends, the element and that the file named no cap for the line");
 }

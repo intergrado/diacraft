@@ -15,10 +15,12 @@ mod direction;
 mod indent;
 mod reader;
 mod run_props;
+mod typed;
 mod unsaved_budget;
 mod v_align;
 
 pub use direction::Direction;
+pub use typed::typed_look;
 
 pub use indent::Indent;
 
@@ -39,7 +41,7 @@ use std::sync::Arc;
 
 use diacraft_calc::{Budget, EvalCtx, EvalOptions, OperandMode};
 
-use diacraft_doc::{CellAddr, Document, Resolver, RowKey, ShapeRef, SheetRef, Text, TextPart};
+use diacraft_doc::{CellAddr, Document, Resolver, RowKey, ShapeRef, SheetRef, Text, TextPart, first_rows};
 use diacraft_fonts::FontDb;
 use diacraft_render::limits::MAX_THEME_STEPS_PER_SHAPE;
 use diacraft_render::with_face_reader;
@@ -47,11 +49,14 @@ use diacraft_render::with_face_reader;
 use super::effects::{GradientLook, ShadowLook, fx_look};
 use super::face::{Faces, query_fonts};
 use super::fx_read::{EffectLooks, effect_looks};
+use super::own_figure::figure_below;
 use super::runs::{Kind, paragraph_rows, rows_in_range, rows_when_empty};
-use super::sketch::{SketchHeld, SketchLook};
+use super::settings::Position;
+use super::sketch::{SketchHeld, SketchLook, held_of, sketch_of};
 use super::text::{check_range, single, total_chars};
 use super::theme_link::{ThemeLink, ThemedEffect, link_of};
 use super::{Rgb, holds_words_with, leaf_below};
+use crate::draw::worked::Worked;
 use crate::draw::{Problem, shown_parts};
 
 /// The steps `calc` may spend on the formulas of the themed cells of one reading, which may be of every shape of a drawing (an `.odg` save) and has no clock: as many as a frame has for one shape. The
@@ -91,8 +96,11 @@ pub struct ShapeLook {
     pub size: f64,
     pub bold: bool,
     pub italic: bool,
+    /// The single line under the first run, and the single line through it: a double line is told by the two below, and never both of a pair.
     pub underline: bool,
     pub strike: bool,
+    pub double_underline: bool,
+    pub double_strike: bool,
     pub color: Rgb,
     pub align: Align,
     pub valign: VAlign,
@@ -104,6 +112,8 @@ pub struct ShapeLook {
     pub case: Case,
     /// The first paragraph's reading direction (`Flags`).
     pub direction: Direction,
+    /// Where the first run sits against the baseline (`Pos`).
+    pub position: Position,
     /// Whether the text runs down the block (`TextDirection` 1).
     pub vertical: bool,
     /// The fill's and line's transparency, patterns, gradients and the shadow.
@@ -161,6 +171,16 @@ struct Words<'a> {
     para: &'a ParaProps,
 }
 
+/// The shapes a look is read of, all of them the shape itself when it has no members.
+struct Places<'a> {
+    /// The shape named: its effects beside the shadow.
+    own: &'a ShapeRef,
+    /// The figure whose fill, line and shadow a format of the shape changes: the group's own, or its first member's.
+    figure: &'a ShapeRef,
+    /// The first shape with no members: its sketch.
+    leaf: &'a ShapeRef,
+}
+
 /// Which of the properties a range shows differ between the runs (or paragraphs) it touches. A property that differs has no one value to show.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Mixed {
@@ -169,12 +189,15 @@ pub struct Mixed {
     pub bold: bool,
     pub italic: bool,
     pub underline: bool,
+    pub double_underline: bool,
     pub strike: bool,
+    pub double_strike: bool,
     pub color: bool,
     pub align: bool,
     pub bullet: bool,
     pub case: bool,
     pub direction: bool,
+    pub position: bool,
 }
 
 /// A shape's formatting over a range of its characters: [`ShapeLook`] with the character properties of the **first** run the range touches, and
@@ -186,8 +209,8 @@ pub struct RangeLook {
 }
 
 impl Mixed {
-    /// The names of the mixed properties, in the order of the reply: `font`, `size`, `bold`, `italic`, `underline`, `strike`, `color`, `align`, `bullet`,
-    /// `case`, `direction`.
+    /// The names of the mixed properties, in the order of the reply: `font`, `size`, `bold`, `italic`, `underline`, `double_underline`, `strike`,
+    /// `double_strike`, `color`, `align`, `bullet`, `case`, `direction`, `position`.
     pub fn names(self) -> Vec<&'static str> {
         let all = [
             ("font", self.font),
@@ -195,19 +218,36 @@ impl Mixed {
             ("bold", self.bold),
             ("italic", self.italic),
             ("underline", self.underline),
+            ("double_underline", self.double_underline),
             ("strike", self.strike),
+            ("double_strike", self.double_strike),
             ("color", self.color),
             ("align", self.align),
             ("bullet", self.bullet),
             ("case", self.case),
             ("direction", self.direction),
+            ("position", self.position),
         ];
         all.into_iter().filter_map(|(name, mixed)| mixed.then_some(name)).collect()
     }
 
     /// Whether every property of a run is mixed already: no row read after this can change the answer.
     fn all_of_a_run(self) -> bool {
-        self.font && self.size && self.bold && self.italic && self.underline && self.strike && self.color && self.case
+        [
+            self.font,
+            self.size,
+            self.bold,
+            self.italic,
+            self.underline,
+            self.double_underline,
+            self.strike,
+            self.double_strike,
+            self.color,
+            self.case,
+            self.position,
+        ]
+        .into_iter()
+        .all(|mixed| mixed)
     }
 }
 
@@ -233,14 +273,8 @@ pub(crate) fn text_of(res: &Resolver<'_>, at: &ShapeRef) -> Option<Arc<Text>> {
     }
 }
 
-/// The first `Character` and `Paragraph` rows a text uses: those of its first `cp` and `pp` markers, else row 0.
-pub(crate) fn first_rows(text: Option<&Text>) -> (u32, u32) {
-    let first = |pick: fn(&TextPart) -> Option<u32>| text.and_then(|t| t.parts.iter().find_map(pick)).unwrap_or(0);
-    (first(|p| if let TextPart::Cp(ix) = p { Some(*ix) } else { None }), first(|p| if let TextPart::Pp(ix) = p { Some(*ix) } else { None }))
-}
-
-/// The resolved formatting of the shapes `ids` of a page, in the order named: for a group, its first member with no members of its own,
-/// and for the five effects beside the shadow the group itself. Shapes that are not on the page are refused. The font, size, style, colour
+/// The resolved formatting of the shapes `ids` of a page, in the order named: for a group, the figure it draws itself, else its first member's
+/// ([`figure_below`]), and for the five effects beside the shadow the group itself. Shapes that are not on the page are refused. The font, size, style, colour
 /// and alignment are the first run's and paragraph's.
 pub fn look_of(doc: &Document, page: u32, ids: &[u32]) -> Result<Vec<ShapeLook>, Problem> {
     look_of_in(doc, page, ids, &query_fonts())
@@ -250,30 +284,32 @@ pub fn look_of(doc: &Document, page: u32, ids: &[u32]) -> Result<Vec<ShapeLook>,
 pub fn look_of_in(doc: &Document, page: u32, ids: &[u32], fonts: &FontDb) -> Result<Vec<ShapeLook>, Problem> {
     let mut ctx = eval_ctx();
     let reader = Reader::new(doc, &mut ctx);
+    let worked = Worked::new(doc);
     with_face_reader(doc, |names| {
         let named = |at: &ShapeRef, run: u32| names.named_font(at, run);
-        let faces = Faces::new(&named, fonts);
+        let coloured = |at: &ShapeRef, run: u32| names.words_colour(at, run);
+        let faces = Faces::new(&named, &coloured, fonts);
         let mut out = Vec::with_capacity(ids.len());
         // Where each shape named is, in one walk of the page, where a search for each walked the page from its top for each; the first one named that is missing is refused.
         let named = crate::draw::Named::of(doc, page, ids.iter().copied())?;
         for id in ids {
             let top = named.require(*id)?;
-            // A group that shows words of its own answers for its words with its own text, for its look with its first member.
-            let words_at = holds_words_with(&reader.res, &top).then(|| top.clone());
-            let own = top.clone();
-            let at = leaf_below(doc, top);
-            let words_at = words_at.unwrap_or_else(|| at.clone());
+            // A group that shows words of its own answers for its words with its own text, for its look with the figure it draws itself, or its first member's.
+            let leaf = leaf_below(doc, top.clone());
+            let words_at = if holds_words_with(&reader.res, &top) { top.clone() } else { leaf.clone() };
+            let at = figure_below(&worked, top.clone());
             let sheet = SheetRef::Shape(words_at.clone());
             let text = text_of(&reader.res, &words_at);
-            let (run, para) = first_rows(text.as_deref());
+            let (run, para) = text.as_deref().map_or((0, 0), |text| first_rows(&text.parts));
             let words = Words { at: &words_at, run: &run_props(&reader, &faces, &words_at, run), para: &paragraph_props(&reader, &sheet, para) };
-            out.push(look_at(&reader, *id, (&own, &at), page, &words));
+            out.push(look_at(&reader, *id, &Places { own: &top, figure: &at, leaf: &leaf }, page, &words));
         }
         Ok(out)
     })
 }
 
-/// The cells of the `Character` row `run` of a shape, as the renderer reads them. The face is the one the renderer sets the run in.
+/// The cells of the `Character` row `run` of a shape, as the renderer reads them. The face is the one the renderer sets the run in, and the colour the one it draws it in, which for
+/// a group's words on a theme of DiaCraft's may be another than the cell's.
 #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "the style bits are clamped to 0 to 255")]
 pub(super) fn run_props(r: &Reader<'_, '_>, faces: &Faces<'_>, at: &ShapeRef, run: u32) -> RunProps {
     crate::tally::core::row_read(Kind::Run);
@@ -284,8 +320,11 @@ pub(super) fn run_props(r: &Reader<'_, '_>, faces: &Faces<'_>, at: &ShapeRef, ru
         size: r.num(sheet, &in_run("Size"), DEFAULT_SIZE_INCHES) * 72.0,
         style: r.num(sheet, &in_run("Style"), 0.0).clamp(0.0, 255.0) as u32,
         strike: r.num(sheet, &in_run("Strikethru"), 0.0) != 0.0,
-        color: r.colour(sheet, &in_run("Color")).unwrap_or(Rgb(0, 0, 0)),
+        double_underline: r.num(sheet, &in_run("DblUnderline"), 0.0) != 0.0,
+        double_strike: r.num(sheet, &in_run("DoubleStrikethrough"), 0.0) != 0.0,
+        color: faces.colour_of(at, run).or_else(|| r.colour(sheet, &in_run("Color"))).unwrap_or(Rgb(0, 0, 0)),
         case: Case::from_cells(r.num(sheet, &in_run("Case"), 0.0), r.num(sheet, &in_run("Style"), 0.0).clamp(0.0, 255.0) as u32),
+        position: Position::from_cell(r.num(sheet, &in_run("Pos"), 0.0)),
     }
 }
 
@@ -302,10 +341,11 @@ pub(super) fn paragraph_props(r: &Reader<'_, '_>, sheet: &SheetRef, para: u32) -
     }
 }
 
-/// The look of the shape `id`: its cells are read at `at` (a group's first member), its effects beside the shadow at `own`, the shape itself.
+/// The look of the shape `id`, each part of it read where [`Places`] says.
 #[expect(clippy::cast_possible_truncation, reason = "a text direction cell is rounded to a whole number")]
-fn look_at(r: &Reader<'_, '_>, id: u32, (own, at): (&ShapeRef, &ShapeRef), page: u32, words: &Words<'_>) -> ShapeLook {
-    let sheet = SheetRef::Shape(at.clone());
+fn look_at(r: &Reader<'_, '_>, id: u32, places: &Places<'_>, page: u32, words: &Words<'_>) -> ShapeLook {
+    let sheet = SheetRef::Shape(places.figure.clone());
+    let leaf = SheetRef::Shape(places.leaf.clone());
     let direct = CellAddr::direct;
     let number = |name: &str, default: f64| r.num(&sheet, &direct(name), default);
     let text_sheet = SheetRef::Shape(words.at.clone());
@@ -331,8 +371,10 @@ fn look_at(r: &Reader<'_, '_>, id: u32, (own, at): (&ShapeRef, &ShapeRef), page:
         size: run.size,
         bold: run.style & 1 != 0,
         italic: run.style & 2 != 0,
-        underline: run.style & 4 != 0,
-        strike: run.strike,
+        underline: run.single_underline(),
+        strike: run.single_strike(),
+        double_underline: run.double_underline,
+        double_strike: run.double_strike,
         color: run.color,
         align: para.align,
         valign: VAlign::from_cell(text_number("VerticalAlign", 1.0)),
@@ -340,10 +382,13 @@ fn look_at(r: &Reader<'_, '_>, id: u32, (own, at): (&ShapeRef, &ShapeRef), page:
         ind_left: para.ind_left,
         case: run.case,
         direction: para.direction,
+        position: run.position,
         vertical: text_number("TextDirection", 0.0).round() as i64 == 1,
         fx: FxLook {
-            effects: effect_looks(r, own),
-            effect_themes: effect_links(r, &SheetRef::Shape(own.clone()), &sheet),
+            effects: effect_looks(r, places.own),
+            effect_themes: effect_links(r, &SheetRef::Shape(places.own.clone()), &leaf),
+            sketch: sketch_of(r, &leaf),
+            sketch_held: held_of(r, &leaf),
             ..fx_look(r, &sheet, page)
         },
     }
@@ -407,7 +452,8 @@ pub fn look_of_range_in(doc: &Document, page: u32, ids: &[u32], start: usize, en
     let sheet = SheetRef::Shape(at.clone());
     with_face_reader(doc, |names| {
         let named = |shape: &ShapeRef, run: u32| names.named_font(shape, run);
-        let faces = Faces::new(&named, fonts);
+        let coloured = |at: &ShapeRef, run: u32| names.words_colour(at, run);
+        let faces = Faces::new(&named, &coloured, fonts);
         let mut mixed = Mixed::default();
         let mut runs = run_rows.iter();
         let first = run_props(&reader, &faces, &at, runs.next().copied().unwrap_or(0));
@@ -429,7 +475,10 @@ pub fn look_of_range_in(doc: &Document, page: u32, ids: &[u32], start: usize, en
             mixed.direction |= other.direction != para.direction;
         }
         let id = ids.first().copied().unwrap_or(0);
-        Ok(RangeLook { look: look_at(&reader, id, (&at, &at), page, &Words { at: &at, run: &first, para: &para }), mixed })
+        Ok(RangeLook {
+            look: look_at(&reader, id, &Places { own: &at, figure: &at, leaf: &at }, page, &Words { at: &at, run: &first, para: &para }),
+            mixed,
+        })
     })
 }
 

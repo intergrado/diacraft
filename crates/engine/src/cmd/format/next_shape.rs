@@ -26,7 +26,9 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
                  of the undo step (default: the name of the control the keys belong to, as Bold, Fill Color or Font \
                  Size, and Format for keys of several); font: text, optional. The name of the face; size: number, \
                  optional, the size in points, more than 0 and at most 1000; bold: boolean, optional; italic: \
-                 boolean, optional; underline: boolean, optional; strike: boolean, optional; color: text, optional. \
+                 boolean, optional; underline: boolean, optional; double_underline: boolean, optional, two lines under the \
+                 text, not true together with underline; strike: boolean, optional; double_strike: boolean, optional, two \
+                 lines through the text, not true together with strike; color: text, optional. \
                  The colour of the text as #RRGGBB, a colour of the page's theme as theme:accent2, or default. A \
                  theme colour may have a shade as theme:accent2:40; align: text, optional, left, center, right, \
                  justify or distributed; valign: text, optional, top, middle or bottom; bullet: whole number, \
@@ -75,7 +77,9 @@ fn label_of_key(key: &str, value: &Value) -> Option<&'static str> {
         "bold" => "Bold",
         "italic" => "Italic",
         "underline" => "Underline",
+        "double_underline" => crate::step!("Double Underline"),
         "strike" => "Strikethrough",
+        "double_strike" => crate::step!("Double Strikethrough"),
         "color" => "Font Color",
         "case" => "Change Case",
         "align" => match word.as_str() {
@@ -83,7 +87,7 @@ fn label_of_key(key: &str, value: &Value) -> Option<&'static str> {
             "center" => "Center",
             "right" => "Align Right",
             "justify" => "Justify",
-            _ => "Distributed",
+            _ => crate::step!("Distributed"),
         },
         "valign" => match word.as_str() {
             "top" => "Align Top",
@@ -106,15 +110,15 @@ fn label_of_key(key: &str, value: &Value) -> Option<&'static str> {
             }
         }
         "vertical" => "Vertical Text",
-        "fill" => "Fill Color",
-        "line" => "Line Color",
-        "weight" => "Line Weight",
+        "fill" => crate::step!("Fill Color"),
+        "line" => crate::step!("Line Color"),
+        "weight" => crate::step!("Line Weight"),
         "pattern" | "dash_style" => "Dashes",
         "begin_arrow" | "end_arrow" | "begin_arrow_size" | "end_arrow_size" | "begin_marker" | "end_marker" => "Arrows",
         "fill_transparency" | "line_transparency" => "Transparency",
-        "fill_pattern" | "fill_background" => "Fill Pattern",
+        "fill_pattern" | "fill_background" => crate::step!("Fill Pattern"),
         "line_cap" | "compound" => "Line",
-        "rounding" => "Rounding",
+        "rounding" => crate::step!("Rounding"),
         _ => return None,
     })
 }
@@ -126,7 +130,7 @@ fn label_of(p: &Value) -> &'static str {
         for (key, value) in map {
             let Some(label) = label_of_key(key, value) else { continue };
             match found {
-                Some(seen) if seen != label => return "Format",
+                Some(seen) if seen != label => return crate::step!("Format"),
                 _ => found = Some(label),
             }
         }
@@ -159,7 +163,7 @@ fn next_format(s: &mut Session, p: &Value) -> Result<Value> {
     if shape == ShapeFormat::default() && text.is_empty() {
         return Err(bad(
             ID,
-            "nothing to format: give at least one of font, size, bold, italic, underline, strike, color, align, valign, bullet, indent, case, direction, vertical, fill, line, weight, pattern, begin_arrow, end_arrow, begin_arrow_size, end_arrow_size, begin_marker, end_marker, dash_style, rounding, fill_transparency, line_transparency, fill_pattern, fill_background, line_cap or compound",
+            "nothing to format: give at least one of font, size, bold, italic, underline, double_underline, strike, double_strike, color, align, valign, bullet, indent, case, direction, vertical, fill, line, weight, pattern, begin_arrow, end_arrow, begin_arrow_size, end_arrow_size, begin_marker, end_marker, dash_style, rounding, fill_transparency, line_transparency, fill_pattern, fill_background, line_cap or compound",
         ));
     }
     let label = match optional_text(p, "label", ID)? {

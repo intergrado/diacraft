@@ -1,8 +1,8 @@
 ---
 id: troubleshooting
 title: Troubleshooting
-summary: What to do when a file does not open, a drawing looks different, a save is refused, a control is greyed, part of the window is gone or a key does nothing.
-keywords: troubleshooting, problem, problems, error, not working, cannot open, does not open, damaged, newer version, save failed, changed on disk, unsaved, lost work, greyed, disabled, missing, gone, hidden, locked, keys, browser, notes
+summary: What to do when a file does not open, a drawing looks different, a save is refused, a control is grayed, part of the window is gone or a key does nothing.
+keywords: troubleshooting, problem, problems, error, not working, cannot open, does not open, damaged, newer version, save failed, changed on disk, unsaved, lost work, grayed, greyed, disabled, missing, gone, hidden, locked, keys, browser, notes
 site: no
 ---
 This topic lists the problems people meet most often, what DiaCraft says when they happen, and what to do. When yours is not here, see [Get help](topic:get-help).
@@ -28,33 +28,35 @@ A .drawio diagram opens as a new drawing, and a card over it says what was left 
 
 ## A save is refused {#save}
 
-- **Save is greyed:** no drawing is open, or a dialog that chooses a file is still open.
+- **Save is grayed:** no drawing is open, or a dialog that chooses a file is still open.
 - **The file changed on the disk** since you opened or last saved it, perhaps in another program: DiaCraft asks before it writes. **Overwrite** replaces the file with your drawing, **Save As...** keeps both under two names, and **Cancel** writes nothing.
-- **The drawing changed** while a file dialog was open, because another drawing was opened meanwhile. The file you chose is not written, and nothing is saved, exported or put in. Choose the command again.
+- **The drawing changed** while a file dialog was open, because a program put another drawing in its place. The file you chose is not written, and nothing is saved, exported or put in. Choose the command again.
 - **The type cannot hold something the drawing has,** such as macros: DiaCraft asks whether to leave it out or save in a type that holds it.
 - **After a save across formats,** such as a .vsdx drawing saved as .odg, a card may appear. It says that part of the drawing is kept inside the file in DiaCraft's own way. Other programs may leave that part out.
 
 ## Unsaved work {#unsaved}
 
-DiaCraft does not save on its own. Save often with [Ctrl+S](key:Cmd+S). Before New, Open or closing the window throws changes away, DiaCraft asks: **Save**, **Don't Save** or **Cancel**. Closing the window asks about each stencil you are editing too.
+DiaCraft does not save your file on its own. Save often with [Ctrl+S](key:Cmd+S). Before you close a drawing or the window with unsaved changes, DiaCraft asks: **Save**, **Don't Save** or **Cancel**. Closing the window asks about each stencil you are editing too. New and Open ask nothing, because each drawing opens in a tab of its own.
 
-In the browser version, your work lives in the page until you save it: closing or reloading the tab loses changes that are not saved, so the browser asks first.
+If DiaCraft or the computer stopped before you saved, start DiaCraft again: a list offers the recovery copies of your drawings. See [Recover work after an unexpected close](topic:reopen-drawings#recovery).
 
-## A control is greyed {#greyed}
+In the browser version, your work lives in the page until you save it. The browser asks before you close or reload the tab with unsaved changes. DiaCraft keeps recovery copies in the browser too, but changes made after the last copy are lost: see [Keep your work](topic:files-in-the-browser#unsaved).
 
-Rest the pointer on it: its tip says why, such as *no document open*, or that it is *not available yet* in DiaCraft. A greyed control does nothing until the reason goes.
+## A control is grayed {#greyed}
+
+Rest the pointer on it: its tip says why, such as *no document open*, or that it is *not available yet* in DiaCraft. A grayed control does nothing until the reason goes.
 
 ## Part of the window is gone {#missing}
 
 - **The ribbon shows only its tabs:** it is folded. Double-click a tab, or press [Ctrl+F1](key:Cmd+F1) ([Fold the ribbon away](topic:the-ribbon#fold)).
-- **The Shapes window is a narrow strip:** it is minimised. Choose the arrow at its top, or [Shapes](ctl:ShapesWindow) in View, Task Panes.
+- **The Shapes window is a narrow strip:** it is minimized. Choose the arrow at its top, or [Shapes](ctl:ShapesWindow) in View, Task Panes.
 - **A pane is gone:** open it again from View, Task Panes or from the place it belongs to ([The panes](topic:the-window#panes)).
 - **A part of the status bar is gone:** right-click the bar and tick it again ([Read and use the status bar](topic:status-bar#customize)).
 - **The Developer tab is missing:** turn it on in File, Options, Customize Ribbon.
 
 ## A shape does not move or change {#locked}
 
-A shape can be locked against moving, resizing, turning, deleting or formatting, and DiaCraft then leaves it as it is. See [Lock and protect shapes](topic:locked-shapes#stops), [Lock and protect shapes](topic:locked-shapes) and [Lock and protect shapes](topic:locked-shapes#dialog).
+A shape can be locked against moving, resizing, turning, deleting or formatting, and DiaCraft then leaves it as it is. See [Lock and protect shapes](topic:locked-shapes). Its section [Set the locks](topic:locked-shapes#dialog) says how to take a lock off.
 
 ## A key does nothing {#keys}
 

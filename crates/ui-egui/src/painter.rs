@@ -9,6 +9,7 @@
 
 use diacraft_engine::Result;
 use diacraft_engine::json_object;
+use diacraft_i18n::nc_;
 use serde_json::{Map, Value, json};
 
 use crate::app::DiacraftApp;
@@ -33,8 +34,10 @@ const SHAPE_KEYS: [&str; 13] = [
     "compound",
 ];
 
-/// What `shape.formatting` answers for a shape and `text.format` takes: the face, the size, the four styles, the colour, the alignment of the lines and of the block.
-const TEXT_KEYS: [&str; 9] = ["font", "size", "bold", "italic", "underline", "strike", "color", "align", "valign"];
+/// What `shape.formatting` answers for a shape and `text.format` takes: the face, the size, the styles and both kinds of line, the colour, the alignment of the lines and
+/// of the block. A look with no double line says so beside the single one, so that a doubly lined target takes the source's line.
+const TEXT_KEYS: [&str; 11] =
+    ["font", "size", "bold", "italic", "underline", "double_underline", "strike", "double_strike", "color", "align", "valign"];
 
 /// The most groups a press climbs through to the one that holds the shape pressed: a drawing's own nesting is far less, and a loop of parents (a bad file) ends.
 const MAX_DEPTH: usize = 64;
@@ -172,7 +175,7 @@ impl DiacraftApp {
         if steps.is_empty() {
             return Err(bad(PAINTER_ID, "the shape has no formatting to copy"));
         }
-        self.execute("command.batch", &json!({"commands": steps, "label": "Paste Format"})).map(|_| ())
+        self.execute("command.batch", &json!({"commands": steps, "label": nc_!("command", "Paste Format")})).map(|_| ())
     }
 
     /// A press on the drawing area while the painter is on: the shape under the pointer (the group it is in, as a group is painted whole) is painted; a press on the
@@ -187,7 +190,7 @@ impl DiacraftApp {
             }
         }
         if let Err(e) = self.paint_ids(&[target], false) {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
         }
     }
 }
@@ -290,11 +293,11 @@ fn extras_from(look: &Value) -> Vec<(&'static str, Map<String, Value>)> {
     out
 }
 
-/// What `shape.sketch` is sent to give a shape the source's sketch, with `only`, which keeps defaults and a new seed out. **A source that draws one**: the switch it
+/// What `shape.sketch` is sent to give a shape the source's sketch, with `only`, which keeps defaults out. **A source that draws one**: the switch it
 /// draws with is the shape painted's own constant, so it stays sketched when the drawing's switch or theme gives no sketch any more; each of the four amounts is sent as the source
 /// takes it: the theme's call where the theme answers it (`theme`), else the value drawn, and one the source takes from a style is named in `from_style`, so that a shape that reads
-/// the same from its own styles goes on reading them. **The seed is never sent**: `shape.sketch` with `only` and the switch on leaves the shape painted the seed it
-/// holds, or gives it its first. **A source that draws none** sends the cells it holds (a switch held as off, its amounts) and no other, and one that holds none sends nothing.
+/// the same from its own styles goes on reading them. **The source's seed is never sent**: `fresh_seed` draws the shape painted one of its own at each paint. **A source
+/// that draws none** sends the cells it holds (a switch held as off, its amounts) and no seed, and one that holds none sends nothing.
 fn sketch_from(look: &Value) -> Option<Map<String, Value>> {
     let non_empty = |key: &str| look.get(key).and_then(Value::as_object).filter(|cells| !cells.is_empty());
     let mut params = match non_empty("sketch") {
@@ -302,6 +305,7 @@ fn sketch_from(look: &Value) -> Option<Map<String, Value>> {
             let link = effect_theme(look, "sketch");
             let held = look.get("sketch_held");
             let mut params = json_object(["on"].into_iter().filter_map(|key| drawn.get(key).map(|v| (key.to_owned(), v.clone()))));
+            params.insert("fresh_seed".to_owned(), json!(true));
             let mut from_style = Vec::new();
             for (key, cell) in SKETCH_AMOUNTS {
                 if link.is_some_and(|link| names_cell(link, cell)) {
@@ -404,8 +408,8 @@ fn effects_from(look: &Value) -> Vec<(&'static str, Map<String, Value>)> {
     let mut rotation = Map::new();
     match look.get("rotation_3d").and_then(Value::as_object) {
         Some(t) => {
-            // `shape.rotation_3d` has no field for the type: a perspective above 0 gives the target type 2, and a source of another type cannot be made the same on a shape
-            // whose type is 0. The angles and the other settings are copied as they are.
+            // `shape.rotation_3d` has no field for the type: a perspective above 0 gives the target type 2, an angle gives a flat target type 1, and an oblique source cannot
+            // be made the same. The angles and the other settings are copied as they are.
             for key in ["x", "y", "z", "perspective", "keep_text_flat", "distance_from_ground"] {
                 if let Some(v) = t.get(key).filter(|v| !v.is_null()) {
                     rotation.insert(key.to_owned(), v.clone());

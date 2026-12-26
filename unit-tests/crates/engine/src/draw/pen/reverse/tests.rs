@@ -21,6 +21,14 @@ fn a_line_and_an_arc_turn_round_with_the_far_end_first_and_the_bow_on_the_other_
 }
 
 #[test]
+fn an_elliptical_arc_turns_round_through_the_same_control_point() {
+    let arc = |to, mid| CRow::EllipticalArc { to, mid, angle: 0.0, ratio: 1.0 };
+    let rows = [CRow::Line(p(2.0, 0.0)), arc(p(2.0, 2.0), p(3.0, 1.0))];
+    let want = vec![CRow::Move(p(2.0, 2.0)), arc(p(2.0, 0.0), p(3.0, 1.0)), CRow::Line(p(0.0, 0.0))];
+    assert_eq!(turned(p(0.0, 0.0), &rows), Some(want));
+}
+
+#[test]
 fn the_curve_of_the_freeform_tool_turns_into_the_chain_of_its_cubics_turned_round() {
     let forward = cubics();
     let backward = [[p(6.0, 0.0), p(5.0, -2.0), p(4.0, -2.0), p(3.0, 0.0)], [p(3.0, 0.0), p(2.0, 2.0), p(1.0, 2.0), p(0.0, 0.0)]];

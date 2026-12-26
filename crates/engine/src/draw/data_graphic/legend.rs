@@ -216,17 +216,15 @@ fn entries_of(item: &Item) -> Vec<EntryPlan> {
         ItemType::IconSet => {
             item.rules.iter().filter(|rule| rule.is_used()).map(|rule| EntryPlan { mark: Mark::Icon, label: rule_label(rule) }).collect()
         }
-        ItemType::Text => {
-            let said = if item.style.trim().is_empty() { "Text" } else { item.style.as_str() };
-            vec![EntryPlan { mark: Mark::Text, label: clean(said) }]
-        }
+        // A Text item shows its words and has no key to explain.
+        ItemType::Text => Vec::new(),
         ItemType::DataBar => vec![EntryPlan { mark: Mark::Bar, label: BAR_SAMPLE.to_owned() }],
     }
 }
 
-fn too_many(what: &str, found: usize, most: usize) -> Problem {
+fn too_many(words: &str, found: usize, most: usize) -> Problem {
     Problem::failed(format!(
-        "the legend would hold {found} {what}, more than the {most} that one legend holds: show fewer fields on the page or choose fewer colours and rules"
+        "the legend would hold {found} {words}, more than the {most} that one legend holds: show fewer fields on the page or choose fewer colors and rules"
     ))
 }
 
@@ -246,14 +244,15 @@ fn plan_of(doc: &Document, page: u32) -> Result<Vec<FieldPlan>, Problem> {
         items.sort_by_key(|item| item.kind != ItemType::ColorByValue);
         for item in items {
             let heading = heading_of(&item.field);
-            if heading.is_empty() {
+            // A field that only Text items show gets no container.
+            if heading.is_empty() || item.kind == ItemType::Text {
                 continue;
             }
             let at = match wanted.iter().position(|f| f.heading.to_lowercase() == heading.to_lowercase()) {
                 Some(at) => at,
                 None => {
                     if wanted.len() >= MAX_FIELDS {
-                        return Err(too_many("field containers", wanted.len() + 1, MAX_FIELDS));
+                        return Err(too_many(crate::said!("field containers"), wanted.len() + 1, MAX_FIELDS));
                     }
                     wanted.push(FieldPlan { heading, entries: Vec::new() });
                     wanted.len() - 1
@@ -262,7 +261,7 @@ fn plan_of(doc: &Document, page: u32) -> Result<Vec<FieldPlan>, Problem> {
             let more = entries_of(item);
             entries = entries.saturating_add(more.len());
             if entries > MAX_ENTRIES {
-                return Err(too_many("entries", entries, MAX_ENTRIES));
+                return Err(too_many(crate::said!("entries"), entries, MAX_ENTRIES));
             }
             if let Some(field) = wanted.get_mut(at) {
                 field.entries.extend(more);
@@ -335,8 +334,7 @@ fn letters(text: &str) -> f64 {
 /// The width an entry needs for its words: the stencil's own when that is more.
 fn entry_width(entry: &EntryPlan, natural: f64, k: f64) -> f64 {
     let words = letters(&entry.label) * LABEL_LETTER * k + LABEL_PAD * k;
-    let whole = if entry.mark == Mark::Text { words } else { words / (1.0 - MARK_SHARE) };
-    natural.max(whole)
+    natural.max(words / (1.0 - MARK_SHARE))
 }
 
 /// The width a heading needs.
@@ -510,7 +508,7 @@ fn write_field(
                 let at = find(doc, page, part.id)?;
                 set_cell(doc, page, &at.path, &user_row(ROLE_ROW), text_cell(BAR_ROLE))?;
             }
-            Mark::Icon | Mark::Text => {}
+            Mark::Icon => {}
         }
     }
     Ok(shown)

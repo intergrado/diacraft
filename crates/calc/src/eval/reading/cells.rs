@@ -18,6 +18,7 @@ use std::sync::Arc;
 use diacraft_doc::{Cell, CellAddr, FormulaSlot, Lookup, Resolved, SheetRef, Source};
 use diacraft_units::Unit;
 
+use crate::eval::reading::spelling::spelling_of_cell;
 use crate::eval::values::store::{decode, is_kind_unit};
 use crate::eval::values::value::{CellError, Point, Rgb, Value};
 use crate::eval::{CellAddress, Env, EvalCtx, Evaluator, OperandMode, calls::setf};
@@ -94,6 +95,8 @@ pub struct CellEval {
     pub typed: bool,
     /// How many times the native depth limit was reached while the cell was worked out (the cells it read included).
     pub depth_limit_hits: u64,
+    /// Whether the working-out met a loop or the depth limit, or drew a random number: what came of it goes by which cell was asked for first ([`EvalCtx::turns`]).
+    pub(crate) by_turn: bool,
     /// The writes the `SETF` calls of this working-out ask for, in the order they were reached: the cell's own formula's, and those of an `EVALCELL` or a string
     /// read as a formula in it, and none of the cells it read (each holds its own). **They are asked for only when the cell is worked out as itself**
     /// ([`Evaluator::evaluate_cell`]); a cell read as an operand gives its value and asks for nothing (`setf.rs`).
@@ -138,6 +141,7 @@ impl CellEval {
             default_formula: false,
             typed: false,
             depth_limit_hits: 0,
+            by_turn: false,
             setf: Vec::new(),
             setf_over: 0,
         }
@@ -245,11 +249,13 @@ impl<'d, 'c> Evaluator<'d, 'c> {
             return Arc::new(CellEval::looped(LOOP_ERROR));
         }
         self.ctx.in_progress.insert(key.clone());
-        let out = Arc::new(self.compute_cell(sheet, addr, true));
+        let turns = self.ctx.turns();
+        let mut out = self.compute_cell(sheet, addr, true);
+        out.by_turn = self.ctx.turns() != turns;
+        let out = Arc::new(out);
         self.ctx.in_progress.remove(&key);
         // The memo is held memory: the entry and the text it holds are accounted, and past the budget's memory the run ends.
-        let cost = MEMO_ENTRY_BYTES + KEY_BYTES + out.raw.heap_bytes() + out.saved.as_ref().map_or(0, Value::heap_bytes);
-        if self.ctx.memo.len() < MAX_MEMO_ENTRIES && self.ctx.hold_bytes(cost) {
+        if self.ctx.memo.len() < MAX_MEMO_ENTRIES && self.ctx.hold_bytes(memo_cost(&out)) {
             self.ctx.memo.insert(key, Arc::clone(&out));
         }
         out
@@ -281,8 +287,8 @@ impl<'d, 'c> Evaluator<'d, 'c> {
         let saved_value = res.value.cell.and_then(|c| c.value.clone());
         let saved_unit = res.value.cell.and_then(|c| c.unit.clone()).or_else(|| res.formula.cell.and_then(|c| c.unit.clone()));
         // `User.Value` and `Prop.Value` are free cells, which keep the unit they are given: their `vAny` kind
-        // gives a missing one 0 days and them no unit of their own.
-        let typed = matches!(res.default.kind, ValueKind::Length | ValueKind::Angle | ValueKind::Days) && !is_free_value(addr);
+        // gives a missing one 0 days and them no unit of their own. A share of the shape's size is a plain number of its own kind.
+        let typed = (matches!(res.default.kind, ValueKind::Length | ValueKind::Angle | ValueKind::Days) || res.default.share) && !is_free_value(addr);
         StoredCell { saved, saved_error, found, saved_value, saved_unit, typed }
     }
 
@@ -296,6 +302,8 @@ impl<'d, 'c> Evaluator<'d, 'c> {
         self.ctx.stats.cells_worked = self.ctx.stats.cells_worked.saturating_add(1);
         // The `SETF` calls this run reaches are this cell's, whoever read the cell: they go with its result (`setf.rs`).
         let outer_calls = setf::open_calls(&mut self.ctx);
+        // The numbers that become texts are written for this cell, whatever the formula that reads it does with them (`spelling.rs`).
+        let outer_spelling = std::mem::replace(&mut self.spelling, spelling_of_cell(addr));
         // Reading a cell in place weighs [`CELL_HOP_DEPTH`] levels of the native depth.
         let raw = if self.enter_n(CELL_HOP_DEPTH) {
             let raw = match crate::functions::color::custom_scheme_value(addr, expr) {
@@ -308,6 +316,7 @@ impl<'d, 'c> Evaluator<'d, 'c> {
             Value::Error(LOOP_ERROR)
         };
         let setf::OpenCalls { effects: setf, over: setf_over, .. } = setf::close_calls(&mut self.ctx, outer_calls);
+        self.spelling = outer_spelling;
         let depth_limit_hits = self.ctx.depth_seen - depth_before;
         let tainted = self.ctx.clock_touched;
         self.ctx.clock_touched = outer_clock || tainted;
@@ -494,6 +503,11 @@ impl<'d, 'c> Evaluator<'d, 'c> {
     }
 }
 
+/// What a cell in the memo is charged: the entry, its key and the text it holds.
+pub(crate) fn memo_cost(cell: &CellEval) -> u64 {
+    MEMO_ENTRY_BYTES + KEY_BYTES + cell.raw.heap_bytes() + cell.saved.as_ref().map_or(0, Value::heap_bytes)
+}
+
 /// The unit a number with no `U` has in a cell that calls for a measure: the default unit of its kind.
 fn default_unit(kind: ValueKind) -> Option<Unit> {
     match kind {
@@ -533,7 +547,7 @@ pub(crate) fn clipping_path_result(v: Value, addr: &CellAddr) -> Value {
 /// (`catalogue::SECTION_NAMES`), not by the spelling a formula uses (`refs.rs`: the formula's `Prop` is the section `Property`). The other
 /// cells of those rows are text (`User.Prompt`, `Property.Label`, `Format` and the rest) or a length
 /// (`Scratch.X`, `Scratch.Y`), and gives a point in them its part or `#VALUE!`.
-fn is_free_cell(section: Option<&str>, cell: &str) -> bool {
+pub(crate) fn is_free_cell(section: Option<&str>, cell: &str) -> bool {
     matches!((section, cell), (Some("User" | "Property"), "Value") | (Some("Scratch"), "A" | "B" | "C" | "D"))
 }
 

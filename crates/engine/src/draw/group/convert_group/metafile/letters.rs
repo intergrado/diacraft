@@ -162,6 +162,6 @@ fn letters(t: &mf::TextItem) -> (String, Option<Vec<[f64; 2]>>) {
             let (text, at) = t.text.chars().zip(at).filter(|(c, _)| kept(*c)).map(|(c, p)| (c, *p)).unzip::<_, _, String, Vec<_>>();
             (text, Some(at))
         }
-        mf::Placement::Flow { .. } => (t.text.chars().filter(|c| kept(*c)).collect(), None),
+        mf::Placement::Flow { .. } | mf::Placement::Fitted { .. } => (t.text.chars().filter(|c| kept(*c)).collect(), None),
     }
 }

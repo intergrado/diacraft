@@ -75,3 +75,49 @@ fn no_scale_is_followed_when_none_is_asked() {
     assert_eq!(none.scale(123.456), Some(123.456));
     assert_eq!(none.scale(f64::INFINITY), Some(f64::INFINITY), "a value that is not scaled is passed on as it is: the caller's own checks refuse it");
 }
+
+/// A sheet of type 0 has no scale, whatever its two cells say; every other type, and none at all, goes by the cells.
+#[test]
+fn a_type_of_0_is_no_scale_and_every_other_type_goes_by_the_scale_cells() {
+    let quarter_inch_to_a_foot = |kind: Option<f64>| followed_scale(kind, Some(0.25), Some(12.0));
+    for none in [0.0, -0.0] {
+        assert_eq!(quarter_inch_to_a_foot(Some(none)), 1.0);
+    }
+    for kind in [None, Some(1.0), Some(2.0), Some(3.0), Some(4.0), Some(5.0), Some(9.0), Some(f64::NAN)] {
+        assert_eq!(quarter_inch_to_a_foot(kind), 0.25 / 12.0, "{kind:?}");
+    }
+    assert_eq!(followed_scale(Some(1.0), Some(0.0), Some(f64::NAN)), 1.0, "a cell that cannot be used reads as one inch");
+}
+
+/// A page whose sheet holds `cells`.
+fn paged(cells: &[(&str, &str)]) -> Document {
+    let page = cells.iter().fold(diacraft_testkit::build::PageBuilder::new(), |page, (name, value)| page.cell(name, value));
+    diacraft_testkit::build::DocBuilder::new().page(1, page).build()
+}
+
+/// The units a structure made by code is sized by are 1 on a page of no scale, and the page's own on any other.
+#[test]
+fn a_page_of_no_scale_has_one_drawing_unit_to_the_inch_for_a_drop() {
+    let page = |kind: &str| paged(&[("PageScale", "0.25"), ("DrawingScale", "12"), ("DrawingScaleType", kind)]);
+    assert_eq!(drop_units(&page("0"), 1), 1.0);
+    assert!((drop_units(&page("1"), 1) - 48.0).abs() < 1.0e-9);
+    assert_eq!(drop_units(&page("1"), 7), 1.0, "a page that is not there");
+}
+
+/// A paste follows the same range between two pages, and says in its own words why it was left unscaled.
+#[test]
+fn a_paste_follows_the_range_between_two_pages_and_scales_all_of_its_shapes_or_none() {
+    let plain = paged(&[]);
+    let at = |drawing: &str| paged(&[("PageScale", "1"), ("DrawingScale", drawing), ("DrawingScaleType", "3")]);
+    let of = |from: &Document, to: &Document, reach: f64| Scaling::of_paste((from, 1), (to, 1), reach);
+    assert_eq!(of(&plain, &at("10"), 5.0).factor(), Some(10.0));
+    assert_eq!(of(&at("10"), &plain, 5.0).factor(), Some(0.1));
+    for within in ["1", "2", "8", "0.125"] {
+        assert_eq!(of(&plain, &at(within), 5.0), Scaling { ratio: 1.0, beyond: false, note: None }, "{within}");
+    }
+    let far = of(&plain, &at("1000"), 1_001.0);
+    assert!(!far.beyond(), "one length would pass the cap, so nothing is scaled");
+    let words = far.note().unwrap();
+    assert!(words.contains("pasted at their own size") && words.contains("copied from") && !words.contains("master"), "{words}");
+    assert!(of(&plain, &at("1000"), 1_000.0).beyond());
+}

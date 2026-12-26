@@ -26,7 +26,7 @@ pub(super) fn second_pass<B: BlobSource>(
     drop(document);
     emit(SavedOwned { role: PartRole::Document, name: "", bytes: document_bytes, lists: Some(check.lists()) })?;
     let mut sink = NoSink;
-    let mut again = Encoder::resume(&mut sink, state);
+    let mut again = Encoder::resume(&mut sink, state).with_stand_ins(&doc.stand_ins);
     again.set_byte_cap(part_bytes, part_error.0, part_error.1);
     for (at, (page, (id, name))) in doc.pages.iter().zip(&pages).enumerate() {
         let bytes = match kept.get_mut(at).and_then(Option::take) {

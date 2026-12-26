@@ -1,0 +1,38 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English page, by the Spanish style note of docs/translating.md and the glossary
+# of the window's Spanish catalog. No other program's translation was consulted.
+title	Software stencils: U to Y	Catálogos de Software: de la U a la Y
+summary	Shapes for software diagrams: UML class, sequence, use case and state diagrams, data flows, program structure, and windows with buttons, menus and icons.	Formas para diagramas de software: diagramas UML de clases, secuencia, casos de uso y estados, flujos de datos, estructura de programas, y ventanas con botones, menús e iconos.
+keywords	software, uml, class diagram, sequence diagram, use case, actor, activity, state machine, component, deployment, communication, data flow, dfd, gane-sarson, yourdon, com, ole, enterprise, structure chart, memory, stack, array, pointer, window, dialog, toolbar, button, cursor	software, uml, diagrama de clases, diagrama de secuencia, casos de uso, actor, actividad, máquina de estados, componente, despliegue, comunicación, flujo de datos, dfd, gane-sarson, yourdon, com, ole, empresarial, diagrama de estructura, memoria, pila, matriz, puntero, ventana, cuadro de diálogo, barra de herramientas, botón, cursor
+description	U to Y: Every shape in DiaCraft's Software stencils, for software design and UML diagrams: a picture of each stencil and the names of all its shapes.	De la U a la Y: todas las formas de los catálogos de Software de DiaCraft, para diseño de software y UML: una imagen por catálogo y los nombres de sus formas.
+para	Draw how a program is built, how its data moves or how its windows look. Start with [UML Class](stencil:uml-class) or with the template **UML Class** in File, New; each UML stencil has a template of its name. [UML, database and data flow shapes](topic:uml-and-database) explains the lines. For windows and forms, see [Draw wireframes of windows, web pages and phone screens](topic:wireframes).	Dibuje cómo está hecho un programa, cómo se mueven sus datos o qué aspecto tienen sus ventanas. Empiece con [UML Class](stencil:uml-class) o con la plantilla **Clases UML** en Archivo, Nuevo; cada catálogo UML tiene su propia plantilla. [Formas de UML, bases de datos y flujo de datos](topic:uml-and-database) explica las líneas. Para ventanas y formularios, vea [Dibujar esquemas de ventanas, páginas web y móviles](topic:wireframes).
+heading	UML Activity	UML Activity
+para	9 shapes. [Open this stencil](stencil:uml-activity)	9 formas. [Abrir este catálogo](stencil:uml-activity)
+alt	Shapes of UML Activity	Formas de UML Activity
+heading	UML Class	UML Class
+para	19 shapes. [Open this stencil](stencil:uml-class)	19 formas. [Abrir este catálogo](stencil:uml-class)
+alt	Shapes of UML Class	Formas de UML Class
+heading	UML Communication	UML Communication
+para	5 shapes. [Open this stencil](stencil:uml-communication)	5 formas. [Abrir este catálogo](stencil:uml-communication)
+alt	Shapes of UML Communication	Formas de UML Communication
+heading	UML Component	UML Component
+para	11 shapes. [Open this stencil](stencil:uml-component)	11 formas. [Abrir este catálogo](stencil:uml-component)
+alt	Shapes of UML Component	Formas de UML Component
+heading	UML Deployment	UML Deployment
+para	21 shapes. [Open this stencil](stencil:uml-deployment)	21 formas. [Abrir este catálogo](stencil:uml-deployment)
+alt	Shapes of UML Deployment	Formas de UML Deployment
+heading	UML Sequence	UML Sequence
+para	19 shapes. [Open this stencil](stencil:uml-sequence)	19 formas. [Abrir este catálogo](stencil:uml-sequence)
+alt	Shapes of UML Sequence	Formas de UML Sequence
+heading	UML State Machine	UML State Machine
+para	8 shapes. [Open this stencil](stencil:uml-state)	8 formas. [Abrir este catálogo](stencil:uml-state)
+alt	Shapes of UML State Machine	Formas de UML State Machine
+heading	UML Use Case	UML Use Case
+para	10 shapes. [Open this stencil](stencil:uml-usecase)	10 formas. [Abrir este catálogo](stencil:uml-usecase)
+alt	Shapes of UML Use Case	Formas de UML Use Case
+heading	Web and Media Icons	Web and Media Icons
+para	36 shapes. [Open this stencil](stencil:ui-web-media-icons)	36 formas. [Abrir este catálogo](stencil:ui-web-media-icons)
+alt	Shapes of Web and Media Icons	Formas de Web and Media Icons
+heading	Yourdon and Coad Notation	Yourdon and Coad Notation
+para	4 shapes. [Open this stencil](stencil:yourdon-coad)	4 formas. [Abrir este catálogo](stencil:yourdon-coad)
+alt	Shapes of Yourdon and Coad Notation	Formas de Yourdon and Coad Notation

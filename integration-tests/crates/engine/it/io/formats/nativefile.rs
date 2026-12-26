@@ -9,3 +9,4 @@ pub(crate) mod native_odg;
 pub(crate) mod native_reopen;
 pub(crate) mod native_sniff;
 pub(crate) mod native_speed;
+pub(crate) mod native_stand_ins;

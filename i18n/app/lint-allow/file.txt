@@ -1,0 +1,113 @@
+# Lines of the file area whose literals are not looked up on purpose (`cargo xtask i18n`). An entry is `path :: whole line`; one that covers no line is an error.
+
+# The codes of the header and footer fields, which a file keeps, and the unit symbols of the margin and the font size.
+crates/ui-egui/src/backstage/print/header_footer.rs :: const FIELD_CODES: [&str; 7] = ["&p", "&P", "&n", "&f&e", "&d", "&D", "&t"];
+crates/ui-egui/src/backstage/print/header_footer.rs :: let margin = ui.add(egui::DragValue::new(value).speed(0.01).range(0.0..=MAX_MARGIN).suffix(" in")).labelled_by(description.id);
+crates/ui-egui/src/backstage/print/header_footer.rs :: let points = ui.add(egui::DragValue::new(&mut draft.font_points).range(1..=MAX_FONT_POINTS).suffix(" pt")).on_hover_text(tl!("Font size"));
+
+# A kind word of what `file.print` answers, compared as it is.
+crates/ui-egui/src/backstage/print/job_end.rs :: .map_or(0, |list| list.iter().filter(|s| s.get("kind").and_then(Value::as_str).is_some_and(|k| k != "Guide")).count());
+
+# Names of clipboard formats, as the systems register them.
+crates/ui-egui/src/host/system_clipboard/external.rs :: let windows = at(Platform::Windows, "DiaCraft Read");
+crates/ui-egui/src/host/system_clipboard/external.rs :: (Kind::CfHtml, &["HTML Format"]),
+crates/ui-egui/src/host/system_clipboard/external.rs :: (Kind::Rtf, &["Rich Text Format"]),
+crates/ui-egui/src/host/system_clipboard/external.rs :: let old = |n: &String| matches!(n.as_str(), "format 3" | "CF_METAFILEPICT");
+
+# Names of clipboard formats, as the systems register them.
+crates/ui-egui/src/host/system_clipboard/label_text.rs :: (("HTML Format", "public.html", "text/html"), offers.html.as_ref().map(|html| html.as_bytes().to_vec()))
+crates/ui-egui/src/host/system_clipboard/label_text.rs :: (("Rich Text Format", "public.rtf", "text/rtf"), rtf)
+
+# Names of clipboard formats, and the HTML and the CF_HTML header that a paste reads.
+crates/ui-egui/src/host/system_clipboard/picture.rs :: Kind::Pdf => named("Portable Document Format", "com.adobe.pdf", "application/pdf"),
+crates/ui-egui/src/host/system_clipboard/picture.rs :: Kind::Html => named("HTML Format", "public.html", "text/html"),
+crates/ui-egui/src/host/system_clipboard/picture.rs :: '<' => "&lt;",
+crates/ui-egui/src/host/system_clipboard/picture.rs :: '>' => "&gt;",
+crates/ui-egui/src/host/system_clipboard/picture.rs :: '"' => "&quot;",
+crates/ui-egui/src/host/system_clipboard/picture.rs :: '\n' => "<br>",
+crates/ui-egui/src/host/system_clipboard/picture.rs :: let Some(escaped) = escaped(labels, max_bytes.saturating_sub(encoded).saturating_sub("<p></p>".len())) else {
+crates/ui-egui/src/host/system_clipboard/picture.rs :: format!("<p>{escaped}</p>")
+crates/ui-egui/src/host/system_clipboard/picture.rs :: fragment.push_str("<div>");
+crates/ui-egui/src/host/system_clipboard/picture.rs :: fragment.push_str("<img src=\"data:image/png;base64,");
+crates/ui-egui/src/host/system_clipboard/picture.rs :: fragment.push_str(&format!("\" width=\"{width}\" height=\"{height}\" alt=\"\">"));
+crates/ui-egui/src/host/system_clipboard/picture.rs :: fragment.push_str("</div>");
+crates/ui-egui/src/host/system_clipboard/picture.rs :: "<html><head><meta http-equiv=\"content-type\" content=\"text/html; charset=utf-8\"></head><body>\n<!--StartFragment-->{fragment}<!--EndFragment-->\n</body></html>\n"
+crates/ui-egui/src/host/system_clipboard/picture.rs :: const BEFORE: &str = "<html><body>\r\n<!--StartFragment-->";
+crates/ui-egui/src/host/system_clipboard/picture.rs :: const AFTER: &str = "<!--EndFragment-->\r\n</body></html>";
+crates/ui-egui/src/host/system_clipboard/picture.rs :: format!("Version:0.9\r\nStartHTML:{start:010}\r\nEndHTML:{end:010}\r\nStartFragment:{from:010}\r\nEndFragment:{to:010}\r\n")
+
+# A refusal of a command, for a program: the reasons a person reads are translated with the messages.
+crates/ui-egui/src/clipboard.rs :: let refused = || EngineError::BadParams { cmd: "clipboard.copyPageExcalidraw".to_owned(), msg: "no document open".to_owned() };
+crates/ui-egui/src/clipboard.rs :: let refused = || EngineError::BadParams { cmd: "clipboard.copyPageMermaid".to_owned(), msg: "no document open".to_owned() };
+
+# Answers of the control protocol, which a program reads.
+crates/ui-egui/src/host/control.rs :: const NO_FRAME: &str = "no frame was presented in time, so there is no screenshot (the screen may be locked, or the window minimized or covered)";
+crates/ui-egui/src/host/control.rs :: const SHOT_BUSY: &str = "a screenshot is already being taken; wait for its answer before asking for another";
+crates/ui-egui/src/host/control.rs :: ParamWords { execute_keys: &["command", "params", in_drawing::KEY], command_type: "string", takes_none: "takes no parameters" };
+crates/ui-egui/src/host/control.rs :: let raw = format!("internal error in the control channel: {msg} (please report this bug)");
+
+# Answers of the control protocol, which a program reads.
+crates/ui-egui/src/host/control/in_drawing.rs :: format!("No drawing {number} is open: the window's state lists them under drawings, which are {} now.", open.join(", "))
+crates/ui-egui/src/host/control/in_drawing.rs :: let reason = format!("This works on the drawing in front: show drawing {} first (window.showView).", id.0);
+
+# A line of the log.
+crates/ui-egui/src/files/file_dialog.rs :: let closed = was.map(|d| format!("{} closed.", d.name()));
+crates/ui-egui/src/files/file_dialog.rs :: let opened = now.map(|d| format!("{} opened.", d.name()));
+crates/ui-egui/src/files/link_open.rs :: let came = if token.is_some() { "with an activation token" } else { "without an activation token: none came" };
+
+# The step of the working copy that an export is made from: no list of steps shows it.
+crates/ui-egui/src/files/export.rs :: session.edit("Copy of the drawing", |doc| {
+
+# A kind word of what `file.export` answers, compared as it is.
+crates/ui-egui/src/files/export/words.rs :: .map_or(0, |list| list.iter().filter(|s| s.get("kind").and_then(Value::as_str).is_some_and(|k| k != "Guide")).count())
+
+# The words of the engine's refusal of a `.diacraft` file, compared and never shown.
+crates/ui-egui/src/files/file_open/told.rs :: if let Some(rest) = engine_words.strip_prefix("made by a newer DiaCraft") {
+crates/ui-egui/src/files/file_open/told.rs :: .strip_prefix(" (format ")
+crates/ui-egui/src/files/file_open/told.rs :: engine_words.starts_with("the file needs a part").then(|| filled(reader.sentence(needs), &[("name", name)]))
+
+# The English names of types of file with a program's name in them; the words a person reads are the templates of `files/kind_words.rs`.
+crates/ui-egui/src/files/kinds.rs :: ("Visio and OpenDocument drawings, stencils and templates", &OTHER_EXTENSIONS),
+crates/ui-egui/src/files/kinds.rs :: ("draw.io diagrams (*.drawio, *.dio)", &DRAWIO_EXTENSIONS),
+crates/ui-egui/src/files/kinds.rs :: ("Visio 2003-2010 XML Drawing (.vdx)", &LEGACY_DRAWING_EXTENSIONS),
+crates/ui-egui/src/files/kinds.rs :: ("Visio 2003-2010 XML Stencil (.vsx)", &LEGACY_STENCIL_EXTENSIONS),
+crates/ui-egui/src/files/kinds.rs :: ("Visio 2003-2010 XML Template (.vtx)", &LEGACY_TEMPLATE_EXTENSIONS),
+crates/ui-egui/src/files/save_kinds.rs :: SaveKind { label: "draw.io diagram (.drawio)", extension: DRAWIO_EXTENSION },
+crates/ui-egui/src/files/save_kinds.rs :: SaveKind { label: "draw.io SVG (.drawio.svg)", extension: DRAWIO_SVG },
+crates/ui-egui/src/files/save_kinds.rs :: SaveKind { label: "draw.io PNG (.drawio.png)", extension: DRAWIO_PNG },
+crates/ui-egui/src/files/save_kinds.rs :: SaveKind { label: "Visio Drawing (.vsdx)", extension: "vsdx" },
+crates/ui-egui/src/files/save_kinds.rs :: SaveKind { label: "Visio Macro-Enabled Drawing (.vsdm)", extension: "vsdm" },
+crates/ui-egui/src/files/save_kinds.rs :: SaveKind { label: "Visio Stencil (.vssx)", extension: "vssx" },
+crates/ui-egui/src/files/save_kinds.rs :: SaveKind { label: "Visio Macro-Enabled Stencil (.vssm)", extension: "vssm" },
+crates/ui-egui/src/files/save_kinds.rs :: SaveKind { label: "Visio Template (.vstx)", extension: "vstx" },
+crates/ui-egui/src/files/save_kinds.rs :: SaveKind { label: "Visio Macro-Enabled Template (.vstm)", extension: "vstm" },
+
+# The format of a day and a month. It is no word: a language gets a format of its own.
+
+# The types a kept copy is written and read as, in an attribute of serde.
+crates/ui-egui/src/files/recovery/store/copy_kind.rs :: #[serde(from = "String", into = "&'static str")]
+
+# The words of a fault of the program, which stay English.
+crates/ui-egui/src/files/save/job.rs :: EngineError::Internal { cmd: command.to_owned(), msg: "the save stopped without an answer".to_owned() }
+
+# Names a browser gives itself in its user agent, compared.
+crates/ui-egui/src/host/page_host.rs :: } else if has("Firefox/") {
+crates/ui-egui/src/host/page_host.rs :: } else if has("Chrome/") || has("Chromium/") {
+crates/ui-egui/src/host/page_host.rs :: } else if has("Safari/") {
+
+# The ids of the pages and places of the File view and of the ribbon tab, which programs and `window.state` read; the words a person reads are elsewhere.
+crates/ui-egui/src/state.rs :: pub(crate) const FIRST_TAB: &str = "Home";
+crates/ui-egui/src/state/backstage_page.rs :: BackstagePage::Home => "Home",
+crates/ui-egui/src/state/backstage_page.rs :: BackstagePage::New => "New",
+crates/ui-egui/src/state/backstage_page.rs :: BackstagePage::Open => "Open",
+crates/ui-egui/src/state/backstage_page.rs :: BackstagePage::Info => "Info",
+crates/ui-egui/src/state/backstage_page.rs :: BackstagePage::Print => "Print",
+crates/ui-egui/src/state/open_place.rs :: OpenPlace::Recent => "Recent",
+crates/ui-egui/src/state/open_place.rs :: OpenPlace::ThisPc => "This PC",
+
+# The name the engine gives a new drawing, compared; and the window's name for it, which is carried in file names and read by programs.
+crates/ui-egui/src/state/drawings/title.rs :: const UNNAMED: &str = "Untitled";
+crates/ui-egui/src/state/drawings/title.rs :: (None, None) if is_unnamed(doc) => format!("Drawing{}", number.max(1)),
+
+# Answers of the control protocol, which a program reads.
+crates/ui-egui/src/state/drawings/close_command.rs :: format!("No drawing {number} is open: the window's state lists them under drawings.")

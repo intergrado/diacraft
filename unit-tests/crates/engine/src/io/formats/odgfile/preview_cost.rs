@@ -162,8 +162,9 @@ fn a_save_of_a_hostile_drawing_costs_a_small_constant_of_a_plain_one_and_is_the_
         let doc = Arc::new(s.document().unwrap().clone());
         let ((rendered, work), preview_wall, preview_cpu) = timed(|| render_thumbnail(&doc, Limits::preview(), Clock::system()).unwrap());
         let (_, window_wall, window_cpu) = timed(|| render_thumbnail(&doc, Limits::default(), Clock::system()).unwrap());
-        let (first, save_wall, save_cpu) = timed(|| save_model("file.save_as", s, &doc, Variant::Drawing, Options::default()).unwrap());
-        let second = save_model("file.save_as", s, &doc, Variant::Drawing, Options::default()).unwrap();
+        let (first, save_wall, save_cpu) =
+            timed(|| save_model("file.save_as", &s.save_inputs().unwrap(), &doc, Variant::Drawing, Options::default()).unwrap());
+        let second = save_model("file.save_as", &s.save_inputs().unwrap(), &doc, Variant::Drawing, Options::default()).unwrap();
         let cut: Vec<String> = rendered.skipped.iter().map(|k| format!("{:?} {}", k.kind, k.count)).collect();
         println!(
             "preview {what} (load {:.0}): preview {preview_wall:.3} s wall, {preview_cpu:.2} s CPU, {work} units, cut [{}]; \

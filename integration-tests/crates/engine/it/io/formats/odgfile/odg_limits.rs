@@ -13,8 +13,15 @@ use crate::support::odg_build::open_drawing;
 use crate::{blank_session, run};
 
 /// The one-dimensional figures drawn as groups: an `.odg` holds each as a group, with its ends in DiaCraft's data.
-pub(crate) const LINE_GROUPS: [&str; 4] =
-    ["blocks.1d-single", "blocks.1d-single-open", "blocks-perspective.1d-left-right-arrow", "blocks-perspective.1d-up-down-arrow"];
+pub(crate) const LINE_GROUPS: [&str; 7] = [
+    "blocks.1d-single",
+    "blocks.1d-single-open",
+    "blocks-perspective.1d-left-right-arrow",
+    "blocks-perspective.1d-up-down-arrow",
+    "me-fluid-power-equipment.pressure-gauge",
+    "me-fluid-power-equipment.pump-motor-1",
+    "me-fluid-power-equipment.pump-motor-2",
+];
 
 /// The figures drawn as a group that draws a figure of its own beside its members (an end of a cylinder, a panel of a ribbon, a face's disc and mouth), whose own outline changes when the
 /// group is resized. **An `.odg` they are saved in keeps them resized**: the group's own `Geometry` rides in its entry of DiaCraft's document file, and a `draw:g` holds

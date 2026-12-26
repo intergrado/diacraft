@@ -1158,8 +1158,7 @@ fn put_shape(doc: &mut Document, at: usize) {
 
 #[test]
 fn a_page_renamed_in_a_save_after_one_that_changed_it_is_renamed_back_by_the_third_and_the_second_saved_again_is_no_edit() {
-    // The index a save gives holds each page as the model has it at that save, so the next save compares a name with the page's name then, and a rename
-    // back is written.
+    // The index a save gives holds each page as the model has it at that save, so the next save compares a name with the page's name then, and a rename back is written.
     let mut o = open(&pages_of(3));
     put_shape(&mut o.doc, 1);
     let first = save(&o);

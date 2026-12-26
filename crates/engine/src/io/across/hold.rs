@@ -10,8 +10,8 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use diacraft_doc::{
-    Document, Format, MAX_SHAPE_DEPTH, Master, Page, Part, Passthrough, Placed, RawAttrs, RawNode, Shape, ShapeList, SharedVec, VsdxHeld,
-    is_macro_part, is_object_part,
+    Document, Format, MAX_SHAPE_DEPTH, Master, Page, Part, Passthrough, Placed, RawAttrs, RawNode, Shape, ShapeList, SharedVec, is_macro_part,
+    is_object_part,
 };
 
 use super::{MAX_STEPS, TOO_BIG};
@@ -281,7 +281,7 @@ pub(crate) fn without_objects(doc: &Document, target: Format) -> Result<Option<(
                 .cloned()
                 .collect();
             if rows.len() != held.rels.len() {
-                out.vsdx = Some(Arc::new(VsdxHeld { rels: rows, ..VsdxHeld::clone(held) }));
+                out.vsdx = held.left_with(rows, held.content_types.clone());
             }
         }
     }

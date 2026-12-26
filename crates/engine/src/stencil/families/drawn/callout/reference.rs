@@ -10,6 +10,7 @@
 
 use super::Look;
 use crate::stencil::Units;
+use crate::stencil::theme_call::Quick;
 
 /// The reference sizes (8, 15 and 25 mm), in inches, to the nine places a drawing's cells hold, with an even last place: a half of one (`LocPinX`, the pin of a callout beside its target) is
 /// then held exactly too, so that what is worked out from a drawing read back from a file is what it was before.
@@ -80,6 +81,16 @@ pub(super) const fn of(look: Look, units: Units) -> Basic {
         Look::Underline | Look::HeaderBox | Look::DoubleBox => Basic { left: true, ..tile(small, low) },
         Look::SpeechBox | Look::SpeechOval | Look::Cloud => tile(balloon, low_balloon),
         Look::SpeechRound => Basic { lock_aspect: true, ..tile(balloon, low_balloon) },
+    }
+}
+
+/// The Quick Style of the tile that draws `look` (M13): the third colour of a theme's variant, with the variant's third style where the tile paints a fill, for its words too, and else with the theme's first
+/// style, which draws its outline.
+pub(super) const fn quick(look: Look) -> Quick {
+    match look {
+        Look::TextLine | Look::LeftBracket | Look::RightBracket | Look::Brackets => Quick { colour: 102, matrix: 1, words: false },
+        Look::Underline => Quick { colour: 102, matrix: 102, words: false },
+        _ => Quick { colour: 102, matrix: 102, words: true },
     }
 }
 

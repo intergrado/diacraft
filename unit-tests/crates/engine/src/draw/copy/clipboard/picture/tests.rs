@@ -75,13 +75,13 @@ fn a_write_more_than_are_kept_is_refused_until_one_of_them_passes_its_deadline()
 /// The pictures of a copy of a blank page.
 fn page_picture() -> ClipboardPicture {
     let taken = Arc::new(Taken { view: Document::new_blank(), page: 1, scope: Scope::Page });
-    ClipboardPicture(Arc::new(Shared { taken, made: Mutex::new(Made::default()) }))
+    ClipboardPicture(Arc::new(Shared { taken, made: Mutex::new(Made::default()), ppi: PICTURE_PPI }))
 }
 
 #[test]
 fn a_png_not_made_yet_does_not_start_encoding_after_the_writes_cutoff() {
     let picture = page_picture();
-    picture.0.made().raster = Some(Arc::new(Raster { width: 1, height: 1, rgba: vec![0; 4] }));
+    picture.0.made().raster = Some(Arc::new(Raster { width: 1, height: 1, rgba: vec![0; 4], ppi: PICTURE_PPI }));
     let spent = PictureBudget { deadline: Instant::now(), max_bytes: 1 << 20 };
     let answer = picture.png(&spent);
     assert!(matches!(answer, Err(PictureError::TooSlow(_))), "{answer:?}");

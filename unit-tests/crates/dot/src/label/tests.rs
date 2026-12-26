@@ -52,7 +52,7 @@ fn a_line_end_of_the_file_is_one_and_an_empty_line_stays() {
 
 #[test]
 fn character_references_are_read_in_every_label() {
-    assert_eq!(shown(&plain("&lt;a&gt; &#946;&#x3b2; &amp;amp; &beta; a&b;c & d", &NODE)), [(Centre, "<a> \u{3b2}\u{3b2} &amp; &beta; a&b;c & d")]);
+    assert_eq!(shown(&plain("&lt;a&gt; &#946;&#x3b2; &amp;amp; &beta; a&b;c & d", &NODE)), [(Centre, "<a> \u{3b2}\u{3b2} &amp; \u{3b2} a&b;c & d")]);
     let named = Names { node: "x&amp;y", ..NODE };
     assert_eq!(shown(&plain(r"\N", &named)), [(Centre, "x&y")], "references are read after the escapes");
     assert_eq!(shown(&plain("a\u{1}b&#2;c&#0;", &NODE)), [(Centre, "abc")], "what a file cannot hold is left out");

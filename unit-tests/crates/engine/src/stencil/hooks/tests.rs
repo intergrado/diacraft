@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
-use super::declared::{HANDLERS, MAKERS};
+use super::declared::{HANDLERS, MAKERS, TELLERS};
 use super::*;
 use crate::Session;
 use crate::draw::actions::{Behaviour, Dialog, RowBehaviour};
@@ -22,6 +22,7 @@ fn behaviour_words(behaviour: &Behaviour) -> String {
     match behaviour {
         Behaviour::Run(handler) => format!("run {} {}", handler.key, handler.word),
         Behaviour::Make(maker) => format!("make {} {}", maker.key, maker.word),
+        Behaviour::Tell(teller) => format!("tell {} {}", teller.key, teller.word),
         other => format!("{other:?}"),
     }
 }
@@ -46,7 +47,8 @@ fn demand14_the_registry_declares_what_the_tables_declare() {
 
 #[test]
 fn demand14_every_handler_has_a_key_of_its_own_and_a_master_that_runs_it() {
-    let keys: Vec<&str> = HANDLERS.iter().map(|handler| handler.key).chain(MAKERS.iter().map(|maker| maker.key)).collect();
+    let told = TELLERS.iter().map(|teller| teller.key);
+    let keys: Vec<&str> = HANDLERS.iter().map(|handler| handler.key).chain(MAKERS.iter().map(|maker| maker.key)).chain(told).collect();
     let unique: BTreeSet<&str> = keys.iter().copied().collect();
     assert_eq!(unique.len(), keys.len(), "two handlers share a key");
     let mut named = BTreeSet::new();
@@ -135,7 +137,7 @@ fn demand14_the_hooks_own_data_is_the_families_data() {
         ("org chart dressing", org::tests::TABLE_BYTES),
         ("topic looks", topics::tests::TABLE_BYTES),
         ("notation kinds", kinds::tests::RECORD_BYTES * HANDLERS.iter().filter(|h| is_notation_kind(h.key)).count()),
-        ("handler lists", size_of_val(HANDLERS) + size_of_val(MAKERS)),
+        ("handler lists", size_of_val(HANDLERS) + size_of_val(MAKERS) + size_of_val(TELLERS)),
     ] {
         println!("hook data: {name}: {bytes} bytes");
     }
@@ -214,6 +216,7 @@ fn run_every_handler(units: &str) {
             let key = match declared.behaviour {
                 Behaviour::Run(handler) => handler.key,
                 Behaviour::Make(maker) => maker.key,
+                Behaviour::Tell(teller) => teller.key,
                 _ => continue,
             };
             let run = || ran(stencil, spec, units, declared.row);

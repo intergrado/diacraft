@@ -1,5 +1,6 @@
 //! The integration tests of `read::cost`.
 
+pub(crate) mod lazy_memory;
 pub(crate) mod memory_charges;
 pub(crate) mod memory_counted;
 pub(crate) mod memory_price;

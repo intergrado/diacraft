@@ -4,6 +4,9 @@
 //! 600 and above, or `bold`), `font-style` (`italic`), `text-decoration` (`underline`, `line-through`) and `text-align` (on a block); every other property is skipped, and a value
 //! that is not understood changes nothing. Nothing is evaluated and nothing is fetched: a `url(...)` or an `expression(...)` is a value no property here takes.
 //!
+//! **Letters that draw nothing**: a `font-size` of 0 is read as a size of 0, and a `color` of a `style` keeps its opacity, so that a label's clear letters are drawn as
+//! the file says.
+//!
 //! **Linear.** A `style` is walked once, a piece at a time, and its pieces are read in the length they have: no piece is looked at twice. The label reader charges the bytes of a
 //! style before it calls [`apply`].
 
@@ -102,6 +105,15 @@ pub(super) fn length_px(value: &str, base_px: f64, max_px: f64) -> Option<f64> {
     (px.is_finite() && px > 0.0).then(|| px.min(max_px))
 }
 
+/// Whether a CSS length is 0 (`0`, `0px`, `0pt`, `0em` or `0%`), which draws nothing.
+fn is_zero_length(value: &str) -> bool {
+    let v = value.trim();
+    let v = v.strip_prefix('+').unwrap_or(v);
+    let split = v.bytes().position(|b| !(b.is_ascii_digit() || b == b'.')).unwrap_or(v.len());
+    let (Some(number), Some(unit)) = (v.get(..split), v.get(split..)) else { return false };
+    number.contains('0') && number.bytes().all(|b| b == b'0' || b == b'.') && ["", "px", "pt", "em", "%"].iter().any(|u| unit.eq_ignore_ascii_case(u))
+}
+
 /// Whether a `font-weight` is bold: `bold` and `bolder`, or a number of 600 and above; `normal`, `lighter` and a number below 600 are not; anything else is no answer.
 fn weight_is_bold(value: &str) -> Option<bool> {
     match value.to_ascii_lowercase().as_str() {
@@ -141,9 +153,9 @@ fn declare(name: &str, value: &str, ctx: &Ctx, fmt: &mut RunFmt, align: &mut Opt
             fmt.family = Some(family);
         }
     } else if is("font-size") {
-        fmt.size_px = length_px(value, ctx.base_px, ctx.max_px).or(fmt.size_px);
+        fmt.size_px = if is_zero_length(value) { Some(0.0) } else { length_px(value, ctx.base_px, ctx.max_px).or(fmt.size_px) };
     } else if is("color") {
-        fmt.color = colour(value).or(fmt.color);
+        fmt.color = colour_with_opacity(value).or(fmt.color);
     } else if is("font-weight") {
         fmt.bold = weight_is_bold(value).or(fmt.bold);
     } else if is("font-style") {
@@ -185,6 +197,14 @@ pub(super) fn colour(value: &str) -> Option<Rgb> {
     }
     match parse_colour(v)? {
         Spec::Colour(c) => Some(Rgb::new(c.r, c.g, c.b)),
+        _ => None,
+    }
+}
+
+/// [`colour`] with the opacity the value says, for the `color` of a `style`: `transparent` and a colour of no opacity draw nothing.
+pub(super) fn colour_with_opacity(value: &str) -> Option<Rgb> {
+    match parse_colour(value.trim())? {
+        Spec::Colour(c) => Some(Rgb { r: c.r, g: c.g, b: c.b, a: c.a }),
         _ => None,
     }
 }

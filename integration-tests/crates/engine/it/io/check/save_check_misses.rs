@@ -109,7 +109,7 @@ pub(crate) fn resolved(bytes: &[u8], wanted: &[&str]) -> Vec<Said> {
 /// no parent, one over LibreOffice's `standard`, both ends, beside a stroke width; on a line, a rectangle and a custom shape), comes back by the chain each shape's style resolves through, and the
 /// check names nothing. Passes on `e6020b3b`: the sample files' form is still to be told (a vector is asked for).
 #[test]
-fn a_line_end_s_width_with_no_marker_comes_back_from_the_plain_visit() {
+pub(crate) fn a_line_end_s_width_with_no_marker_comes_back_from_the_plain_visit() {
     let arrow = r#"<draw:marker draw:name="Arrow" svg:viewBox="0 0 20 30" svg:d="M10 0l-10 30h20z"/>"#;
     let standard = r##"<style:style style:name="standard" style:family="graphic"><style:graphic-properties draw:stroke="solid" svg:stroke-width="0cm" svg:stroke-color="#3465a4" draw:marker-start-width="0.2cm" draw:marker-start-center="false" draw:marker-end-width="0.2cm" draw:marker-end-center="false" draw:fill="solid" draw:fill-color="#729fcf"/></style:style>"##;
     let autos = [
@@ -224,7 +224,7 @@ fn glue_by_name(doc: &diacraft_doc::Document) -> Vec<(String, String, String)> {
 /// **A connector glued to a connector keeps its glue on the plain visit**: the `.odg` model writer writes the id `id<n>` for the end that names the other connector, and writes that connector
 /// with the same id, so the file read back has the end glued to it: the glue is kept, and so are the two formulas of its end.
 #[test]
-fn a_connector_glued_to_a_connector_comes_back_glued_from_the_plain_visit() {
+pub(crate) fn a_connector_glued_to_a_connector_comes_back_glued_from_the_plain_visit() {
     let shapes = format!(
         "{}{}{}{}",
         glue_target("A", 2.0),
@@ -302,7 +302,7 @@ fn a_crossing_from_an_odg_keeps_the_drawing_s_creation_date_and_properties() {
 
 /// The other direction: a VSDX drawing saved as an `.odg` keeps its creation date in `meta:creation-date`, and the check names no property.
 #[test]
-fn a_crossing_from_vsdx_keeps_the_drawing_s_creation_date() {
+pub(crate) fn a_crossing_from_vsdx_keeps_the_drawing_s_creation_date() {
     use diacraft_testkit::package::{PageSpec, VsdxBuilder, shape};
     let core = r#"<?xml version="1.0" encoding="UTF-8"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>A title</dc:title><dc:subject>A subject</dc:subject><dc:creator>Ann</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">2018-02-03T04:05:06Z</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">2018-03-03T04:05:06Z</dcterms:modified></cp:coreProperties>"#;
     let bytes = VsdxBuilder::new()
@@ -401,7 +401,7 @@ fn inside_frame(p: &El, e: &El) -> bool {
 /// whole, not as a run of the characters it holds, nor as the frame's empty tags with its picture and its own paragraph after them (a `text:p` in a
 /// `text:p`). The check tells such an object that does not come back.
 #[test]
-fn a_picture_anchored_as_a_character_in_a_shape_s_text_comes_back_whole() {
+pub(crate) fn a_picture_anchored_as_a_character_in_a_shape_s_text_comes_back_whole() {
     let custom = |name: &str, x: f64, text: &str| {
         format!(
             r#"<draw:custom-shape draw:style-name="gr1" draw:text-style-name="P1" draw:layer="layout" draw:name="{name}" svg:width="6cm" svg:height="3cm" svg:x="{x}cm" svg:y="2cm"><text:p>{text}</text:p><draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:type="rectangle" draw:enhanced-path="M 0 0 L 21600 0 21600 21600 0 21600 0 0 Z N"/></draw:custom-shape>"#
@@ -512,7 +512,7 @@ fn glue_point_drawing(point: Option<u32>) -> Vec<u8> {
 /// the same row with the element held. The shape's style does not carry the `Connection` section as well, whose rows would come back without their
 /// elements, so the check names no connection that differs. The point's element is held after the trip, and the file's markup holds it as it was.
 #[test]
-fn a_connector_glued_to_a_shapes_own_glue_point_visits_diacraft_and_comes_back_with_nothing_named() {
+pub(crate) fn a_connector_glued_to_a_shapes_own_glue_point_visits_diacraft_and_comes_back_with_nothing_named() {
     for point in [Some(10u32), Some(4), None] {
         let dir = Dir::new();
         dir.write("a.odg", &glue_point_drawing(point));

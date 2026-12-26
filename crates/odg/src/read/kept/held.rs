@@ -21,7 +21,6 @@ use diacraft_doc::{
 
 use super::apart::Apart;
 use super::stamps::TextStamps;
-use crate::error::OdgError;
 use crate::read::elements::shapes::{Kindof, Shared};
 use crate::read::elements::text::ParaOdf;
 use crate::read::styling::styles::{Kind, OdfStyle, P, StyleSet};
@@ -29,6 +28,7 @@ use crate::read::styling::typed::{Marker, Name, Typed};
 use crate::read::values::names::{Attr, Attrs, Names, Ns};
 use crate::read::values::units;
 use crate::read::{Reader, cost, elements};
+use crate::{error::OdgError, ext::hidden_runs};
 
 /// The attribute a held [`Value::Extrusion`] says, by which a writer finds it.
 pub(crate) const EXTRUSION: &str = "draw:extrusion";
@@ -347,7 +347,7 @@ pub(crate) fn from_style(r: &mut Reader, set: &StyleSet, graphic: Option<usize>,
                 // No line end (an empty name), or no marker name of its own (a width alone): the width is held under the width's value, and the name is the cells' to write. (An
                 // empty name's width and centre flag would else be lost: a style written anew would say neither and its end read the parent's width.)
                 Some(Marker::Empty | Marker::Own(_)) | None => Value::OwnMarkerWidth(end),
-                Some(Marker::Other | Marker::Missing | Marker::Unresolved) => Value::ForeignMarker(end),
+                Some(Marker::Other(_) | Marker::Missing | Marker::Unresolved) => Value::ForeignMarker(end),
             },
             other => other,
         };
@@ -382,7 +382,7 @@ fn marker_of(style: &OdfStyle, end: End) -> Option<Marker> {
 fn warn_unread(r: &mut Reader, unread: u64) {
     if unread > 0 {
         r.warn_counted("frame_attribute_unread", unread, || {
-            "a coordinate, a size or a transform of a shape, or the width or centre flag of a line end in a style, is no value the reader reads (a length is a decimal number and a unit): it was read as absent, and its text is not kept".to_owned()
+            "a coordinate, size or turn of a shape, or the width of a line end in a style, is no value DiaCraft reads: it is read as absent, and its text is not kept".to_owned()
         });
     }
 }
@@ -683,7 +683,7 @@ pub(crate) fn text_odf(
     r.take_items(items)?;
     let empty = Row::default();
     let row_of = |section: &str, ix: u32| -> &Row {
-        sheet.section(&SectionKey::new(section, None)).and_then(|s| s.row(&RowKey::Ix(ix))).map_or(&empty, |row| &**row)
+        sheet.section(&SectionKey::new(section, None)).and_then(|s| s.row(&RowKey::Ix(hidden_runs::row_of(ix)))).map_or(&empty, |row| &**row)
     };
     let mut spelling = super::spelled::Spelling::default();
     let mut paragraphs = Vec::with_capacity(paras.len());
@@ -702,7 +702,7 @@ pub(crate) fn text_odf(
                     }
                     None => Vec::new(),
                 };
-                stamps.style(r, (set, span.style), span.name.clone(), row, spelled)?
+                hidden_runs::restamped(stamps.style(r, (set, span.style), span.name.clone(), row, spelled)?, span.row)
             } else {
                 OdfTextStyle::default()
             };
@@ -718,7 +718,7 @@ pub(crate) fn text_odf(
             let values = spelling.paragraph(r, stamps, set, para.style, own)?;
             let (count, values) = (values.len(), values.to_vec());
             r.take_items(count)?;
-            values
+            hidden_runs::own_values(values, para.own_row)
         };
         let row = row_of("Paragraph", para.row);
         if let Some(at) = para.style {
@@ -732,7 +732,7 @@ pub(crate) fn text_odf(
             levels: para.levels.clone(),
         });
     }
-    Ok(Some(OdfText { kept: diacraft_doc::Kept::default(), paragraphs }))
+    Ok(Some(OdfText { paragraphs, ..OdfText::default() }))
 }
 
 /// How many held values the style at `style` gives a paragraph or a run by its templates (the values of what it stated that the cells say otherwise are charged where they are made,

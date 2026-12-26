@@ -4,8 +4,8 @@
 //! and its comments written anew at the page's end; the annotations the reader left in the markup stay, and a page whose comments are unchanged keeps
 //! its bytes. An annotation holds `dc:creator`, `dc:date`, `meta:creator-initials`, a `text:p` for each line, its place and DiaCraft's own
 //! attributes; a comment the model made sits at its marker. A comment's shape is the number the shape will be read with:
-//! a new shape a comment is on is named and keeps its `ID`, and a save that renumbers a page writes the comment of a shape
-//! with no `ID` of its own as a comment of the page, so a tie never names another shape.
+//! a new shape a comment is on keeps its `ID`, and a save that renumbers a page gives the commented shapes of the file
+//! theirs. A flat drawing cannot name a group, so there the comment is written as one of the page, and the save says so.
 //!
 //! The comments are grouped by page once, and a page's annotation bytes and items are worked out and charged before any is made.
 
@@ -22,6 +22,7 @@ use super::super::super::markup::scan::DIACRAFT_URI;
 use super::super::super::markup::scan::ScanPage;
 use super::super::super::{WriteError, WriteWork};
 use super::super::{escape_value, writable_text};
+use crate::SaveNote;
 use crate::index::PageShapes;
 use crate::limits::Limits;
 use crate::ns::{DC, META, OFFICE};
@@ -77,6 +78,10 @@ pub(crate) struct Ties<'a> {
     pub deleted: &'a [u32],
     /// The save adds, takes out or reorders the page's shapes.
     pub restructured: bool,
+    /// The shapes of the file that the save gives their `ID`s: each is read with the model's number.
+    pub stamped: &'a HashSet<u32>,
+    /// The groups that the file cannot name: a comment on one is written as a comment of the page.
+    pub unnameable: &'a HashSet<u32>,
 }
 
 /// The prefixes the annotations are written under, and the declarations the page's own start tag needs.
@@ -177,10 +182,15 @@ pub(crate) fn edit_for(
     for c in now {
         let tie = match c.shape {
             None => None,
+            Some(n) if ties.unnameable.contains(&n) => {
+                work.group_comments_unnamed = work.group_comments_unnamed.saturating_add(1);
+                None
+            }
             // A group of the file written anew (`replaced::groups`) is in `new` although the index holds it: its element goes, so the comment is tied to the one made in its place, which keeps the
             // `ID` the model has.
             Some(n) => match ties.held.ordinal(n).filter(|_| !ties.new.contains(&n)) {
                 Some(o) if ties.deleted.contains(&o) => None,
+                Some(_) if ties.stamped.contains(&n) => Some(n),
                 Some(o) => {
                     let inverse = inverse.get_or_insert_with(|| ties.fresh.ordinal_map().iter().map(|(id, ord)| (*ord, *id)).collect());
                     // (The index a save makes has no note of the shapes that carry an `ID` of their own: the file read again says which do, by the number it reads them with.)
@@ -500,8 +510,7 @@ fn finish_block(declare: String, text: String, bytes: u64) -> Result<Block, Writ
 }
 
 /// Takes the annotations the reader took out of the page `scan` (a page the file has) and gives the text of the page's comments, to put at the end of the page. `scope` is the
-/// scope the page's children see; `new_page` says the page is one the save writes, which has nothing to take out. A page the model writer composes has no file on record to check the scan's
-/// annotations against: the page holds the kept markup's annotation elements, which the scan is not asked to note when none is taken out.
+/// scope the page's children see; `new_page` says the page is one the save writes, which has nothing to take out.
 pub(crate) fn prepare(
     ed: &mut Editor<'_, '_>,
     scan: &ScanPage,
@@ -511,9 +520,7 @@ pub(crate) fn prepare(
     new_page: bool,
 ) -> Result<Block, WriteError> {
     if !new_page {
-        if !ed.work.model_path && scan.annotations.len() != edit.total as usize {
-            return Err(WriteError::Mismatch("the part holds other annotations than the file was read with"));
-        }
+        check_count(scan.annotations.len(), edit)?;
         for &place in &edit.remove {
             let &(lead, end) =
                 scan.annotations.get(place as usize).ok_or(WriteError::Mismatch("an annotation the index names is not in the part"))?;
@@ -522,6 +529,19 @@ pub(crate) fn prepare(
     }
     let page = ed.doc.pages.get(diff.page_at).ok_or(WriteError::Mismatch("a page of the comments is not in the drawing"))?;
     markup(ed, scope, &scan.declared, page, (diff.height, diff.unit), edit)
+}
+
+/// Holds the `scanned` annotations of a page to the count the index has of them, when any is to be taken out: the scan notes a page's annotations only then.
+fn check_count(scanned: usize, edit: &CommentEdit) -> Result<(), WriteError> {
+    if !edit.remove.is_empty() && scanned != edit.total as usize {
+        return Err(WriteError::Mismatch("the part holds other annotations than the file was read with"));
+    }
+    Ok(())
+}
+
+/// What a save says of the comments it could not tie to their groups.
+pub(crate) fn notes(work: &WriteWork) -> Option<SaveNote> {
+    (work.group_comments_unnamed > 0).then_some(SaveNote::CommentsOnGroups { count: work.group_comments_unnamed })
 }
 
 /// The page's annotation elements after the save, by their place among the page's annotation children: those the reader did not take, then the `n` this save wrote.
@@ -537,6 +557,10 @@ fn counts_after(total: u32, removed: usize, wrote: usize) -> (u32, u32) {
     let wrote = u32::try_from(wrote).unwrap_or(u32::MAX);
     (kept, kept.saturating_add(wrote))
 }
+
+#[cfg(test)]
+#[path = "../../../../../../unit-tests/crates/odg/src/write/splice/shapes/comments/tests.rs"]
+mod tests;
 
 #[cfg(kani)]
 #[path = "../../../../../../kani-tests/crates/odg/src/write/splice/shapes/comments/kani_proofs.rs"]

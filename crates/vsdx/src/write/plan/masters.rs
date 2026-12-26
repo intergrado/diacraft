@@ -52,13 +52,15 @@ impl Plan<'_> {
         Ok(prepared)
     }
 
-    /// Patches the parts of the masters that stay and notes those taken out: whether the masters index differs.
-    pub(super) fn master_jobs(&mut self, masters: &Matched<'_, Master>) -> R<bool> {
+    /// Patches the parts of the masters that stay and notes those taken out: whether the masters index differs, and the relationship that each row of it which names another one from now on is given,
+    /// by the row's place.
+    pub(super) fn master_jobs(&mut self, masters: &Matched<'_, Master>) -> R<(bool, HashMap<usize, String>)> {
         let mut shared = self.shared_masters(masters);
         let prepared = self.dress_masters(masters, &mut shared)?;
+        self.relate_index_to_split_masters(&shared)?;
         let (index_changed, gone) = masters.patch(self, master_row_same, |plan, i, j, old, new| plan.master_step(i, j, old, new, &prepared))?;
         self.removed_masters.extend(gone);
-        Ok(index_changed)
+        Ok((index_changed || !shared.moved.is_empty(), shared.moved))
     }
 
     /// What the walk asks of the master at `i` of the baseline: its part patched when its shapes or connects changed, and the index rewritten when it has no part and needs none.
@@ -88,8 +90,8 @@ impl Plan<'_> {
         }
     }
 
-    /// The masters index: rows added, taken out and changed, and the parts of the masters added.
-    pub(super) fn masters_index_edit(&mut self, masters: &Matched<'_, Master>) -> R<()> {
+    /// The masters index: rows added, taken out and changed, with the relationships of `moved` (`master_jobs`), and the parts of the masters added.
+    pub(super) fn masters_index_edit(&mut self, masters: &Matched<'_, Master>, moved: &HashMap<usize, String>) -> R<()> {
         let index = match self.masters_index.clone() {
             Some(index) => index,
             None if masters.now.is_empty() => return Ok(()),
@@ -121,6 +123,7 @@ impl Plan<'_> {
         self.remove_items(&index, &gone, &staying)?;
         let (mut tree, _room) = build::open_tree(&index, self.bytes_of(&index), "Masters", "the masters part is not in the file")?;
         let sc = Scope::empty().enter(&tree.root);
+        patch::set_master_rels(&mut tree.root, &sc, moved)?;
         let pending = self.number_new_masters(&index, &mut tree, &sc, masters)?;
         let out = tree.bytes(&index)?;
         self.set_part(&index, out, None);
@@ -166,8 +169,8 @@ impl Plan<'_> {
             let Some(m) = doc.master(id) else { continue };
             let made = carried.get(&id);
             let shapes = made.and_then(|c| c.shapes.as_ref()).unwrap_or(&m.shapes);
-            let content = new_content("MasterContents", shapes, &m.connects, &m.ext)?;
-            self.set_part(&part, content.bytes(&part)?, Some(CT_MASTER));
+            let content = new_content(&part, "MasterContents", shapes, &m.connects, &m.ext)?;
+            self.set_part(&part, content, Some(CT_MASTER));
             if let Some(made) = made {
                 self.write_carried(&part, made)?;
             }

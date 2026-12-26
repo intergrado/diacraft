@@ -4,14 +4,16 @@
 //! as `CRow`s (in absolute coordinates), whether it is closed, and its box. `edit` makes a shape of it (`shape.draw`) or carries a shape's path on
 //! from its end vertex (`continue`), each row written as the shares of the shape's box (`Width*0.25`).
 //!
-//! The rows are the specification's: an `Ellipse` row, an `ArcTo`, the Pencil's lines and arcs
-//! (`pencil`) and the Freeform's one `NURBSTo` row (`freeform`). Only the Rectangle's tooltip names Shift;
+//! The rows are the specification's: an `Ellipse` row, an `EllipticalArcTo` for the Arc's quarter of an ellipse
+//! (`shapes`) and, with equal axes, for each arc of the Pencil's lines and arcs (`pencil`), and the Freeform's one `NURBSTo` row
+//! (`freeform`). Only the Rectangle's tooltip names Shift;
 //! the other keys are ours. **Every length is bounded before work is done** ([`MAX_STROKE_POINTS`],
 //! [`MAX_PIECES`]), and a refusal says in words what was wrong.
 
 pub mod vertices;
 
 pub(crate) mod bounds;
+mod calls;
 pub(crate) mod edit;
 mod freeform;
 pub(crate) mod oned;
@@ -26,6 +28,7 @@ pub use oned::is_drawn_line;
 pub use settings::{DEFAULT_SMOOTHING, Settings};
 pub use shapes::{square_corner, step_end};
 
+pub(crate) use calls::Calls;
 use kurbo::Rect;
 pub(crate) use settings::DEFAULT_TOLERANCE;
 

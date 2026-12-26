@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use diacraft_doc::package::NamedLeads;
-use diacraft_doc::{Document, Shape, ShapeType};
+use diacraft_doc::{Document, Part, Shape, ShapeType, SharedVec};
 use diacraft_testkit::embedded_documents::{
     FIRST, SECOND, document, document_part, documents, drawing, metafile, object, package_type, page, picture_part, rectangle,
 };
@@ -499,6 +499,73 @@ fn relationships_that_do_not_read_may_lead_anywhere_so_no_part_goes() {
     let file = Saved::opened(VsdxBuilder::new().page(page("")).with(parts).build());
     let given = let_go(&without(&file.document, 0, 5)).expect("the row goes");
     assert!(given.parts.iter().any(|part| *part.name == *document_part(1)), "the part may be led to from {rels}");
+}
+
+/// The name of the relationships part of document `n`.
+fn rels_part(n: u32) -> String {
+    format!("{DIR}/embeddings/_rels/document{n}.docx.rels")
+}
+
+/// Whether the drawing that a save is given holds the part `name`.
+fn is_given(given: &Document, name: &str) -> bool {
+    given.parts.iter().any(|part| *part.name == *name)
+}
+
+#[test]
+fn relationships_that_do_not_read_of_a_part_that_stays_may_lead_to_a_part_that_would_go() {
+    // Page 1 shows both documents, page 2 the first. The relationships of the first document do not read.
+    let kind = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    let parts = Pkg::new().part(&document_part(1), kind, document(FIRST)).part_without_override(&rels_part(1), "<Relationships").part(
+        &document_part(2),
+        kind,
+        document(SECOND),
+    );
+    let second = PageSpec::new(2, "Page-2").shapes(&object(9, "rId4")).rel("rId4", &package_type(), "../embeddings/document1.docx");
+    let file = Saved::opened(VsdxBuilder::new().page(page("")).page(second).with(parts).build());
+    let deleted = without(&without(&file.document, 0, 5), 0, 6);
+    let given = let_go(&deleted).expect("the rows go");
+    assert!(is_given(&given, &document_part(1)), "page 2 shows it");
+    assert!(is_given(&given, &document_part(2)), "the relationships of document 1, which stays, may lead to it");
+}
+
+/// Page 1 shows the documents 1, 2 and 3 and page 2 shows the first. The relationships of the first two are held as the bytes `first` and `second`. → what a save is given when the shapes of page 1 are
+/// deleted.
+fn given_with_bytes(first: &str, second: &str) -> Document {
+    let kind = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    let parts = documents().part(&document_part(3), kind, document("THIRD-SECRET"));
+    let one = page(&object(8, "rId3")).rel("rId3", &package_type(), "../embeddings/document3.docx");
+    let two = PageSpec::new(2, "Page-2").shapes(&object(9, "rId4")).rel("rId4", &package_type(), "../embeddings/document1.docx");
+    let mut doc = Saved::opened(VsdxBuilder::new().page(one).page(two).with(parts).build()).document;
+    let mut held: Vec<Arc<Part>> = doc.parts.iter().cloned().collect();
+    for (n, bytes) in [(1, first), (2, second)] {
+        let document = held.iter_mut().find(|part| *part.name == *document_part(n)).unwrap();
+        let without_rows = Part { rels: Arc::default(), ..Part::clone(document) };
+        *document = Arc::new(without_rows.clone());
+        held.push(Arc::new(Part { name: Arc::from(rels_part(n)), bytes: Arc::from(bytes.as_bytes()), ..without_rows }));
+    }
+    doc.parts = SharedVec::from_vec(held);
+    let_go(&[5, 6, 8].into_iter().fold(doc, |doc, id| without(&doc, 0, id))).expect("the rows go")
+}
+
+/// The bytes of a relationships part with one row, to `target`.
+fn rels_to(target: &str) -> String {
+    let namespace = "http://schemas.openxmlformats.org/package/2006/relationships";
+    format!(r#"<Relationships xmlns="{namespace}"><Relationship Id="rId1" Type="{}" Target="{target}"/></Relationships>"#, package_type())
+}
+
+#[test]
+fn relationships_held_as_bytes_of_a_part_that_stays_keep_what_they_lead_to_and_no_more() {
+    let there = |given: &Document| [1, 2, 3].map(|n| is_given(given, &document_part(n)));
+    // Document 1 stays for page 2. It leads to document 2, and that to document 3 or to nothing.
+    let to_nothing = rels_to("../media/none.emf");
+    assert_eq!(there(&given_with_bytes(&rels_to("document2.docx"), &to_nothing)), [true, true, false]);
+    assert_eq!(there(&given_with_bytes(&rels_to("document2.docx"), &rels_to("document3.docx"))), [true, true, true]);
+    let given = given_with_bytes(&to_nothing, &rels_to("document3.docx"));
+    assert_eq!(there(&given), [true, false, false], "document 2 goes, and what only it leads to");
+    assert_eq!([1, 2].map(|n| is_given(&given, &rels_part(n))), [true, false], "its relationships go with it");
+    // What document 2 leads to cannot be told: with document 2 kept no part goes, and with document 2 gone nobody asks.
+    assert_eq!(there(&given_with_bytes(&rels_to("document2.docx"), "<Relationships")), [true, true, true]);
+    assert_eq!(there(&given_with_bytes(&to_nothing, "<Relationships")), [true, false, false]);
 }
 
 #[test]

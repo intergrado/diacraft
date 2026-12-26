@@ -1,8 +1,12 @@
 //! Gradients, patterns and fill order.
 
+use diacraft_color::Rgba;
 use diacraft_doc::RowKey;
+use diacraft_render::limits::RECT_GRADIENT_BANDS;
+use diacraft_render::{Paint, Renderer};
 use diacraft_testkit::build::ShapeBuilder;
 
+use crate::output::export::export::{Op, Recorder};
 use crate::support::*;
 
 /// A 2 by 2 inch square at (1, 1) with a linear red-to-blue gradient at `angle` radians (red is the first stop), and no outline.
@@ -110,6 +114,77 @@ fn a_rectangular_gradient_has_square_bands_from_its_origin() {
     let b = pic.at(2.0, 2.8);
     assert!((i32::from(a[0]) - i32::from(b[0])).abs() < 24, "{a:?} {b:?}");
     assert!(reddish(&pic, 2.0, 2.0) && bluish(&pic, 2.95, 2.0));
+}
+
+/// A 2 by 2 inch square at (1, 1) with a red-to-blue gradient of `dir`, its stops `trans` see-through, and no outline.
+fn rectangular_gradient(dir: u8, trans: f64) -> ShapeBuilder {
+    let mut sb = rect(1, 1.0, 1.0, 2.0, 2.0).cell("LinePattern", "0").cell("FillGradientEnabled", "1").cell("FillGradientDir", &dir.to_string());
+    for (i, (color, pos)) in [("#FF0000", 0.0), ("#0000FF", 1.0)].iter().enumerate() {
+        let row = RowKey::Ix(i as u32);
+        sb = sb
+            .row_cell("FillGradient", None, row.clone(), "GradientStopColor", color)
+            .row_cell("FillGradient", None, row.clone(), "GradientStopColorTrans", &trans.to_string())
+            .row_cell("FillGradient", None, row, "GradientStopPosition", &pos.to_string());
+    }
+    sb
+}
+
+/// Asserts the middle of the 2 by 2 inch square is the innermost band's colour, red nearly, at 50 % over white, within 2 of 255.
+fn assert_middle_is_half_see_through(pic: &Pic, what: &str) {
+    let t_mid = 0.5 / RECT_GRADIENT_BANDS as f64;
+    let alpha = 128.0 / 255.0;
+    let want = [255.0 * (1.0 - t_mid), 0.0, 255.0 * t_mid].map(|c| c * alpha + 255.0 * (1.0 - alpha));
+    let got = pic.at(2.0, 2.0);
+    assert!(
+        got[3] == 255 && got[..3].iter().zip(want).all(|(a, b)| (f64::from(*a) - b).abs() <= 2.0),
+        "{what}: the middle is the inner colour at 50 % over white, got {got:?}, want {want:?}"
+    );
+}
+
+#[test]
+fn a_see_through_rectangular_gradient_is_painted_as_rings() {
+    let pic = draw(&one_page(vec![rectangular_gradient(10, 0.5)]));
+    assert_middle_is_half_see_through(&pic, "a rectangular gradient");
+}
+
+#[test]
+fn a_see_through_path_gradient_is_painted_as_rings() {
+    let pic = draw(&one_page(vec![rectangular_gradient(13, 0.5)]));
+    assert_middle_is_half_see_through(&pic, "a path gradient");
+}
+
+#[test]
+fn an_opaque_rectangular_gradient_keeps_its_nested_bands_in_the_paint_list() {
+    let doc = one_page(vec![rectangular_gradient(10, 0.0)]);
+    let mut target = Recorder::new(4.0, 4.0, None);
+    let skipped = Renderer::new().draw_onto(&doc, 1, &mut target);
+    assert!(skipped.iter().all(|s| s.kind == diacraft_render::SkipKind::GradientApproximate), "{skipped:?}");
+    let fills: Vec<_> = target
+        .ops
+        .iter()
+        .filter_map(|op| match op {
+            Op::Fill { bbox, paint, even_odd } => Some((*bbox, paint.clone(), *even_odd)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(fills.len(), 1 + RECT_GRADIENT_BANDS, "{:?}", target.ops);
+    assert_eq!(fills[0].1, Paint::Solid(Rgba::WHITE));
+    let (red, blue) = (Rgba::rgb(255, 0, 0), Rgba::rgb(0, 0, 255));
+    for (i, (bbox, paint, even_odd)) in fills[1..].iter().enumerate() {
+        let edge = i as f64 / RECT_GRADIENT_BANDS as f64;
+        let want = kurbo::Rect::new(1.0 + edge, 1.0 + edge, 3.0 - edge, 3.0 - edge);
+        assert!(
+            (bbox.x0 - want.x0).abs() < 1e-9
+                && (bbox.y0 - want.y0).abs() < 1e-9
+                && (bbox.x1 - want.x1).abs() < 1e-9
+                && (bbox.y1 - want.y1).abs() < 1e-9,
+            "band {i}: {bbox:?} != {want:?}"
+        );
+        let k = RECT_GRADIENT_BANDS - 1 - i;
+        let t_mid = (k as f64 + 0.5) / RECT_GRADIENT_BANDS as f64;
+        assert_eq!(paint, &Paint::Solid(red.lerp(blue, t_mid)), "band {i}");
+        assert!(!*even_odd, "band {i} is a whole rectangle, not a ring");
+    }
 }
 
 #[test]

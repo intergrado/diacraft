@@ -1,5 +1,6 @@
 //! The paragraphs being built from a text's parts.
 
+use crate::ext::hidden_runs::{self, HIDDEN_ROW};
 use crate::ext::line_breaks::{LineBreaks, first_break};
 use crate::write::model::runs_model::ModelPara;
 use crate::write::model::runs_model::ModelText;
@@ -43,6 +44,24 @@ impl<'t> Builder<'t> {
         }
         self.out.paras.push(para);
         self.run_start = 0;
+        Ok(())
+    }
+
+    /// Ends the run in force and begins one on the row `row`.
+    pub(super) fn switch_to(&mut self, row: u32) {
+        if self.current.count > self.run_start {
+            self.closed.push(Stretch { start: self.run_start, end: self.current.count, row: self.cp });
+        }
+        self.run_start = self.current.count;
+        self.cp = row;
+    }
+
+    /// The words another program hid: a run of their own on the row in force, which says that they are hidden.
+    pub(super) fn hidden(&mut self, words: &str) -> Result<(), &'static str> {
+        let row = hidden_runs::row_of(self.cp);
+        self.switch_to(row | HIDDEN_ROW);
+        self.chars(words)?;
+        self.switch_to(row);
         Ok(())
     }
 

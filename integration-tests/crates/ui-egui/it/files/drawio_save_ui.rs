@@ -5,6 +5,8 @@
 //! stood in for by pickers of the test's own; the browser's way (no dialog of the desktop's, files in the engine's memory) by a host of the test's own. No file outside a scratch folder is
 //! touched, and no clipboard.
 
+mod image_names;
+
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
@@ -36,8 +38,8 @@ const VBA_REL: &str = "http://schemas.microsoft.com/office/2006/relationships/vb
 // ------------------------------------------------------------------------------------------------------------------------------------------------ diagrams inside pictures
 
 /// The labels of the two image types.
-const SVG_LABEL: &str = "draw.io diagram in an SVG image (.drawio.svg)"; // brand-ok: a test names the label to hold it
-const PNG_LABEL: &str = "draw.io diagram in a PNG image (.drawio.png)"; // brand-ok: a test names the label to hold it
+const SVG_LABEL: &str = "draw.io SVG (.drawio.svg)"; // brand-ok: a test names the label to hold it
+const PNG_LABEL: &str = "draw.io PNG (.drawio.png)"; // brand-ok: a test names the label to hold it
 
 // ------------------------------------------------------------------------------------------------------------------------------------------------ the browser's way
 
@@ -231,6 +233,7 @@ fn a_new_drawing_is_offered_the_diagram_type_after_the_opendocument_kinds() {
             "drawio",
             "drawio.svg",
             "drawio.png",
+            "bpmn",
             "excalidraw",
             "vsdx",
             "vsdm",
@@ -278,6 +281,7 @@ fn an_opened_diagram_is_offered_its_own_type_first_in_its_folder_and_a_new_drawi
             "otg",
             "drawio.svg",
             "drawio.png",
+            "bpmn",
             "excalidraw",
             "vsdx",
             "vsdm",
@@ -552,6 +556,7 @@ fn a_dio_export_is_taken_and_a_picture_export_shows_no_card() {
     let mut w = edit_window_with([1280.0, 900.0], |app| app.with_export_picker(picker));
     drag_tile_to(&mut w, "Rectangle", 4.0, 4.0);
     export(&mut w);
+    crate::files::picture_export::accept_options(&mut w);
     assert!(dir.file("page.png").exists());
     assert!(w.state().save_note().is_none(), "{:?}", w.state().save_note());
 }
@@ -791,11 +796,8 @@ fn a_drawing_opened_from_an_image_is_offered_that_image_first() {
         save(&mut w);
         let request = last(&asked);
         assert_eq!(request.name, name);
-        assert_eq!(
-            extensions(&request),
-            [first, "drawio", "diacraft", "diacraft-template", "odg", "otg", other, "excalidraw", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm"],
-            "{name}"
-        );
+        let listed = format!("{first} drawio diacraft diacraft-template odg otg {other} bpmn excalidraw vsdx vsdm vssx vssm vstx vstm");
+        assert_eq!(extensions(&request), listed.split(' ').collect::<Vec<_>>(), "{name}");
         assert_eq!(request.directory.as_deref(), Some(dir.path()), "in the folder it came from");
         save(&mut w);
         assert!(w.state().open_error().is_none(), "{:?}", w.state().open_error());
@@ -956,58 +958,4 @@ fn a_macro_project_asked_into_an_image_offers_the_macro_enabled_drawing() {
     press(&mut w, "macros.save_as_enabled");
     w.rest();
     assert!(dir.file("out.vsdm").exists(), "{:?}", w.state().open_error());
-}
-
-/// The browser's cards list the image types after `.drawio`, and an export of one is delivered with every page inside.
-#[test]
-fn the_name_cards_offer_the_image_types_and_an_export_delivers_one() {
-    let _memory = Memory::on();
-    let page = Arc::new(Page::default());
-    let mut w = page_window(&page);
-    two_pages(&mut w);
-    export(&mut w);
-    let order: Vec<f32> = ["png", "svg", "pdf", "drawio", "drawio.svg", "drawio.png"]
-        .iter()
-        .map(|e| w.state().element(&format!("name_card.kind.{e}")).unwrap_or_else(|| panic!("{e}")).rect.top())
-        .collect();
-    assert!(order.windows(2).all(|p| p[0] < p[1]), "{order:?}");
-    assert_eq!(w.query_all_by_label_contains(SVG_LABEL).count(), 1);
-    assert_eq!(w.query_all_by_label_contains(PNG_LABEL).count(), 1);
-    press(&mut w, "name_card.kind.drawio.svg");
-    press(&mut w, "name_card.save");
-    w.rest();
-    assert_eq!(delivered(&page), ["Drawing1.drawio.svg"]);
-    let bytes = page.delivered.lock().unwrap()[0].1.clone();
-    let (opened, result) = open_delivered(&bytes);
-    assert_eq!(result["file"]["form"], "svg");
-    assert_eq!(opened.document().unwrap().pages.iter().map(|p| p.shapes.len()).collect::<Vec<_>>(), [1, 1], "every page");
-    assert!(note(&w).first().is_some_and(|s| s.contains("Drawing1.drawio.svg")), "{:?}", note(&w));
-}
-
-/// In the browser: an image opened is offered under its own name, and the card asks before it saves under it; picking another type keeps the stem.
-#[test]
-fn the_name_card_of_an_opened_image_keeps_its_stem_and_asks_about_its_name() {
-    let _memory = Memory::on();
-    let page = Arc::new(Page::default());
-    let mut w = page_window(&page);
-    let dir = TempDir::new("drawio-image-page");
-    memfs::use_on_this_thread(false);
-    let source = image_of_a_diagram(&dir, "flow.drawio.png");
-    let bytes = std::fs::read(source).unwrap();
-    memfs::use_on_this_thread(true);
-    open_in_page(&mut w, &page, "flow.drawio.png", bytes);
-    key(&mut w, Key::S, ctrl());
-    assert!(w.state().name_card_open());
-    press(&mut w, "name_card.kind.drawio");
-    press(&mut w, "name_card.kind.drawio.svg");
-    press(&mut w, "name_card.kind.diacraft");
-    press(&mut w, "name_card.kind.drawio.png");
-    press(&mut w, "name_card.save");
-    w.rest();
-    assert!(w.state().replace_prompt_open(), "the name is the file's that was opened: no part of it was lost or doubled");
-    press(&mut w, "replace.replace");
-    w.rest();
-    assert_eq!(delivered(&page), ["flow.drawio.png"]);
-    let (_, result) = open_delivered(&page.delivered.lock().unwrap()[0].1.clone());
-    assert_eq!(result["file"]["form"], "png");
 }

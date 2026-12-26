@@ -12,6 +12,7 @@
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
+use crate::block::starts_block;
 use crate::md::{Block, Item, List, Span, Target, Text, Topic, parse_inlines};
 use crate::tables::{split_tsv_row, unescape};
 use crate::{Code, MAX_CATALOG_BYTES, MAX_CATALOG_ROWS, MAX_ROW_BYTES, MAX_TOPICS, Problem, report};
@@ -89,6 +90,16 @@ impl Catalog {
         self.rows.get(&(context.to_owned(), source.to_owned())).map(String::as_str)
     }
 
+    /// Takes the rows of `base` for which this catalog has none, up to the rows a catalog may have: a person's own rows stand over the built-in ones.
+    pub fn fill_from(&mut self, base: &Catalog) {
+        for (key, translation) in &base.rows {
+            if self.rows.len() >= MAX_CATALOG_ROWS {
+                break;
+            }
+            self.rows.entry(key.clone()).or_insert_with(|| translation.clone());
+        }
+    }
+
     /// How many rows.
     pub fn len(&self) -> usize {
         self.rows.len()
@@ -149,7 +160,7 @@ pub fn segments(topic: &Topic) -> Vec<Segment> {
             Block::Note(_) => "note",
             Block::List(_) => "item",
             Block::Table { .. } => "cell",
-            Block::Picture { alt, line, .. } => {
+            Block::Picture { alt, line, .. } | Block::Shapes { alt, line, .. } => {
                 out.push(Segment { context: "alt", source: alt.clone(), line: *line });
                 continue;
             }
@@ -214,7 +225,7 @@ fn plain_segment(done: &mut Translation, catalog: &Catalog, context: &str, sourc
     match catalog.get(context, source) {
         Some(t) => {
             done.translated += 1;
-            Some(t.to_owned())
+            Some(one_line(t))
         }
         None => {
             done.missing += 1;
@@ -245,6 +256,10 @@ fn translate_block(done: &mut Translation, block: &Block, catalog: &Catalog) -> 
             let alt = plain_segment(done, catalog, "alt", alt).unwrap_or_else(|| alt.clone());
             Block::Picture { alt, name: name.clone(), line: *line }
         }
+        Block::Shapes { stencil, alt, line } => {
+            let alt = plain_segment(done, catalog, "alt", alt).unwrap_or_else(|| alt.clone());
+            Block::Shapes { stencil: stencil.clone(), alt, line: *line }
+        }
         Block::Code { lang, text } => Block::Code { lang: *lang, text: text.clone() },
     }
 }
@@ -270,10 +285,14 @@ fn translate_text(done: &mut Translation, text: &Text, context: &str, catalog: &
         done.missing += 1;
         return text.clone();
     };
+    let translation = one_line(translation);
     let mut problems = Vec::new();
-    let spans = parse_inlines(translation, text.line, &mut problems);
+    let spans = parse_inlines(&translation, text.line, &mut problems);
     let refusal = if let Some(p) = problems.first() {
         Some((Code::TranslationMarkup, p.code.words().to_owned()))
+    } else if context == "para" && starts_block(&translation) {
+        // Written again as a paragraph it would read as a list, a heading or another block.
+        Some((Code::TranslationMarkup, "a paragraph that starts as another block".to_owned()))
     } else if targets(&spans) != targets(&text.spans) {
         Some((Code::TranslationTargets, String::new()))
     } else if code_spans(&spans) != code_spans(&text.spans) {
@@ -288,9 +307,14 @@ fn translate_text(done: &mut Translation, text: &Text, context: &str, catalog: &
         }
         None => {
             done.translated += 1;
-            Text { source: translation.to_owned(), spans, line: text.line }
+            Text { source: translation, spans, line: text.line }
         }
     }
+}
+
+/// A translation as one line: a line break written in a catalog is a space, and white space at the ends is cut.
+fn one_line(text: &str) -> String {
+    text.replace(['\n', '\r'], " ").trim().to_owned()
 }
 
 /// The targets of the links of some spans, sorted: what a translation must keep, though it may move the links.
@@ -334,6 +358,7 @@ fn target_key(target: &Target) -> String {
         Target::Anchor(a) => format!("#{a}"),
         Target::Control(c) => format!("ctl:{c}"),
         Target::Command(c) => format!("cmd:{c}"),
+        Target::Stencil(s) => format!("stencil:{s}"),
         Target::Key(chord) => format!("key:{}", chord.canonical()),
         Target::Web(u) => u.clone(),
     }

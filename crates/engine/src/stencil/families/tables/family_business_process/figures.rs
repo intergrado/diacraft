@@ -263,11 +263,14 @@ pub(super) static PRIORITY_AND_GATE: [PathSpec; 2] =
 const OR_BODY: PathSpec =
     solid(&[to(0.0, 0.0), arc((0.5, 1.0), (0.12, 0.62), 0.9, 1.1), arc((1.0, 0.0), (0.88, 0.62), 0.9, 1.1), arc((0.0, 0.0), (0.5, 0.16), 0.7, 0.4)]);
 
-pub(super) static OR_GATE: [PathSpec; 1] = [OR_BODY];
+/// The Or gate with the lead under its foot that ends at the point there.
+pub(super) static OR_GATE: [PathSpec; 2] = [OR_BODY, open(&[to(0.5, 0.16), on(0.5, 0.083)])];
 
-pub(super) static XOR_GATE: [PathSpec; 2] = [
+pub(super) static XOR_GATE: [PathSpec; 4] = [
     solid(&[to(0.0, 0.1), arc((0.5, 1.0), (0.12, 0.68), 0.9, 1.1), arc((1.0, 0.1), (0.88, 0.68), 0.9, 1.1), arc((0.0, 0.1), (0.5, 0.25), 0.7, 0.4)]),
     open(&[to(0.0, 0.0), arc((1.0, 0.0), (0.5, 0.15), 0.7, 0.4)]),
+    open(&[to(0.25, 0.12), on(0.25, 0.0)]),
+    open(&[to(0.75, 0.12), on(0.75, 0.0)]),
 ];
 
 /// A house: a square under a pointed roof.
@@ -407,6 +410,10 @@ pub(super) static FEEDBACK: [PathSpec; 1] = [solid(&[
 /// A frame with a heading row and two rules that make three bands below it (the bands' count and width are the handle's, which is not drawn yet).
 pub(super) static CROSS_FUNCTION: [PathSpec; 2] =
     [BOX, open(&[to(0.0, 0.9), on(1.0, 0.9), to(0.333, 0.0), on(0.333, 0.9), to(0.667, 0.0), on(0.667, 0.9)])];
+
+/// The same chart on its side: a heading column at the left and two rules that make three level bands beside it.
+pub(super) static CROSS_FUNCTION_ACROSS: [PathSpec; 2] =
+    [BOX, open(&[to(0.1, 0.0), on(0.1, 1.0), to(0.1, 0.333), on(1.0, 0.333), to(0.1, 0.667), on(1.0, 0.667)])];
 
 /// A titled frame split down the middle, with arrows pointing in from each side toward the centre line.
 pub(super) static FORCE_FIELD: [PathSpec; 8] = [

@@ -3,10 +3,10 @@
 //!
 //! * **Spokes** (M10): the circle-spoke diagram draws as many outer circles as its `Number of Circles` row says, evenly round the centre, each joined to it by a spoke.
 //! * **Levels** (M10): the triangle and the 3-D pyramid draw as many bands as their `Number of Levels` row says.
-//! * Each arrow of Circular arrows holds its words on itself: its text block is pinned at the middle of the arrow's band at the count the group holds,
-//!   upright, as wide as the arrow from its start to the tip of its head. No block is wider than its arrow, and no two overlap.
+//! * Each arrow of Circular arrows holds its words on itself: its text block is pinned on the arrow at the middle angle of its band at the count the group
+//!   holds, turned to run along it and never past a quarter turn, and no wider than the ring's band allows. No block is wider than its arrow, and no two overlap.
 
-use diacraft_doc::{Cell, Value};
+use diacraft_doc::Cell;
 
 use super::build::{Figure, points};
 use super::charting::listed_colour;
@@ -24,14 +24,19 @@ const ARROW_OUTER: f64 = 0.9;
 const ARROW_START: f64 = 4.0;
 const ARROW_END: f64 = 52.0;
 const ARROW_HEAD: f64 = 10.0;
-/// The height of an arrow's text block, a share of the group's height.
-const ARROW_WORDS_HEIGHT: f64 = 0.2;
+/// An arrow's text block: its height, a share of the group's height; the share of the box from the middle of the ring at which it is pinned, a little inside the middle of the band so that a
+/// straight word rides the curve; and half the widest it can be with its four corners on the band, a share of the box.
+const ARROW_WORDS_HEIGHT: f64 = 0.04;
+const ARROW_WORDS_OUT: f64 = 0.33;
+const ARROW_WORDS_HALF_WIDEST: f64 = 0.2828;
 
 const CELLS: [&str; 4] = ["Cell 1", "Cell 2", "Cell 3", "Cell 4"];
+
 const LEVELS: [&str; 15] = [
     "Level 1", "Level 2", "Level 3", "Level 4", "Level 5", "Level 6", "Level 7", "Level 8", "Level 9", "Level 10", "Level 11", "Level 12",
     "Level 13", "Level 14", "Level 15",
 ];
+
 const CIRCLES: [&str; 15] = [
     "Circle 1",
     "Circle 2",
@@ -49,6 +54,9 @@ const CIRCLES: [&str; 15] = [
     "Circle 14",
     "Circle 15",
 ];
+
+/// How deep the blocks' top and side faces reach back, as a share of the box.
+const BLOCK_DEPTH: f64 = 0.12;
 
 /// A cell of a matrix in a tint of the accent `n`, with its words.
 fn cell(name: &'static str, frame: (f64, f64, f64, f64), n: usize, text: &'static str) -> Member {
@@ -71,24 +79,26 @@ fn words_on_arrow(member: Member, k: usize) -> Member {
     // The middle of the band, clockwise from the top: the place of arrow `k` and half the way from its band's start to its end, in steps.
     let place = format!("({}+{})", k.saturating_sub(1), tidy((ARROW_START + ARROW_END) / 120.0));
     let angle = format!("PI()/2-2*PI()/{count}*{place}");
-    // The distance of the band's middle from the middle of the ring, a share of the width or the height.
-    let out = tidy((ARROW_INNER + ARROW_OUTER) / 4.0);
+    let (sin, cos) = (format!("SIN({angle})"), format!("COS({angle})"));
     // Half the angle the arrow spans from its start to its tip: half its band of the step and half its head.
     let half = format!("PI()*{}/{count}+PI()*{}", tidy((ARROW_END - ARROW_START) / 60.0), tidy(ARROW_HEAD / 360.0));
+    // Half the block's width, as a share of the box: half the arrow's chord on the middle of its band, and no more than the band holds.
+    let middle = tidy((ARROW_INNER + ARROW_OUTER) / 4.0);
+    let wide = format!("MIN({middle}*SIN({half}),{ARROW_WORDS_HALF_WIDEST})");
+    // The tangent of the ring's ellipse at the angle runs as (-Width*SIN, Height*COS), turned here to point to the right, so that no word stands on its head; its length scales the width.
+    let long = format!("SQRT((Width*{sin})^2+(Height*{cos})^2)");
     let block = [
-        ("TxtPinX", format!("Width*(0.5+{out}*COS({angle}))")),
-        ("TxtPinY", format!("Height*(0.5+{out}*SIN({angle}))")),
-        ("TxtWidth", format!("Width*{}*SIN({half})", tidy(2.0 * out))),
-        ("TxtHeight", format!("Height*{ARROW_WORDS_HEIGHT}")),
-        ("TxtLocPinX", "TxtWidth*0.5".to_owned()),
-        ("TxtLocPinY", "TxtHeight*0.5".to_owned()),
+        ("TxtPinX", format!("Width*(0.5+{ARROW_WORDS_OUT}*{cos})"), "IN"),
+        ("TxtPinY", format!("Height*(0.5+{ARROW_WORDS_OUT}*{sin})"), "IN"),
+        ("TxtWidth", format!("2*{long}*{wide}"), "IN"),
+        ("TxtHeight", format!("Height*{ARROW_WORDS_HEIGHT}"), "IN"),
+        ("TxtLocPinX", "TxtWidth*0.5".to_owned(), "IN"),
+        ("TxtLocPinY", "TxtHeight*0.5".to_owned(), "IN"),
+        ("TxtAngle", format!("ATAN2(-Height*{cos}*SIGN({sin}),Width*ABS({sin}))"), "DEG"),
     ];
-    block
-        .into_iter()
-        .fold(member, |member, (name, formula)| member.cell(name, Cell::with_formula(&formula, None).with_unit("IN")))
-        .cell("LeftMargin", points(0.0))
-        .cell("RightMargin", points(0.0))
-        .cell("TxtAngle", Cell::constant(Value::from_text("0")))
+    let member =
+        block.into_iter().fold(member, |member, (name, formula, unit)| member.cell(name, Cell::with_formula(&formula, None).with_unit(unit)));
+    ["LeftMargin", "RightMargin", "TopMargin", "BottomMargin"].into_iter().fold(member, |member, name| member.cell(name, points(0.0)))
 }
 
 fn count_row(fig: &mut Figure, row: &str, from: usize, to: usize) {
@@ -163,11 +173,12 @@ pub(super) fn draw(facts: &'static Facts, _extra: &'static Extra, fig: &mut Figu
         "marketing.market-share" => fig.pen.path(oval(0.0, 0.0, 1.0, 1.0)),
         "marketing.position-map" => {
             fig.pen.member(part("Axes", (0.0, 0.0, 1.0, 1.0), vec![polyline(&[(0.5, 0.06), (0.5, 0.94)]), polyline(&[(0.06, 0.5), (0.94, 0.5)])]));
+            // Where the drawing writes them: past the ends of the upright axis, and under the ends of the level one.
             for (name, frame, text) in [
-                ("High 1", (0.35, 0.94, 0.65, 1.0), "High"),
-                ("Low 1", (0.35, 0.0, 0.65, 0.06), "Low"),
-                ("Low 2", (0.0, 0.42, 0.14, 0.48), "Low"),
-                ("High 2", (0.86, 0.42, 1.0, 0.48), "High"),
+                ("High 1", (0.35, 0.927, 0.65, 0.987), "High"),
+                ("Low 1", (0.35, 0.013, 0.65, 0.073), "Low"),
+                ("Low 2", (0.021, 0.44, 0.161, 0.5), "Low"),
+                ("High 2", (0.829, 0.44, 0.969, 0.5), "High"),
             ] {
                 fig.pen.member(label(name, frame, text));
             }
@@ -253,7 +264,13 @@ pub(super) fn draw(facts: &'static Facts, _extra: &'static Extra, fig: &mut Figu
         }
         "marketing.3-d-box" | "marketing.divided-3-d-box" | "marketing.patterned-block" | "marketing.colored-block" => {
             let colour = if id.ends_with("box") { kit::accent(1) } else { listed_colour(&format!("{GROUP}!Prop.Color")) };
-            let [top, side, front] = block("Front", 0.12, &colour, (0.0, 0.0, 1.0, 1.0));
+            let [top, mut side, mut front] = block("Front", BLOCK_DEPTH, &colour, (0.0, 0.0, 1.0, 1.0));
+            // The divided box's divider goes across the front face and on over the side, on the faces, which would hide it from behind.
+            if id == "marketing.divided-3-d-box" {
+                let (across, depth) = (0.5 * (1.0 - BLOCK_DEPTH), BLOCK_DEPTH);
+                front.paths.push(polyline(&[(0.0, 0.5), (1.0, 0.5)]));
+                side.paths.push(polyline(&[(0.0, across), (1.0, across + depth)]));
+            }
             fig.pen.member(top);
             fig.pen.member(side);
             // The patterned block's front is hatched by lines of its own, which every program draws (a fill pattern is not drawn alike everywhere).
@@ -268,9 +285,6 @@ pub(super) fn draw(facts: &'static Facts, _extra: &'static Extra, fig: &mut Figu
             } else {
                 front
             };
-            if id == "marketing.divided-3-d-box" {
-                fig.pen.member(part("Divider", (0.0, 0.0, 0.88, 0.88), vec![polyline(&[(0.0, 0.5), (1.0, 0.5)])]));
-            }
             let text = if id.ends_with("block") { "TEXT" } else { "Text" };
             fig.text_member(words(front, text, 10.0));
         }

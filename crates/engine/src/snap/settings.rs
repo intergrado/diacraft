@@ -63,12 +63,12 @@ options! {
     grid = "grid", Home::Word(Word::Snap), 2, true, "Snap to the grid: flag 2 of `SnapSettings`.";
     guides = "guides", Home::Word(Word::Snap), 4, true, "Snap to guides: flag 4 of `SnapSettings`.";
     snap_handles = "snap_handles", Home::Word(Word::Snap), 8, false, "Snap a shape to the handles of other shapes: flag 8 of `SnapSettings`.";
-    snap_vertices = "snap_vertices", Home::Word(Word::Snap), 16, true, "Snap a shape to the vertices of other shapes: flag 16 of `SnapSettings`.";
-    snap_connection_points = "snap_connection_points", Home::Word(Word::Snap), 32, true, "Snap a shape to the connection points of other shapes: flag 32 of `SnapSettings`.";
+    snap_vertices = "snap_vertices", Home::Word(Word::Snap), 16, true, "Snap a line's end or a drawing tool's point to the vertices of other shapes: flag 16 of `SnapSettings`.";
+    snap_connection_points = "snap_connection_points", Home::Word(Word::Snap), 32, true, "Snap a line's end or a drawing tool's point to the connection points of other shapes: flag 32 of `SnapSettings`.";
     snap_geometry = "snap_geometry", Home::Word(Word::Snap), 256, true, "Snap a shape to the outlines of other shapes, as drawn: flag 256 of `SnapSettings`.";
     alignment_box = "alignment_box", Home::Word(Word::Snap), 512, false, "Snap to the alignment boxes of other shapes (their edges and middles): flag 512 of `SnapSettings`.";
     snap_extensions = "snap_extensions", Home::Word(Word::Snap), 1024, false, "Snap to shape extensions: flag 1024 of `SnapSettings`. The options `ext_*` say which (`extend.rs`).";
-    intersections = "intersections", Home::Word(Word::Snap), 65536, true, "Snap to the intersections of shape geometry: flag 65536 of `SnapSettings`.";
+    intersections = "intersections", Home::Word(Word::Snap), 65536, true, "Snap a line's end or a drawing tool's point to the intersections of shape geometry: flag 65536 of `SnapSettings`.";
     glue_guides = "glue_guides", Home::Word(Word::Glue), 1, true, "Glue to guides: flag 1 of `GlueSettings`.";
     glue_handles = "glue_handles", Home::Word(Word::Glue), 2, false, "Glue a connector's end to shape handles: flag 2 of `GlueSettings`.";
     glue_vertices = "glue_vertices", Home::Word(Word::Glue), 4, false, "Glue a connector's end to shape vertices: flag 4 of `GlueSettings`.";

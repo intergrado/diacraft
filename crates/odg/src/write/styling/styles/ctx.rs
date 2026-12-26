@@ -7,8 +7,8 @@ use crate::read::values::units::{LenUnit, length};
 use crate::write::markup::emit::Pfx;
 use crate::write::markup::lengths::{length_text, same};
 use crate::write::markup::scan::Scopes;
-use crate::write::splice::Splicer;
-use crate::write::splice::attrs::TagEdit;
+use crate::write::splice::attrs::{OPACITY, TagEdit};
+use crate::write::splice::{Splicer, escape_value};
 use crate::write::styling::styles::loext_declaration;
 use crate::write::{WriteError, WriteWork};
 
@@ -92,7 +92,13 @@ impl Ctx<'_> {
                 Val::Length(inches) => length_text(*inches, self.unit).ok_or(WriteError::Unsupported("a length too large to write"))?,
             };
             self.charge_one()?;
-            text.push_str(&pfx.attr(o.ns, o.local, &value));
+            if o.ns == Ns::Other && o.local == OPACITY {
+                // The part's root declares LibreOffice's extension, not the element: the prefix is found where the attribute goes.
+                let prefix = self.scopes.loext_for(pfx.scope, self.work);
+                text.push_str(&format!(" {prefix}:{}=\"{}\"", o.local, escape_value(&value, b'"')));
+            } else {
+                text.push_str(&pfx.attr(o.ns, o.local, &value));
+            }
             wrote.push((o.ns, o.local));
         }
         Ok(text)

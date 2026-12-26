@@ -17,7 +17,7 @@ use diacraft_doc::{Links, ShapeList, ShapeType, Sheet};
 use super::art::{Glyph, Run, moved};
 use crate::iconset::IconSeg;
 use crate::stencil::group_master::{Factor, drop_factor};
-use crate::stencil::{MASTER_SHAPE_ID, MAX_ROWS, MAX_SECTIONS, number_text, put};
+use crate::stencil::{MASTER_SHAPE_ID, MAX_ROWS, MAX_SECTIONS, art, length, number_text, put};
 
 /// Half the length of the line a dot is drawn as, in shares of the square.
 const POINT: f64 = 5e-4;
@@ -28,6 +28,8 @@ const SAME: f64 = 1e-9;
 /// The fill of a closed shape of a one-shape master and of a group's outline form.
 const FILL_ONE: &str = "IF(User.Monoline,1,0)";
 const FILL_MEMBER: &str = "IF(Sheet.5!User.Monoline,1,0)";
+/// The fill of a member that follows the group's.
+const GROUP_FILL: &str = "Sheet.5!FillForegnd";
 /// The names of the two members, in the order they are drawn.
 pub(super) const OUTLINE_FORM: &str = "Outline form";
 pub(super) const GLYPH: &str = "Glyph";
@@ -290,6 +292,36 @@ pub(super) fn finish(glyph: &Glyph, size: (f64, f64), shape: &mut Shape) {
     // The master's shape is made again as the group, its members made whole (nothing of a file is held in a master the catalogue builds).
     let built = std::mem::replace(shape, Shape::new(MASTER_SHAPE_ID));
     *shape = Shape { kind: ShapeType::Group, children: ShapeList::from_vec(members.into_iter().map(Arc::new).collect()), ..built };
+    dress_group(shape, weight);
+}
+
+/// Makes the master's `shape` the group that draws the picture of the file `id` of `assets/stencil-art/` through its members, with the line, the lock and
+/// the caption of every icon. The areas filled with the shape's fill follow the drawing mode; a solid part stays solid.
+pub(super) fn finish_drawing(id: &str, shape: &mut Shape) {
+    let Some(drawing) = art::of(id) else {
+        log::warn!("the icon {id} has no drawing");
+        return;
+    };
+    shape.kind = ShapeType::Group;
+    dress_group(shape, drawing.weight.map_or_else(|| plain(0.0), length));
+    art::over(drawing, 0, shape);
+    let mut members: Vec<Arc<Shape>> = shape.children.iter().map(Arc::clone).collect();
+    for member in &mut members {
+        let member = Arc::make_mut(member);
+        let filled = member.sheet.cell("FillForegnd").is_some_and(|cell| cell.formula.text() == Some(GROUP_FILL));
+        let sheet = Arc::make_mut(&mut member.sheet);
+        put(&mut sheet.cells, "LineCap", plain(0.0));
+        for section in sheet.sections.iter_mut().filter(|section| filled && section.name.as_str() == "Geometry") {
+            if section.cells.get(&CellName::new("NoFill")).and_then(|cell| cell.value.as_ref()).and_then(Value::number) == Some(0.0) {
+                put(&mut Arc::make_mut(section).cells, "NoFill", Cell::with_formula(FILL_MEMBER, None));
+            }
+        }
+    }
+    shape.children = ShapeList::from_vec(members);
+}
+
+/// Writes the line of `weight`, the lock and the caption on the group, which draws nothing itself.
+fn dress_group(shape: &mut Shape, weight: Cell) {
     let sheet = Arc::make_mut(&mut shape.sheet);
     sheet.remove_sections(|s| s.name.as_str() == "Geometry");
     let cells = &mut sheet.cells;

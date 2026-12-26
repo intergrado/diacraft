@@ -5,6 +5,9 @@ use serde_json::Value;
 
 const SITEMAP_NS: &str = "http://www.sitemaps.org/schemas/sitemap/0.9";
 
+/// The namespace of the alternates of a sitemap's address.
+const XHTML_NS: &str = "http://www.w3.org/1999/xhtml";
+
 /// The hosts of the public documentation that the feature comparison page cites for the cells of the tools it compares: the help of LibreOffice, the foundation's wiki and
 /// draw.io's documentation (GitHub, which the pages may name anyway, holds the editor's published source). A page may *link* them and nothing else may: [`Origins::allows`] gives them to
 /// an `.html` file only, a picture or a style that names one is an external asset and refused, and the pages' policy keeps a script from connecting to them.
@@ -69,8 +72,11 @@ pub(super) fn hosts(text: &str, origins: &Origins, name: &str) -> Result<(), Str
             }
         }
         let namespace = name == "sitemap.xml"
-            && before.strip_suffix("http:").is_some_and(|s| s.ends_with("xmlns=\"") || s.ends_with("xmlns='"))
-            && after.strip_prefix(SITEMAP_NS.trim_start_matches("http://")).is_some_and(|s| s.starts_with(['"', '\'']));
+            && [("xmlns=", SITEMAP_NS), ("xmlns:xhtml=", XHTML_NS)].iter().any(|(declared, namespace)| {
+                let value = before.strip_suffix("http:").and_then(|s| s.strip_suffix(['"', '\'']));
+                value.is_some_and(|s| s.ends_with(declared))
+                    && after.strip_prefix(namespace.trim_start_matches("http://")).is_some_and(|s| s.starts_with(['"', '\'']))
+            });
         // The context of structured data (`seo.rs`) is a name and no address that is loaded: the one line the generator writes, and no other use of the host.
         let schema = before.ends_with("\"@context\": \"https:")
             && host == "schema.org"

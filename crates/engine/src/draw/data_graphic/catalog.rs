@@ -6,18 +6,21 @@
 //! * Observed: the copy of "Data Graphic" was "Data Graphic.15". A copy has the items and settings of the data graphic and no shape. Its name is the name
 //!   given, else the data graphic's name, a dot and the number the new master takes (`definition::numbered`); a name that ends in a dot and digits loses them first (not read: kept as for shapes).
 //! * Our rule. Delete takes the graphic off every shape that uses it, on every page, as `data_graphic.remove` does (the shapes and
-//!   their data stay, a Color by Value shape gets its colours back), and then takes the data graphic out of the drawing. The masters of its styles stay. It is one function,
-//!   `free_of_users`, so that a rule that refuses a data graphic in use is a change of that function.
+//!   their data stay, a Color by Value shape gets its colours back), and then takes the data graphic out of the drawing, with each master of a style and of the border that something named
+//!   before the delete and nothing names after it. What happens to a data graphic in use is one function, `free_of_users`, so that a rule that refuses it is a change of that function.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use diacraft_doc::{Document, Master};
 
-use super::definition::{self, check_name, is_definition, same_name};
-use super::{remove, saved};
+use super::definition::{self, Definition, ItemType, check_name, is_definition, same_name};
+use super::page::{is_border_master, top_of};
+use super::{remove, saved, style_master};
 use crate::draw::Problem;
 use crate::draw::layers;
 use crate::error::shown;
+use crate::stencil::document_stencil::Uses;
 
 /// What [`delete`] did.
 #[derive(Debug)]
@@ -111,11 +114,50 @@ fn free_of_users(doc: &mut Document, name: &str) -> Result<usize, Problem> {
     Ok(count)
 }
 
+/// The masters of styles and of the border that something names: a shape that is an instance of one or names it by `USE`, or a data graphic whose item is of the style, or which shows
+/// a border. `None` where the drawing is too large to say.
+fn named_parts(doc: &Document) -> Option<HashSet<u32>> {
+    let uses = Uses::scan(doc);
+    if uses.is_cut() {
+        return None;
+    }
+    let definitions = definition::definitions(doc);
+    let items = definitions.iter().flat_map(|d| &d.items).filter(|item| item.kind != ItemType::ColorByValue);
+    let styles: HashSet<String> = items.map(|item| item.style.to_lowercase()).collect();
+    let bordered = definitions.iter().any(Definition::has_border);
+    // A style master says its style by the name of its group, else by its own (`style_master::find`).
+    let of_a_style = |m: &Master| {
+        let names = [top_of(m).and_then(|top| top.name_u.as_deref()), m.name_u.as_deref(), m.name.as_deref()];
+        names.into_iter().flatten().any(|n| styles.contains(&n.to_lowercase()))
+    };
+    let named = |m: &Master| {
+        let style = style_master::is_style_master(m);
+        let border = is_border_master(m);
+        (style || border) && (uses.of(m.id).is_some() || (style && of_a_style(m)) || (border && bordered))
+    };
+    Some(doc.masters.iter().filter(|m| named(m)).map(|m| m.id).collect())
+}
+
+/// Takes out the masters of `before`, as [`named_parts`] answered before a delete, that nothing names any more.
+fn drop_unnamed(doc: &mut Document, before: &HashSet<u32>) -> Result<(), Problem> {
+    let Some(after) = named_parts(doc) else { return Ok(()) };
+    let gone: Vec<usize> =
+        doc.masters.iter().enumerate().filter(|(_, m)| before.contains(&m.id) && !after.contains(&m.id)).map(|(at, _)| at).collect();
+    for at in gone.into_iter().rev() {
+        doc.masters.remove(at).ok_or_else(|| Problem::failed("a master of the data graphic went away"))?;
+    }
+    Ok(())
+}
+
 /// Deletes the data graphic `name`.
 pub fn delete(doc: &mut Document, name: &str) -> Result<Deleted, Problem> {
     let found = definition::find(doc, name).ok_or_else(|| missing(name))?;
+    let before = named_parts(doc);
     let shapes = free_of_users(doc, &found.name)?;
     let at = index_of(doc, &found.name).ok_or_else(|| missing(name))?;
     doc.masters.remove(at).ok_or_else(|| missing(name))?;
+    if let Some(before) = before {
+        drop_unnamed(doc, &before)?;
+    }
     Ok(Deleted { name: found.name, shapes })
 }

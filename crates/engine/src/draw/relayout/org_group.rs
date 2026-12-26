@@ -8,19 +8,22 @@
 //!   the `Name` or `Title` data. [`position_of`]: the position at the top of the page that holds a shape, by the page's
 //!   index. Nothing here recurses.
 
+mod carried;
 mod parts;
 mod text_homes;
+mod typed_lines;
 
+pub use carried::{Carried, Carry, carry_picture, take_picture};
 pub use parts::Parts;
 pub use text_homes::TextHomes;
 
 use std::sync::Arc;
 
-use diacraft_doc::{CellAddr, Document, ForeignData, MAX_SHAPE_DEPTH, Owner, Resolver, RowKey, Shape, ShapeRef, ShapeType, SheetRef, Text, TextPart};
+use diacraft_doc::{CellAddr, Document, MAX_SHAPE_DEPTH, Owner, Resolver, RowKey, Shape, ShapeRef, ShapeType, SheetRef, Text, TextPart};
 
-use super::super::{Problem, page_index, shape_mut, shapedata, shown_parts_with};
+use super::super::{Problem, page_index, shape_mut, shapedata, stored_parts};
 use super::org::{Position, kind_at, not_a_position};
-use super::org_picture::{self, holds_picture};
+use super::org_picture::holds_picture;
 
 /// The user row each member of a position group holds: the name of its [`Part`].
 pub const PART_ROW: &str = "DiaCraftOrgPart";
@@ -99,28 +102,6 @@ pub struct Home {
     pub at: ShapeRef,
     /// Whether that text holds the word as a field of its data row (`Prop.Name`, `Prop.Title`, of its own or of the group).
     pub field: bool,
-}
-
-// ----: the picture through a change of master ------------------------------------------------------------------------
-
-/// A position's picture taken off it by [`take_picture`], to be put on it again by [`carry_picture`] once its master has changed.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Carried {
-    /// The picture: the very `ForeignData` the old `frame` or the single shape held, so that its bytes stay one picture in the drawing.
-    pub foreign: Arc<ForeignData>,
-    /// Whether Hide Picture had hidden it.
-    pub hidden: bool,
-}
-
-/// Where [`carry_picture`] put a picture.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Carry {
-    /// On the new `frame`, or on a position of the single form itself (the square): drawn, or hidden as it was.
-    Placed,
-    /// On a `frame` of zero size (the Vacancy's): kept, and nothing of it drawn.
-    Held,
-    /// Nowhere: the position has no `frame` (Compact's), so the picture is not kept.
-    Dropped,
 }
 
 impl Part {
@@ -315,7 +296,7 @@ pub(crate) fn field_row(doc: &Document, at: &ShapeRef, role: Role) -> Option<(u3
 /// Whether the text the shape `at` shows holds a field whose role is `role`.
 fn holds_field(resolver: &Resolver<'_>, at: &ShapeRef, role: Role) -> bool {
     let sheet = SheetRef::Shape(at.clone());
-    crate::draw::shown_parts_with(resolver, at)
+    stored_parts(resolver, at)
         .iter()
         .take(MAX_TEXT_PARTS)
         .any(|part| matches!(part, diacraft_doc::TextPart::Fld { ix, .. } if field_role_at(resolver, &sheet, *ix) == Some(role)))
@@ -501,7 +482,7 @@ fn fields_all(doc: &Document, at: &ShapeRef, parts: &[TextPart], role: Role) -> 
 }
 
 /// The text the Shape Data row `row` of the position `at` holds, of its own or through its master. `None` for a row that is not there or holds no text.
-pub(super) fn data_text(doc: &Document, at: &ShapeRef, row: &str) -> Option<String> {
+pub(crate) fn data_text(doc: &Document, at: &ShapeRef, row: &str) -> Option<String> {
     let found = Resolver::new(doc).resolve(&SheetRef::Shape(at.clone()), &CellAddr::in_row("Property", None, RowKey::name(row), "Value"))?;
     let text = found.value.cell?.value.as_ref()?.text().to_owned();
     (!text.is_empty()).then_some(text)
@@ -519,10 +500,11 @@ pub(super) fn data_words(doc: &Document, at: &ShapeRef, role: Role) -> String {
 /// **Typing**: the words typed into the name (or the title) of the position `at` are its `Name` (or `Title`) Shape Data too, so that the two never differ. The
 /// word is where [`text_homes()`] puts it. A text that holds both words of a position (a position of the single form, a group with no member for either) is not told apart: a name is taken
 /// from it only when it is the name's field that the text held (`was` says so: the text the home held before the edit, when it held that field; the text of the Staff card's one line),
-/// and the title's it did not, and a title from it never. A text that also holds a field that shows another word (Spacious's department over its title) is not told apart either. A home that
-/// holds the word's field now has the typed characters taken out and keeps the field, which shows the data; one that held it and was typed over whole gets the text it had back. Any other
-/// home (Compact's line) keeps its words, which are the data's now. → the shape whose text was made again, for the caller to refresh the fields of. `None` when nothing was typed or the
-/// data could not take it (a position with no such row, a cell a GUARD protects): the position is as it was.
+/// and the title's it did not, and a title from it never. A text that also holds a field that shows another word (Spacious's department below its title) is not told apart either, but for
+/// a title typed on one line beside the other field alone on the other ([`typed_lines`]). A home that holds the word's field now has the typed characters taken out and keeps the field,
+/// which shows the data; one that held it and was typed over whole gets the text it had back. Any other home (Compact's line) keeps its words, which are the data's now. → the shape
+/// whose text was made again, for the caller to refresh the fields of. `None` when nothing was typed or the data could not take it (a position with no such row, a cell a GUARD
+/// protects): the position is as it was.
 pub(super) fn typed_to_data(doc: &mut Document, page: u32, at: &ShapeRef, role: Role, was: Option<&Option<Arc<Text>>>) -> Option<ShapeRef> {
     let homes = text_homes(doc, at);
     let (home, other) = homes_of(&homes, role);
@@ -530,11 +512,12 @@ pub(super) fn typed_to_data(doc: &mut Document, page: u32, at: &ShapeRef, role: 
         return None;
     }
     let text = doc.shape(&home.at)?.text.as_deref()?.clone();
+    let lined = (role == Role::Title).then(|| typed_lines::typed_title(doc, &home.at, &text)).flatten();
     let restore_fits = was.is_none_or(|held| held.as_ref().is_none_or(|held_text| fields_all(doc, &home.at, &held_text.parts, role)));
-    if !fields_all(doc, &home.at, &text.parts, role) || !restore_fits {
+    if lined.is_none() && (!fields_all(doc, &home.at, &text.parts, role) || !restore_fits) {
         return None;
     }
-    let words = typed_words(&text)?;
+    let words = lined.as_ref().map_or_else(|| typed_words(&text), |lined| Some(lined.words.clone()))?;
     let id = doc.shape(at)?.id;
     // What the home shows now, of the data: a field shows the row alone, a line of characters shows what `data_words` says.
     let shown = if home.field { data_text(doc, at, row_of(role)).unwrap_or_default() } else { data_words(doc, at, role) };
@@ -546,14 +529,16 @@ pub(super) fn typed_to_data(doc: &mut Document, page: u32, at: &ShapeRef, role: 
             return None;
         }
     }
-    let kept = match (home.field, was) {
-        (true, _) => {
+    let kept = match (lined, home.field, was) {
+        // Only the typed line takes the title's field back; the other line stays.
+        (Some(lined), ..) => Some(Some(Arc::new(Text { parts: lined.parts, ..text }))),
+        (None, true, _) => {
             let mut kept = text;
             kept.parts.retain(|part| !matches!(part, TextPart::Chars(_)));
             Some(Some(Arc::new(kept)))
         }
-        (false, Some(field_form)) => Some(field_form.clone()),
-        (false, None) => None,
+        (None, false, Some(field_form)) => Some(field_form.clone()),
+        (None, false, None) => None,
     };
     if let Some(kept) = kept {
         shape_mut(doc, page, &home.at.path)?.text = kept;
@@ -582,7 +567,7 @@ fn data_to_words(doc: &mut Document, page: u32, at: &ShapeRef, role: Role) -> bo
     if words.chars().nth(super::org_family::MAX_LINE_CHARS).is_some() {
         return false;
     }
-    let shown = shown_parts_with(&Resolver::new(doc), &home.at).into_owned();
+    let shown = stored_parts(&Resolver::new(doc), &home.at).to_vec();
     if shown.iter().any(|part| matches!(part, TextPart::Fld { .. })) {
         return false;
     }
@@ -632,22 +617,4 @@ fn follow_words(before: &Document, doc: &mut Document, page: u32, at: &ShapeRef)
 fn same_data(a: &Shape, b: &Shape) -> bool {
     let data = |s: &Shape| s.sheet.sections.iter().filter(|x| x.name.as_str() == "Property").cloned().collect::<Vec<_>>();
     Arc::ptr_eq(&a.sheet, &b.sheet) || data(a) == data(b)
-}
-
-/// Takes the picture off the position `at` of `page` before a change of master makes its members again (Change Position Type and Change Family): the
-/// `frame` member's picture, or a single-form position's own, with its box, its text block's cells and the hidden flag, so that the shape is again one a
-/// change of master takes. `None`, with nothing changed, for a position that holds no picture.
-pub fn take_picture(doc: &mut Document, page: u32, at: &ShapeRef) -> Result<Option<Carried>, Problem> {
-    Ok(org_picture::take(doc, page, at, false)?.and_then(|taken| Some(Carried { foreign: taken.picture?, hidden: taken.hidden })))
-}
-
-/// Puts a picture that [`take_picture`] took on the position `to_at` of `page`, once its master has changed: on its `frame` member, or on a
-/// single-form position, hidden as it was; on a `frame` of zero size it is kept and not drawn ([`Carry::Held`]); a position with no `frame` keeps no picture
-/// ([`Carry::Dropped`]) and is left as it was.
-pub fn carry_picture(doc: &mut Document, page: u32, from: &Carried, to_at: &ShapeRef) -> Result<Carry, Problem> {
-    Ok(match org_picture::put(doc, page, to_at, Arc::clone(&from.foreign), from.hidden)? {
-        org_picture::Put::Placed => Carry::Placed,
-        org_picture::Put::Held => Carry::Held,
-        org_picture::Put::NoFrame => Carry::Dropped,
-    })
 }

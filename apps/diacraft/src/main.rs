@@ -1,7 +1,7 @@
 //! DiaCraft desktop app.
 //!
 //! Usage: `diacraft [--control <port> [--automation-read-root <dir>]... [--automation-write-root <dir>]... [--automation-open-links]]
-//! [--reset-graphics] [FILE]`, `diacraft --version`, `diacraft --help` (or `-h`). The options are `args.rs`'s; the control channel's methods
+//! [--new-window] [--reset-graphics] [FILE]`, `diacraft --version`, `diacraft --help` (or `-h`). The options are `args.rs`'s; the control channel's methods
 //! are in `docs/control-protocol.md`. A port already in use is logged and said in the status bar, and the app runs without the channel.
 //! `--internal-open-address <address>`, as the first argument, is no option: on Linux the app starts itself so to hand a link's address to the
 //! browser with the click's activation token (`open_link`), opens it if it passes the window's checks, and ends.
@@ -18,7 +18,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use diacraft_desktop::args::{self, Action, Options, USAGE, splash_enabled};
+use diacraft_desktop::args::{self, Action, Options, help_language, splash_enabled};
 use diacraft_desktop::failure::{self, Cause};
 use diacraft_desktop::fallback::{self, Climb, Rung, Step};
 use diacraft_desktop::graphics::{GraphicsEnv, Memory, System};
@@ -55,7 +55,6 @@ struct Launch {
     language: Option<String>,
     path: Option<PathBuf>,
     /// Document requests belong to this launch, so a graphics retry keeps files received before a window exists.
-    #[cfg(not(target_arch = "wasm32"))]
     document_opens: diacraft_ui_egui::DocumentOpens,
     /// The notices the window starts with besides the control server's and the graphics': the window icon's, the settings', the list of recent drawings' and My Shapes'.
     notes: [Option<String>; 4],
@@ -83,17 +82,20 @@ fn main() -> ExitCode {
         return ExitCode::from(status);
     }
     // Not `std::env::args`, which panics on an argument that is not valid Unicode.
-    let args = std::env::args_os().skip(1);
+    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     // Every way a start ends with no window goes through `failure::exit_with`: a panic too, wherever in the start it is (the parser, the settings, the logger, the window).
-    match guard::catch_panic(|| args::parse_with(args, args::Environment::of_process())) {
+    match guard::catch_panic(|| args::parse_with(args.iter().cloned(), args::Environment::of_process())) {
         Ok(Ok(Action::Version)) => {
             say(std::io::stdout(), &format!("diacraft {}\n", env!("CARGO_PKG_VERSION")));
             ExitCode::SUCCESS
         }
-        Ok(Ok(Action::Help)) => {
-            say(std::io::stdout(), USAGE);
-            ExitCode::SUCCESS
-        }
+        Ok(Ok(Action::Help)) => match guard::catch_panic(|| help_language::page(args::lang_option(&args).as_deref())) {
+            Ok(page) => {
+                say(std::io::stdout(), &page);
+                ExitCode::SUCCESS
+            }
+            Err(message) => failure::exit_with(Cause::Panic(message), false),
+        },
         Ok(Ok(Action::Run(options))) => match guard::catch_panic(|| run(&options)) {
             Ok(code) => code,
             Err(message) => failure::exit_with(Cause::Panic(message), options.control_port.is_some()),
@@ -134,7 +136,18 @@ fn run(options: &Options) -> ExitCode {
         Ok(roots) => roots,
         Err(code) => return code,
     };
-    let start = start_sentinel();
+    // What this start logs is kept until its log file is made, which moves the earlier ones up: a start that only hands its file over leaves them where they are.
+    let logger = logging::install();
+    let document_opens = diacraft_ui_egui::DocumentOpens::default();
+    // A file goes to the window that runs, on Windows and Linux: before anything is read or left on the disk for a window of this start's own.
+    #[cfg(not(target_os = "macos"))]
+    if diacraft_desktop::single_instance::handed_over(options, &document_opens) {
+        return ExitCode::SUCCESS;
+    }
+    let start = start_sentinel(logger);
+    // A run with settings of its own puts back what changes in the Mac's preference store of the app: read before the first window or panel.
+    #[cfg(target_os = "macos")]
+    let _preferences = diacraft_desktop::mac_defaults::keep_for_this_run();
     log_automation(roots.as_ref(), options);
     // The person's settings: `config.toml` and the files beside it, none under `DIACRAFT_NO_PREFS` or an empty `DIACRAFT_CONFIG_DIR`. What is wrong with them is logged
     // here and shown in the status bar once the window is up; the window saves what changes, and when it closes.
@@ -144,8 +157,6 @@ fn run(options: &Options) -> ExitCode {
     // My Shapes: the folder is made when a stencil is first saved there. A place that cannot be found is said once, in the status bar.
     let (my_shapes, my_shapes_note) = open_my_shapes();
     let (fonts, frame, viewport, icon_notice) = window();
-    #[cfg(not(target_arch = "wasm32"))]
-    let document_opens = diacraft_ui_egui::DocumentOpens::default();
     let launch = RefCell::new(Some(Launch {
         fonts,
         roots,
@@ -154,7 +165,6 @@ fn run(options: &Options) -> ExitCode {
         language: options.language.clone(),
         // A name that is not Unicode goes to the window as it is: its open says in words that it cannot open it.
         path: options.path.clone().map(PathBuf::from).or_else(|| options.non_unicode_file.clone().map(PathBuf::from)),
-        #[cfg(not(target_arch = "wasm32"))]
         document_opens: document_opens.clone(),
         notes: [icon_notice, prefs_note, recent_note, my_shapes_note],
         profile,
@@ -165,16 +175,7 @@ fn run(options: &Options) -> ExitCode {
     }));
     // The window's graphics are tried one way after another until a window opens (`fallback`): a try that fails before the app is built leaves `launch` as it was, and the adapter it
     // chose is left out of the next.
-    run_graphics(
-        options,
-        settings_dir,
-        &viewport,
-        &launch,
-        &frame,
-        start.as_ref(),
-        #[cfg(target_os = "macos")]
-        document_opens,
-    )
+    run_graphics(options, settings_dir, &viewport, &launch, &frame, start.as_ref(), document_opens)
 }
 
 fn resolve_roots(options: &Options) -> Result<Option<Arc<diacraft_engine::file_access::AutomationRoots>>, ExitCode> {
@@ -182,8 +183,8 @@ fn resolve_roots(options: &Options) -> Result<Option<Arc<diacraft_engine::file_a
     automation_roots(options).map_err(|e| failure::exit_with(Cause::Folders(e), true))
 }
 
-fn start_sentinel() -> Arc<Sentinel> {
-    start_logging();
+fn start_sentinel(logger: Option<&'static logging::AppLogger>) -> Arc<Sentinel> {
+    start_logging(logger);
     say_build();
     use_translation_folder();
     // From here to a window that is ready, a start that crashes, or hangs until it is ended, is reported by the next one (`sentinel`).
@@ -222,7 +223,7 @@ fn run_graphics(
     launch: &RefCell<Option<Launch>>,
     frame: &craft_window::Frame,
     start: &Sentinel,
-    #[cfg(target_os = "macos")] document_opens: diacraft_ui_egui::DocumentOpens,
+    document_opens: diacraft_ui_egui::DocumentOpens,
 ) -> ExitCode {
     let env = GraphicsEnv::read();
     let memory = Arc::new(graphics_memory(options, settings_dir));
@@ -246,6 +247,8 @@ fn run_graphics(
         }
         step
     });
+    // No window takes files any more: a later start opens its own, and does not wait for this one, nor for the box that says why it failed.
+    document_opens.end();
     let (cause, left_out) = match climbed {
         Climb::Opened => {
             // A window that was closed before it had drawn its frames started all the same.
@@ -300,7 +303,7 @@ fn native_options(
     native_options.wgpu_options = fallback::configure_rung(native_options.wgpu_options, System::this(), env, rung, Arc::clone(memory));
     // On macOS, Quit in the app menu (Cmd+Q) and in the Dock ends the program at once unless winit is told otherwise: the window never hears
     // of it, and a drawing with unsaved changes is lost without a question. Told, winit asks the window to close, as its close button does,
-    // and the window asks about unsaved changes first (`save.rs`, `watch_close`).
+    // and the window asks about unsaved changes first (`save/close_wait.rs`, `watch_close`).
     #[cfg(target_os = "macos")]
     {
         native_options.event_loop_builder = Some(Box::new(move |builder| {
@@ -329,10 +332,7 @@ fn create_app(
     let first = startup::start(launch.fonts);
     let (inbox, notice) = control_server_start(launch.control_port, &cc.egui_ctx);
     let mut app = open_named(app_builder(first, inbox, launch.roots, launch.open_links), launch.path);
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        app = app.with_document_opens(launch.document_opens, &cc.egui_ctx);
-    }
+    app = app.with_document_opens(launch.document_opens, &cc.egui_ctx);
     app = with_start_notices(app, &launch.start, notice, launch.notes, cc, rung);
     app = app.with_prefs(launch.profile).with_recent(launch.recent).with_my_shapes_store(launch.my_shapes);
     app = with_language(app, launch.language);
@@ -368,6 +368,7 @@ fn app_builder(
         .with_file_picker(dialogs::open_picker())
         .with_stencil_picker(dialogs::stencil_picker())
         .with_compare_pickers(dialogs::compare_picker(), dialogs::compare_results_picker())
+        .with_rules_picker(dialogs::rules_picker())
         .with_picture_picker(dialogs::picture_picker())
         .with_dictionary_picker(dialogs::dictionary_picker())
         .with_link_file_picker(dialogs::link_file_picker())
@@ -375,13 +376,20 @@ fn app_builder(
         .with_data_pickers(dialogs::data_pickers())
         .with_save_picker(dialogs::save_picker())
         .with_export_picker(dialogs::export_picker())
+        .with_results_picker(dialogs::results_picker())
         .with_csv_picker(dialogs::csv_picker())
+        .with_org_people_picker(dialogs::org_people_picker())
+        .with_folder_picker(dialogs::picture_folder_picker())
         .with_print_service(Arc::new(printing::SystemPrint))
         .with_print_pdf_picker(dialogs::print_pdf_picker())
         // A web or mail address a person's click asks for goes to the system's browser.
         .with_url_opener(diacraft_desktop::open_link::opener())
         // A web page the window wrote is shown in the browser when the Save as Web Page card says so: a file of its own writing, not an address of a drawing.
-        .with_file_opener(diacraft_desktop::open_link::file_opener());
+        .with_file_opener(diacraft_desktop::open_link::file_opener())
+        // An exported picture is shown by the system's program for its type, when Options says so.
+        .with_picture_opener(diacraft_desktop::open_file::opener())
+        // A published PDF is shown by the system's program for PDF files, when the person ticks Open file after publishing.
+        .with_published_opener(diacraft_desktop::open_file::opener());
     if open_links {
         app = app.with_automation_open_links();
     }
@@ -536,7 +544,7 @@ fn join_notices(parts: [Option<String>; 7]) -> Option<String> {
 
 /// Whether the session is Wayland, where winit picks the Wayland back end: the one rule the clipboard follows too (`diacraft_clipboard::system::choose`).
 ///
-/// **Why the monitor clamp is off there (gaps U3):** eframe cuts a window's asked size to the largest monitor's size in points, and
+/// **Why the monitor clamp is off there:** eframe cuts a window's asked size to the largest monitor's size in points, and
 /// works that out with the output's scale factor. Wayland tells a client a whole number for it (2 for a monitor set to 1.15, say),
 /// so a 2560 by 1440 monitor reads as 1280 by 720 points and the window came up 1280 by 720, not the 1280 by 800 asked for. A
 /// compositor places a window as it likes whatever size is asked; the clamp is for systems where a window larger than the monitor
@@ -546,9 +554,9 @@ fn on_wayland() -> bool {
     cfg!(target_os = "linux") && choose(|name| std::env::var_os(name)) == Choice::Wayland
 }
 
-/// Installs the logger and, unless `DIACRAFT_NO_PREFS` is set, attaches its log file.
-fn start_logging() {
-    let Some(logger) = logging::install() else { return };
+/// Attaches the log file of the installed logger, unless `DIACRAFT_NO_PREFS` is set.
+fn start_logging(logger: Option<&'static logging::AppLogger>) {
+    let Some(logger) = logger else { return };
     match logging::log_dir().filter(|_| logging::prefs_enabled()) {
         Some(dir) => match logger.attach_dir(&dir) {
             Ok(path) => log::info!("DiaCraft {}, log file {}", env!("CARGO_PKG_VERSION"), path.display()),

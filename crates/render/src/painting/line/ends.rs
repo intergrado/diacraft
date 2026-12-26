@@ -11,12 +11,15 @@
 mod art;
 mod end_part;
 mod form;
+mod stretch;
 
-use kurbo::{BezPath, ParamCurve, ParamCurveArclen, PathEl, PathSeg, Point, Vec2};
+use kurbo::{BezPath, ParamCurve, PathEl, PathSeg, Point, Vec2};
 
 use art::Art;
 pub(crate) use end_part::EndPart;
 use form::Form;
+use stretch::{CornerCut, push_line, trim_end, trim_start};
+pub(super) use stretch::{lines, segments};
 
 /// Base of each size class in paper inches: 1.44, 1.8, 2.52, 3.24, 3.96 and 9 points. A class outside 0 to 6 is drawn as class 2.
 const SIZE_BASE: [f64; 6] = [0.020, 0.025, 0.035, 0.045, 0.055, 0.125];
@@ -26,9 +29,6 @@ const COLOSSAL_BASE: f64 = 0.25;
 
 /// How far inside the back of an opaque solid mark the shaft stops, in units of `S`.
 const SEAM_OVERLAP: f64 = 0.1;
-
-/// The cosine of the turn at a joint past which the joint is a corner: 15 degrees.
-const CORNER_COS: f64 = 0.965_925_826_289_068_3;
 
 /// The shortest vector that has a direction: a segment whose every control point lies within this of its start has none.
 const NO_LENGTH: f64 = 1.0e-12;
@@ -103,16 +103,6 @@ pub(crate) struct Request {
     /// A custom end drawn in place of the number at the begin or the end (`begin` or `end` is then 0).
     pub begin_custom: Option<CustomEnd>,
     pub end_custom: Option<CustomEnd>,
-}
-
-/// What a cut from an end does when it reaches the last corner before it: a solid mark on an opaque line covers the corner with the shaft
-/// whole, and a hollow mark, a see-through line or a custom end shows it with the shaft stopping there.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum CornerCut {
-    /// The shaft is not cut at this end and runs on to the vertex.
-    Whole,
-    /// The shaft ends at the corner.
-    Corner,
 }
 
 /// The two ends of an open path: the vertex and the direction pointing back along the path from it.
@@ -278,14 +268,15 @@ pub(crate) fn box_share(size: i64, weight: f64) -> f64 {
 /// Plans the line ends of `path`, which is in paper inches.
 ///
 /// - **Which paths.** Each open path has its two ends, and a closed path has none. A vertex that repeats at an end is
-///   still the end: the mark sits on it, turned along the nearest segment that has a direction.
+///   still the end: the mark sits on it, turned along the nearest segment that has a direction. With `jump_gaps` the pieces a jump's gap
+///   leaves are one path (`stretch.rs`).
 /// - **Where.** The tip is on the end vertex and the body lies back along the path; a disc or a square sits centred on the vertex.
 ///   Nothing is drawn past the tip.
 /// - **The shaft** stops 0.1 `S` inside the back of an opaque solid mark and exactly at the back otherwise, the back being the
 ///   rearmost solid or hollow part's; an open mark leaves it running on to the vertex. A cut never goes past a corner ([`CornerCut`]).
 /// - **A custom end** has its pin put on the end vertex and is turned to point out of the line there, or left upright; one that turns cuts
 ///   the shaft where its drawing's back is. A numbered end on the same path is drawn as without it.
-pub(crate) fn plan(path: &BezPath, request: &Request) -> Plan {
+pub(crate) fn plan(path: &BezPath, request: &Request, jump_gaps: bool) -> Plan {
     let (end_art, begin_art) = (art(request.end), art(request.begin));
     let (end_custom, begin_custom) = (request.end_custom.as_ref(), request.begin_custom.as_ref());
     if end_art.is_none() && begin_art.is_none() && end_custom.is_none() && begin_custom.is_none() {
@@ -300,23 +291,23 @@ pub(crate) fn plan(path: &BezPath, request: &Request) -> Plan {
         parts: Vec::new(),
     };
     let (mut any, mut directionless) = (false, 0usize);
-    for sub in subpaths(path) {
-        let open = match classify(&sub) {
+    for line in lines(path, jump_gaps) {
+        let open = match classify(&segments(&line)) {
             Course::Open(open) => open,
             Course::Closed => {
                 // A closed path has no ends: its stroke is as it was.
-                push_segments(&mut out.shaft, &sub);
+                push_line(&mut out.shaft, &line);
                 continue;
             }
             Course::Directionless => {
                 // Puts a mark on the first and the last vertex, turned along the path; with no segment of any length there is no
                 // along. The stroke is as it was, and the frame is told.
                 directionless = directionless.saturating_add(1);
-                push_segments(&mut out.shaft, &sub);
+                push_line(&mut out.shaft, &line);
                 continue;
             }
         };
-        let mut segs = sub;
+        let mut segs = line;
         // The art for each end; an end is trimmed by the distance its mark's shaft stops at.
         if let Some(custom) = end_custom {
             any = true;
@@ -340,7 +331,7 @@ pub(crate) fn plan(path: &BezPath, request: &Request) -> Plan {
             place(art, s, open.begin, open.begin_back, &mut out);
             segs = trim_start(segs, stop, corner_cut(art, request));
         }
-        push_segments(&mut out.shaft, &segs);
+        push_line(&mut out.shaft, &segs);
     }
     Plan { ends: any.then_some(out), directionless }
 }
@@ -432,108 +423,6 @@ pub(super) fn subpaths(path: &BezPath) -> Vec<Vec<PathSeg>> {
     if !cur.is_empty() {
         out.push(cur);
     }
-    out
-}
-
-/// Adds `segs`, one connected subpath, to `path`.
-fn push_segments(path: &mut BezPath, segs: &[PathSeg]) {
-    let mut first = true;
-    for seg in segs {
-        if first {
-            path.move_to(seg.start());
-            first = false;
-        }
-        match seg {
-            PathSeg::Line(l) => path.line_to(l.p1),
-            PathSeg::Quad(q) => path.quad_to(q.p1, q.p2),
-            PathSeg::Cubic(c) => path.curve_to(c.p1, c.p2, c.p3),
-        }
-    }
-}
-
-/// One piece of a path: the unit directions at its start and its end, and its length, or `None` for a segment that is a point.
-fn path_piece(seg: &PathSeg) -> Option<(Vec2, Vec2, f64)> {
-    Some((tangent(seg, true)?, tangent(seg, false)?, seg.arclen(1.0e-6)))
-}
-
-/// The distance from an end of `segs` to the first joint where the direction turns by more than 15 degrees, when that distance is less than
-/// `limit`; `from_start` walks from the start and otherwise from the end. A segment that is a point joins nothing.
-fn corner_at(segs: &[PathSeg], from_start: bool, limit: f64) -> Option<f64> {
-    let mut distance = 0.0;
-    let mut inward: Option<Vec2> = None;
-    for step in 0..segs.len() {
-        let at = if from_start { step } else { segs.len() - 1 - step };
-        let Some(seg) = segs.get(at) else { continue };
-        let Some((start, end, length)) = path_piece(seg) else { continue };
-        let (near, far) = if from_start { (start, end) } else { (end, start) };
-        if let Some(dir) = inward {
-            if distance >= limit {
-                return None;
-            }
-            if dir.dot(near) < CORNER_COS {
-                return Some(distance);
-            }
-        }
-        distance += length;
-        inward = Some(far);
-    }
-    None
-}
-
-/// `segs` with `distance` cut off its end (nothing is left when the cut passes the other end). A cut never goes past the last
-/// corner before it: the shaft stays whole when `corner` says so, and otherwise ends at the corner, however short the pieces beyond it are.
-fn trim_end(mut segs: Vec<PathSeg>, mut distance: f64, corner: CornerCut) -> Vec<PathSeg> {
-    if distance > 0.0
-        && let Some(at) = corner_at(&segs, false, distance)
-    {
-        match corner {
-            CornerCut::Whole => return segs,
-            CornerCut::Corner => distance = at,
-        }
-    }
-    while distance > 0.0 {
-        let Some(last) = segs.pop() else {
-            break;
-        };
-        let length = last.arclen(1.0e-6);
-        if length <= distance {
-            distance -= length;
-            continue;
-        }
-        let t = last.inv_arclen(length - distance, 1.0e-6);
-        segs.push(last.subsegment(0.0..t));
-        break;
-    }
-    segs
-}
-
-/// `segs` with `distance` cut off its start, under the same corner rule as [`trim_end`].
-fn trim_start(segs: Vec<PathSeg>, mut distance: f64, corner: CornerCut) -> Vec<PathSeg> {
-    if distance > 0.0
-        && let Some(at) = corner_at(&segs, true, distance)
-    {
-        match corner {
-            CornerCut::Whole => return segs,
-            CornerCut::Corner => distance = at,
-        }
-    }
-    let mut iter = segs.into_iter();
-    let mut out = Vec::new();
-    for seg in iter.by_ref() {
-        if distance <= 0.0 {
-            out.push(seg);
-            break;
-        }
-        let length = seg.arclen(1.0e-6);
-        if length <= distance {
-            distance -= length;
-            continue;
-        }
-        let t = seg.inv_arclen(distance, 1.0e-6);
-        out.push(seg.subsegment(t..1.0));
-        break;
-    }
-    out.extend(iter);
     out
 }
 

@@ -8,7 +8,7 @@
 mod other;
 
 use super::{Ctx, EAST, NORTH, SOUTH, Spec, Tgt, WEST, Which, port_sides};
-use crate::model::connectors::perimeter::{self, Outline};
+use crate::model::connectors::perimeter::{self, Outline, Xf};
 use crate::read::cells::Role;
 use crate::read::geom::Pt;
 use crate::style::{Key, Style};
@@ -65,21 +65,26 @@ pub(super) fn entity_relation(which: Which, spec: &Spec<'_>, tgt: &Tgt<'_>, othe
 }
 
 /// Where a level or upright line from `from`, the shape's centre or its routing centre, meets the outline on the side of the page `side`, in the shape's own box.
-pub(super) fn point(tgt: &Tgt<'_>, outline: &Outline, side: u8, from: Pt) -> Pt {
-    let (w, h) = (tgt.xf.w, tgt.xf.h);
+pub(super) fn point(xf: Xf, outline: &Outline, side: u8, from: Pt) -> Pt {
+    let (w, h) = (xf.w, xf.h);
     let (dx, dy) = match side {
         NORTH => (0.0, -1.0),
         SOUTH => (0.0, 1.0),
         EAST => (1.0, 0.0),
         _ => (-1.0, 0.0),
     };
-    let (lx, ly) = tgt.xf.dir_to_local(dx, dy);
+    let (lx, ly) = xf.dir_to_local(dx, dy);
+    if let Outline::Stem { .. } = outline {
+        // The bend next to the end is past the box on that side, and the end is the stem's point nearest to it.
+        let (start, reach) = (xf.to_local(from), w + h);
+        return perimeter::crossing(outline, w, h, Pt { x: start.x + lx * reach, y: start.y + ly * reach });
+    }
     let ray = || perimeter::crossing(outline, w, h, Pt { x: w * 0.5 + lx, y: h * 0.5 + ly });
-    if (from.x - tgt.xf.centre.x).abs() < 1.0e-6 && (from.y - tgt.xf.centre.y).abs() < 1.0e-6 {
+    if (from.x - xf.centre.x).abs() < 1.0e-6 && (from.y - xf.centre.y).abs() < 1.0e-6 {
         return ray();
     }
     // A line off the centre is level or upright in the shape's box, as it is on the page after quarter turns.
-    let start = tgt.xf.to_local(from);
+    let start = xf.to_local(from);
     let level = lx.abs() > ly.abs();
     let at = if level { start.y.clamp(0.0, h.max(0.0)) } else { start.x.clamp(0.0, w.max(0.0)) };
     let met = perimeter::on_line(outline, w, h, level, at, if level { lx < 0.0 } else { ly < 0.0 });

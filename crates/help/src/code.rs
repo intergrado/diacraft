@@ -89,7 +89,7 @@ pub enum Code {
     TableSeparator,
     /// A picture that does not stand alone on its line.
     PictureAlone,
-    /// A picture line that is not `![alt](site:name)`.
+    /// A picture line that is not `![alt](site:name)` or `![alt](stencil:id)`.
     PictureSyntax,
     /// A picture with no alt text.
     PictureAlt,
@@ -214,7 +214,7 @@ impl Code {
             Code::TableTooTall => "a table has more than sixty rows",
             Code::TableSeparator => "a table's second row is a separator row, like |---|---|",
             Code::PictureAlone => "a picture stands alone on its line",
-            Code::PictureSyntax => "a picture is written ![alt text](site:name)",
+            Code::PictureSyntax => "a picture is written ![alt text](site:name) or ![alt text](stencil:id)",
             Code::PictureAlt => "a picture has no alt text",
             Code::PictureName => "a picture's name is lowercase words with dashes",
             Code::UnclosedEmphasis => "emphasis is opened and never closed: write \\* for a star that is only a star",

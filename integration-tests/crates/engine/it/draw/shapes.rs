@@ -15,6 +15,7 @@ pub(crate) mod edit_render;
 pub(crate) mod edit_review;
 pub(crate) mod edit_scope;
 pub(crate) mod icon_stencils;
+mod made_fields;
 pub(crate) mod move_delete_trip;
 pub(crate) mod org_names;
 pub(crate) mod reached_pages;

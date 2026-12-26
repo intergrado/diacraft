@@ -6,7 +6,7 @@ pub(in crate::stencil) fn figure(id: &str) -> &'static str {
     match id {
         "me-gdt.datum-symbol" => "R .2 .4 .8 1; M .5 .4 L .5 .15; S .3 0 .7 0 .5 .15",
         "me-gdt.datum-old" => "R 0 0 1 1; M .1 .5 L .3 .5; M .7 .5 L .9 .5",
-        "me-gdt.datum-new" => "R 0 .5 1 1; M .5 .5 L .5 .2; {User.AlternateSymbol=0}S .2 0 .8 0 .5 .2; {User.AlternateSymbol=1}~G .2 0 .8 0 .5 .2",
+        "me-gdt.datum-new" => "R 0 .5 1 1; M .5 .5 L .5 .238; G .172 .013 .828 .013 .5 .238",
         // In the box of the run of its ends: the split circle (12 mm) at the begin, where the words and the symbol's handle are, a leader from it to the end, and a cross for a point there.
         "me-gdt.datum-targets" => "~C 0 0 .2308; M -.2308 0 L .2308 0; M .2095 .2095 L 1 1; M .94 .87 L 1.06 1.13; M .94 1.13 L 1.06 .87",
         "me-gdt.simple-frame" => "R 0 0 1 1; M 0.222 0 L 0.222 1",
@@ -26,9 +26,7 @@ pub(in crate::stencil) fn figure(id: &str) -> &'static str {
         "me-gdt.position" => "~C .5 .5 .25; M .1 .5 L .9 .5; M .5 0 L .5 1",
         "me-gdt.concentricity" => "~C .5 .5 .3; ~C .5 .5 .15",
         "me-gdt.symmetry" => "M .3 .25 L .7 .25; M .1 .5 L .9 .5; M .3 .75 L .7 .75",
-        "me-gdt.circular-runout" => {
-            "M .2 .1 L .8 .9; {User.AlternateSymbol=0}M .62 .86 L .8 .9 L .76 .72; {User.AlternateSymbol=1}S .62 .86 .8 .9 .76 .72"
-        }
+        "me-gdt.circular-runout" => "M .034 .035 L .972 .959; {User.AlternateSymbol=1}M .694 .868 L .972 .959 L .826 .568",
         "me-gdt.total-runout" => "M .1 .1 L .5 .9; M .5 .1 L .9 .9; M .1 .1 L .5 .1; M .36 .82 L .5 .9 L .48 .74; M .76 .82 L .9 .9 L .88 .74",
         "me-gdt.material-condition" => "~C .5 .5 .4",
         "me-gdt.statistical-tolerance" => "G .15 .2 .85 .2 1 .5 .85 .8 .15 .8 0 .5",

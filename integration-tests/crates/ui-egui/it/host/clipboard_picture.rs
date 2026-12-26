@@ -282,7 +282,7 @@ fn offset(block: &str, name: &str) -> usize {
 fn the_windows_html_counts_its_offsets_in_bytes_v1() {
     // V1 of the clipboard spec: a fragment of 24 bytes, its four accented letters two bytes each.
     let block = cf_html("<b>Alpha</b> Ünïcødé");
-    assert_eq!(block.len(), 197);
+    assert_eq!(block.len(), 198, "197 bytes of the header and the document, and the zero that ends them");
     let text = std::str::from_utf8(&block).unwrap();
     assert!(text.starts_with("Version:0.9\r\nStartHTML:0000000105\r\n"), "{text}");
     assert_eq!(
@@ -291,7 +291,7 @@ fn the_windows_html_counts_its_offsets_in_bytes_v1() {
     );
     assert_eq!(&block[139..163], "<b>Alpha</b> Ünïcødé".as_bytes());
     assert_eq!(&block[105..139], b"<html><body>\r\n<!--StartFragment-->");
-    assert!(text.ends_with("<!--EndFragment-->\r\n</body></html>"));
+    assert!(text.ends_with("<!--EndFragment-->\r\n</body></html>\0"));
 }
 
 #[test]
@@ -305,7 +305,7 @@ fn the_html_holds_the_picture_and_the_labels_with_each_system_s_offsets() {
         let text = std::str::from_utf8(&html).unwrap();
         let fragment = if platform == Platform::Windows {
             let (start, end) = (offset(text, "StartFragment"), offset(text, "EndFragment"));
-            assert_eq!(offset(text, "EndHTML"), html.len(), "the offsets are in bytes");
+            assert_eq!((offset(text, "EndHTML") + 1, html.last()), (html.len(), Some(&0)), "the offsets are in bytes, and a zero follows");
             assert!(html[..offset(text, "StartHTML")].ends_with(b"\r\n") && html[offset(text, "StartHTML")..].starts_with(b"<html>"));
             std::str::from_utf8(&html[start..end]).unwrap().to_owned()
         } else {
@@ -337,7 +337,7 @@ fn the_html_stays_within_its_bytes_before_it_is_built() {
 }
 
 fn raster(width: u32, height: u32) -> Raster {
-    Raster { width, height, rgba: vec![0; (width as usize) * (height as usize) * 4] }
+    Raster { width, height, rgba: vec![0; (width as usize) * (height as usize) * 4], ppi: 96.0 }
 }
 
 #[test]
@@ -346,10 +346,10 @@ fn a_bitmap_is_refused_past_its_bytes_before_it_is_made() {
     assert!(dib_v5(&raster(2, 2), 139).is_err());
     assert!(tiff_rgba(&raster(2, 2), 40).is_err());
     // A raster that says more pixels than it holds is refused, not read past.
-    let short = Raster { width: 1_000_000, height: 1_000_000, rgba: vec![0; 16] };
+    let short = Raster { width: 1_000_000, height: 1_000_000, rgba: vec![0; 16], ppi: 96.0 };
     assert!(dib_v5(&short, usize::MAX).is_err());
     assert!(tiff_rgba(&short, usize::MAX).is_err());
-    assert!(dib_v5(&Raster { width: 0, height: 0, rgba: Vec::new() }, 1_000).is_err());
+    assert!(dib_v5(&Raster { width: 0, height: 0, rgba: Vec::new(), ppi: 96.0 }, 1_000).is_err());
 }
 
 #[test]
@@ -510,8 +510,8 @@ fn a_copy_with_nothing_selected_takes_the_page_in_view_and_its_shapes_paste_into
     let html = String::from_utf8(latest(&held, &html_format())).unwrap();
     assert!(html.contains("Alpha") && html.contains("Beta") && html.contains("Ünïcødé ✓"), "the labels travel in the HTML: {html}");
     assert!(!held.lock().unwrap().items[0].formats().contains(&Format::Text), "a copy that holds shapes offers no plain text");
-    let (width, height, ..) = read_png(&latest(&held, &Format::Png));
-    assert_eq!((width, height), (816, 1056), "the page, 8.5 by 11 inches (a blank drawing is portrait)");
+    let (width, height, ..) = read_png(&latest(&held, &Format::Png)); // 5.5 by 1 inches, a pixel around them and half a line's width
+    assert!(width.abs_diff(530) <= 2 && height.abs_diff(98) <= 2, "the shapes' box, not the paper: {width} by {height}");
     assert!(shape_ids(&w).len() == 3 && w.state().selection().is_empty(), "nothing moved and nothing selected");
     run_command(&mut w, "file.new", json!({}));
     send(&mut w, Event::Paste("anything".to_owned()));
@@ -1041,6 +1041,6 @@ fn a_tiff_past_the_macs_cap_is_refused() {
             state.to_le_bytes()[4]
         })
         .collect();
-    let refused = tiff_rgba(&Raster { width: 2_100, height: 2_100, rgba }, picture_cap(Platform::Mac));
+    let refused = tiff_rgba(&Raster { width: 2_100, height: 2_100, rgba, ppi: 96.0 }, picture_cap(Platform::Mac));
     assert!(matches!(&refused, Err(why) if why.contains("TIFF")), "{:?}", refused.map(|t| t.len()));
 }

@@ -17,6 +17,16 @@ fn run(s: &mut Session, id: &str, params: Value) -> Value {
     s.execute(id, &params).unwrap_or_else(|e| panic!("{id} {params}: {e}"))
 }
 
+/// A preview works on a copy of the session, whose fields tell the time of the same clock and zone.
+#[test]
+fn the_copy_a_preview_works_on_keeps_the_clock_and_the_zone() {
+    let mut s = drawing();
+    s.pin_zone(Some(jiff::tz::TimeZone::fixed(jiff::tz::offset(9))));
+    let state = s.state.as_ref().unwrap();
+    let copy = s.preview_copy(state);
+    assert_eq!(copy.local_now().map(|n| n.utc_offset), Some(9 * 3600));
+}
+
 fn drawing() -> Session {
     let mut s = Session::new();
     run(&mut s, "file.new", json!({"units": "us"}));

@@ -4,6 +4,7 @@
 //! A title longer than its tab is cut with an ellipsis and whole in the tooltip. A strip with more tabs than it has room for scrolls sideways (the tab brought forward is scrolled into
 //! view) and never lets two tabs overlap.
 
+use diacraft_i18n::{tc, tl};
 use egui::{Align, Align2, CornerRadius, Rect, Role, Sense, Stroke, Ui, UiBuilder, WidgetInfo, pos2, vec2};
 
 use super::Dock;
@@ -71,16 +72,17 @@ pub fn paint(ui: &mut Ui, strip: Rect, t: &Tokens, input: &TabsIn<'_>) -> (Vec<T
 fn dock_menu(ui: &Ui, painter: &egui::Painter, strip: Rect, t: &Tokens, input: &TabsIn<'_>, acts: &mut Vec<TabAct>, notes: &mut Vec<Note>) -> Rect {
     let menu = Rect::from_min_size(pos2(strip.right() - MENU_W, strip.top()), vec2(MENU_W, strip.height()));
     let resp = ui.interact(menu, ui.scope_id().with("sheet_dock_menu"), Sense::click());
-    widgets::name_button(&resp, true, "ShapeSheet window position");
+    widgets::name_button(&resp, true, tl!("ShapeSheet window position"));
     paint_button_bg(ui, menu.shrink2(vec2(2.0, 3.0)), &resp, true, false, t, 3);
     for dx in [-4.5, 0.0, 4.5] {
         painter.circle_filled(menu.center() + vec2(dx, 0.0), 1.4, t.text_dim);
     }
     notes.push(Note { name: "sheet.dock".to_owned(), rect: menu, enabled: true });
     let current = input.dock;
-    egui::Popup::menu(&resp.screen_tip("ShapeSheet window position")).close_behavior(egui::PopupCloseBehavior::CloseOnClick).show(|ui| {
+    egui::Popup::menu(&resp.screen_tip(tl!("ShapeSheet window position"))).close_behavior(egui::PopupCloseBehavior::CloseOnClick).show(|ui| {
         ui.set_min_width(120.0);
-        for (dock, label) in [(Dock::Below, "Below"), (Dock::Beside, "Beside"), (Dock::Fill, "Fill")] {
+        // i18n: where the ShapeSheet window stands: below the drawing, beside it, or filling the room of the drawing.
+        for (dock, label) in [(Dock::Below, tl!("Below")), (Dock::Beside, tl!("Beside")), (Dock::Fill, tc!("sheet.dock", "Fill"))] {
             let row = ui.selectable_label(current == dock, label);
             notes.push(Note { name: format!("sheet.dock.{}", dock.word()), rect: row.rect, enabled: true });
             if row.clicked() && current != dock {
@@ -136,7 +138,7 @@ fn paint_tabs(ui: &mut Ui, strip: Rect, t: &Tokens, input: &TabsIn<'_>, menu: Re
                 ui.painter().with_clip_rect(rect).galley(pos2(rect.left() + 10.0, rect.center().y - galley.size().y / 2.0), galley, t.text);
                 let close = Rect::from_center_size(pos2(rect.right() - 4.0 - CLOSE_W / 2.0, rect.center().y), vec2(CLOSE_W, CLOSE_W));
                 let cresp = ui.interact(close, ui.scope_id().with(("sheet_tab_close", i)), Sense::click());
-                let words = format!("Close {title}");
+                let words = tl!("Close {title}").replace("{title}", title);
                 widgets::name_button(&cresp, true, &words);
                 paint_button_bg(ui, close, &cresp, true, false, t, 3);
                 let (c, r) = (close.center(), 3.5);
@@ -151,8 +153,11 @@ fn paint_tabs(ui: &mut Ui, strip: Rect, t: &Tokens, input: &TabsIn<'_>, menu: Re
                     ui.scroll_to_rect(rect, Some(Align::Center));
                 }
                 let (closed, pressed) = (cresp.clicked(), resp.clicked());
+                // The cross lies on its tab: of the two, the one under the pointer has the tip.
+                if !cresp.contains_pointer() {
+                    resp.screen_tip(title);
+                }
                 cresp.screen_tip(words);
-                resp.screen_tip(title);
                 if closed {
                     acts.push(TabAct::Close(i));
                 } else if pressed && !active {

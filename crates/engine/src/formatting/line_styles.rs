@@ -150,7 +150,7 @@ pub fn list() -> Value {
     json!({"line_ends": ends, "dash_styles": dashes})
 }
 
-/// The master of the drawing that the cell `cell` of the shape at `sheet` names by `USE` while it reads 254, found as the renderer finds it (by `NameU` or `UniqueID`); `None`
+/// The master of the drawing that the cell `cell` of the shape at `sheet` names by `USE` while it reads 254, found as the renderer finds it (`Document::master_by_use`); `None`
 /// for any other cell, and for a master the drawing does not hold. The cell is read as the shape reads it, along its master and styles.
 pub(crate) fn used_master<'a>(doc: &'a Document, res: &Resolver<'_>, sheet: &SheetRef, cell: &str) -> Option<&'a diacraft_doc::Master> {
     let found = res.resolve(sheet, &CellAddr::direct(cell))?;
@@ -163,8 +163,7 @@ pub(crate) fn used_master<'a>(doc: &'a Document, res: &Resolver<'_>, sheet: &She
         return None;
     }
     let Some(Some(Expr::Str(name) | Expr::Guid(name))) = call.args.first() else { return None };
-    let master = doc.masters.iter().find(|m| m.name_u.as_deref() == Some(&**name) || m.unique_id.as_deref() == Some(&**name))?;
-    Some(master)
+    Some(doc.master_by_use(name)?)
 }
 
 /// The design of the end the cell `cell` (`BeginArrow` or `EndArrow`) of the shape at `sheet` names: a master that holds DiaCraft's design row ([`used_master`]).

@@ -1,4 +1,4 @@
-//! Which shapes are the floor plan's: an instance of one of DiaCraft's own Building Plan masters, told by the identity of the drawing's master (`BaseID`, else `UniqueID`), as
+//! Which shapes are the floor plan's: an instance of one of DiaCraft's own Building Plan masters, told by the identity of the drawing's master (`known_master`), as
 //! the masters' declared menus are. A file's own master of the same name is no wall of ours: its cells are its own, and nothing here rewrites them.
 
 use std::collections::HashMap;
@@ -6,11 +6,24 @@ use std::sync::Arc;
 
 use diacraft_doc::{Document, Owner, Shape, ShapeRef};
 
-use crate::stencil::{builtin_stencil, stencil_of_guid};
+use crate::stencil::known_master;
 
 /// The straight walls drawn as a band: the masters whose drawing is the two sides and two ends of their box.
 pub(crate) const WALLS: [&str; 4] =
     ["walls-shell-structure.wall", "walls-shell-structure.exterior-wall", "walls-doors-windows.wall", "crime-scene-indoor.wall"];
+
+/// The rooms: one shape with a band of walls round it, whose master draws the outside of the band and then its inside.
+pub(crate) const ROOMS: [&str; 9] = [
+    "walls-shell-structure.room",
+    "walls-shell-structure.l-room",
+    "walls-shell-structure.t-room",
+    "walls-doors-windows.room",
+    "walls-doors-windows.l-room",
+    "walls-doors-windows.t-room",
+    "crime-scene-indoor.room",
+    "crime-scene-indoor.l-shaped-room",
+    "crime-scene-indoor.t-shaped-room",
+];
 
 /// The doors, windows and openings.
 pub(crate) const OPENINGS: [&str; 25] = [
@@ -81,6 +94,8 @@ const READ: [&str; 13] = ["PinX", "PinY", "LocPinX", "LocPinY", "Angle", "FlipX"
 pub(crate) enum Kind {
     /// A straight wall drawn as a band.
     Wall,
+    /// A room: each straight side of its band holds what a wall holds.
+    Room,
     /// A door, a window or an opening: it sits in a wall and opens it.
     Opening,
     /// A switch, an outlet or another wall fixture: it sits against a wall.
@@ -96,7 +111,12 @@ pub(crate) enum Kind {
 impl Kind {
     /// Whether a change of a shape of this kind changes how a wall is drawn.
     pub(crate) fn touches_walls(self) -> bool {
-        matches!(self, Kind::Wall | Kind::Opening | Kind::Fixture | Kind::Dimension)
+        matches!(self, Kind::Wall | Kind::Room | Kind::Opening | Kind::Fixture | Kind::Dimension)
+    }
+
+    /// Whether the shape holds others by its cells: a wall, or a room by its sides.
+    pub(crate) fn holds(self) -> bool {
+        matches!(self, Kind::Wall | Kind::Room)
     }
 
     /// Whether the shape is held by a wall's cells when it is in one.
@@ -106,9 +126,10 @@ impl Kind {
 }
 
 /// The kind of a built-in master's id, if it is one of the lists above.
-fn kind_of_id(id: &str) -> Option<Kind> {
-    let lists: [(&[&str], Kind); 6] = [
+pub(super) fn kind_of_id(id: &str) -> Option<Kind> {
+    let lists: [(&[&str], Kind); 7] = [
         (&WALLS, Kind::Wall),
+        (&ROOMS, Kind::Room),
         (&OPENINGS, Kind::Opening),
         (&FIXTURES, Kind::Fixture),
         (&SPACES, Kind::Space),
@@ -118,13 +139,10 @@ fn kind_of_id(id: &str) -> Option<Kind> {
     lists.into_iter().find(|(ids, _)| ids.contains(&id)).map(|(_, kind)| kind)
 }
 
-/// The kind of the document's master `master`, if it is one of ours: its identity names one of the floor plan's stencils (the catalogue's table of identities, made once), and
-/// that stencil's master of that identity is in a list above. No master is looked up by id or name, and no other stencil is walked.
+/// The kind of the document's master `master`, if it is one of ours: its identity names a master of one of the floor plan's stencils (the catalogue's tables of identities, each made once)
+/// that is in a list above.
 fn master_kind(master: &diacraft_doc::Master) -> Option<Kind> {
-    let guid = master.raw.get("BaseID").or(master.unique_id.as_deref())?;
-    let stencil = stencil_of_guid(guid).filter(|id| STENCILS.contains(id))?;
-    let guid = guid.trim();
-    let spec = builtin_stencil(stencil)?.masters().iter().find(|spec| spec.identities().iter().any(|own| own.eq_ignore_ascii_case(guid)))?;
+    let (_, spec) = known_master(master).filter(|(stencil, _)| STENCILS.contains(stencil))?;
     kind_of_id(spec.id)
 }
 
@@ -180,12 +198,12 @@ pub(crate) fn page_changed(after: &Document, before: &Document, page: u32, maste
 }
 
 /// Whether two states of a shape differ in what the walls' outlines, the dimensions and the holds are worked out from: the cells of its place, its size
-/// and its turn, and for a wall its `Geometry`, which the outline is written in.
+/// and its turn, and for a wall or a room its `Geometry`, which the outline is written in.
 fn redrawn(was: &Shape, now: &Shape, masters: &HashMap<u32, Kind>) -> bool {
     let outline = |shape: &Shape| shape.sheet.sections.iter().filter(|s| s.name.as_str() == "Geometry").cloned().collect::<Vec<_>>();
     was.master != now.master
         || READ.iter().any(|cell| was.sheet.cell(cell) != now.sheet.cell(cell))
-        || kind_of(now, masters) == Some(Kind::Wall) && outline(was) != outline(now)
+        || kind_of(now, masters).is_some_and(Kind::holds) && outline(was) != outline(now)
 }
 
 /// The shapes of a list whose change changes how a wall is drawn, by their `ID`s.

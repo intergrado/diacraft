@@ -2,9 +2,13 @@
 //! (`User.<tie>` holds its `ID`), and the copies of them a paste names by their own `ID`s; dropping the hidden parts a build is made of; and the members a build makes of its own.
 
 mod cellbox;
+mod look;
+mod looks;
 mod writes;
 
 pub(crate) use cellbox::Cellbox;
+pub(crate) use look::{Look, caption_words, own_user, own_words};
+pub(crate) use looks::Looks;
 
 pub(crate) use writes::Writes;
 
@@ -43,13 +47,15 @@ impl<'a> PageRead<'a> {
         self.reader.resolver().shape(self.at.get(&id)?)
     }
 
+    /// Where shape `id` is, if it is on the page.
+    pub(crate) fn place(&self, id: u32) -> Option<&ShapeRef> {
+        self.at.get(&id)
+    }
+
     /// The master a shape is an instance of, among the built-in ones: its id.
     pub(crate) fn master_id(&self, id: u32) -> Option<&'static str> {
         let shape = self.shape(id)?;
-        let master = self.reader.resolver().master(shape.master?)?;
-        let guid = master.raw.get("BaseID").or(master.unique_id.as_deref())?;
-        let stencil = stencil::builtin_stencil(stencil::stencil_of_guid(guid)?)?;
-        stencil.masters().iter().find(|spec| spec.identities().iter().any(|own| own.eq_ignore_ascii_case(guid.trim()))).map(|spec| spec.id)
+        stencil::known_master(self.reader.resolver().master(shape.master?)?).map(|(_, spec)| spec.id)
     }
 
     /// The cell `addr` of shape `id` as the shape holds it or inherits it: its value's text and its unit.
@@ -78,9 +84,21 @@ impl<'a> PageRead<'a> {
         draw::units_per_inch(self.reader.doc(), self.page)
     }
 
-    /// The `ID`s of the page's own shapes, in the order of the page.
-    pub(crate) fn tops(&self) -> impl Iterator<Item = u32> {
-        self.reader.doc().page(self.page).into_iter().flat_map(|p| p.shapes.iter().map(|s| s.id))
+    /// The `ID`s of every shape of the page, the members of groups too, in document order.
+    pub(crate) fn every(&self) -> Vec<u32> {
+        let mut found: Vec<(&[u32], u32)> = self.at.iter().map(|(id, at)| (at.path.as_slice(), *id)).collect();
+        found.sort_unstable();
+        found.into_iter().map(|(_, id)| id).collect()
+    }
+
+    /// Whether shape `id` stands in the page's own list, not in a group.
+    pub(crate) fn on_page(&self, id: u32) -> bool {
+        self.at.get(&id).is_some_and(|at| holder(at).is_empty())
+    }
+
+    /// The point `p`, told as the cells of shape `id` tell its places, in the page's coordinates.
+    pub(crate) fn to_page(&self, id: u32, p: (f64, f64)) -> (f64, f64) {
+        self.at.get(&id).map_or(p, |at| self.reader.parent_to_page(at, p))
     }
 
     /// Whether the shapes `a` and `b` stand in one list: both on the page, or both members of one group, so that their places are told in one frame.
@@ -91,7 +109,16 @@ impl<'a> PageRead<'a> {
     /// The shapes that stand beside `owner` (on the page, or among the members of the group it is in) whose `User.<tie>` holds its `ID`, in the order of their list; the page's own shapes for an
     /// `owner` that is not on the page.
     pub(crate) fn tied(&self, tie: &str, owner: u32) -> Vec<u32> {
-        let up = self.at.get(&owner).map_or(&[][..], holder);
+        self.tied_in(self.at.get(&owner).map_or(&[][..], holder), tie, owner)
+    }
+
+    /// [`PageRead::tied`] among the page's own shapes, wherever `owner` stands.
+    pub(crate) fn tied_on_page(&self, tie: &str, owner: u32) -> Vec<u32> {
+        self.tied_in(&[], tie, owner)
+    }
+
+    /// The shapes of the list at the path `up` whose `User.<tie>` holds the `ID` of `owner`.
+    fn tied_in(&self, up: &[u32], tie: &str, owner: u32) -> Vec<u32> {
         let page = Owner::Page(self.page);
         let list = if up.is_empty() {
             self.reader.doc().page(self.page).map(|p| &p.shapes)
@@ -196,10 +223,22 @@ pub(crate) fn text_of(doc: &Document, page: u32, id: u32, addr: &CellAddr) -> Op
     Some((cell.value.as_ref()?.text().to_owned(), cell.unit.as_deref().map(str::to_owned)))
 }
 
+/// The `ID` that a row holds as a number.
+pub(super) fn id_of(number: f64) -> Option<u32> {
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a whole number from 1 to the largest ID, checked here")]
+    (number.fract() == 0.0 && (1.0..=f64::from(u32::MAX)).contains(&number)).then_some(number as u32)
+}
+
 /// The number the cell `addr` of shape `id` holds or inherits; `None` for no number. A date is its serial.
 pub(crate) fn number_of(doc: &Document, page: u32, id: u32, addr: &CellAddr) -> Option<f64> {
     let (text, unit) = text_of(doc, page, id, addr)?;
     number_from_text(&text, unit.as_deref())
+}
+
+/// The number the cell `addr` of the shape `sheet` holds or inherits, a date as its serial; `None` for no number.
+pub(super) fn held_number(reader: &draw::Reader<'_>, sheet: &SheetRef, addr: &CellAddr) -> Option<f64> {
+    let cell = reader.resolver().resolve(sheet, addr)?.value.cell?;
+    number_from_text(cell.value.as_ref()?.text(), cell.unit.as_deref())
 }
 
 /// The number of a cell of the shape's own frame (`PinX`, `Width`), worked out.
@@ -212,10 +251,7 @@ pub(crate) fn frame_number(doc: &Document, page: u32, id: u32, name: &str) -> Op
 /// The master a shape is an instance of, among the built-in ones: its id.
 pub(crate) fn master_id(doc: &Document, page: u32, id: u32) -> Option<&'static str> {
     let at = require_shape(doc, page, id).ok()?;
-    let master = doc.master(doc.shape(&at)?.master?)?;
-    let guid = master.raw.get("BaseID").or(master.unique_id.as_deref())?;
-    let stencil = stencil::builtin_stencil(stencil::stencil_of_guid(guid)?)?;
-    stencil.masters().iter().find(|spec| spec.identities().iter().any(|own| own.eq_ignore_ascii_case(guid.trim()))).map(|spec| spec.id)
+    stencil::known_master(doc.master(doc.shape(&at)?.master?)?).map(|(_, spec)| spec.id)
 }
 
 /// The shapes beside `owner` on `page` whose `User.<tie>` holds its `ID` ([`PageRead::tied`]).
@@ -224,7 +260,7 @@ pub(crate) fn tied(doc: &Document, page: u32, tie: &str, owner: u32) -> Vec<u32>
 }
 
 /// The rows of [`ID_ROWS`] of `sheet` that name a shape by a plain number: each row's name, the `ID` it names and its cell.
-fn ties(sheet: &Sheet) -> Vec<(&'static str, u32, &Cell)> {
+pub(super) fn ties(sheet: &Sheet) -> Vec<(&'static str, u32, &Cell)> {
     let Some(rows) = sheet.section(&SectionKey::new("User", None)) else { return Vec::new() };
     ID_ROWS
         .iter()
@@ -247,28 +283,31 @@ fn tie_cell(of: &Cell, id: u32) -> Cell {
     Cell { formula: FormulaSlot::Absent, value: Some(Value::from_text(&number_text(f64::from(id)))), error: None, ..of.clone() }
 }
 
+/// A sheet whose rows of [`ID_ROWS`] that name a shape of `map` name it by the `ID` that `map` gives it, each other row as it was. `None` when no row names one.
+pub(crate) fn renumbered_ties(sheet: &Arc<Sheet>, map: &HashMap<u32, u32>) -> Option<Arc<Sheet>> {
+    let named: Vec<(&'static str, Cell)> =
+        ties(sheet).into_iter().filter_map(|(name, old, cell)| Some((name, tie_cell(cell, *map.get(&old)?)))).collect();
+    if named.is_empty() {
+        return None;
+    }
+    let mut next = (**sheet).clone();
+    for (name, cell) in named {
+        // The cell is there, so the sheet has room for it.
+        next.set_cell(&user(name), cell).ok()?;
+    }
+    Some(Arc::new(next))
+}
+
 /// A sheet whose rows of [`ID_ROWS`] name the copies of the shapes they named (`map` gives the `ID` of the copy of each shape copied), and that has no such row for a shape that was not
 /// copied. The same sheet (one more reference to it) when no row of its own names a shape.
 pub(crate) fn remap_ties(sheet: &Arc<Sheet>, map: &HashMap<u32, u32>) -> Arc<Sheet> {
-    let named = ties(sheet);
-    if named.is_empty() {
-        return Arc::clone(sheet);
+    let gone: Vec<&str> = ties(sheet).into_iter().filter(|(_, old, _)| !map.contains_key(old)).map(|(name, ..)| name).collect();
+    let next = renumbered_ties(sheet, map).unwrap_or_else(|| Arc::clone(sheet));
+    if gone.is_empty() {
+        return next;
     }
-    let mut next = (**sheet).clone();
-    let mut gone = Vec::new();
-    for (name, old, cell) in named {
-        let Some(new) = map.get(&old) else {
-            gone.push(name);
-            continue;
-        };
-        // The cell is there, so the sheet has room for it.
-        if next.set_cell(&user(name), tie_cell(cell, *new)).is_err() {
-            return Arc::clone(sheet);
-        }
-    }
-    if !gone.is_empty()
-        && let Ok(section) = next.section_mut(&SectionKey::new("User", None))
-    {
+    let mut next = Arc::unwrap_or_clone(next);
+    if let Ok(section) = next.section_mut(&SectionKey::new("User", None)) {
         section.retain_rows(|row| !row.name.as_deref().is_some_and(|name| gone.contains(&name)));
     }
     Arc::new(next)

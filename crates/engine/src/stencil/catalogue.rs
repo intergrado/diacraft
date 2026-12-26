@@ -12,6 +12,8 @@
 pub mod index;
 pub mod quick;
 
+pub(crate) mod bundled_identities;
+pub(crate) mod former_identities;
 mod index_part;
 #[cfg(feature = "stencil-tables")]
 pub(super) mod keywords;
@@ -24,10 +26,13 @@ pub(super) mod subject_words;
 pub use crate::test_support::catalogue_work as work;
 
 use std::collections::HashMap;
-use std::sync::{LazyLock, OnceLock};
+#[cfg(feature = "stencil-tables")]
+use std::sync::LazyLock;
+use std::sync::OnceLock;
 
 use super::family::{Alias, BuiltGroup, Context, FAMILIES, Family, ShapeChange};
-use super::meta::{Catalog, Sizes};
+use super::meta::{Catalog, Sizes, Units};
+use super::store::rows;
 use super::{MasterSpec, StencilSpec, line_ends};
 use index::Indexed;
 
@@ -150,7 +155,7 @@ impl Catalogue {
     pub(super) fn find(&self, wanted: &str) -> Option<&'static MasterSpec> {
         work::lookup();
         if let Some(index) = self.index() {
-            return index.keys.get(wanted).copied().inspect(|_| work::examined());
+            return found_or_missed(index.keys.get(wanted).copied().inspect(|_| work::examined()));
         }
         let (shown, hidden) = first_of(self.masters().inspect(|_| work::examined()), wanted);
         shown
@@ -161,16 +166,19 @@ impl Catalogue {
     /// The first master with this exact id among the shipped ones and then the hidden line ends.
     pub(super) fn find_exact(&self, id: &str) -> Option<&'static MasterSpec> {
         work::lookup();
-        match self.index() {
+        found_or_missed(match self.index() {
             Some(index) => index.ids.get(id).copied().inspect(|_| work::examined()),
             None => self.masters().chain(line_ends::MASTERS.iter()).inspect(|_| work::examined()).find(|m| m.id == id),
-        }
+        })
     }
 
     /// The master `wanted` (in the form [`simple`] gives) means in the listing of `stencil`: a shown master of it, an alias held in it (whose master may be listed elsewhere), an
     /// alias held everywhere whose master it lists, then a hidden master of it.
     pub(super) fn find_in(&'static self, stencil: &StencilSpec, wanted: &str) -> Option<&'static MasterSpec> {
         work::lookup();
+        if stencil.is_awaited() {
+            return found_or_missed(None);
+        }
         let (shown, hidden) = first_of(self.listed(stencil).inspect(|_| work::examined()), wanted);
         shown
             .or_else(|| self.scoped_alias(stencil.id, wanted))
@@ -363,6 +371,22 @@ impl Catalogue {
         });
         table.get(guid).copied()
     }
+
+    /// The shipped stencil and the master that wrote the identity `guid` in 0.2.8 or 0.3.0 and writes another now ([`former_identities`]), compared as
+    /// [`Catalogue::by_identity`] does.
+    pub(super) fn by_former_identity(&self, guid: &str) -> Option<(&'static str, &'static MasterSpec)> {
+        let master = self.find_exact(former_identities::master_of(guid)?)?;
+        self.by_identity(&master.guid_for(Units::Us))
+    }
+}
+
+/// `found`, the answer of a lookup of a master by its id or name. In the browser, before the rows of every master are here, nothing found is no answer yet: the command that runs
+/// waits for them (`store/rows.rs`).
+fn found_or_missed(found: Option<&'static MasterSpec>) -> Option<&'static MasterSpec> {
+    if found.is_none() {
+        rows::missed();
+    }
+    found
 }
 
 /// `text` as a lookup compares it: white space round it gone, the ASCII letters in lower case, a space and a hyphen as an underscore.
@@ -434,14 +458,14 @@ pub(super) fn shipped() -> &'static Catalogue {
 /// The shipped catalogue as every program builds it: the stencils of the index, the basic set from its tables. Where the index cannot be read (the generator's build, after a
 /// conflict), the tables.
 pub(super) fn from_records() -> &'static Catalogue {
-    static FROM_RECORDS: LazyLock<Catalogue> = LazyLock::new(|| {
+    static FROM_RECORDS: index::Made<Catalogue> = index::Made::new();
+    FROM_RECORDS.get(|| {
         let (stencils, from_records) = records::stencils().map_or_else(|| (super::shipped_stencils(), false), |made| (made, true));
         let mut catalogue = Catalogue::with_families(stencils, FAMILIES);
         catalogue.records = index::records();
         catalogue.from_records = from_records;
         catalogue
-    });
-    &FROM_RECORDS
+    })
 }
 
 /// The master `id` as the tables define it, with no count of the work of finding it: what a descriptor of the index is built from.

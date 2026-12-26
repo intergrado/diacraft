@@ -23,18 +23,23 @@ macro_rules! decode_work_law {
         $(
             #[kani::proof]
             #[kani::unwind($unwind)]
+            #[kani::stub(crate::painting::picture::tiff::header, any_size)]
             fn $name() {
-                let got = decode_work_law::<$n>();
+                let (got, tiff) = decode_work_law::<$n>();
                 kani::cover!(got == 1, "bytes that cost one unit");
-                decode_work_law!(@more $costs_more, got);
+                decode_work_law!(@more $costs_more, got, tiff);
             }
         )*
     };
     // Bytes long enough for a header of a raster can say more pixels than their own bytes cost.
-    (@more true, $got:ident) => {
-        kani::cover!($got > 1, "a header whose pixels cost more than its bytes");
+    (@more true, $got:ident, $tiff:ident) => {
+        kani::cover!(($got > 1) & !$tiff, "a header whose pixels cost more than its bytes");
+        kani::cover!(($got > 1) & $tiff, "a TIFF whose reader says so");
     };
-    (@more false, $got:ident) => {};
+    // Bytes too short for a header cost one unit, but for a TIFF, whose reader may say anything here.
+    (@more false, $got:ident, $tiff:ident) => {
+        assert!($got == 1 || $tiff);
+    };
 }
 
 decode_work_law! {
@@ -280,15 +285,23 @@ fn a_frames_work_is_charged_before_it_is_done_and_once_refused_every_charge_afte
     kani::cover!(added_past, "an add past what was left, held at the budget");
 }
 
+/// What a TIFF's first directory says of its page, in place of `tiff::header`: **any** size or none, each time it is asked. So what is proved of `decode_work` holds for every answer of
+/// that reader, one that no TIFF gives among them. The reader itself is left out of these proofs: it catches a panic of the crate that reads the file (`catch_unwind`), which the proof
+/// compiler cannot take in, and its unit tests hold it.
+fn any_size(_: &[u8]) -> Option<(u32, u32)> {
+    kani::any()
+}
+
 /// `picture::decode_work` of **every** `N` bytes: at least one unit and at least the bytes' own (`BYTES_PER_WORK` to a unit, rounded up), and never more than the bytes'
-/// or the most a picture decodes to (`MAX_PICTURE_PIXELS` at `PIXELS_PER_WORK` to a unit), whatever its header says. → what it gave.
-fn decode_work_law<const N: usize>() -> u64 {
+/// or the most a picture decodes to (`MAX_PICTURE_PIXELS` at `PIXELS_PER_WORK` to a unit), whatever its header says, a TIFF's too ([`any_size`]). → what it gave, and whether the bytes begin
+/// as a TIFF does.
+fn decode_work_law<const N: usize>() -> (u64, bool) {
     let bytes: [u8; N] = kani::any();
     let got = decode_work(&bytes);
     let read = (N as u64).div_ceil(BYTES_PER_WORK);
     assert!(got >= 1 && got >= read);
     assert!(got <= read.max(MAX_PICTURE_PIXELS / PIXELS_PER_WORK).max(1));
-    got
+    (got, bytes.starts_with(&[0x49, 0x49, 0x2A, 0x00]) || bytes.starts_with(&[0x4D, 0x4D, 0x00, 0x2A]))
 }
 
 /// The 24 bytes of a PNG's signature and header with the width and height `w` and `h` (the bytes between, the rest of the signature and the header's length, are any).
@@ -306,6 +319,7 @@ fn png_of(w: u32, h: u32) -> [u8; 24] {
 /// segments beside them, run past 300 s.
 #[kani::proof]
 #[kani::unwind(5)]
+#[kani::stub(crate::painting::picture::tiff::header, any_size)]
 fn the_work_of_a_decode_of_a_bitmaps_header_is_never_more_than_a_picture_holds() {
     let mut bmp: [u8; 26] = kani::any();
     bmp[..2].copy_from_slice(b"BM");
@@ -322,6 +336,7 @@ fn the_work_of_a_decode_of_a_bitmaps_header_is_never_more_than_a_picture_holds()
 /// for its 24 bytes; and of one a pixel high, any width: its pixels at `PIXELS_PER_WORK` to a unit, rounded up, as far as `MAX_PICTURE_PIXELS`, and its bytes past it.
 #[kani::proof]
 #[kani::unwind(5)]
+#[kani::stub(crate::painting::picture::tiff::header, any_size)]
 fn a_header_that_says_more_pixels_than_a_picture_decodes_to_costs_its_bytes_only() {
     let (w, h): (u32, u32) = (kani::any(), kani::any());
     kani::assume(w > 8_192 && h > 8_192);

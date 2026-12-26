@@ -12,6 +12,8 @@ use std::collections::{HashMap, HashSet};
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Names {
     pub(super) taken: HashSet<String>,
+    /// The names that this save gave: a style that is written again under the name its file gave it takes none of them.
+    made: HashSet<String>,
     series: HashMap<u8, Series>,
 }
 
@@ -55,6 +57,17 @@ impl Names {
         self.taken.extend(names.iter().cloned());
     }
 
+    /// Takes `name` for a style that this save writes.
+    pub(crate) fn make(&mut self, name: &str) {
+        self.taken.insert(name.to_owned());
+        self.made.insert(name.to_owned());
+    }
+
+    /// Whether a style that this save writes has the name `name`.
+    pub(crate) fn is_made(&self, name: &str) -> bool {
+        self.made.contains(name)
+    }
+
     /// The prefixes new names are made with: those of the series the file has, and LibreOffice's.
     pub(crate) fn prefixes(&self) -> HashSet<String> {
         let mut out: HashSet<String> = self.series.values().map(|s| s.prefix.clone()).collect();
@@ -72,6 +85,7 @@ impl Names {
             series.max = series.max.saturating_add(1);
             let name = format!("{}{}", series.prefix, series.max);
             if self.taken.insert(name.clone()) {
+                self.made.insert(name.clone());
                 return name;
             }
         }

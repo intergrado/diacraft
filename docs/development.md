@@ -60,7 +60,7 @@ A run or a test that must leave the person's files alone sets these variables:
 | Variable | Effect | Who sets it |
 |---|---|---|
 | `DIACRAFT_NO_PREFS` | any value, the empty text too: the settings open in memory, nothing is read or written, and the log has no file | every test or script that starts `diacraft`, `diacraft-cli run` or `diacraft-cli mcp` as a process |
-| `DIACRAFT_CONFIG_DIR` | the folder of the settings and of the log; set and empty, the same as `DIACRAFT_NO_PREFS` | a test that needs a profile of its own |
+| `DIACRAFT_CONFIG_DIR` | the folder of the settings and of the log; set and empty, the same as `DIACRAFT_NO_PREFS`; on macOS the window also puts the app's preference store back when it ends | a test that needs a profile of its own |
 | `DIACRAFT_NO_SPLASH` | any value: no start-up splash | a script that drives the window by clicks or keys, whose first click or Escape would close the splash and do nothing else |
 | `DIACRAFT_NO_ERROR_BOX` | any value: a start that fails shows no message box | a test or script that starts the program on a machine with a screen |
 | `DIACRAFT_THREADS` | a whole number from 1 to 64: the threads of a frame, a save and an open; 1 makes no thread | a test or a measurement |
@@ -88,15 +88,15 @@ The full gate runs after every three features, and `cargo xtask kani` runs besid
 | assets | Every asset file has its row in `ATTRIBUTION.md`, and every Rust file a row names exists. |
 | brands | Text a person reads names no other vendor's product, outside the lines `xtask/src/release/brands.rs` lists. An entry of those lists for a file that is gone fails too. |
 | docs | The status lines of the scored pages, repeated table rows, the style of every page, and the harness table of [Proofs](proofs.md). |
-| help check | The help tree against the rules of its format, then the website's help pages against their topics. `help/README.md` says how to write a topic. |
+| help check | The help tree against the rules of its format, the translations of `i18n/help/`, then the website's help pages against their topics. `help/README.md` says how to write a topic. |
 | commands --check | The command tables of `docs/commands/` against the code. |
-| i18n | The words of the ribbon and of Options, Language that can be translated: `i18n/app/source.tsv` is what the lookup macros make, and no word of the ribbon stands outside one. |
+| i18n | The words of the window and of the `--help` pages: `i18n/app/source.tsv` is what the lookup macros make, and no word of a judged file or of a help page's table stands outside one. Each reason a person can meet can be a row (below, "How to write a reason"). `i18n/app/not-yet/` names the places not judged. |
 | site | The website in `site/`: links, images, metadata, hosts, names, page weight, the content security policy and `_headers`. |
 | deny | `cargo deny check licenses bans sources`, then `advisories` (below). |
 | licenses --check | The two licence lists are what the lock gives (below). |
-| parity --check | The summary of `docs/parity-checklist.md` is what its rows give. |
+| parity --check | The summary of `docs/parity-checklist.md` is what its rows give. Each row scored D or P has its evidence in `docs/parity-evidence.md`, with the same priority and score, under the heading of its area. That page has no row for a feature that the checklist lacks, and its counts of scored rows are right. |
 | layers | No crate depends on one of a higher layer, and the crate table of [Architecture](architecture.md) is up to date. |
-| stencils --check | Two runs of the stencil generator give the same bytes, and the committed index, the stencil list and the count line are what they wrote. |
+| stencils --check | Two runs of the stencil generator give the same bytes, and the committed index, the stencil list, the count line and the help topics of the stencils are what they wrote. |
 | previews --check | Each picture of a template is what its recipe draws. |
 | wasm | `cargo clippy -D warnings` for `wasm32-unknown-unknown` on the crates of layer 5 or lower, the window and the web app. |
 
@@ -111,10 +111,12 @@ The full gate runs after every three features, and `cargo xtask kani` runs besid
 | `cargo xtask kani [-j N]` | Proves every harness ([Proofs](proofs.md)). It takes hours, so it is no step of `ci`. |
 | `cargo xtask layout`, `cargo xtask sizes` | The reports of the two checks of the gate. With `--shrink`, they lower and drop the entries of the lists that no longer apply ([Code conventions](code-conventions.md), "Checks"). `cargo xtask layout --fix-order <file>` puts the items of a file in order. |
 | `cargo xtask stats [--exact]` | The files, lines and tests of each crate ([Testing](testing.md), "Counts"). |
-| `cargo xtask i18n report` | For each offered language, the rows its catalog lacks and the rows it has that the list has not. It never fails. |
+| `cargo xtask i18n report` | For each offered language, the rows its catalog lacks and the rows it has that the list has not; for each language with translations of Help or the website, what those lack and what no longer fits. It never fails. |
+| `cargo xtask i18n release` | Fails when an offered language lacks a row of the list or holds a row the list has not, or `i18n/app/not-yet/` names a place. It also fails when a catalog of Help or the website lacks a piece or holds a row of none ([Releasing](releasing.md), "Make the release commit"). |
 | `cargo xtask site --web` | Makes and checks the two sites the website is: the pages and the web app ([`web-app.md`](web-app.md), "Build and check"). It needs trunk, `wasm-bindgen` and `wasm-opt`. |
+| `cargo xtask stencils --sheets <DIR>` | Draws the pictures of each stencil's shapes that the website's pages show ([`website.md`](website.md), "Pictures of the stencils' shapes"). |
 | `cargo xtask deploy-check <BASE_URL> [<BASE_URL>]` | Asks each deployed site what it sends: status, `Cache-Control`, `Content-Encoding`, `ETag` and an answer of `304` ([`website.md`](website.md), "The check after a deploy"). |
-| `cargo xtask web-dpr [DIR]` | Runs the built web app in a headless Chrome or Chromium at several device scale factors, and fails when the canvas is not its CSS size times the ratio ([`web-app.md`](web-app.md), "The canvas and the device pixel ratio"). Run it after a change to the web shell. |
+| `cargo xtask web-dpr [DIR]` | Runs the built web app in a headless Chrome or Chromium at several device scale factors. It checks [the canvas](web-app.md#the-canvas-and-the-device-pixel-ratio), [the card of a stopped program](web-app.md#when-the-program-stops) and [the recovery copy of a lost tab](web-app.md#recovery-copies). Run it after a change to the web shell, the loader or the recovery copies. |
 | `cargo xtask mcp-server-json SHA256SUMS.txt [--out FILE]` | Makes the MCP Registry's entry of a published release from its checksums ([Releasing](releasing.md), "Publish the MCP server to the registry"). |
 
 ## Files a command writes
@@ -123,24 +125,46 @@ Some files are written by a command and committed. Never edit them by hand: chan
 
 | Command | Writes | Run it after |
 |---|---|---|
-| `cargo xtask stencils` | the stencil files beside each built `diacraft`, the stencil index `crates/engine/stencil-index/`, the stencil list of [`stencils.md`](stencils.md), and the count lines of `README.md` and `ROADMAP.md` | a change of a stencil's tables or of anything a master draws; `cargo xtask version set`, which runs it; a merge conflict in the index |
+| `cargo xtask stencils` | the stencil files beside each built `diacraft`, the stencil index `crates/engine/stencil-index/`, the stencil list of [`stencils.md`](stencils.md), the count lines of `README.md` and `ROADMAP.md`, and the help topics `help/topics/generated/stencils-*.md` (their titles and words come from `help/stencil-topics.tsv`) | a change of a stencil's tables or of anything a master draws; `cargo xtask version set`, which runs it; a merge conflict in the index |
 | `cargo xtask previews` | the pictures of the templates (`crates/ui-egui/previews/`) and their table | a change of a recipe in `crates/engine/src/template/previews.txt` |
 | `cargo xtask licenses` | `THIRD-PARTY-LICENSES.txt` and `THIRD-PARTY-LICENSES-WEB.txt` | a change of `Cargo.lock` |
-| `cargo xtask icons` | the icon data of `crates/engine/src/stencil/icon_data/` | a change of an icon list in `assets/icons/` |
+| `cargo xtask icons` | the icon data of `crates/engine/src/stencil/icon_data/` | a change of an icon list in `assets/icons/`, or of a drawing in `assets/stencil-art/` |
+| `cargo xtask blocks` | the table of Unicode's blocks, `crates/fonts/src/blocks/table.rs` | a new Unicode version: change its pin in `xtask/src/generators/blocks.rs` |
 | `cargo xtask langdata` | the language tables of `crates/doc/src/lang/` | a change of a pinned source (below) |
-| `cargo xtask i18n extract` | `i18n/app/source.tsv`; a line that may hold a word of the ribbon outside a lookup macro is listed in `i18n/app/lint-allow.txt` as `path :: whole line` | a change of a translated word of the window |
-| `cargo xtask help --write` | the website's help pages and guides, and `help/published.txt` | a change of a help topic; run `cargo xtask site --write` after it |
+| `cargo xtask i18n currencies --cldr <dir>` | the rows of the context `currency` of the catalogs, one for each name of currency | a new pinned CLDR release, or a change of the names in the window's currency table |
+| `cargo xtask i18n extract` | `i18n/app/source.tsv`; a line that may hold a word outside a lookup macro is listed in a file of `i18n/app/lint-allow/` as `path :: whole line` | a change of a translated word of the window, of a `--help` page or of a reason, and every merge |
+| `cargo xtask help --write` | the website's help pages and guides in English and in each published language, `help/published.txt` and `i18n/help/<code>/whats-new.tsv` | a change of a help topic or of a translation; run `cargo xtask site --write` after it |
+| `cargo xtask i18n fill <code> <file> --help --site` | the catalogs of `i18n/help/<code>/` and `i18n/site/<code>/` from numbered translations | a work sheet is answered ([Translating](translating.md#help-and-the-website)) |
 | `cargo xtask site --write` | the website's generated links, metadata, comparison tables, `sitemap.xml` and `robots.txt` | a change of a page, of `docs/parity-matrix.toml` or of the checklist's scores |
+| `cargo xtask site --day <YYYY-MM-DD>` | the day of the release in the changelog, on the home page and in their catalogs, and then all that `--write` makes | the release gets its day, or another one ([Releasing](releasing.md#make-the-release-commit)) |
 | `cargo xtask commands --write` | the command tables of `docs/commands/` | a change of a command |
 | `cargo xtask layers --write` | the crate table of [Architecture](architecture.md) | a crate added, or a change of a crate's `description` |
 | `cargo xtask kani --list --write` | the harness table of [Proofs](proofs.md) | a harness added or removed |
 | `cargo xtask version set X.Y.Z` | the version in the root `Cargo.toml` and in `Cargo.lock`, and the stencil files | a release |
 
+**The words of the window.** A change that adds or alters a word writes `tl!`, `tc!` or `tn!` around it (in the two tables of the `--help` pages, `n_!`). It then runs `cargo xtask i18n extract` and commits `i18n/app/source.tsv`. It never touches a catalog: the translations are written later, and `cargo xtask i18n release` holds the catalogs to the list. The English is in American spelling, which `cargo xtask i18n` checks.
+
+**A merge of the list.** `.gitattributes` has a merge keep the lines of both sides of the list, so run `cargo xtask i18n extract` again after every merge: it writes the list sorted and without doubles.
+
+**How to write a reason.** A reason is the text of a refusal or a note: the words in `Problem::bad`, `Err`, `ok_or`, an `#[error("…")]` and the like. The engine writes it in English, and the window finds its row by the finished text ([Translating](translating.md#reasons-and-notes)). So:
+
+- Write one whole sentence as one literal. Never join parts of a sentence.
+- Name each place: `{name}`, not `{}`. Two places need words between them. A text has at most five places, and one with a place has at least ten letters of its own.
+- A place that holds another reason is named `why`, `reason` or `error`, so that it is looked up too.
+- A count is `counted!(n, "{n} shape was left out", "{n} shapes were left out")`, two whole sentences with the same places. Never write "shape(s)" or add an "s".
+- A text in a table or a note, outside such a call, is marked with `said!("…")`.
+- Write the noun out rather than let the code choose it. Where the code must choose, a comment above the text names each noun, `// i18n: kind = page | layer | shape`, and each noun makes a row of its own.
+- The window calls `diacraft_i18n::reason` where it draws the text, after any comparison with the English words. An answer to a program keeps the English text.
+
+`cargo xtask i18n` names the file and the line of a reason that can be no row. A text that only programs meet stands in `i18n/app/english/` with its reason, and `i18n/app/reasons.txt` lists the files whose errors a person can meet.
+
+**Translating a catalog.** `cargo xtask i18n sheet <code> <file>` writes the rows a catalog lacks, and `cargo xtask i18n fill <code> <file>` writes the catalog from numbered translations. [Translating](translating.md#write-it-from-a-sheet) says how. `report` says what a catalog still lacks. With `--help` or `--site` the same two commands work on the catalogs of Help and the website ([Translating](translating.md#help-and-the-website)).
+
 **The stencil index.** The files are the same on every machine. Some of their numbers are written to the last digit, which each system's maths library rounds its own way. So a stencil's table or builder never calls `f64::sin` and its kin. It calls `same_sin` and its kin (`crates/engine/src/stencil/model/maths.rs`), the functions of the `libm` crate, and a master's formulas use the same ones (`crates/calc/src/maths.rs`). `integration-tests/apps/diacraft-stencil-gen/it/other_maths.rs` holds the rule. To resolve a merge conflict in the index, take either side, or leave the markers, and run `cargo xtask stencils`. [Architecture](architecture.md), "Built-in stencils", says what the index holds.
 
 A build whose index is missing, stale or unreadable stops, and its error names the command. A build with the engine's feature `stencil-tables` warns instead and reads the tables, so the stencil generator (`apps/diacraft-stencil-gen`) can always be built. The packaging scripts read the stencil files beside the built programs ([`releasing.md`](releasing.md), "The stencil files").
 
-**Template pictures.** `cargo xtask previews` refuses pictures that pass 600,000 bytes together. A recipe's author runs the built generator with `--only <ID>`, `--pages <DIR>` and `--sheet <FILE>`, which needs no build slot. Each picture needs its row in `ATTRIBUTION.md`. Commit the recipes, the pictures and the table together.
+**Template pictures.** `cargo xtask previews` refuses pictures that pass 600,000 bytes together. A recipe's author runs the built generator with `--only <ID>`, `--pages <DIR>` and `--sheet <FILE>`, which needs no build slot. Each picture needs its row in `ATTRIBUTION.md`. Commit the recipes, the pictures and the table together. The desktop programs carry the pictures. The web app fetches them in one file, which `cargo xtask site --web` makes from the folder.
 
 **Licence lists.** The crates come from `cargo tree -p diacraft -p diacraft-cli --target T -e normal,no-proc-macro` for each target, not from `cargo metadata`'s graph of the whole workspace. Cargo fetches the sources of the Windows and macOS crates the first time (`cargo fetch --target <triple>`). `--check` fails for a crate with no licence text, a licence outside `deny.toml`'s list, or a crate that builds C code `xtask/src/release/licenses/policy.rs` does not name. It also fails for an entry there whose crate no build holds. A copy made on another machine is the same bytes.
 
@@ -153,6 +177,16 @@ A build whose index is missing, stale or unreadable stops, and its error names t
 
 After a merge of two branches that both add rows, keep both blocks and run the command again. Never merge the generated data by hand. The command reads only the repository, checks every digest and parses every icon before it writes anything. [Architecture](architecture.md), "Icons", says what it reads.
 
+**A drawing of our own.** To give a master a picture of DiaCraft's own:
+
+1. Put it in `assets/stencil-art/<stencil>/<master id>.svg`, with the master's box as its `viewBox`. [Architecture](architecture.md), "Icons", says what the classes of its paths mean.
+2. Run `cargo xtask icons`.
+3. Add its row to `ATTRIBUTION.md`.
+4. Give the master a new identity in `crates/engine/src/stencil/model/meta/renewed/drawn.rs`, if a release wrote the one it has. Its old one goes to `former_identities.tsv`.
+5. Run `cargo xtask stencils`.
+
+**The Unicode blocks.** `crates/fonts/src/blocks/table.rs` comes from `Blocks.txt` of the Unicode Character Database, under the Unicode License V3, at the version pinned in `PINS` of `xtask/src/generators/blocks.rs`. Nothing is fetched, and `cargo xtask blocks` is no step of `ci`. Fetch the file from `https://www.unicode.org/Public/UCD/latest/ucd/Blocks.txt`, then run `cargo xtask blocks --source <file>`. The same command with `--check` says whether the committed table matches.
+
 **The language tables.** `crates/doc/src/lang/lcid.rs`, `names.rs`, `quotes.rs`, `scripts.rs` and `weekdays.rs` come from ICU4C's `locmap.cpp` and Unicode CLDR's JSON, at the releases pinned in `PINS` of `xtask/src/generators/langdata.rs`. Nothing is fetched at build or run time, and `cargo xtask langdata` is no step of `ci`. To regenerate them:
 
 1. Read the new source's licence file. It must say Unicode-3.0.
@@ -161,6 +195,18 @@ After a merge of two branches that both add rows, keep both blocks and run the c
 4. Run `cargo xtask langdata --cldr <cldr dir> --icu <icu dir> --i18n-source <craft-libs>/crates/i18n/data/source.txt`. The same command with `--check` says whether the committed files match.
 
 The CLDR release must be the one craft-i18n's data was made from: `--i18n-source` refuses another. The ignored test `regenerating_from_the_real_sources_gives_the_committed_bytes` (`integration-tests/xtask/it/generators/langdata/langdata.rs`) does the same with `LANGDATA_CLDR` and `LANGDATA_ICU` naming the folders.
+
+**The names of currencies.** The rows of the context `currency` of every catalog are the names of Unicode CLDR, at the release pinned for the language tables. Unpack the archive's `cldr-numbers-full/package.json` and `main/<language>/currencies.json` of `da`, `de`, `es`, `fr`, `it`, `pt`, `sv`, `ja` and `zh-Hans` into an empty folder. Then run `cargo xtask i18n currencies --cldr <dir>`. It writes the catalog of each of these languages whose folder is there.
+
+The same command with `--check` names each catalog that differs. A second run writes CLDR's names over a row that a person corrected.
+
+**The Japanese and Chinese faces.** `crates/fonts/faces/cjk/` holds two cuts of the upstream faces that [`provenance.md`](provenance.md) names, and no command makes them: a person does, with `hb-subset` of HarfBuzz. Each list there holds one code point to a line: `jis-x-0208.txt` for Japanese and `gb-2312.txt` for Chinese. To cut a face again:
+
+1. Fetch the upstream file of the release and the commit that `provenance.md` names, and check its SHA-256.
+2. Run `hb-subset --unicodes-file=<list> --no-hinting --drop-tables+=VORG,vhea,vmtx -o <cut> <upstream>`. Run it twice: the two files must be the same.
+3. Put the new size and SHA-256 in `provenance.md`, `ATTRIBUTION.md` and `integration-tests/xtask/it/release/assets/cjk_faces.rs`.
+
+A list holds the characters of JIS X 0208 or GB 2312, and every character of the blocks U+3000 to U+303F and U+FF00 to U+FFEF. It holds no letter from A to Z, so Latin text keeps the window's own faces.
 
 **The version.** It lives in `[workspace.package]` of the root `Cargo.toml`, and every crate inherits it. The programs, the files they write and the macOS `Info.plist` read it from there. `packaging/package.sh` takes it from the tag, which the release workflow checks against it.
 
@@ -178,16 +224,18 @@ The CLDR release must be the one craft-i18n's data was made from: `--i18n-source
 
 The workflow runs the gate itself, in DiaCraft's own `gate` job. It uses no third-party action but checkout and the cargo cache, each pinned by commit.
 
-- **The job.** One Linux job on `ubuntu-26.04`, 210 minutes at most, with `permissions: contents: read`. It builds without craft-fonts. Its steps:
+- **The job.** One Linux job on `ubuntu-26.04`, 300 minutes at most, with `permissions: contents: read`. It builds without craft-fonts. Its steps:
   1. check out (the whole history);
   2. free the image's unused toolchains, in the background;
   3. install the apt packages of `PACKAGES`;
   4. install Rust `RUST_VERSION` with clippy, rustfmt and the `wasm32-unknown-unknown` target;
   5. install cargo-nextest and cargo-deny;
   6. restore the dependency cache;
-  7. run `cargo xtask ci`;
-  8. check that the gate left `Cargo.lock` as it was.
+  7. print the runner's memory and swap, and add a 4 GB swap file where there is none;
+  8. run `cargo xtask ci`;
+  9. check that the gate left `Cargo.lock` as it was.
 - **The environment.** `CARGO_TERM_COLOR=always`, `CARGO_INCREMENTAL=0`, `CARGO_NET_RETRY=10`, `RUST_BACKTRACE=1` and `CARGO_PROFILE_DEV_DEBUG=line-tables-only`. CI runs nextest with the `ci` profile of `.config/nextest.toml` (600 seconds a test, no fail-fast). Local gates keep the default profile.
+- **Memory.** The runner has 16 GB, so the job sets `DIACRAFT_SMALL_MACHINE=1`. The builds of the tests then compile the engine's and the window's libraries and test programs one at a time, each with no other compiler beside it (`xtask/src/test_step/turn.rs`).
 - **The Rust version.** Bump `RUST_VERSION` with the release the developers run. Keep it the same in `ci.yml`, `release.yml` and `deploy-site.yml`. A `rust-toolchain.toml`, if the repository gets one, wins.
 - **The cargo tools.** cargo-nextest 0.9.152 and cargo-deny 0.22.2 are downloaded over HTTPS from their releases, checked against the SHA-256 written in the step, and run once to check their version. A wrong checksum or version fails the step. To move a tool, change its version and its checksum together. No third-party install action is used.
 - **Pins and the cache.** Every `uses:` names an action by its full commit SHA, with the version in a comment. The cache restores in every run. Only a push to `main` or a run by hand saves it, and never a failed job.

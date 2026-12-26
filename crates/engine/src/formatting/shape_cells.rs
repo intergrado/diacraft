@@ -13,7 +13,7 @@ use diacraft_doc::{CellAddr, Document, Reading, Resolver, RowKey, SectionKey, Sh
 
 use super::look::{Reader, eval_ctx, row_addr};
 use super::quick::plan_scheme;
-use super::{Edits, New, Rgb, fill_is_line, keeps_none, resolved_number, targets_reached};
+use super::{Edits, New, Rgb, fill_is_line, guards, keeps_none, resolved_number, targets_reached};
 use crate::draw::Problem;
 use crate::line_styles::{self, DashStyle, EndDesign};
 use crate::theme::{PICK_PREFIX, ThemePick, follow_page_theme_refs, pick_colour, selection_of};
@@ -143,11 +143,12 @@ pub(crate) fn parse_paint(text: &str, key: &str, allow_none: bool) -> Result<Pai
         return ThemePick::parse(pick).map(Paint::Theme).map_err(|words| Problem::bad(format!("`{key}` {words}")));
     }
     Rgb::parse(word).map(Paint::Colour).ok_or_else(|| {
-        let none = if allow_none { ", none" } else { "" };
-        Problem::bad(format!(
-            "`{key}` must be a colour like #3C78D8{none}, default or theme:accent2 (a colour of the theme, and theme:accent2:40 for a lighter shade of it); not `{}`",
-            crate::error::shown(text)
-        ))
+        let text = crate::error::shown(text);
+        Problem::bad(if allow_none {
+            format!("`{key}` must be a color like #3C78D8, none, default or theme:accent2 (a color of the theme, and theme:accent2:40 for a lighter shade of it); not `{text}`")
+        } else {
+            format!("`{key}` must be a color like #3C78D8, default or theme:accent2 (a color of the theme, and theme:accent2:40 for a lighter shade of it); not `{text}`")
+        })
     })
 }
 
@@ -202,7 +203,7 @@ pub fn format_shapes(doc: &mut Document, page: u32, ids: &[u32], format: &ShapeF
         let mut ctx = eval_ctx();
         let reader = Reader::new(doc, &mut ctx);
         for target in &targets {
-            edits.begin();
+            edits.begin_on(target);
             let before = edits.len();
             plan(doc, &reader, &SheetRef::Shape(target.at.clone()), format, &picked, target.through_group, &mut edits);
             formatted = formatted.saturating_add(usize::from(edits.len() > before));
@@ -222,9 +223,9 @@ pub fn format_shapes(doc: &mut Document, page: u32, ids: &[u32], format: &ShapeF
 /// turns `default` into a colour, and both are refused.
 pub(crate) fn paint_first_ink(doc: &mut Document, page: u32, id: u32, paint: Paint) -> Result<bool, Problem> {
     if matches!(paint, Paint::None | Paint::Default) {
-        return Err(Problem::bad("the first colour of a fill is a colour or a colour of the theme"));
+        return Err(Problem::bad("the first color of a fill is a color or a color of the theme"));
     }
-    let at = super::first_leaf(doc, page, id)?;
+    let (at, _) = super::first_figure(doc, page, id)?;
     let page_is_themed = paint.is_themed() && selection_of(doc, page).is_some_and(|s| s.is_themed());
     // A link or a scheme cell written to follow the theme is a change too: the sheet held here makes the write copy it, so a new sheet says one was made.
     let sheet_was = doc.shape(&at).map(|shape| std::sync::Arc::clone(&shape.sheet));
@@ -236,7 +237,7 @@ pub(crate) fn paint_first_ink(doc: &mut Document, page: u32, id: u32, paint: Pai
         _ => false,
     };
     let value = picked_value(doc, page, Some(paint));
-    let new = colour_new(paint, value.as_ref()).ok_or_else(|| Problem::bad("the first colour of a fill is a colour or a colour of the theme"))?;
+    let new = colour_new(paint, value.as_ref()).ok_or_else(|| Problem::bad("the first color of a fill is a color or a color of the theme"))?;
     let sheet = SheetRef::Shape(at);
     let mut edits = Edits::default();
     {
@@ -347,10 +348,12 @@ fn plan(doc: &Document, reader: &Reader<'_, '_>, sheet: &SheetRef, f: &ShapeForm
     let fill_follows_line = fill_is_line(reader, sheet, through_group);
     let no_fill = keeps_none(reader, sheet, through_group, FILL.pattern);
     let no_line = keeps_none(reader, sheet, through_group, LINE.pattern);
+    // A member that guards its line's pattern keeps it, and a pattern of none is not put on it either.
+    let is_held = through_group && guards(reader, sheet, LINE.pattern);
     if let Some(paint) = f.fill.filter(|_| !fill_follows_line) {
         plan_side(doc, reader, sheet, &FILL, (paint, picked.fill.as_ref()), no_fill, edits);
     }
-    if let Some(paint) = f.line {
+    if let Some(paint) = f.line.filter(|paint| !(is_held && matches!(paint, Paint::None))) {
         plan_side(doc, reader, sheet, &LINE, (paint, picked.line.as_ref()), no_line, edits);
     }
     // After the colours, so that an explicit pattern wins over the one a colour makes.
@@ -367,7 +370,7 @@ fn plan(doc: &Document, reader: &Reader<'_, '_>, sheet: &SheetRef, f: &ShapeForm
     // An explicit pattern after a colour wins: the later plan for a cell replaces the earlier in the batch. A member that draws no line keeps none.
     // What the `User` row of a dash style is to hold, if it is to change.
     let mut dash_row = None;
-    if let Some(pattern) = f.pattern.filter(|pattern| !(no_line && *pattern != 0)) {
+    if let Some(pattern) = f.pattern.filter(|pattern| !(is_held || no_line && *pattern != 0)) {
         put("LinePattern", New::whole(u32::from(pattern)));
         // A pattern chosen ends a style the shape wears, even when it is the style's own stand-in.
         if wears_style(reader, sheet) {
@@ -386,16 +389,17 @@ fn plan(doc: &Document, reader: &Reader<'_, '_>, sheet: &SheetRef, f: &ShapeForm
             dash_row = Some(String::new());
         }
     }
-    for (name, formula) in ["BeginArrow", "EndArrow"].into_iter().zip(&picked.ends) {
+    // A shape that guards its ends has none, as a closed one shows none, and the format goes on with the others.
+    for ((name, formula), arrow) in ["BeginArrow", "EndArrow"].into_iter().zip(&picked.ends).zip([f.begin_arrow, f.end_arrow]) {
+        if (formula.is_none() && arrow.is_none()) || guards(reader, sheet, name) {
+            continue;
+        }
         if let Some(formula) = formula {
             put(name, New::Formula { formula: formula.clone(), value: "254".to_owned() });
         }
-    }
-    if let Some(arrow) = f.begin_arrow {
-        put("BeginArrow", New::whole(u32::from(arrow)));
-    }
-    if let Some(arrow) = f.end_arrow {
-        put("EndArrow", New::whole(u32::from(arrow)));
+        if let Some(arrow) = arrow {
+            put(name, New::whole(u32::from(arrow)));
+        }
     }
     if let Some(size) = f.begin_arrow_size {
         put("BeginArrowSize", New::whole(u32::from(size)));

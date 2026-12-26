@@ -205,7 +205,7 @@ fn new_pages_share_one_default_sheet_until_one_is_written() {
 
 #[test]
 fn a_name_is_checked_where_it_is_set_and_an_imported_one_does_not_stop_other_writes() {
-    // F2: a page that came in with a blank name, and the writes that do not touch it.
+    // A page that came in with a blank name, and the writes that do not touch it.
     let mut doc = Document::new_blank();
     doc.pages.push(Arc::new(Page::new(5, "")));
     assert_eq!(doc.validate(), Err(DocError::EmptyName), "the audit sees it");

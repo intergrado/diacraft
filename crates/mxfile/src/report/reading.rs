@@ -1,5 +1,7 @@
 //! A read in progress: the limits it is held to, the report it makes, and the budgets it spends.
 
+use std::collections::BTreeSet;
+
 use super::{CASE_CHARS, Cap, NAME_CHARS, Report};
 use crate::error::{DrawioError, shown};
 use crate::limits::Limits;
@@ -54,6 +56,10 @@ pub struct Reading<'l> {
     pub report: Report,
     /// The name of the page being decoded, escaped and cut, for the words of a refusal; empty when no page is named.
     pub(crate) page: String,
+    /// The shape whose text is being read, by the page's id and the shape's `ID`, so that a label cut as it is read is counted for its shape; `None` outside the text of a shape.
+    pub(crate) text_of: Option<(u32, u32)>,
+    /// The shapes counted in `drawio_label_too_long`, by the page's id and the shape's `ID`.
+    cut_shapes: BTreeSet<(u32, u32)>,
     spent: Cap,
     file_text: Cap,
 }
@@ -65,9 +71,17 @@ impl<'l> Reading<'l> {
             limits,
             report: Report::new(),
             page: String::new(),
+            text_of: None,
+            cut_shapes: BTreeSet::new(),
             spent: Cap::new(limits.max_read_work),
             file_text: Cap::new(limits.max_file_text),
         }
+    }
+
+    /// Whether `shape` (the page's id and the shape's `ID`) is still to be counted in `drawio_label_too_long`, and takes it as counted: a shape is one, however many passes of
+    /// the read cut its label or its tooltip. `None` is a label of no shape, which is always to be counted.
+    pub(crate) fn first_cut(&mut self, shape: Option<(u32, u32)>) -> bool {
+        shape.is_none_or(|shape| self.cut_shapes.insert(shape))
     }
 
     /// Charges `n` units of `unit` to the work of the read: kept, and counted in [`Report::work`](crate::report::Report::work), when the sum of every unit stays within [`Limits::max_read_work`](crate::limits::Limits::max_read_work);

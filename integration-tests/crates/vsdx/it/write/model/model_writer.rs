@@ -51,12 +51,12 @@ pub(crate) fn options(unchanged: bool) -> WriteOptions {
 }
 
 pub(crate) fn try_write(doc: &Document, opts: &WriteOptions) -> Result<Written, WriteError> {
-    write_with(doc, None, opts)
+    super::part_out::both_ways(doc, opts)
 }
 
 /// A model save, which must succeed.
 pub(crate) fn model_write(doc: &Document, unchanged: bool) -> Written {
-    write_with(doc, None, &options(unchanged)).unwrap_or_else(|e| panic!("the model writer refused: {e} ({})", e.class()))
+    super::part_out::both_ways(doc, &options(unchanged)).unwrap_or_else(|e| panic!("the model writer refused: {e} ({})", e.class()))
 }
 
 /// The variant of a drawing that allows macros: what a package that holds a macro project is written as.
@@ -66,7 +66,7 @@ pub(crate) fn macro_drawing() -> Variant {
 
 /// A model save as `variant`, which must succeed.
 pub(crate) fn model_write_as(doc: &Document, unchanged: bool, variant: Variant) -> Written {
-    write_with(doc, None, &WriteOptions { variant: Some(variant), ..options(unchanged) })
+    super::part_out::both_ways(doc, &WriteOptions { variant: Some(variant), ..options(unchanged) })
         .unwrap_or_else(|e| panic!("the model writer refused: {e} ({})", e.class()))
 }
 
@@ -420,7 +420,7 @@ fn a_model_writer_visit_of_the_models_of_the_repository_reads_back_as_the_same_m
         } else {
             Variant { kind: Kind::Drawing, macro_enabled: false }
         };
-        let written = write_with(&doc, None, &WriteOptions { variant: Some(variant), content_unchanged: true, ..WriteOptions::default() })
+        let written = try_write(&doc, &WriteOptions { variant: Some(variant), content_unchanged: true, ..WriteOptions::default() })
             .unwrap_or_else(|e| panic!("{name}: {e} ({})", e.class()));
         let (back, _) = read_ok(&written.bytes);
         let mut want = doc.clone();
@@ -758,7 +758,7 @@ fn every_built_in_templates_model_writes_with_no_original() {
     for (name, doc) in fixture_documents() {
         let Some(id) = name.strip_prefix("template ") else { continue };
         let variant = Variant { kind: Kind::Template, macro_enabled: false };
-        let written = write_with(&doc, None, &WriteOptions { variant: Some(variant), ..WriteOptions::default() })
+        let written = try_write(&doc, &WriteOptions { variant: Some(variant), ..WriteOptions::default() })
             .unwrap_or_else(|e| panic!("{id}: {e} ({})", e.class()));
         let (back, report) = read_ok(&written.bytes);
         assert_eq!(report.variant, Some(variant), "{id}");

@@ -5,12 +5,13 @@ mod unmade;
 pub(crate) use unmade::Unmade;
 
 use std::collections::HashSet;
+use std::sync::Arc;
 
-use diacraft_doc::{Document, Shape};
+use diacraft_doc::{Document, Links, Shape, ShapeList};
 
 use super::{Meter, NoMemory};
-use crate::draw::{names, page_stats};
-use crate::stencil::{MasterSpec, Units, ensure_master_in, find_master};
+use crate::draw::{names, page_mut, page_stats};
+use crate::stencil::{MasterSpec, Units, attach_members, drops_as_group, ensure_master_in, find_master};
 
 /// What the model holds for a master, which a drawing has once.
 const MASTER_BYTES: usize = 2_097_152;
@@ -58,4 +59,32 @@ impl Instances {
         names::set_name(shape, name);
         Ok(master)
     }
+
+    /// `shape`, an instance of `master` that [`Instances::become_one`] made, with a member for each the master has, as a drop on the page `page` lists them; a shape of a master that is no
+    /// group is given back as it is. It is put on the page for its members and taken off again, so a page that holds few shapes is the cheap one to call this on.
+    pub(crate) fn with_members(&mut self, doc: &mut Document, page: u32, shape: Shape, master: &MasterSpec) -> Result<Arc<Shape>, Unmade> {
+        if !drops_as_group(master, self.units) {
+            return Ok(Arc::new(shape));
+        }
+        let (shape_id, of) = (shape.id, shape.master.ok_or(NoMemory)?);
+        page_mut(doc, page).ok_or(NoMemory)?.push_shape(Arc::new(shape));
+        if let Some(highest) = attach_members(doc, page, shape_id, of, shape_id).map_err(Unmade::Master)? {
+            self.took(highest);
+        }
+        let held = page_mut(doc, page).ok_or(NoMemory)?;
+        let mut all: Vec<Arc<Shape>> = held.shapes.iter().cloned().collect();
+        let made = all.pop().ok_or(NoMemory)?;
+        held.shapes = ShapeList::from_vec(all);
+        Ok(made)
+    }
+}
+
+/// Lets `shape`, a connector made as the connector tool makes one, take its look from its master: what the tool writes for a connector with no master would hide the master's arrowhead, its
+/// see-through inside, whether it may be split, and its styles.
+pub(crate) fn dress(shape: &mut Shape) {
+    let sheet = Arc::make_mut(&mut shape.sheet);
+    for name in ["EndArrow", "FillPattern", "ShapeSplittable"] {
+        sheet.cells.remove(name);
+    }
+    sheet.links = Links::default();
 }

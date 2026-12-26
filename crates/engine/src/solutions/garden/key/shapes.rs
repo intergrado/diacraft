@@ -110,9 +110,9 @@ pub(super) fn group_sheet(pin: (f64, f64), (w, h): (f64, f64)) -> Sheet {
         name: Some(Arc::from(LANGUAGE_ROW)),
         cells: cells_of(
             [
-                ("Label", text_cell("Language")),
+                ("Label", constant("Language")),
                 ("Type", plain(1.0)),
-                ("Format", text_cell(&names.join(";"))),
+                ("Format", constant(&names.join(";"))),
                 ("Value", text_cell(names.first().copied().unwrap_or("English"))),
             ]
             .into_iter()

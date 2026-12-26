@@ -243,7 +243,7 @@ fn glued_ends_stay_when_the_shapes_they_join_or_the_connector_itself_are_added()
     let (mut s, a, b, c) = three();
     let g = group(&mut s, &[a, b]);
     let far = box_at(&mut s, 3.0, 8.0);
-    let k = id_of(&run(&mut s, "connector.add", json!({"from": {"id": c}, "to": {"id": far}})));
+    let k = id_of(&crate::support::facing::join_points(&mut s, 1, c, far));
     let picture = render(&s);
     // The connector and one of its two shapes go in.
     add(&mut s, g, &[c, k]);

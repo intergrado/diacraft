@@ -11,13 +11,18 @@ mod affine;
 mod bounds;
 mod built;
 mod cx;
+mod data_pose;
+mod empty_groups;
 mod frame_shows;
+mod in_parts;
 mod level_read;
 mod links;
 mod number_pass;
+mod of_master;
 mod page_read;
 mod scope;
 mod shared;
+mod skipped;
 mod turned;
 
 pub use frame_shows::TEXT_OBJECT_ROW;
@@ -49,12 +54,14 @@ pub(crate) use affine::Affine;
 pub(crate) use bounds::Bounds;
 pub(crate) use built::Built;
 pub(crate) use cx::Cx;
-use frame_shows::{FrameShows, ShapeInput, finish_member, frame_shows, number_of, read_shape, units_of};
+pub(crate) use data_pose::says_a_turn;
+use data_pose::{flips_said, placed_by_data};
+use frame_shows::{FrameShows, ShapeInput, Turns, finish_member, frame_shows, number_of, read_shape, units_of};
 pub(crate) use frame_shows::{MemberOutput, glue_box, text_turn_beside_flips, turn_beside_mirrors};
 pub(in crate::read) use frame_shows::{Units, inline_bytes, put, resolve_href};
 pub(crate) use scope::Scope;
-pub(in crate::read) use shared::MOST_INTERNED_BYTES;
 pub(crate) use shared::Shared;
+pub(in crate::read) use shared::{MOST_INTERNED_BYTES, section_items};
 
 /// The most sizes whose connection rows are kept for sharing.
 pub(in crate::read) const MOST_SHARED: usize = 4096;
@@ -140,6 +147,8 @@ struct Numbered {
     bound: Binding,
     /// The element is a group's face ([`Met::face`]): numbered, and no shape of the model.
     face: Option<FaceMark>,
+    /// [`Met::left_to_master`].
+    left_to_master: bool,
 }
 
 /// A shape element met in pass 1's walk: its address, the `ID` it asks for, its kind, whether the page models it and, for a group, its `draw:name` and its number among
@@ -149,6 +158,8 @@ struct Met<'t> {
     id: Option<u32>,
     kind: Kindof,
     modelled: bool,
+    /// The element says a place on the page: every one but a group with nothing in it, at any depth, that does ([`empty_groups`]).
+    stands: bool,
     group: Option<(&'t str, u32)>,
     bound: Binding,
     /// The group (its place in the walk's order) the shape is a member of, and the shape's `draw:name` (the stamps of the groups with no name).
@@ -157,6 +168,10 @@ struct Met<'t> {
     /// **The element is its group's own figure**: the first custom shape among a modelled group's own children whose automatic style carries
     /// `diacraft:face="1"`. It is numbered as every shape element is, takes no `ID` and is no member of the group: the group folds it in.
     face: Option<FaceMark>,
+    /// The element's own style says that the shape stands for a shape of a master.
+    of_a_master: bool,
+    /// The element, or the group it is in, stands for a member that its group leaves to its master ([`of_master`]): a shape of the page while it is read, with an `ID` that is none of the drawing's.
+    left_to_master: bool,
 }
 
 /// What pass 1 finds on a page: the numbering of each shape element by its address, and the shapes' ids for the connectors that name them.
@@ -170,7 +185,7 @@ struct Pass1<'t> {
     own: HashSet<usize>,
     /// What the entries of the groups say of them.
     bound: number_pass::GroupsBound,
-    /// The elements (by address) a connector may name that say no flips of their own and whose standard points are named by place ([`placed_by_data`]).
+    /// The elements (by address) a connector may name that say no flips or no turn of their own and whose standard points are named by place ([`placed_by_data`]).
     placed: HashMap<usize, Placed>,
     /// The stamps more than one group with no name has ([`PageCx::ambiguous`]).
     ambiguous: HashSet<crate::ext::fingerprint::Fp>,
@@ -198,7 +213,7 @@ struct MemberPositions {
 struct Level {
     shapes: Vec<Built>,
     passthrough: Passthrough,
-    face: Option<(Built, FaceMark)>,
+    face: Option<(Box<Built>, FaceMark)>,
 }
 
 /// A `draw:transform` read: the map, the unit of its `translate` (for `PinX`'s unit), and whether a shear was left out.
@@ -298,10 +313,13 @@ pub(crate) fn is_scene(sheet: &Sheet) -> bool {
         .any(|row| row.cells.get("Value").and_then(|c| c.value.as_ref()).is_some_and(|v| v.text() == object_label("scene_3d")))
 }
 
-fn style_dia(r: &mut Reader, cx: &Cx<'_>, attrs: &values::names::Attrs<'_>) -> (Option<u32>, bool, Option<FaceMark>) {
-    let Some(name) = attrs.peek(Ns::Draw, "style-name") else { return (None, false, None) };
-    let Some(at) = cx.set.find(r, Family::Graphic, name, cx.file) else { return (None, false, None) };
-    cx.set.get(at).filter(|s| !s.common).map_or((None, false, None), |s| (s.dia.id, s.dia.glue_own, s.dia.face))
+/// What DiaCraft's data on the own style of an element says of the shape before it is read: its `ID`, whether its rows start with its listed glue points, the face it is, and whether it stands for a shape of a master.
+fn style_dia(r: &mut Reader, cx: &Cx<'_>, attrs: &values::names::Attrs<'_>) -> (Option<u32>, bool, Option<FaceMark>, bool) {
+    let none = (None, false, None, false);
+    let Some(name) = attrs.peek(Ns::Draw, "style-name") else { return none };
+    let Some(at) = cx.set.find(r, Family::Graphic, name, cx.file) else { return none };
+    let of_a_master = |dia: &styling::styles::Dia| dia.tier2.iter().any(|(name, _)| name == crate::ext::names::MASTER_SHAPE);
+    cx.set.get(at).filter(|s| !s.common).map_or(none, |s| (s.dia.id, s.dia.glue_own, s.dia.face, of_a_master(&s.dia)))
 }
 
 /// Whether a shape element met in pass 1 is its group's face: a custom shape of a group whose own style carries a face mark (`marked`),
@@ -368,56 +386,6 @@ fn glue_flipped<'t>(
     turned != (mirrors.0 != mirrors.1)
 }
 
-/// **The flips DiaCraft's data on the own style of an element says**, `FlipX` and `FlipY`, each `None` where it says nothing of it and `Some(false)` where it says the cell is gone.
-/// `None` for a style that says nothing of either.
-fn flips_said<'t>(r: &mut Reader, cx: &Cx<'_>, attrs: &values::names::Attrs<'t>) -> Result<Option<[Option<bool>; 2]>, OdgError> {
-    use crate::ext::names::Gone;
-    let Some(style) = attrs.peek(Ns::Draw, "style-name").and_then(|name| cx.set.find(r, Family::Graphic, name, cx.file)) else { return Ok(None) };
-    let Some(data) = cx.set.get(style).filter(|s| !s.common).map(|s| &s.dia.tier2) else { return Ok(None) };
-    let pairs = crate::ext::payload::flip_lists(r, data)?;
-    if pairs.is_empty() {
-        return Ok(None);
-    }
-    let said = crate::ext::payload::decode(r, &pairs)?;
-    let flip = |name: &str| {
-        let cell = said.cells.get(name).and_then(|c| c.value.as_ref()?.number()).map(|v| v == 1.0);
-        cell.or_else(|| said.gone.iter().any(|g| matches!(g, Gone::Cell(gone) if gone == name)).then_some(false))
-    };
-    let found = [flip("FlipX"), flip("FlipY")];
-    Ok(found.iter().any(Option::is_some).then_some(found))
-}
-
-/// **How the standard glue points of an element that says no flips of its own are named** (the bullet on flips, item 6; [`Placed`]): a caption, a 3-D scene or a frame that
-/// shows no picture, whose own style carries flips in DiaCraft's data that are not what its `draw:transform` says. `None` for any other element, whose points are named by its markup.
-/// The walk has entered `el`.
-fn placed_by_data<'t>(
-    r: &mut Reader,
-    cx: &Cx<'_>,
-    names: &mut Names<'t>,
-    el: &'t El,
-    kind: Kindof,
-    attrs: &values::names::Attrs<'t>,
-    terms: &mut usize,
-) -> Result<Option<Placed>, OdgError> {
-    let frame = match kind {
-        Kindof::Object("caption" | "scene_3d") => false,
-        Kindof::Frame => true,
-        _ => return Ok(None),
-    };
-    let Some([x, y]) = flips_said(r, cx, attrs)? else { return Ok(None) };
-    if frame && matches!(frame_shows(r, names, cx, el), FrameShows::Image(_)) {
-        return Ok(None);
-    }
-    let mut read = 0usize;
-    let turned = attrs
-        .peek(Ns::Draw, "transform")
-        .and_then(|text| read_transform(text, &mut read))
-        .is_some_and(|t| t.map.a * t.map.d - t.map.b * t.map.c < 0.0);
-    *terms += read;
-    let across = (x.unwrap_or(false), y.unwrap_or(turned) != turned);
-    Ok((across != (false, false)).then_some(Placed { beside: frame && turned, across }))
-}
-
 /// The mirrors the `style:mirror` of a picture frame's graphic style gives: none for a frame that shows no picture, or names no such style.
 fn picture_mirrors<'t>(r: &mut Reader, cx: &Cx<'_>, names: &mut Names<'t>, el: &'t El, attrs: &values::names::Attrs<'t>) -> (bool, bool) {
     if !matches!(frame_shows(r, names, cx, el), FrameShows::Image(_)) {
@@ -425,29 +393,6 @@ fn picture_mirrors<'t>(r: &mut Reader, cx: &Cx<'_>, names: &mut Names<'t>, el: &
     }
     let style = attrs.peek(Ns::Draw, "style-name").and_then(|name| cx.set.find(r, Family::Graphic, name, cx.file));
     style.map_or((false, false), |at| cx.set.mirror_of(r, at))
-}
-
-/// The stamps that more than one group with no name of the page has: each group's members are the modelled shapes the walk met inside it, in document order,
-/// and its stamp the names they have ([`crate::ext::items::group_fp`], as a group is stamped when its item is written). Each member is charged.
-fn ambiguous_stamps(r: &mut Reader, order: &[Met<'_>]) -> Result<HashSet<crate::ext::fingerprint::Fp>, OdgError> {
-    let unnamed = |m: &Met<'_>| m.kind == Kindof::Group && m.modelled && m.group.is_some_and(|(name, _)| name.is_empty());
-    let mut members: HashMap<usize, Vec<Option<&str>>> = HashMap::new();
-    for met in order.iter().filter(|m| m.modelled) {
-        if let Some(group) = met.parent.filter(|g| order.get(*g).is_some_and(unnamed)) {
-            members.entry(group).or_default().push(met.name);
-        }
-    }
-    r.take_items(members.values().map(Vec::len).sum())?;
-    let mut seen: HashMap<crate::ext::fingerprint::Fp, u32> = HashMap::new();
-    for (at, met) in order.iter().enumerate() {
-        if !unnamed(met) {
-            continue;
-        }
-        let names = members.get(&at).map_or(&[][..], Vec::as_slice);
-        let count = seen.entry(crate::ext::items::group_fp(names.iter().copied())).or_insert(0);
-        *count = count.saturating_add(1);
-    }
-    Ok(seen.into_iter().filter(|(_, n)| *n > 1).map(|(fp, _)| fp).collect())
 }
 
 /// Pass 1: every drawing shape element of the page, in pre-order, with the `ID` it takes: its DiaCraft id when no earlier shape on the
@@ -460,11 +405,14 @@ fn number<'t>(
     groups: &mut crate::ext::docfile::PageGroups,
 ) -> Result<Pass1<'t>, OdgError> {
     let mut walk = number_pass::walk_page(r, cx, names, page)?;
+    empty_groups::settle(&mut walk.order, &mut walk.group_names, groups);
     let bound = number_pass::bind_groups(&walk.group_names, groups, &mut walk.order);
+    empty_groups::drop_stale_frames(r, &walk.order, groups);
+    of_master::mark(&mut walk.order, groups);
     let (taken, owner) = number_pass::taken_ids(r, &walk.order, groups, &walk.group_names);
     let out = number_pass::assign_ids(r, &walk.order, &owner, &taken);
     r.path_units(walk.terms);
-    let ambiguous = ambiguous_stamps(r, &walk.order)?;
+    let ambiguous = number_pass::ambiguous_stamps(r, &walk.order)?;
     Ok(Pass1 {
         numbers: out,
         names: walk.by_name,
@@ -490,32 +438,21 @@ pub(crate) fn read_page<'t>(
 ) -> Result<PageShapesRead, OdgError> {
     let pass = number(r, cx, names, page, &mut pcx.groups)?;
     pcx.ambiguous.clone_from(&pass.ambiguous);
-    let ids = page_read::connector_ids(&pass);
-    let group_glue = page_read::group_glue(&pass);
-    let onto = page_read::resolve_onto(r, &pass);
-    let mut sc = Scope {
-        numbers: &pass.numbers,
-        links: &pass.links,
-        ids,
-        index: PageShapes::new(source).with_group_glue(group_glue),
-        connects: Vec::new(),
-        glued: Vec::new(),
-        modelled: None,
-        depth: 0,
-        group_ordinal: None,
-        onto,
-    };
+    let mut sc = page_read::scope_of(r, &pass, source);
     let Level { shapes, passthrough, .. } = read_level(r, names, cx, page, pcx, &mut sc, true)?;
-    page_read::finish_glue(r, &mut sc)?;
+    let read = r.child_start();
+    let connects = page_read::finish_glue(r, &mut sc);
     // By `draw:z-index` where present, a shape without one at its document position, document order breaking ties.
-    let (sorted, given) = page_read::sorted_under_given_names(r, shapes, &pass, source)?;
+    let sorted = page_read::sorted_on_the_page(r, &sc, shapes)?;
+    sc.index.read_mut().add(r.page_done(read));
+    r.scope.page_read(sc.notes);
     r.report.stats.max_shapes_in_a_page = r.report.stats.max_shapes_in_a_page.max(pass.numbers.len());
     r.path_units(pcx.budget.spent);
     pcx.budget.spent = 0;
     let annotations = std::mem::take(&mut pcx.annotations);
-    let mut index = sc.index.with_given(given);
+    let mut index = sc.index.with_given(sc.given);
     index.set_comments(annotations.taken.iter().map(|(place, _)| *place).collect(), annotations.seen);
-    Ok(PageShapesRead { shapes: sorted, passthrough, index, connects: sc.connects, annotations })
+    Ok(PageShapesRead { shapes: sorted, passthrough, index, connects, annotations })
 }
 
 /// The children of a page or of a group: each shape element read, one in a hyperlink as one beside it, the other children kept in the passthrough.
@@ -529,7 +466,7 @@ fn read_level<'t>(
     is_page: bool,
 ) -> Result<Level, OdgError> {
     let mut input = level_read::LevelIn { names, cx, pcx, sc, is_page, links: Vec::new() };
-    let mut out = level_read::LevelOut { shapes: Vec::new(), passthrough: Passthrough::new(), face: None, layer_sets: 0 };
+    let mut out = level_read::LevelOut::default();
     level_read::read_children(r, parent, &mut input, &mut out)?;
     Ok(Level { shapes: out.shapes, passthrough: out.passthrough, face: out.face })
 }
@@ -849,12 +786,12 @@ fn member_positions(
     if written.is_none() && !measured {
         return Ok(None);
     }
-    r.take_items(AXES.len())?;
     let centre = (bounds.x0 * 0.5 + bounds.x1 * 0.5, bounds.y0 * 0.5 + bounds.y1 * 0.5);
     let page = Positions::native(centre, line.map(|l| [l.begin, l.end]), &tier2.cells);
     if !page.any() {
         return Ok(None);
     }
+    // What is made of the axes is more than the look at each of them.
     r.take_model_bytes(cost::held(size_of::<MemberPositions>()))?;
     let pins = ["PinX", "PinY"].map(|axis| (line.is_none() && written.is_some()).then(|| tier2.cells.get(axis).map(|c| c.formula.clone())).flatten());
     let carried = Positions(AXES.map(|axis| {
@@ -872,10 +809,10 @@ fn member_positions(
     })))
 }
 
-/// Whether a style's `diacraft:glue="own"` says anything of a shape of this kind: a custom shape, whose geometry lists its points, and a line and a picture's frame, whose `draw:glue-point` elements are
-/// their points.
+/// Whether a style's `diacraft:glue="own"` says anything of a shape of this kind: a custom shape, whose geometry lists its points, and a line, the outline of a line (a polyline or a path) and a picture's
+/// frame, whose `draw:glue-point` elements are their points.
 fn lists_own_glue(kind: Kindof) -> bool {
-    matches!(kind, Kindof::Custom | Kindof::Line | Kindof::Frame)
+    matches!(kind, Kindof::Custom | Kindof::Line | Kindof::Polyline | Kindof::Path | Kindof::Frame)
 }
 
 /// The word a child kept in a shape's passthrough is counted under.

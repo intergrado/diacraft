@@ -267,6 +267,7 @@ pub(crate) const NAMES: &[&str] = &[
     "style:text-underline-style",
     "style:text-underline-type",
     "style:type",
+    "style:use-window-font-color",
     "style:writing-mode",
     "svg:cx",
     "svg:cy",

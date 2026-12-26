@@ -3,18 +3,22 @@
 //! A save reads the file it made back, and a reader builds a model of its own, so without this a session holds the drawing twice from the first save on (the model of the file is the **baseline**
 //! that the next save compares the drawing with), and a save needs the room of a second drawing while it checks its file. [`hold_once`] walks both models once and puts the drawing's own shape,
 //! page, master and style in the place of each that is equal, and for one that differs its own members, sheet, sections and text; [`hold_shapes_once`] does so for one list of shapes, which a
-//! reader asks for each page as soon as it is read.
+//! reader asks for each page as soon as it is read, and [`HeldShapes`] for a list that is read a run of shapes at a time.
 //!
 //! **What is equal is equal in every field and is written alike.** `==` does not look at the order the cells of a place were read in, which a writer writes them in
 //! ([`Cells::same_read_order`]), so that is asked besides. The two records of a kind are taken apart field by field, so that a field added to the model is one the compiler asks about here.
 //! A model that shares is the model it was, to everything that reads it.
+
+mod held_shapes;
+
+pub use held_shapes::HeldShapes;
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use diacraft_doc::{CellPlace, Cells, Document, Master, Page, Section, Shape, ShapeList, SharedVec, Sheet, Style};
 
-/// The sheets and sections that [`hold_shapes_once`] put in the place of a read one, by the address the read one had: what a reader's table of the units it has met is to hold in their place.
+/// The sheets and sections that [`hold_shapes_once`] or [`HeldShapes`] put in the place of a read one, by the address the read one had: what a reader's table of the units it has met is to hold in their place.
 #[derive(Default)]
 pub struct Twins {
     pub(crate) sheets: HashMap<usize, Arc<Sheet>>,
@@ -188,6 +192,7 @@ pub fn hold_once(read: &mut Document, drawing: &Document) {
         shape_data_sets,
         data_sets,
         stand_ins: _,
+        file_lines: _,
     } = read;
     share_list(pages, &drawing.pages, |page| page.id, &mut |page, held| walk.page(page, held));
     share_list(masters, &drawing.masters, |master| master.id, &mut |master, held| walk.master(master, held));
@@ -268,7 +273,7 @@ fn same_section(read: &Section, held: &Section) -> bool {
 }
 
 /// Whether the cells of two equal sections, and of each of their rows, are written in the same order.
-fn orders_alike(read: &Section, held: &Section) -> bool {
+pub(crate) fn orders_alike(read: &Section, held: &Section) -> bool {
     written_alike(&read.cells, &held.cells, CellPlace::Section)
         && read
             .rows
@@ -279,7 +284,7 @@ fn orders_alike(read: &Section, held: &Section) -> bool {
 
 /// Whether the cells of two equal places are written in the same order: they were read in the same one, or one of them was made here and the file it was written to has the order that a writer
 /// gives such cells (a shape added since the file was read, which its baseline then holds as the file does).
-fn written_alike(read: &Cells, held: &Cells, place: CellPlace<'_>) -> bool {
+pub(crate) fn written_alike(read: &Cells, held: &Cells, place: CellPlace<'_>) -> bool {
     read.same_read_order(held) || {
         let (a, b) = (read.written(place), held.written(place));
         a.len() == b.len() && a.iter().zip(&b).all(|((a, _), (b, _))| a == b)

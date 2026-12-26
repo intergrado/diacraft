@@ -17,8 +17,11 @@ mod drawing;
 mod passes;
 
 pub use connectors::arrows::nearest_end_size;
+pub use connectors::block;
 pub use connectors::edges::glue_formula;
+pub use connectors::ends::{EndBox, orthogonal_route};
 pub use connectors::onto::{MIDDLE_X, MIDDLE_Y};
+pub use figures::images::COLOUR_PAGE_NAMES;
 
 use diacraft_doc::{ForeignData, Sheet, Text};
 pub(crate) use drawing::pages::{Names, page_name};
@@ -30,6 +33,7 @@ use std::sync::Arc;
 use crate::report::warn;
 use passes::approx::Approx;
 use passes::builder::PageFacts;
+use passes::shapes::ROOT_LINKS;
 
 /// A shape on its way to being made: what the data, text and picture stages add to (its rows, its text, a picture) before it is put together.
 struct ShapeOut {
@@ -39,6 +43,22 @@ struct ShapeOut {
     foreign: Option<Arc<ForeignData>>,
     /// The rows the cell's properties became, for the fields of its text.
     props: contents::data::Props,
+    /// Whether the words of its text stay whole ([`passes::whole_words`]).
+    whole_words: bool,
+}
+
+impl ShapeOut {
+    /// A shape of the id `id` with an empty sheet.
+    fn new(id: u32) -> ShapeOut {
+        ShapeOut {
+            id,
+            sheet: Sheet { links: ROOT_LINKS, ..Sheet::default() },
+            text: None,
+            foreign: None,
+            props: contents::data::Props::default(),
+            whole_words: false,
+        }
+    }
 }
 
 #[cfg(kani)]

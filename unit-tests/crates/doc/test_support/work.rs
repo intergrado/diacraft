@@ -29,6 +29,7 @@ thread_local! {
     static CELLS_ORDERED: Cell<u64> = const { Cell::new(0) };
     static LINK_READS: Cell<u64> = const { Cell::new(0) };
     static LEAD_LOOKS: Cell<u64> = const { Cell::new(0) };
+    static ROW_LOOKS: Cell<u64> = const { Cell::new(0) };
 }
 
 /// Starts every count over.
@@ -48,6 +49,7 @@ pub fn reset() {
     CELLS_ORDERED.with(|c| c.set(0));
     LINK_READS.with(|c| c.set(0));
     LEAD_LOOKS.with(|c| c.set(0));
+    ROW_LOOKS.with(|c| c.set(0));
 }
 
 /// The cells that every resolver of the thread was asked for while `work` ran, in the order they were asked: which cells of a sheet an answer was read from.
@@ -225,4 +227,15 @@ pub fn leads_looked_at() -> u64 {
 
 pub(crate) fn lead_looks(steps: usize) {
     LEAD_LOOKS.with(|c| c.set(c.get().saturating_add(steps as u64)));
+}
+
+/// The rows that writes looked at to find where a new row goes among its section's: one for each row of a run written in order, and for a row that belongs further down no more than the scan's rows
+/// and a halving of the others, however long the section is. Each row whose place in a lookup table a new row moved counts as one too.
+#[must_use]
+pub fn row_looks() -> u64 {
+    ROW_LOOKS.with(Cell::get)
+}
+
+pub(crate) fn row_looked() {
+    ROW_LOOKS.with(|c| c.set(c.get().saturating_add(1)));
 }

@@ -2,7 +2,7 @@
 
 use diacraft_doc::Document;
 
-use super::{Dir, P, STANDOFF, routing};
+use super::{Dir, P, STANDOFF, length_of, routing};
 use crate::draw::read::{Reader, units_per_inch};
 use crate::draw::route_clear::CLEARANCE;
 
@@ -41,6 +41,12 @@ impl Lengths {
     pub(super) fn of(doc: &Document, page: u32) -> Lengths {
         let reader = Reader::new(doc);
         Lengths::new(units_per_inch(doc, page), routing::node_for_routes(&reader, page))
+    }
+
+    /// What the route `points` costs: its length, and [`Lengths::bend`] for each corner.
+    #[expect(clippy::cast_precision_loss, reason = "a route has at most eight points, exact in f64")]
+    pub(super) fn price(&self, points: &[P]) -> f64 {
+        length_of(points) + self.bend * points.len().saturating_sub(2) as f64
     }
 
     /// The standoff of a leg that leaves along `way`.

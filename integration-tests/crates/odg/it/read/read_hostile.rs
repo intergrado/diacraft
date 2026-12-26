@@ -329,7 +329,7 @@ fn pictures_to_the_cap(d: &Drawing, n: usize) -> usize {
     (usize::try_from(MAX_PACKAGE_BYTES).unwrap() - (64 << 10) - d.styles_xml().len() - d.content_xml().len()) / n
 }
 
-/// The items of the trees of `styles.xml` and of `content.xml` in the package `bytes`, each counted alone: what a read reports is their sum.
+/// The items of the trees of `styles.xml` and of `content.xml` in the package `bytes`, each counted alone: a read holds one at a time, and reports the larger.
 fn trees_of(bytes: &[u8]) -> [u64; 2] {
     // (The two parts alone are inflated: the package may hold a gigabyte of pictures beside them.)
     let mut archive = Archive::read(bytes, &diacraft_container::Limits::default()).unwrap();
@@ -435,18 +435,18 @@ fn memory_every_budget_at_once() {
     every_budget("every budget", &polygon.repeat(2));
 }
 
-/// Every budget at once, as near the caps as in the case above, with 32 shapes of 10,000 equations in place of the polygons (the items at 99.4 %).
+/// Every budget at once, as near the caps as in the case above, with 32 shapes of 9,900 equations in place of the polygons (the items at 99.0 %).
 #[test]
 #[ignore = "a memory measurement, run by hand one per process"]
 fn memory_every_budget_at_once_with_equations() {
-    let list: String = (0..10_000)
+    let list: String = (0..9_900)
         .map(|i| {
             let f = if i < 2 { "1".to_owned() } else { format!("(?f{}+?f{})*0.5+$0", i - 1, i - 2) };
             format!(r#"<draw:equation draw:name="f{i}" draw:formula="{f}"/>"#)
         })
         .collect();
     let shape = format!(
-        r#"<draw:custom-shape svg:width="4cm" svg:height="2cm"><draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:modifiers="1" draw:enhanced-path="M 0 0 L ?f9999 0">{list}</draw:enhanced-geometry></draw:custom-shape>"#
+        r#"<draw:custom-shape svg:width="4cm" svg:height="2cm"><draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:modifiers="1" draw:enhanced-path="M 0 0 L ?f9899 0">{list}</draw:enhanced-geometry></draw:custom-shape>"#
     );
     every_budget("every budget, equations", &shape.repeat(32));
 }

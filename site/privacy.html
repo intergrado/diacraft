@@ -6,6 +6,12 @@
   <title>Privacy: no account, no telemetry · DiaCraft</title>
   <meta name="description" content="DiaCraft needs no account and sends no telemetry. When the desktop app, the browser version and this website use the network, and what each of them asks for." />
   <link rel="canonical" href="https://diacraft.dev/privacy" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/privacy" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/privacy" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/privacy" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/privacy" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/privacy" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/privacy" data-generated="i18n" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="Privacy: no account, no telemetry · DiaCraft" />
@@ -15,6 +21,11 @@
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Privacy: no account, no telemetry · DiaCraft" />
   <meta name="twitter:description" content="DiaCraft needs no account and sends no telemetry. When the desktop app, the browser version and this website use the network, and what each of them asks for." />
@@ -25,7 +36,7 @@
   <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/assets/icon-180.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="preload" href="/assets/hashed/besley-roman.f57f2cfa6c84.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="stylesheet" href="/styles.css" />
   <script type="application/ld+json" data-generated="">
     {
@@ -80,40 +91,62 @@
         <section id="desktop">
           <h2>When the desktop app connects</h2>
           <ul>
-            <li><strong>Automation.</strong> Enabling the desktop control port lets programs on your machine operate the open drawing. The MCP command can use that port or an address you supply. In headless mode it talks to its client through standard input and output. If you use an AI client, its own settings govern what it sends to its provider.</li>
-            <li><strong>Settings.</strong> The desktop app keeps your settings in a file on your computer. They include the last five commands you ran from the Search box in the title bar: of each it keeps only its id, a short name inside DiaCraft, newest first. It never keeps the words you typed in the box.</li>
-            <li><strong>Recovery copies.</strong> The desktop app writes recovery copies of drawings with unsaved changes to your own computer. File → Options → Save sets how often, or turns them off.</li>
+            <li><strong>Automation.</strong> Enabling the desktop control port lets programs on your machine operate the open drawing. The MCP command can use that port or an address you supply. In headless mode it talks to its client through standard input and output. An AI client can read the drawing and get a picture of a page. Its own settings govern what it sends to its provider.</li>
+            <li><strong>Files you double-click.</strong> On Windows and Linux, a file you open while DiaCraft runs opens in the window that is there. For this the window listens on your own computer, where other computers cannot reach it. It takes the names of files to open and nothing else, and only from programs of your own account.</li>
+            <li><strong>Settings.</strong> The desktop app keeps your settings in files on your computer. Beside the choices you make in Options, they hold:
+              <ul>
+                <li>The last five commands you ran from the Search box in the title bar, each by its id alone, a short name inside DiaCraft. Never the words you typed.</li>
+                <li>The last sixteen symbols you put into text from Insert → Symbol, newest first. Never the text they went into.</li>
+                <li>Your recent drawings and favorites, and the last ten data files you imported, each with its folder.</li>
+                <li>The words you add to a spelling dictionary, and your AutoCorrect replacements and exceptions.</li>
+                <li>Your name and initials, if you type them in File → Options → General. Your name goes into a drawing only with a comment you add.</li>
+              </ul>
+            </li>
+            <li><strong>Recovery copies.</strong> The desktop app writes recovery copies of drawings with unsaved changes to your own computer, and the last version of a drawing you close without saving, for 7 days. File → Options → Save sets how often copies are written, and turns off the copies, the last versions or both.</li>
             <li><strong>Feedback.</strong> Feedback, on the Help tab and in the File view, opens the page for a new issue on the project’s GitHub repository in your browser. DiaCraft’s version, your system and your language are filled in. DiaCraft sends nothing itself: you read the page and decide whether to file it.</li>
             <li><strong>Printing.</strong> When you send a job to a printer, DiaCraft hands it to your system’s print service. Your printer setup determines whether the job goes over a network.</li>
-            <li><strong>Licence links.</strong> Clicking a licence name on the splash or About screen opens the licence publisher’s page in your browser. The Third-party licences link there opens no page: it shows a list that is built into the program.</li>
+            <li><strong>License links.</strong> Clicking a license name on the splash or About screen opens the license publisher’s page in your browser. The Third-party licenses link there opens no page: it shows a list that is built into the program.</li>
           </ul>
         </section>
         <section id="browser">
           <h2>When you use DiaCraft in your browser</h2>
           <ul>
             <li id="browser-storage"><strong>Everything stays on your own computer.</strong> Your drawings are in the page’s memory while you work. Settings you change, words you add to a spelling dictionary and stencils you save in My Shapes go to your browser’s local storage for diacraft.app. That storage is on your own computer, not on a server of ours, and needs no account. DiaCraft sends none of it outside your computer: no drawing, no setting and no usage data. The settings and your spelling words take at most 1 MiB together. My Shapes takes at most 2 MiB, and holds only the stencils you save there, never a drawing.</li>
+            <li><strong>Recovery copies.</strong> A drawing with unsaved changes is copied, from time to time, into your browser’s own storage for diacraft.app. DiaCraft offers the copy at your next visit if the tab closes or the browser stops. These copies take at most 160 MiB together, and there are none until you change a drawing. A copy is deleted when you save or discard the drawing, after 30 days, or when you clear the data of diacraft.app. File → Options → Save turns the copies off.</li>
             <li><strong>What the settings hold.</strong>
               <ul>
-                <li>Your choices from File → Options → General, Language and Advanced, and from the status bar’s menu.</li>
+                <li>Your choices from File → Options → General, Proofing, Save, Language and Advanced, and from the status bar’s menu.</li>
+                <li>Your AutoCorrect replacements and exceptions, beside the words you add to a spelling dictionary.</li>
+                <li>The buttons of your Quick Access Toolbar, where it stands and whether it is shown.</li>
+                <li>Your name and initials, if you type them in File → Options → General. Your name goes into a drawing only with a comment you add.</li>
                 <li>Where you last docked the External Data window, the settings you did not change, and the language your browser reports.</li>
                 <li>The last five commands you ran from the Search box in the title bar, each by its id alone, a short name inside DiaCraft. Never the words you typed.</li>
+                <li>The last sixteen symbols you put into text from Insert → Symbol, newest first. Never the text they went into.</li>
                 <li>The version of DiaCraft you last opened, so that it can tell you once that it was updated.</li>
               </ul>
             </li>
-            <li><strong>How long they stay.</strong> The settings and your My Shapes stencils stay until you clear the data of diacraft.app in your browser. Your browser may clear it too, as a private window does when you close it. If DiaCraft cannot read your stored settings, it keeps one copy of them there before it saves new ones, outside the 1 MiB.</li>
+            <li><strong>How long the settings stay.</strong> The settings and your My Shapes stencils stay until you clear the data of diacraft.app in your browser. Your browser may clear it too, as a private window does when you close it. If DiaCraft cannot read your stored settings, it keeps one copy of them there before it saves new ones, outside the 1 MiB.</li>
             <li><strong>Loading.</strong> The browser version is a site of its own, beside this one. Its page and the editor’s files come from that address, and nothing is loaded from another one. The editor comes as a few large files, which your browser may keep for later visits.</li>
-            <li><strong>Spelling and languages.</strong> The editor fetches an English spelling dictionary when it first checks text in that English. It fetches the words of its window when the window shows a language other than English. Both come from the same address, and no text of your drawing leaves your computer.</li>
-            <li><strong>After it has loaded.</strong> The editor makes no network request but for a few files of its own, from that same address, the first time each is shown. They are the picture on the File view’s Home page, the list of licences, the help topics and five small illustrations. Spelling dictionaries, the words of other languages and stencils come in the same way.</li>
-            <li><strong>No drawing and no usage data.</strong> The editor sends no drawing and no usage data, and the page’s content security policy allows connections to that address only. It sets no cookies, and closing or reloading the tab discards the drawing.</li>
-            <li id="browser-stencils"><strong>Stencils.</strong> Basic Shapes and Basic Flowchart Shapes are part of the editor. The app fetches its own stencil files from the same site the first time a stencil outside the basic ones is opened. It sends nothing with the request. It fetches nothing from any other site.</li>
-            <li><strong>Files you open.</strong> A file you open or drop on the page is read by the editor on your computer, in your browser’s memory, and goes nowhere else. Nothing is uploaded, and the editor keeps no copy after you close the tab.</li>
+            <li><strong>After it has loaded.</strong> The editor makes no network request but for a few files of its own, from that same address, the first time each is needed. No text of your drawing leaves your computer with a request. The files are:
+              <ul>
+                <li>the list of the stencils’ shapes, right after the start, and the file of a stencil you open;</li>
+                <li>the pictures of the templates and of the File view’s Home page, and five small illustrations;</li>
+                <li>the help topics, in the language of your window where Help is translated into it, and the list of licenses;</li>
+                <li>an English spelling dictionary, when the editor first checks text in that kind of English;</li>
+                <li>the words of the window in a language other than English, with a typeface for Japanese or Simplified Chinese;</li>
+                <li>the handwriting typeface, when a drawing needs it.</li>
+              </ul>
+            </li>
+            <li><strong>No drawing and no usage data.</strong> The editor sends no drawing and no usage data, and the page’s content security policy allows connections to that address only. It sets no cookies. Closing or reloading the tab ends the drawing in the page, and its recovery copy stays in your browser for your next visit.</li>
+            <li id="browser-stencils"><strong>Stencils.</strong> Basic Shapes and Basic Flowchart are part of the editor. The app fetches its own stencil files from the same site the first time a stencil outside the basic ones is opened. It sends nothing with the request. It fetches nothing from any other site.</li>
+            <li><strong>Files you open.</strong> A file you open or drop on the page is read by the editor on your computer, in your browser’s memory, and goes nowhere else. Nothing is uploaded. The editor keeps no copy of the file after you close the tab, but for the recovery copy of a drawing you changed and did not save.</li>
             <li><strong>Files you save.</strong> A file you save, export or print to PDF is made on your computer. Your browser gets it as a download, or it is written to the file you chose.</li>
-            <li><strong>Licence links.</strong> As in the desktop app, clicking a licence name on the splash or About screen opens the licence publisher’s page in a new tab. The Third-party licences link opens no page.</li>
+            <li><strong>License links.</strong> As in the desktop app, clicking a license name on the splash or About screen opens the license publisher’s page in a new tab. The Third-party licenses link opens no page.</li>
           </ul>
         </section>
         <section id="this-site">
           <h2>What happens when you visit this site</h2>
-          <p>Cloudflare Pages serves the pages, images and styles, and, from its own address, the browser version. Neither site sets cookies, stores tracking identifiers in your browser or runs analytics.</p>
+          <p>Cloudflare Pages serves the pages, images and styles, and the browser version, which has an address of its own. Neither site sets cookies, stores tracking identifiers in your browser or runs analytics.</p>
           <p>The only third-party request a page makes on load is an optional check of GitHub’s API for the latest release version and download links, which only the home page makes. The request contains no drawings or filenames from your computer. With scripts disabled, the release link still works. Following a download or repository link takes you to GitHub.</p>
           <p>When you follow a link to a page in the project’s GitHub repository, your browser shares only this site’s origin (<code>https://diacraft.dev/</code>) as the referrer. Direct downloads and other links follow the site’s no-referrer policy.</p>
           <p>The home page’s picture of the video is a copy kept on this site, and no page embeds a video player. Nothing is loaded from YouTube until you follow a video link, which takes you there.</p>
@@ -152,7 +185,7 @@
     <div class="wrap foot-inner foot-block">
       <div class="foot-brand">
         <a class="brand" href="/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
-        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 licence.</p>
+        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 license.</p>
       </div>
       <nav aria-label="Footer">
         <div><p class="label">Product</p><a href="/features.html">Features</a><a href="/feature-comparison.html">Feature comparison</a><a href="/vsdx-editor.html">Visio alternative</a><a href="/#download">Downloads</a><a href="/browser.html">In your browser</a><a href="/changelog.html">Changelog</a></div>
@@ -160,6 +193,7 @@
         <div><p class="label">Guides</p><a href="/guides/">All guides</a><a href="/guides/getting-started.html">First diagram</a><a href="/guides/file-formats.html">File formats</a><a href="/guides/native-format.html">Native format</a><a href="/guides/command-line.html">Command line</a><a href="/guides/agents.html">AI agents</a></div>
         <div><p class="label">Project</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Issues</a><a href="/privacy.html">Privacy</a></div>
       </nav>
+    <nav class="languages" aria-label="Languages" data-generated="i18n"><a href="/privacy.html" hreflang="en" lang="en" aria-current="page">English</a> <a href="/de/privacy.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/privacy.html" hreflang="es" lang="es">Español</a> <a href="/fr/privacy.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/privacy.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
       <p class="legal">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
     </div>
   </footer>

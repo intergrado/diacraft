@@ -165,14 +165,19 @@ fn the_loader_and_the_build_tool_agree_on_the_limits() {
 fn the_build_tools_assets_are_the_windows() {
     let tool = xtask_parts();
     let table: Vec<&str> = tool.lines().filter(|line| line.trim_start().starts_with("(\"")).collect();
-    // A catalog is no line of the table: the tool makes its row from the list of the languages offered, with the window's limit.
-    let listed: Vec<Asset> = Asset::ALL.into_iter().filter(|asset| asset.catalog_code().is_none()).collect();
+    // A catalog and a language's help are no line of the table: the tool makes their rows from the list of the languages offered, with the window's limit.
+    let listed: Vec<Asset> = Asset::ALL.into_iter().filter(|asset| asset.catalog_code().is_none() && asset.help_code().is_none()).collect();
     assert_eq!(table.len(), listed.len(), "{table:?}");
     assert!(tool.contains("diacraft_i18n::CATALOG_ASSETS"), "the catalogs' rows come from the list of languages");
-    assert!(tool.contains("pub(super) const CATALOG_LIMIT: u64 = 512 << 10;"));
+    assert!(tool.contains("pub(super) const CATALOG_LIMIT: u64 = diacraft_i18n::limits::MAX_CATALOG_BYTES as u64;"));
+    assert!(tool.contains("diacraft_i18n::HELP_ASSETS"), "the help files' rows come from the list of languages");
     for asset in Asset::ALL {
         if asset.catalog_code().is_some() {
-            assert_eq!(asset.limit(), 512 << 10);
+            assert_eq!(asset.limit(), diacraft_i18n::limits::MAX_CATALOG_BYTES, "the most a catalog may be, wherever it is read");
+            continue;
+        }
+        if asset.help_code().is_some() {
+            assert_eq!(asset.limit(), 4 << 20);
             continue;
         }
         let line = table
@@ -196,7 +201,17 @@ fn the_loader_finds_every_element_it_updates_in_the_page() {
         let rest = &loader[at + "getElementById('".len()..];
         ids.push(rest.split('\'').next().unwrap().to_owned());
     }
-    assert_eq!(ids, ["diacraft_status", "diacraft_progress", "diacraft_again"]);
+    let loading_ids = ["diacraft_status", "diacraft_progress", "diacraft_again"];
+    let card_ids = [
+        "diacraft_canvas",
+        "diacraft_stopped",
+        "diacraft_reload",
+        "diacraft_said",
+        "diacraft_said_line",
+        "diacraft_stopped_words",
+        "diacraft_loading",
+    ];
+    assert_eq!(ids, [loading_ids.as_slice(), card_ids.as_slice()].concat());
     for id in &ids {
         assert_eq!(html.matches(&format!("id=\"{id}\"")).count(), 1, "the page has one #{id}");
     }
@@ -204,9 +219,9 @@ fn the_loader_finds_every_element_it_updates_in_the_page() {
     assert!(html.contains("<progress id=\"diacraft_progress\"") && html.contains("aria-labelledby=\"diacraft_status\""));
     assert!(html.contains("<button id=\"diacraft_again\" type=\"button\" hidden>"));
     assert!(html.contains("role=\"status\""));
-    // They are inside the loading element, which the program takes away when it has drawn its first frame.
+    // The loading words are inside the loading element, which the program takes away when it has drawn its first frame.
     let loading = html.find("id=\"diacraft_loading\"").unwrap();
-    for id in &ids {
+    for id in &loading_ids {
         assert!(html.find(&format!("id=\"{id}\"")).unwrap() > loading);
     }
     // Their styles are in the page's stylesheet, light and dark.
@@ -291,7 +306,48 @@ fn the_loader_reaches_nothing_but_its_own_folder_and_evaluates_nothing() {
         .expect("the start waits for every check");
     assert!(all < loader.find("glue.default(").unwrap());
     // It is small: the site's one script that is not generated.
-    assert!(loader.lines().count() < 300, "{} lines", loader.lines().count());
+    assert!(loader.lines().count() < 400, "{} lines", loader.lines().count());
+}
+
+/// The card of a stopped program (part 5): the loader listens for both ways an error reaches the window, takes a trap of WebAssembly and too deep a recursion in it for the program's end and
+/// nothing else, writes what the program said as text, and keeps the program's handlers from holding the reload back. What a browser does with it is what `cargo xtask web-dpr` looks at.
+#[test]
+fn the_loader_says_when_the_program_has_stopped() {
+    let loader = read("loader.js");
+    for needle in [
+        "window.addEventListener('error'",
+        "window.addEventListener('unhandledrejection'",
+        "WebAssembly.RuntimeError",
+        "RangeError",
+        "InternalError",
+        "includes('wasm')",
+        "window.diacraftStopped",
+        "saidLine.textContent = ",
+        "stopImmediatePropagation()",
+        "'beforeunload'",
+        "'keydown'",
+        ".inert = true;",
+        ".blur()",
+        ".focus()",
+    ] {
+        assert!(loader.contains(needle), "loader.js has no `{needle}`");
+    }
+    // With a recovery copy the card says so and from when, as text and only for a time; without one the sentence of the page stays.
+    for needle in [
+        "const copy = window.diacraftCopy;",
+        r"/^\d\d:\d\d$/.test(copy)",
+        "lost.textContent = 'A fault in the program stopped it. DiaCraft kept a recovery copy at ' + copy + '. Reload to open it. Changes after that are lost.';",
+    ] {
+        assert!(loader.contains(needle), "loader.js has no `{needle}`");
+    }
+    assert!(
+        read("index.html").contains("<p id=\"diacraft_stopped_words\">A fault in the program stopped it. Changes you had not saved are lost.</p>")
+    );
+    assert!(read("src/recovery_store/web.rs").contains("\"diacraftCopy\""), "the program writes the property the loader reads");
+    // The program's guard for unsaved changes is on the page: the loader's own listener for the event is on the window before the program is fetched.
+    assert!(loader.find("'beforeunload'").unwrap() < loader.find("import(glueUrl)").unwrap());
+    // The loader and the program agree on the property that holds what the panic said.
+    assert!(module("src/stopped").contains("\"diacraftStopped\""), "the program writes the property the loader reads");
 }
 
 /// V17 (and -12): with its four hosts, the page's window starts on a drawing named `Drawing1` with no File view, and in its first three frames it asks

@@ -1,0 +1,39 @@
+# DiaCraft's Help topic "native-format" in German. A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the German style note of docs/translating.md and the
+# terms of i18n/app/locales/de/glossary.tsv. No other program's translated help or interface, no translation memory and no machine translation service was used.
+title	Work with .diacraft files	Mit .diacraft-Dateien arbeiten
+summary	DiaCraft's own file format: keep an editable working copy, what the file keeps, and its drawings, stencils and templates.	Das eigene Dateiformat von DiaCraft: eine bearbeitbare Arbeitskopie behalten, was die Datei bewahrt und ihre Zeichnungen, Schablonen und Vorlagen.
+keywords	diacraft, native format, file, save, zip, package, stencil, template	diacraft, eigenes format, dateiformat, datei, speichern, zip, paket, schablone, vorlage
+description	Save VSDX, draw.io and OpenDocument drawings as editable .diacraft files. See what DiaCraft’s native format keeps and how to reopen a drawing.	Speichern Sie VSDX-, draw.io- und OpenDocument-Zeichnungen als bearbeitbare .diacraft-Dateien. Was das Format bewahrt und wie Sie Dateien öffnen.
+seo_title	The .diacraft file format for editable drawings	Das Dateiformat .diacraft für Zeichnungen
+para	A new drawing defaults to `.diacraft` the first time you save. Reopen it to edit its pages, shapes, labels and connections.	Eine neue Zeichnung wird beim ersten Speichern als `.diacraft` vorgeschlagen. Öffnen Sie sie wieder, um Seiten, Formen, Beschriftungen und Verbindungen zu bearbeiten.
+heading	Keep an editable working copy	Bearbeitbare Arbeitskopie behalten
+item	Open a `.vsdx`, `.drawio` or `.odg` drawing, then choose **File**, **Save As**.	Öffnen Sie eine `.vsdx`-, `.drawio`- oder `.odg`-Zeichnung und wählen Sie dann **Datei**, **Speichern unter**.
+item	Select the DiaCraft drawing type and give it a name such as `review.diacraft`. Check the window title for the new filename. Further saves go to this working copy.	Wählen Sie den Typ der DiaCraft-Zeichnung und geben Sie ihr einen Namen wie `review.diacraft`. Prüfen Sie den neuen Dateinamen im Titel des Fensters. Jedes weitere Speichern gilt dieser Arbeitskopie.
+item	When someone needs an editable copy in another format, use Save As again and choose one of the types offered for the drawing. Use Export for a picture of a page.	Braucht jemand eine bearbeitbare Kopie in einem anderen Format, verwenden Sie noch einmal „Speichern unter“ und wählen Sie einen der Typen, die für die Zeichnung angeboten werden. Für ein Bild einer Seite verwenden Sie „Exportieren“.
+heading	What the file keeps	Was die Datei behält
+para	Each file is a ZIP package. It contains XML for the pages, reusable shapes, styles and connections, along with the drawing’s pictures. A shape cell can store a formula, its last calculated value and its unit.	Jede Datei ist ein ZIP-Paket. Es enthält XML für die Seiten, die wiederverwendbaren Formen, die Stile und die Verbindungen und dazu die Bilder der Zeichnung. Eine Zelle einer Form kann eine Formel, ihren zuletzt berechneten Wert und dessen Einheit speichern.
+para	The package can also keep details from imported drawings, such as a VSDX relationship or an OpenDocument style name, without embedding the entire source file.	Das Paket kann auch Einzelheiten importierter Zeichnungen bewahren, etwa eine VSDX-Beziehung oder den Namen eines OpenDocument-Stils, ohne die ganze Quelldatei einzubetten.
+cell	Entry	Eintrag
+cell	What it holds	Inhalt
+cell	`mimetype`	`mimetype`
+cell	The media type of the file	Der Medientyp der Datei
+cell	`manifest.xml`	`manifest.xml`
+cell	The format version, the kind of file, and a row for every other entry	Die Formatversion, die Art der Datei und eine Zeile für jeden anderen Eintrag
+cell	`document.xml`	`document.xml`
+cell	The document: its title, properties, colors, fonts, styles and themes	Das Dokument: Titel, Eigenschaften, Farben, Schriftarten, Stile und Designs
+cell	`pages/`	`pages/`
+cell	One part for each page, with its shapes and connections	Ein Teil für jede Seite mit ihren Formen und Verbindungen
+cell	`masters/`	`masters/`
+cell	One part for each reusable shape	Ein Teil für jede wiederverwendbare Form
+cell	`blobs/`	`blobs/`
+cell	Pictures and other data, each stored once	Bilder und andere Daten, jeweils einmal gespeichert
+cell	`state.xml`	`state.xml`
+cell	Bookkeeping of the program that wrote the file	Verwaltungsdaten des Programms, das die Datei geschrieben hat
+cell	`preview.png`	`preview.png`
+cell	A small picture of the first page, for file managers	Ein kleines Bild der ersten Seite für Dateimanager
+para	The drawing keeps settings such as grid and ruler visibility. Your selection, zoom level and undo history belong to the editing session.	Die Zeichnung behält Einstellungen wie die Sichtbarkeit von Raster und Lineal. Ihre Auswahl, die Zoomstufe und der Verlauf zum Rückgängigmachen gehören zur Bearbeitungssitzung.
+heading	Choose a drawing, stencil or template	Zeichnung, Schablone oder Vorlage wählen
+item	`.diacraft` is the drawing you open and edit.	`.diacraft` ist die Zeichnung, die Sie öffnen und bearbeiten.
+item	`.diacraft-stencil` holds reusable shapes for the Shapes window.	`.diacraft-stencil` enthält wiederverwendbare Formen für das Fenster „Formen“.
+item	`.diacraft-template` provides a starting drawing. Open it to begin a new unnamed drawing with its contents.	`.diacraft-template` liefert eine Zeichnung als Ausgangspunkt. Öffnen Sie sie, um mit ihrem Inhalt eine neue Zeichnung ohne Namen zu beginnen.

@@ -134,15 +134,29 @@ fn a_ring_with_holes_joined_by_bridges_or_touching_itself_is_filled_once_and_no_
         (6.0, 2.0),
         (0.0, 0.0),
     ];
-    // Two triangles that meet at one point, which the ring passes twice.
+    // Two triangles that meet at one point, which the ring passes twice. The four corners left when both are cut off enclose nothing, and one of them is taken out without a triangle.
     let touching = [(0.0, 0.0), (4.0, 0.0), (2.0, 2.0), (4.0, 4.0), (0.0, 4.0), (2.0, 2.0), (0.0, 0.0)];
-    for (name, ring, area) in [("one hole", &one_hole[..], 84.0), ("two holes", &two_holes[..], 92.0), ("touching", &touching[..], 8.0)] {
+    // A triangle for every corner but two, and none for a corner that encloses nothing.
+    for (name, ring, area, count) in
+        [("one hole", &one_hole[..], 84.0, 8), ("two holes", &two_holes[..], 92.0, 14), ("touching", &touching[..], 8.0, 3)]
+    {
         assert!((ring_area(ring) - area).abs() < 1e-9, "{name}: the ring itself");
         let triangles = triangulate(ring);
-        assert_eq!(triangles.len(), ring.len() - 3, "{name}: a triangle for every corner but two");
+        assert_eq!(triangles.len(), count, "{name}: {triangles:?}");
         let covers = covered(ring, &triangles);
         assert!((covers - area).abs() < 1e-9, "{name}: the triangles cover {covers} of a ring of {area}");
     }
+}
+
+/// Three corners on one line, a spike walked out and back, and a corner twice over: when no ear is left, a corner that encloses nothing is taken out, so the notch is not filled.
+#[test]
+fn a_ring_with_corners_on_a_line_and_a_spike_is_covered_and_no_further() {
+    let ring = [(0.0, 0.0), (3.0, 0.0), (6.0, 0.0), (6.0, 6.0), (3.0, 3.0), (0.0, 6.0), (-2.0, 9.0), (0.0, 6.0), (0.0, 6.0), (0.0, 0.0)];
+    assert!((ring_area(&ring) - 27.0).abs() < 1e-9, "the ring itself");
+    let triangles = triangulate(&ring);
+    let covers = covered(&ring, &triangles);
+    assert!((covers - 27.0).abs() < 1e-9, "the triangles cover {covers} of a ring of 27: {triangles:?}");
+    assert!(triangles.len() < ring.len() - 3, "a corner that encloses nothing has no triangle: {triangles:?}");
 }
 
 #[test]

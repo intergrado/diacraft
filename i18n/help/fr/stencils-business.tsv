@@ -1,0 +1,23 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the French note of docs/translating.md and by i18n/app/locales/fr/glossary.tsv.
+# No other program's translated help, window or documentation was read. The names of stencils and of the folders of More Shapes stay as the window shows them.
+title	Business stencils	Gabarits Entreprise
+summary	Shapes for ideas and plans: brainstorming topics, sticky notes, legend marks, business frameworks such as the 5 Whys, and a node for drill-down diagrams.	Des formes pour les idées et les plans : sujets de brainstorming, notes adhésives, marques de légende, cadres de stratégie comme les 5 pourquoi, et un nœud à niveaux de détail.
+keywords	business, brainstorming, mind map, ideas, topics, sticky notes, notes, board, legend, priority, frameworks, 5 whys, five forces, value chain, marketing mix, strategy, drill down, pivot	entreprise, brainstorming, remue-méninges, carte mentale, idées, sujets, notes adhésives, notes, tableau, légende, priorité, cadres de stratégie, 5 pourquoi, cinq forces, chaîne de valeur, mix marketing, stratégie, niveaux de détail, exploration
+description	Every shape in DiaCraft's Business stencils, for brainstorming and drill-down diagrams: a picture of each stencil and the names of its shapes.	Toutes les formes des gabarits Entreprise de DiaCraft, pour brainstorming et diagrammes à niveaux de détail : une image par gabarit et le nom de ses formes.
+para	Collect ideas as topics and subtopics, stick notes on a page, or fill in a business framework. Start with [Brainstorming Shapes](stencil:brainstorming) or with the template **Brainstorming Diagram** in File, New. The template **Business Frameworks** opens the frameworks. [Brainstorming, charts and business figures](topic:business-figures) explains how to add topics.	Rassemblez des idées en sujets et sous-sujets, collez des notes sur une page, ou remplissez un cadre de stratégie. Commencez par [Brainstorming Shapes](stencil:brainstorming) ou par le modèle **Diagramme de brainstorming** dans Fichier, Nouveau. Le modèle **Cadres de stratégie** ouvre les cadres. La rubrique [Brainstorming, graphiques, figures d’entreprise](topic:business-figures) explique comment ajouter des sujets.
+heading	Brainstorming Shapes	Brainstorming Shapes
+para	5 shapes. [Open this stencil](stencil:brainstorming)	5 formes. [Ouvrir ce gabarit](stencil:brainstorming)
+alt	Shapes of Brainstorming Shapes	Formes du gabarit Brainstorming Shapes
+heading	Business Frameworks	Business Frameworks
+para	10 shapes. [Open this stencil](stencil:business-frameworks)	10 formes. [Ouvrir ce gabarit](stencil:business-frameworks)
+alt	Shapes of Business Frameworks	Formes du gabarit Business Frameworks
+heading	Drill-down Diagram Shapes	Drill-down Diagram Shapes
+para	1 shape. [Open this stencil](stencil:drill-down)	1 forme. [Ouvrir ce gabarit](stencil:drill-down)
+alt	Shapes of Drill-down Diagram Shapes	Formes du gabarit Drill-down Diagram Shapes
+heading	Legend Shapes	Legend Shapes
+para	24 shapes. [Open this stencil](stencil:legend)	24 formes. [Ouvrir ce gabarit](stencil:legend)
+alt	Shapes of Legend Shapes	Formes du gabarit Legend Shapes
+heading	Sticky Notes	Sticky Notes
+para	12 shapes. [Open this stencil](stencil:sticky-notes)	12 formes. [Ouvrir ce gabarit](stencil:sticky-notes)
+alt	Shapes of Sticky Notes	Formes du gabarit Sticky Notes

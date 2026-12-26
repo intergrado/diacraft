@@ -1097,9 +1097,9 @@ fn m_data_r4_a_page_link_before_or_after_the_shape_is_a_reference_that_follows_a
     };
     let expected = [
         ("Earlier", "Pages[Earlier]!ThePage!PAGENAME()"),
-        ("It's", "Pages['It''s']!ThePage!PAGENAME()"),
+        ("It's", "Pages[It's]!ThePage!PAGENAME()"),
         ("Later", "Pages[Later]!ThePage!PAGENAME()"),
-        ("2024", "Pages['2024']!ThePage!PAGENAME()"),
+        ("2024", "Pages[2024]!ThePage!PAGENAME()"),
     ];
     for (shape, (name, source)) in shapes_on(&read.doc, middle).iter().zip(expected) {
         let link = &links_of(shape)[0].1;
@@ -1118,9 +1118,9 @@ fn m_data_r4_a_page_link_before_or_after_the_shape_is_a_reference_that_follows_a
         read.doc.pages.iter().find(|p| &*p.name == sub).map(|p| p.id)
     };
     assert_eq!(target(&shapes[0]), Some(earlier), "the link to the page before the shape follows its rename");
-    assert_eq!(target(&shapes[1]), Some(quoted), "a quoted name with a quote in it follows its rename");
+    assert_eq!(target(&shapes[1]), Some(quoted), "a name with a quote in it follows its rename");
     assert_eq!(target(&shapes[2]), Some(later), "the link to the page after the shape follows its rename");
-    assert_eq!(target(&shapes[3]), Some(digits), "a quoted name of digits follows its rename");
+    assert_eq!(target(&shapes[3]), Some(digits), "a name of digits follows its rename");
 }
 
 #[test]

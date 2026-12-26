@@ -10,12 +10,15 @@
 //! it. There F5 is taken from the browser's reload, as every function key of a command is (`shortcuts::keys_to_take`).
 
 mod row;
+mod spoken;
 
 use row::Row;
+use spoken::spoken;
 
 use std::collections::HashMap;
 
 use diacraft_engine::shown;
+use diacraft_i18n::tl;
 use egui::{
     Align2, Context, CursorIcon, Event, Frame, Key, Modifiers, Pos2, Rect, Response, Role, Sense, Ui, Vec2, ViewportCommand, WidgetInfo, pos2, vec2,
 };
@@ -339,7 +342,7 @@ impl DiacraftApp {
     /// screen by itself ends it, and what the window asks of the system is sent.
     pub(crate) fn advance_presentation(&mut self, ctx: &Context) {
         if self.presenting() {
-            // Alt+F4 or the frame's close: the mode ends, and the close is asked about as it always is (`save.rs`, `watch_close`).
+            // Alt+F4 or the frame's close: the mode ends, and the close is asked about as it always is (`save/close_wait.rs`, `watch_close`).
             let closing = ctx.input(|i| i.viewport().close_requested());
             let gone = self.session().document().is_none() || self.ui.presentation.as_ref().is_some_and(|mode| mode.generation != self.ui.generation);
             if closing || gone {
@@ -437,7 +440,7 @@ impl DiacraftApp {
     }
 
     /// The id of the mode's surface, the page and the dark round it.
-    fn presentation_id() -> egui::Id {
+    pub(crate) fn presentation_id() -> egui::Id {
         egui::Id::unique("presentation")
     }
 
@@ -483,7 +486,7 @@ impl DiacraftApp {
             if !self.presenting() {
                 return;
             }
-            self.paint_presentation(ui, &t, screen, &place);
+            self.paint_presentation_and_markers(ui, &t, screen, &place);
         });
         let ctx = ui.ctx().clone();
         self.presentation_page_dialog(&ctx, &t, &all);
@@ -508,15 +511,13 @@ impl DiacraftApp {
         }
     }
 
-    fn paint_presentation(&mut self, ui: &Ui, t: &Tokens, screen: Rect, place: &PageFrame) {
+    pub(crate) fn paint_presentation(&mut self, ui: &Ui, t: &Tokens, screen: Rect, place: &PageFrame) {
         let painter = ui.painter_at(screen);
         paint_page_paper(&painter, t, place);
         let max_side = ui.ctx().input(|i| i.max_texture_side) as f32;
         let want = Want { page: place.id, page_rect: place.rect, scale: place.scale, area: screen, ppp: ui.ctx().pixels_per_point(), max_side };
         if let Some(failure) = self.update_picture(ui.ctx(), &want) {
-            self.set_notice(&format!(
-                "internal error while drawing the page: {failure} (the window carries on with the picture it had; please report this bug)"
-            ));
+            self.say_drawing_failed(&failure);
         }
         let image = self.ui.pictures.image(place.id);
         paint_page_picture(&painter, t, image, place);
@@ -530,7 +531,7 @@ impl DiacraftApp {
     }
 
     /// The shape under the screen point `at` of the page shown that has a link, if one is: the top shape there, or the member of a group under it when the group has none.
-    fn link_shape_at(&mut self, page: u32, view: &View, area: Rect, at: Pos2) -> std::result::Result<Option<u32>, String> {
+    pub(crate) fn link_shape_at(&mut self, page: u32, view: &View, area: Rect, at: Pos2) -> std::result::Result<Option<u32>, String> {
         if !self.ensure_scene(page) {
             return Ok(None);
         }
@@ -562,7 +563,7 @@ impl DiacraftApp {
         let has = self
             .session
             .execute("hyperlink.list", &json!({"id": id, "page": page}))
-            .map_err(|e| e.to_string())?
+            .map_err(|e| crate::commands::refusal::refusal_words(&e))?
             .get("links")
             .and_then(Value::as_array)
             .map(|l| !l.is_empty())
@@ -579,8 +580,8 @@ impl DiacraftApp {
     /// A plain click on the page (provisional target): on a shape that has a link it follows the link; anywhere else it goes to the next page. A failed
     /// look for links moves nothing, and says why.
     fn presentation_click(&mut self, page: u32, view: &View, area: Rect, at: Pos2, pages: &Pages) {
-        match self.link_shape_at(page, view, area, at) {
-            Ok(Some(id)) => self.follow_in_presentation(page, id, pages),
+        match self.presented_target(page, view, area, at) {
+            Ok(Some((id, link))) => self.follow_in_presentation(page, id, link.as_deref(), pages),
             Ok(None) => self.present_step(Step::Next, pages),
             Err(e) => self.set_notice(&e),
         }
@@ -589,12 +590,12 @@ impl DiacraftApp {
     /// Follows the first link of shape `id` as `window.followLink` does: a page of this drawing (or a shape on it, which is not selected) is shown in the mode; a web, FTP or
     /// mail address is handed to the system and the mode stays; anything else (another file, a background page) ends the mode first and is then followed as the window
     /// follows it outside the mode.
-    fn follow_in_presentation(&mut self, page: u32, id: u32, pages: &Pages) {
-        let go = match self.execute("hyperlink.follow", &json!({"id": id, "page": page})) {
+    fn follow_in_presentation(&mut self, page: u32, id: u32, link: Option<&str>, pages: &Pages) {
+        let go = match self.execute("hyperlink.follow", &json!({"id": id, "page": page, "link": link})) {
             Ok(go) => go,
             Err(e) => {
                 self.end_presentation();
-                self.set_notice(&e.to_string());
+                self.say_failure(&e);
                 return;
             }
         };
@@ -632,13 +633,13 @@ impl DiacraftApp {
         let mut chosen: Option<MenuChoice> = None;
         popup.show(|ui| {
             crate::window::widgets::menu_scroll::tall_menu(ui, t, MENU_WIDTH, |ui| {
-                if self.presentation_row(ui, t, Row::new("Previous Page", Trail::None, None, at > 0, "presentation.menu.previous")).clicked() {
+                if self.presentation_row(ui, t, Row::new(tl!("Previous Page"), Trail::None, None, at > 0, "presentation.menu.previous")).clicked() {
                     chosen = Some(MenuChoice::Step(Step::Previous));
                 }
-                if self.presentation_row(ui, t, Row::new("Next Page", Trail::None, None, at < last, "presentation.menu.next")).clicked() {
+                if self.presentation_row(ui, t, Row::new(tl!("Next Page"), Trail::None, None, at < last, "presentation.menu.next")).clicked() {
                     chosen = Some(MenuChoice::Step(Step::Next));
                 }
-                let go_to = self.presentation_row(ui, t, Row::new("Go To", Trail::Opens, None, true, "presentation.menu.goto"));
+                let go_to = self.presentation_row(ui, t, Row::new(tl!("Go To"), Trail::Opens, None, true, "presentation.menu.goto"));
                 // A click on Go To's labels keeps the menu open (observed): its list closes the menu only for a click outside it, and a choice closes it below.
                 let config = egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
                 egui::containers::menu::SubMenu::new().config(config).show(ui, &go_to, |ui| {
@@ -648,7 +649,7 @@ impl DiacraftApp {
                         }
                     });
                 });
-                if self.presentation_row(ui, t, Row::new("Close", Trail::Key("Esc"), None, true, "presentation.menu.close")).clicked() {
+                if self.presentation_row(ui, t, Row::new(tl!("Close"), Trail::Key("Esc"), None, true, "presentation.menu.close")).clicked() {
                     chosen = Some(MenuChoice::Close);
                 }
             });
@@ -682,11 +683,11 @@ impl DiacraftApp {
     /// → the choice made in it.
     fn go_to_rows(&mut self, ui: &mut Ui, t: &Tokens, page: u32, pages: &Pages) -> Option<MenuChoice> {
         let mut chosen = None;
-        self.presentation_label(ui, t, "Foreground", "presentation.menu.goto.foreground");
+        self.presentation_label(ui, t, tl!("Foreground"), "presentation.menu.goto.foreground");
         let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), 7.0), Sense::hover());
         ui.painter().hline(line.left() + 6.0..=line.right() - 6.0, line.center().y, egui::Stroke::new(1.0, t.separator));
         self.note("presentation.menu.goto.divider", line, true);
-        self.presentation_label(ui, t, "Background", "presentation.menu.goto.background");
+        self.presentation_label(ui, t, tl!("Background"), "presentation.menu.goto.background");
         let foreground = &pages.0;
         let background = &pages.1;
         // The numbering runs on through the background pages (observed): a background page's number is its place after the pages that are not backgrounds.
@@ -701,7 +702,7 @@ impl DiacraftApp {
                 }
             }
         }
-        if self.presentation_row(ui, t, Row::new("Page...", Trail::None, None, true, "presentation.menu.goto.dialog")).clicked() {
+        if self.presentation_row(ui, t, Row::new(tl!("Page..."), Trail::None, None, true, "presentation.menu.goto.dialog")).clicked() {
             chosen = Some(MenuChoice::PageDialog);
         }
         chosen
@@ -798,11 +799,6 @@ fn stepped(at: usize, count: usize, step: Step) -> usize {
         Step::Next => at.saturating_add(1).min(last),
         Step::Previous => at.saturating_sub(1).min(last),
     }
-}
-
-/// The words a screen reader says of the mode (a proposal): "Presentation Mode, {page name}, page {n} of {m}".
-fn spoken(name: &str, number: usize, count: usize) -> String {
-    format!("Presentation Mode, {name}, page {number} of {count}")
 }
 
 #[cfg(test)]

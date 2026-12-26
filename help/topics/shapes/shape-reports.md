@@ -24,21 +24,28 @@ A table appears in the middle of the page and is selected. One undo step takes i
 Choose **CSV file** in the Run Report step to write the rows of the report to a file instead of placing a table.
 
 - **Save report as** holds the file's name. It starts as the report's name with `.csv`, in the folder of your drawing's file or the folder you last wrote a report to.
-- Type another name, or choose **Browse** to pick the place with the system's Save dialog. A name without a type gets `.csv`. Another type is refused: a report is written as CSV only.
+- Type another name, or choose **Browse...** to pick the place with the system's Save dialog. A name without a type gets `.csv`. Another type is refused: a report is written as CSV only.
 - **Separator** is a comma (the default), a semicolon or a tab. Choose the semicolon if your spreadsheet uses a comma as its decimal mark.
-- **Pages** is **This page** (the page on view) or **All pages**. With all pages the file gets a first column, **Page**, with the name of each shape's page. Background pages are not read.
+- **Pages** is **This page** (the page on view) or **All pages**. With all pages the file gets a first column, **Page**, with the name of each shape's page. Background pages come last.
 
-When the file is written the status bar says "Exported name.csv: 3 rows." The drawing is not changed, and writing a report is not an undo step. A report that matches no shape writes no file.
+DiaCraft writes the file while you go on working. The dialog closes, the status bar says "Exporting name.csv...", and you can draw and move shapes meanwhile. When the file is written the status bar says "Exported name.csv: 3 rows." If you close DiaCraft meanwhile, it waits for the file: see [Close while a file is being written](topic:export-a-drawing#closing).
 
-A file of the same name is replaced after you choose OK a second time. The system's Save dialog already asked about a `.csv` file you pick with **Browse**, so that file needs no second OK. A name you pick without `.csv` still needs one.
+The file holds the drawing as it was when you chose OK. The drawing is not changed, and writing a report is not an undo step. One export is written at a time, so export a picture or a second report once the first has ended.
+
+A report that matches no shape writes no file, and the step opens again with your choices and says so. It does the same when the file cannot be written.
+
+If a file of the same name is there, DiaCraft asks **Replace** or **Cancel** before it writes. The system's Save dialog already asked about a `.csv` file you pick with **Browse...**, so that file is not asked about again. A name you pick without `.csv` is.
 
 In the browser the file is handed to you as a download, or written to the file you chose where the browser can do that.
+
+There **Save report as** holds the file's name alone. A name that is too long or holds a folder is changed. The step then shows the name the file will have, and why.
 
 ### What is in the file {#csv-file}
 
 - The file is UTF-8 and begins with a byte order mark, so that a spreadsheet opens it correctly in any language setting.
 - The first line holds the headings of the report's columns. Every line ends with a carriage return and a line feed, the last one too.
 - A cell is the text the table would show, not cut at 160 characters. A spreadsheet's cell holds at most 32,767 characters. A longer cell ends in an ellipsis, and the run says how many were cut.
+- DiaCraft reads at most 32,768 characters of a Shape Data value. A longer value is cut there, and the run says how many values were cut.
 - A cell is put in double quotes when it holds the separator, a double quote or a line break, or begins or ends with a blank. A quote inside it is written twice.
 - A cell that begins with `=`, `+`, `-`, `@` or a tab, and is not a plain number such as `-5`, gets a single quote before it. A spreadsheet then shows it as text, not as a formula. The run says how many cells were changed so.
 
@@ -53,7 +60,8 @@ The **Inventory** report counts the shapes of the page that come from a master. 
 - Shapes that come from no master are left out: shapes you drew with a tool, groups you made, text boxes, guides and pictures.
 - The shapes inside a group you made count one by one, and the group does not. A shape that comes from a master counts once, even when it is made of several parts.
 - Masters of the same name, brought in from two stencils say, share one row.
-- Report tables are not counted, nor the shapes of a background page. A shape on a hidden layer counts.
+- A pipe or a fitting of Drain, Waste and Vent Fittings counts by its **Part** text, such as `3 in 1/4 Bend, PVC`, and not by its master's name. See [drain, waste and vent fittings](topic:drain-waste-and-vent-fittings).
+- Report tables are not counted. On the page you report, the shapes of its background page are not counted. A shape on a hidden layer counts.
 - There is no total row.
 
 A CSV file of the Inventory has the two columns. With **All pages** it has a **Page** column first, and one line for each page and name. A table on the page keeps 500 rows; a CSV file keeps every name.
@@ -75,7 +83,7 @@ When a page holds shapes but none of them counts, DiaCraft says so and adds what
 | Valve list | valves |
 | Instrument list | instruments |
 
-Each report but the Inventory lists the shape's text first, then the Shape Data fields of its kind in a fixed order. These columns are DiaCraft's own choice. A field that is hidden on a shape is left empty, except the space an asset belongs to in the Move report.
+Each report but the Inventory lists the shape's text first, then the Shape Data fields of its kind in a fixed order. The columns of the door, window, space, asset and Move reports are DiaCraft's own choice. A field that is hidden on a shape is left empty, except the space an asset belongs to in the Move report.
 
 The four lists for process drawings each start with **Displayed Text**, which is always there. It is the shape's text or, when the shape has none, its tag, such as **E-1**. A valve with no number has the tag **V-0**, and shows nothing there unless it has text of its own.
 

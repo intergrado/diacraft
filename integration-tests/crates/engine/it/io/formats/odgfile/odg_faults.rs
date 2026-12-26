@@ -4,7 +4,7 @@
 //!
 //! All eight are faults and block v0.1. **F1** keep to the declared version (a document of ODF 1.0 or 1.1 gets no `svg:d` on a
 //! connector and no `xml:id`, and `office:version` is never raised); **F2** an edit routes again only the connectors glued to the shapes it changed;
-//! **F3** the text of a picture or object frame is refused in words where no spec says where it goes; **F4** the model's fill pattern decides
+//! **F3** the text of a picture goes into its image, and that of an object frame into DiaCraft's data; **F4** the model's fill pattern decides
 //! `draw:fill`; **F5** a turn of a shape flipped both ways; **V7** a page with no shape; **V8** a `content.xml` with no `office:automatic-styles`;
 //! **V9** a manifest with the OpenOffice.org document type declaration.
 
@@ -14,7 +14,7 @@ use diacraft_engine::Session;
 use serde_json::json;
 
 use crate::io::formats::odgfile::odg_file::{
-    assert_reopens_as_saved, assert_saves_again_as_no_edit, edit_cases, four, refused, save, save_loose, shift, without_label_styles,
+    assert_reopens_as_saved, assert_saves_again_as_no_edit, edit_cases, four, save, save_loose, shift, without_label_styles,
 };
 use crate::support::odg_build::{
     DRAWING, Dir, Drawing, content_of, id_of, open_bytes_in, open_drawing, package, part_bytes, part_of, read_back, rect,
@@ -360,10 +360,10 @@ fn picture_frame(inside: &str) -> Vec<u8> {
     Drawing::new().page(&[frame, rect("A", (12.0, 3.0, 4.0, 2.0), "hello")].concat()).file("Pictures/p.png", &small_png()).bytes()
 }
 
-/// V5 (F3): text set on a picture frame is written in its `draw:image`, and is the shape's when the file is read again. **An object frame has no place for one**: the save is refused in words
-/// and nothing is written; the way out is to take the text back, and the drawing then saves.
+/// V5 (F3): text set on a picture frame is written in its `draw:image`, and is the shape's when the file is read again. **An object frame has no place for one**: its text rides in DiaCraft's data,
+/// the save says that other programs do not show it, and the object and its picture are in the file as they were.
 #[test]
-fn text_set_on_a_picture_is_written_in_its_image_and_on_an_object_frame_it_is_refused_in_words() {
+fn text_set_on_a_picture_is_written_in_its_image_and_on_an_object_frame_in_diacrafts_data() {
     for (case, bytes) in [("a picture with an empty paragraph in it", picture_frame("<text:p/>")), ("a picture with no paragraph", picture_frame(""))]
     {
         let dir = Dir::new();
@@ -385,14 +385,28 @@ fn text_set_on_a_picture_is_written_in_its_image_and_on_an_object_frame_it_is_re
     let dir = Dir::new();
     let mut s = open_bytes_in(&dir, "a.odg", &object);
     let frame = id_of(s.document().unwrap(), 0, "P");
+    let text = |doc: &Document| format!("{:?}", doc.pages.get(0).unwrap().shapes.get(0).unwrap().text);
+    let was = text(s.document().unwrap());
     run(&mut s, "shape.set_text", json!({ "id": frame, "text": "Ab" }));
-    let before = dir.read("a.odg");
-    let said = refused(&mut s);
-    assert!(said.contains("a text on an object frame"), "{said}");
-    assert_eq!(dir.read("a.odg"), before, "nothing was written");
-    assert!(s.is_dirty());
+    let saved = save_loose(&mut s);
+    assert!(saved["warnings"].to_string().contains("the words on the embedded object of shape"), "{saved}");
+    let bytes = dir.read("a.odg");
+    assert!(
+        !content_of(&bytes).contains("Ab</text:p>"),
+        "the frame holds no words that another program would take for its own: {}",
+        content_of(&bytes)
+    );
+    let holds = |bytes: &[u8]| (part_bytes(bytes, "Object 1/content.xml"), part_bytes(bytes, "Pictures/p.png"));
+    let object = (Some(b"<office:document-content/>".to_vec()), Some(small_png()));
+    assert_eq!(holds(&bytes), object, "the object and its picture are there");
+    let mut again = open_bytes_in(&dir, "b.odg", &bytes);
+    assert!(text(again.document().unwrap()).contains("Ab"), "{}", text(again.document().unwrap()));
+    assert_eq!(save_loose(&mut again)["edited"], false, "a second save is no edit");
     run(&mut s, "edit.undo", json!({}));
-    assert_eq!(save(&mut s)["edited"], false, "the drawing is the file's again");
+    assert_eq!(save(&mut s)["edited"], true, "the words are taken out again");
+    let bytes = dir.read("a.odg");
+    assert_eq!(holds(&bytes), object);
+    assert_eq!(text(&read_back(&bytes).0), was);
     // A text frame, whose text is in its `draw:text-box`, is not refused, and what is written is read back from where it is written.
     let text_frame = "<draw:frame draw:style-name=\"gr1\" draw:layer=\"layout\" draw:name=\"T\" svg:width=\"4cm\" svg:height=\"3cm\" svg:x=\"2cm\" svg:y=\"3cm\"><draw:text-box><text:p>old</text:p></draw:text-box></draw:frame>";
     let dir = Dir::new();

@@ -1,24 +1,32 @@
 //! Applying a theme, "no theme", a variant, a colour set, a scheme or an embellishment level to pages: the part, the page's cells, the shapes that
-//! follow it, and the recalculation (`docs/commands/themes.md`
+//! follow it, and the recalculation (`docs/commands/themes.md`).
 //!
 //! A part is found by `schemeEnum`, never by its place, and the page's cells reach its shapes through the 65534
 //! of their scheme cells. A cell a person set
 //! stays set, and a shape on a locked layer takes no link and no cell.
 //! The variants, schemes, sets and levels are the Variants menu's. **Bounded:**
-//! the walk of a page is one iterative pass over at most `MAX_SHAPES_PER_PAGE` shapes, and a page with more than [`MAX_THEMED_SHAPES`] shapes to
-//! change is refused whole, with the document as it was.
+//! the walk of a page is one iterative pass over at most `MAX_SHAPES_PER_PAGE` shapes, and a page with more than [`MAX_THEMED_SHAPES`] shapes to change is refused whole, with the document as it was.
 
 mod applied;
+mod carry_out;
 mod follow_work;
+mod new_above;
+mod page_plan;
 mod parts;
+mod places;
 mod selection;
 mod shape;
+mod standing;
 
 pub use applied::Applied;
 pub use follow_work::{FollowWork, follow_work, reset_follow_work};
+pub use new_above::{keep_what_it_read, new_shapes, new_shapes_above, shapes_floor};
 pub use selection::Selection;
 
 pub(super) use self::parts::add_theme_part;
+pub(super) use follow_work::{note_figure, note_members};
+pub(super) use new_above::asks_for_itself;
+pub(crate) use places::{follow_page_theme_figures, follow_page_theme_refs};
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -33,14 +41,19 @@ use super::catalogue::CatalogueTheme;
 use super::color_sets::ColorSet;
 use super::composite::{ListKind, ensure_composite};
 use super::custom::{COLOUR_CELL, CUSTOM_SCHEME, colour_formula, ensure_set_part, set_by_master, set_of_page};
-use super::masters::{Census, Families, MasterShape, Masters, can_follow, drop_raw_links, family, family_mut, master_shape};
+use super::figure_groups::{GroupReads, Reached};
+use super::masters::{Census, Families, Figures, MasterShape, Masters, can_follow, family, master_shape};
 use super::remove::{RECOLOURED_CELLS, REMOVED_CELLS, holds_removed};
 use super::schemes::OfferedScheme;
+use super::structures::{self, Asked};
 use super::style::{Base, ensure_theme_style, theme_style_id};
 use crate::calc_index::commit_changed;
 use crate::draw::worked::Worked;
-use crate::draw::{Problem, require_page, shape_mut};
+use crate::draw::{Problem, require_page};
+use carry_out::{carry_out, follow};
 use follow_work::{note_follow, note_master_walk};
+use page_plan::PagePlan;
+use standing::{Standing, mend};
 
 use self::parts::{ensure_colour_part, ensure_part};
 
@@ -56,10 +69,9 @@ pub(crate) const MAX_FOLLOWED_SHAPES: usize = 10_000;
 pub const SELECTORS: [&str; 7] =
     ["ThemeIndex", "ColorSchemeIndex", "EffectSchemeIndex", "ConnectorSchemeIndex", "FontSchemeIndex", "VariationColorIndex", "VariationStyleIndex"];
 
-/// The `Lock...` cells of the Protection section that keep a new theme from changing each of [`SELECTORS`]; a shape holds a cell when any of its locks is on. The
-/// variants follow the colours and the effects they pick among (our reading: no document says which of those locks a variant answers to) **and `LockVariation`**
-/// (it bars the theme variant from being changed, so a variant chosen for the page skips a shape that
-/// holds it even when the two theme locks are off).
+/// The `Lock...` cells of the Protection section that keep a new theme from changing each of [`SELECTORS`]; a shape holds a cell when any of its locks is on. The variants follow the colours
+/// and the effects they pick among (our reading: no document says which of those locks a variant answers to) **and `LockVariation`** (
+/// it bars the theme variant from being changed, so a variant chosen for the page skips a shape that holds it even when the two theme locks are off).
 const LOCKS: [&[&str]; 7] = [
     &["LockThemeIndex"],
     &["LockThemeColors"],
@@ -121,8 +133,9 @@ struct ShapeEdit {
     path: Vec<u32>,
     /// What each family (line, fill, text) does.
     families: [Follow; 3],
-    /// The shape of a master the shape stands for, and that shape's links as the plan found them.
+    /// The shape of a master the shape stands for, whether the shape may follow the style through it, and that shape's links as the plan found them (none where it may not).
     stands: Option<MasterShape>,
+    through: bool,
     theirs: Links,
     /// The scheme cells to give a number, as (place in [`SELECTORS`], the number).
     selectors: Vec<(usize, u32)>,
@@ -138,12 +151,15 @@ struct Planner<'a> {
     target: [u32; 7],
     /// The selectors a shape's own number is rewritten in.
     rewrite: [bool; 7],
+    /// Whether every group follows the style as a shape does, one that a theme leaves alone too (`places.rs`): only one that draws a figure of its own is then planned.
+    groups_draw: bool,
+    /// Whether a picture follows the style as a shape does, as one a command has just put on a page does.
+    pictures_draw: bool,
     /// The `Theme` style to follow, if a shape is to follow one.
     style: Option<u32>,
     /// With no `style`: the `Theme` style that a shape waiting for the theme takes up ([`Planner::shape`]).
     wake: Option<u32>,
-    /// A theme command on a page: the cells it takes away from a shape Remove Theme took the theme off. `None` for a new shape made
-    /// to follow the theme, which takes none.
+    /// A theme command on a page: the cells it takes away from a shape Remove Theme took the theme off. `None` for a new shape made to follow the theme, which takes none.
     takes: Option<&'static [&'static str]>,
     /// Made when a shape has a number of its own to change, once.
     resolver: Option<Resolver<'a>>,
@@ -152,6 +168,14 @@ struct Planner<'a> {
     plan: Vec<ShapeEdit>,
     /// The masters' shapes and families that a shape on a locked layer reads through (it holds no link of its own for the family): linked, they would change it.
     held: Families,
+    /// What the shapes that follow the style already stand for.
+    standing: Standing,
+    /// The places of the groups the theme reaches, whose members read them, and the families it reaches them for.
+    figures: Vec<(Vec<u32>, Reached)>,
+    /// What the members of the groups met read of them.
+    reads: GroupReads,
+    /// The structures that are to take the calls of the theme.
+    asked: Asked,
     /// The shapes walked.
     seen: usize,
     /// The page's locked layers and what reading the shapes' lists cost, and how many shapes on them were passed over.
@@ -163,16 +187,6 @@ struct Planner<'a> {
     worked: Worked<'a>,
 }
 
-/// What planning a page found: the shapes that need an edit, in document order, how many shapes on a locked layer it passed over, and the masters' shapes those
-/// read through.
-struct PagePlan {
-    page: u32,
-    plan: Vec<ShapeEdit>,
-    locked: usize,
-    theme_locked: usize,
-    held: Families,
-}
-
 impl<'a> Planner<'a> {
     fn new(doc: &'a Document, page: u32, target: [u32; 7], style: Option<u32>) -> Planner<'a> {
         Planner {
@@ -180,6 +194,8 @@ impl<'a> Planner<'a> {
             page,
             target,
             rewrite: EVERY_SELECTOR,
+            groups_draw: false,
+            pictures_draw: false,
             style,
             wake: None,
             takes: None,
@@ -187,12 +203,22 @@ impl<'a> Planner<'a> {
             masters: Masters::default(),
             plan: Vec::new(),
             held: Families::new(),
+            standing: Standing::default(),
+            figures: Vec::new(),
+            reads: GroupReads::default(),
+            asked: Asked::default(),
             seen: 0,
             locks: crate::draw::layers::Locks::default(),
             locked: 0,
             theme_locked: 0,
             worked: Worked::new(doc),
         }
+    }
+
+    /// What was planned.
+    fn finish(self) -> PagePlan {
+        let Planner { page, plan, locked, theme_locked, held, standing, figures, asked, .. } = self;
+        PagePlan { page, plan, locked, theme_locked, held, standing, figures, asked }
     }
 
     /// What this command takes away from a shape that Remove Theme left: `None` for any other shape, and no cell for one that holds none of those the command takes.
@@ -206,17 +232,23 @@ impl<'a> Planner<'a> {
         if shape::deleted_member(shape) {
             return Ok(());
         }
-        let draws = shape::draws(shape);
+        let follows = shape::families_that_follow(self, path, shape, master);
+        let draws = follows.contains(&true);
+        if draws && !self.groups_draw && shape.kind == ShapeType::Group {
+            self.figures.push((path.to_vec(), follows));
+        }
+        shape::note_structure(self, path, shape, draws)?;
         let waits = shape::waits_for_theme(self, shape, master, draws);
         let Some(start) = shape::shape_start(self, shape, master, draws, waits) else {
+            shape::hold_for_a_group(self, shape, master);
             return Ok(());
         };
-        let (mut edit, kept_by_theme_lock) = shape::follow_theme(self, path, shape, draws, waits, &start);
-        shape::wake_waiting_shape(self, shape, draws, &start, &mut edit);
+        let (mut edit, kept_by_theme_lock) = shape::follow_theme(self, path, shape, follows, waits, &start);
+        shape::wake_waiting_shape(self, shape, follows, &start, &mut edit);
         shape::plan_shape(self, path, shape, draws, &start, edit, kept_by_theme_lock)
     }
 
-    /// Whether `shape` is a group that asks the theme for itself ([`asks_for_itself`]) and waits for it: it holds a plain 0 as its own colour scheme ([`keep_own_look`]).
+    /// Whether `shape` is a group that asks the theme for itself ([`asks_for_itself`]) and waits for it: it holds a plain 0 as its own colour scheme (`new_above.rs`).
     fn is_waiting_group(&mut self, shape: &Shape, master: Option<u32>) -> bool {
         shape.kind == ShapeType::Group
             && shape.sheet.cell(COLOUR_SCHEME).and_then(|c| c.value.as_ref()).and_then(whole) == Some(0)
@@ -271,20 +303,6 @@ pub fn selection_of(doc: &Document, page: u32) -> Option<Selection> {
     Some(Selection::from_numbers(SELECTORS.map(read)))
 }
 
-/// What a family of a shape does, from its own link and, for a shape that stands for a shape of a master, that shape's link (`theirs`); `theme` is the `Theme` style. A family with
-/// no style or the root, of its own and from the master's shape, follows the style (a master that links a style of its own, or the style already, gives the shape that style: the
-/// shape's own link would outrank the master's); a shape that links the style itself over a master's shape that does not, or does, gives the master the link.
-fn decide(own: Option<u32>, theirs: Option<Option<u32>>, theme: u32) -> Follow {
-    let root = |link: Option<u32>| matches!(link, None | Some(0));
-    match theirs {
-        None if root(own) => Follow::Own,
-        None => Follow::Nothing,
-        Some(theirs) if root(own) && root(theirs) => Follow::Master { starts: true },
-        Some(theirs) if own == Some(theme) && (root(theirs) || theirs == Some(theme)) => Follow::Master { starts: false },
-        Some(_) => Follow::Nothing,
-    }
-}
-
 /// Whether a `Lock...` cell of a shape is set: the cell, found along the shape's masters and styles, holds a number other than 0.
 pub(super) fn locked(resolver: &Resolver<'_>, worked: &Worked<'_>, at: &ShapeRef, lock: &str) -> bool {
     let (sheet, addr) = (SheetRef::Shape(at.clone()), CellAddr::direct(lock));
@@ -308,7 +326,7 @@ fn plan_page(
     planner.wake = wake;
     planner.takes = Some(takes);
     planner.walk(top, &[], None)?;
-    Ok(PagePlan { page, plan: planner.plan, locked: planner.locked, theme_locked: planner.theme_locked, held: planner.held })
+    Ok(planner.finish())
 }
 
 /// **Which masters' shapes follow the `Theme` style `theme` for a family** (`masters.rs`): those the plans have a shape follow the style through, that do not link it
@@ -350,11 +368,10 @@ fn through_masters(doc: &Document, plans: &[PagePlan], covered: &[u32], theme: u
     can_follow(doc, Census { wanted, covered, held: &held, themed })
 }
 
-/// Makes the shape `id` that a command has just put on `page`, and the shapes inside it, follow the page's theme ("Apply theme to new
-/// shapes": on by default): a shape with no style of its own, or the root style, for a family follows the `Theme` style for it,
-/// as [`apply`] makes the shapes of a page follow it. Nothing is done when the page selects no theme or the drawing has no `Theme` style (a page of
-/// a file that selects a theme and holds no such style is left as the file has it), or when the shape is not there. The dropped, drawn and
-/// connecting commands call it inside their own edit, so the links are part of their one undo step.
+/// Makes the shape `id` that a command has just put on `page`, and the shapes inside it, follow the page's theme (on by default):
+/// a shape with no style of its own, or the root style, for a family follows the `Theme` style for it, as [`apply`] makes the shapes of a page follow it. Nothing is
+/// done when the page selects no theme or the drawing has no `Theme` style (a page of a file that selects a theme and holds no such style is left as the file has it), or when the shape is not
+/// there. The dropped, drawn and connecting commands call it inside their own edit, so the links are part of their one undo step.
 pub fn follow_page_theme(doc: &mut Document, page: u32, id: u32) -> Result<(), Problem> {
     let Some(selection) = selection_of(doc, page).filter(Selection::is_themed) else { return Ok(()) };
     let Some(style) = theme_style_id(doc).filter(|s| *s != 0) else { return Ok(()) };
@@ -364,17 +381,16 @@ pub fn follow_page_theme(doc: &mut Document, page: u32, id: u32) -> Result<(), P
         let Some(at) = crate::draw::page_index::find_shape(doc, page, id) else { return Ok(()) };
         let Some(shape) = doc.shape(&at) else { return Ok(()) };
         let mut planner = Planner::new(doc, page, selection.numbers(), Some(style));
+        planner.pictures_draw = true;
         // A shape just put on the page is at its top level: no ancestor has a master.
         planner.shape(&at.path, shape, None)?;
         planner.walk(&shape.children, &at.path, shape.master)?;
         note_follow(0, planner.seen.saturating_add(1));
-        PagePlan { page, plan: planner.plan, locked: planner.locked, theme_locked: planner.theme_locked, held: planner.held }
+        planner.finish()
     };
-    let follows = through_masters(doc, std::slice::from_ref(&plan), &[], style);
-    super::masters::link(doc, &follows, style)?;
-    carry_out(doc, page, &plan.plan, Some(style), &follows)?;
+    follow(doc, &plan, style)?;
     // A colour the shape's master gives by a formula of `THEMEVAL` is the theme's now (`new_colours.rs`).
-    super::new_colours::settle(doc, page, id)
+    super::new_colours::settle(doc, page, &[id])
 }
 
 /// [`follow_page_theme`] for **every top-level shape a command just put on `page`** (a drop whose edit makes more than the shape dropped, as a Gantt chart makes its rows and
@@ -388,16 +404,23 @@ pub fn follow_page_theme_all(doc: &mut Document, page: u32, ids: &[u32]) -> Resu
 
 /// [`follow_page_theme_all`] for none or several shapes.
 fn follow_all(doc: &mut Document, page: u32, ids: &[u32]) -> Result<(), Problem> {
-    let Some(selection) = selection_of(doc, page).filter(Selection::is_themed) else { return Ok(()) };
-    let Some(style) = theme_style_id(doc).filter(|s| *s != 0) else { return Ok(()) };
-    if ids.len() > MAX_FOLLOWED_SHAPES {
+    let themed = selection_of(doc, page).is_some_and(|s| s.is_themed()) && theme_style_id(doc).is_some_and(|s| s != 0);
+    if themed && ids.len() > MAX_FOLLOWED_SHAPES {
         return Err(Problem::failed(format!(
             "a command puts at most {MAX_FOLLOWED_SHAPES} shapes on a themed page at a time; this one made {}",
             ids.len()
         )));
     }
+    follow_found(doc, page, ids)
+}
+
+/// What [`follow_all`] does, for any number of shapes: one plan, bounded by [`MAX_THEMED_SHAPES`].
+fn follow_found(doc: &mut Document, page: u32, ids: &[u32]) -> Result<(), Problem> {
+    let Some(selection) = selection_of(doc, page).filter(Selection::is_themed) else { return Ok(()) };
+    let Some(style) = theme_style_id(doc).filter(|s| *s != 0) else { return Ok(()) };
     let plan = {
         let mut planner = Planner::new(doc, page, selection.numbers(), Some(style));
+        planner.pictures_draw = true;
         for id in ids {
             note_follow(1, 0);
             let Some(at) = crate::draw::page_index::find_shape(doc, page, *id) else { continue };
@@ -408,16 +431,11 @@ fn follow_all(doc: &mut Document, page: u32, ids: &[u32]) -> Result<(), Problem>
             planner.seen = planner.seen.saturating_add(1);
         }
         note_follow(0, planner.seen);
-        PagePlan { page, plan: planner.plan, locked: planner.locked, theme_locked: planner.theme_locked, held: planner.held }
+        planner.finish()
     };
-    let follows = through_masters(doc, std::slice::from_ref(&plan), &[], style);
-    super::masters::link(doc, &follows, style)?;
-    carry_out(doc, page, &plan.plan, Some(style), &follows)?;
+    follow(doc, &plan, style)?;
     // A colour a shape's master gives by a formula of `THEMEVAL` is the theme's now (`new_colours.rs`).
-    for id in ids {
-        super::new_colours::settle(doc, page, *id)?;
-    }
-    Ok(())
+    super::new_colours::settle(doc, page, ids)
 }
 
 /// The master of the nearest ancestor of the shape at `path` that has one, found by going down the path once (`None` for a shape at the top of the page): what [`Planner::shape`] needs to find the
@@ -431,111 +449,6 @@ fn ancestor_master(doc: &Document, page: u32, path: &[u32]) -> Option<u32> {
         list = &shape.children;
     }
     master
-}
-
-/// Makes the shapes at `refs` (places on `page` the caller already has) follow the page's theme, as [`follow_page_theme`] makes one shape: **one pass, one planner and one resolver for all of
-/// them, and no walk of the page to find a shape by its `ID`** (the shapes are where `refs` say). A theme colour or Use Default asks for it (`formatting`): the formula of such a cell is
-/// answered by the page's theme only for a shape that reads it.
-///
-/// **Bounded:** at most [`MAX_FOLLOWED_SHAPES`] shapes, refused in words before the first is looked at, and the plan is held to [`MAX_THEMED_SHAPES`] as a theme's is. Each shape costs the depth of its
-/// path (its ancestors' masters) and one look at its own links, and a master is indexed once however many shapes are its instances (`Planner::inherited`). The shapes planned are counted
-/// ([`follow_work()`]). Nothing is done where the page selects no theme or the drawing has no `Theme` style, and a place that is no shape is passed over.
-pub(crate) fn follow_page_theme_refs(doc: &mut Document, page: u32, refs: &[ShapeRef]) -> Result<(), Problem> {
-    let Some(selection) = selection_of(doc, page).filter(Selection::is_themed) else { return Ok(()) };
-    let Some(style) = theme_style_id(doc).filter(|s| *s != 0) else { return Ok(()) };
-    if refs.len() > MAX_FOLLOWED_SHAPES {
-        return Err(Problem::failed(format!(
-            "a colour of the theme is put on at most {MAX_FOLLOWED_SHAPES} shapes at a time; {} were named: pick it for fewer, or apply the theme to the page (a theme gives its shapes its own colours without a pick)",
-            refs.len()
-        )));
-    }
-    let plan = {
-        let mut planner = Planner::new(doc, page, selection.numbers(), Some(style));
-        for at in refs {
-            let Some(shape) = doc.shape(at) else { continue };
-            planner.seen = planner.seen.saturating_add(1);
-            planner.shape(&at.path, shape, ancestor_master(doc, page, &at.path))?;
-        }
-        note_follow(0, planner.seen);
-        PagePlan { page, plan: planner.plan, locked: planner.locked, theme_locked: planner.theme_locked, held: planner.held }
-    };
-    let follows = through_masters(doc, std::slice::from_ref(&plan), &[], style);
-    super::masters::link(doc, &follows, style)?;
-    carry_out(doc, page, &plan.plan, Some(style), &follows)?;
-    Ok(())
-}
-
-/// What a command that has just made the shapes `ids` on `page` does with the page's theme, inside its own edit. With `follow`, the person's Apply Theme to New Shapes, they follow it
-/// ([`follow_page_theme_all`]). Without it they keep their own look: no link is written, and a shape that stands for a shape of a master says it reads no colour
-/// scheme, because the theme would reach it through its master.
-pub fn new_shapes(doc: &mut Document, page: u32, ids: &[u32], follow: bool) -> Result<(), Problem> {
-    if follow { follow_page_theme_all(doc, page, ids) } else { keep_own_look(doc, page, ids) }
-}
-
-/// Whether a shape of a master is a group that asks the page's theme for itself: a group follows no style, and the page's number (65534) in its own `ColorSchemeIndex` is how its words
-/// read the theme (a UML classifier's name). Such a number is no theme of the master's own, so a new shape that is to keep its own look is given a 0 over it.
-fn asks_for_itself(theirs: &Shape) -> bool {
-    theirs.kind == ShapeType::Group && theirs.sheet.cell(COLOUR_SCHEME).and_then(|c| c.value.as_ref()).and_then(whole) == Some(FOLLOW_PAGE)
-}
-
-/// Keeps the page's theme off the new shapes `ids` and the shapes inside them: each that stands for a shape of a master, where neither it nor that shape holds a `ColorSchemeIndex`, holds
-/// its own 0, which reads as no theme for colours, formats and fonts. A group that asks the theme for itself
-/// ([`asks_for_itself`]) counts as holding none. A shape with no master reaches the theme by a link of
-/// its own only, and is given none. A later theme, variant or colour set gives the waiting shapes of masters the page's numbers again and has them follow the style
-/// ([`Planner::shape`]); a shape with no master takes a theme from [`apply`] only.
-///
-/// **Bounded** as [`follow_all`] is: at most [`MAX_FOLLOWED_SHAPES`] shapes named and [`MAX_THEMED_SHAPES`] looked at, and nothing is done on a page with no theme.
-fn keep_own_look(doc: &mut Document, page: u32, ids: &[u32]) -> Result<(), Problem> {
-    if !selection_of(doc, page).is_some_and(|s| s.is_themed()) || theme_style_id(doc).is_none_or(|s| s == 0) {
-        return Ok(());
-    }
-    if ids.len() > MAX_FOLLOWED_SHAPES {
-        return Err(Problem::failed(format!(
-            "a command puts at most {MAX_FOLLOWED_SHAPES} shapes on a themed page at a time; this one made {}",
-            ids.len()
-        )));
-    }
-    let mut places: Vec<Vec<u32>> = Vec::new();
-    {
-        let mut masters = Masters::default();
-        let mut seen = 0_usize;
-        for id in ids {
-            let Some(at) = crate::draw::page_index::find_shape(doc, page, *id) else { continue };
-            let Some(top) = doc.shape(&at) else { continue };
-            let mut work: Vec<(Vec<u32>, &Shape, Option<u32>)> = vec![(at.path.clone(), top, None)];
-            while let Some((path, shape, above)) = work.pop() {
-                seen = seen.saturating_add(1);
-                if seen > MAX_THEMED_SHAPES {
-                    return Err(Problem::failed(format!("a command makes at most {MAX_THEMED_SHAPES} shapes on a themed page at a time")));
-                }
-                if !shape.del
-                    && shape.sheet.cell(COLOUR_SCHEME).is_none()
-                    && let Some((stands, _)) = masters.stands_for(doc, shape, above)
-                    && master_shape(doc, &stands).is_some_and(|theirs| theirs.sheet.cell(COLOUR_SCHEME).is_none() || asks_for_itself(theirs))
-                {
-                    places.push(path.clone());
-                }
-                if path.len() < MAX_SHAPE_DEPTH {
-                    for (k, child) in shape.children.iter().enumerate() {
-                        let mut inside = path.clone();
-                        inside.push(u32::try_from(k).unwrap_or(u32::MAX));
-                        work.push((inside, child, shape.master.or(above)));
-                    }
-                }
-            }
-        }
-    }
-    for path in &places {
-        let shape = shape_mut(doc, page, path).ok_or_else(|| Problem::failed("a shape of the page is not there"))?;
-        Arc::make_mut(&mut shape.sheet)
-            .set_cell(&CellAddr::direct(COLOUR_SCHEME), Cell::constant(Value::from_text("0")))
-            .map_err(|e| Problem::failed(e.to_string()))?;
-    }
-    // A colour a master gives by a formula of `THEMEVAL` is the formula's default now (`new_colours.rs`).
-    for id in ids {
-        super::new_colours::settle(doc, page, *id)?;
-    }
-    Ok(())
 }
 
 /// Whether `shape` or a shape inside it reads the `Theme` style, by a link of its own or through the shape of a master it stands for. A command that draws a shape's members again asks it,
@@ -607,57 +520,6 @@ pub(crate) fn set_embellishment(doc: &mut Document, pages: &[u32], level: u8) ->
     Ok(applied)
 }
 
-/// Carries out the edits: the links and the scheme cells of each shape. `follows` are the masters' shapes [`through_masters`] has follow the style, which [`super::masters::link`]
-/// linked before. Returns how many times a shape began to follow the style (through its master or by a link of its own) and how many cells were rewritten.
-fn carry_out(doc: &mut Document, page: u32, plan: &[ShapeEdit], style: Option<u32>, follows: &Families) -> Result<(usize, usize), Problem> {
-    let (mut links, mut cells) = (0_usize, 0_usize);
-    for edit in plan {
-        let shape = shape_mut(doc, page, &edit.path).ok_or_else(|| Problem::failed("a shape of the page is not there"))?;
-        if !edit.takes.is_empty() {
-            let mut counted = shape.counted_sheet();
-            for name in edit.takes {
-                counted.remove_cell(&CellAddr::direct(name));
-            }
-        }
-        let sheet = Arc::make_mut(&mut shape.sheet);
-        if let Some(id) = style {
-            let mut relinked = false;
-            let linked_now = edit.stands.as_ref().and_then(|at| follows.get(at));
-            for (f, follow) in edit.families.iter().enumerate() {
-                let through = family(edit.theirs, f) == Some(id) || linked_now.is_some_and(|fs| fs.get(f).copied().unwrap_or(false));
-                let (wanted, starts) = match follow {
-                    Follow::Nothing => continue,
-                    Follow::Own => (Some(id), true),
-                    // The master's shape follows the style: the shape keeps no link of its own.
-                    Follow::Master { starts } if through => (None, *starts),
-                    // It cannot: the shape links the style itself, as before, or keeps the link it has.
-                    Follow::Master { starts: true } => (Some(id), true),
-                    Follow::Master { starts: false } => continue,
-                };
-                let link = family_mut(&mut sheet.links, f);
-                if *link != wanted {
-                    *link = wanted;
-                    relinked = true;
-                }
-                if starts {
-                    links = links.saturating_add(1);
-                }
-            }
-            if relinked {
-                drop_raw_links(sheet);
-            }
-        }
-        for (place, number) in &edit.selectors {
-            let Some(name) = SELECTORS.get(*place) else { continue };
-            let Some(mut cell) = sheet.cell(name).cloned() else { continue };
-            cell.value = Some(Value::from_text(&number.to_string()));
-            sheet.set_cell(&CellAddr::direct(name), cell).map_err(|e| Problem::failed(e.to_string()))?;
-            cells = cells.saturating_add(1);
-        }
-    }
-    Ok((links, cells))
-}
-
 /// Works the whole page out again, which is what a changed theme asks of `calc`: what `THEMEVAL` reads of the sheet's theme cells is
 /// not followed (`affected.rs` of `calc`), so a caller whose edit changes them sets `Changes::whole_page`. A cell holding the marker `Themed` is not
 /// written by a recalculation (`commit.rs`): the renderer asks the theme each time it draws.
@@ -667,10 +529,9 @@ pub(super) fn recalculate_page(doc: &mut Document, before: &Since, page: u32) ->
     recalculate(doc, before, page, &Budget::default())
 }
 
-/// Applying a theme writes the page's selector cells, the style links of shapes and the theme part, and no size and no cell of a geometry row: the
-/// arguments of an elliptical arc's `C` and `D` are what they were, so the pass leaves those pairs as the file holds them (`arcs_untouched`). The pass is
-/// measured from `before`, the document as the command found it (`Changes::since`): an instance is given a cell it inherits only where the theme changed
-/// what the cell works out to on it, and not one for every cell this evaluator works out otherwise than the file.
+/// Applying a theme writes the page's selector cells, the style links of shapes and the theme part, and no size and no cell of a geometry row: the arguments of an elliptical arc's `C` and `D`
+/// are what they were, so the pass leaves those pairs as the file holds them (`arcs_untouched`). The pass is measured from `before`, the document as the command found it (`Changes::since`):
+/// an instance is given a cell it inherits only where the theme changed what the cell works out to on it, and not one for every cell this evaluator works out otherwise than the file.
 pub(super) fn recalculate(doc: &mut Document, before: &Since, page: u32, budget: &Budget) -> Result<(), Problem> {
     let changes = Changes { whole_page: true, arcs_untouched: true, since: before.clone(), ..Changes::default() };
     let report = commit_changed(doc, budget, crate::measure::eval_options(), page, &changes);
@@ -840,20 +701,27 @@ pub(crate) fn apply_within(doc: &mut Document, pages: &[u32], choice: Choice, ba
         Some(theme) => through_masters(doc, &plans, &covered, theme),
         None => Families::new(),
     };
-    if let Some(theme) = waking {
-        super::masters::link(doc, &follows, theme)?;
+    let mut figures = waking.map(Figures::new);
+    if let Some(figures) = figures.as_mut() {
+        super::masters::link(doc, &follows, figures)?;
     }
-    for ((plan, wrote), &on) in plans.iter().zip(wrote).zip(&follows_on) {
-        // `waking` for a page with no `on` of its own links the waiting shapes alone: no other edit of such a page asks for a link.
-        let (links, cells) = carry_out(doc, plan.page, &plan.plan, on.or(waking), &follows)?;
+    for (plan, wrote) in plans.iter().zip(wrote) {
+        // On a page whose shapes do not all begin to follow the style, the waiting shapes alone are linked: no other edit of such a page asks for a link.
+        let (links, cells) = carry_out(doc, plan, figures.as_mut().map(|figures| (&follows, figures)))?;
         applied.links_made = applied.links_made.saturating_add(links);
         applied.cells_rewritten = applied.cells_rewritten.saturating_add(cells);
         applied.locked = applied.locked.saturating_add(plan.locked);
         applied.theme_locked = applied.theme_locked.saturating_add(plan.theme_locked);
-        if (wrote || !plan.plan.is_empty()) && !applied.changed_pages.contains(&plan.page) {
-            applied.changed_pages.push(plan.page);
+        if wrote || !plan.plan.is_empty() {
+            applied.changes(plan.page);
         }
     }
+    // The masters that the pages' shapes followed before the command are repaired.
+    if let Some(figures) = figures.as_mut() {
+        mend(doc, &plans, figures)?.into_iter().for_each(|page| applied.changes(page));
+    }
+    let asked: Vec<(u32, Asked)> = plans.into_iter().map(|plan| (plan.page, plan.asked)).collect();
+    structures::take(doc, &asked, &covered)?.into_iter().for_each(|page| applied.changes(page));
     for &page in &applied.changed_pages {
         recalculate(doc, &before, page, budget)?;
     }
@@ -861,8 +729,7 @@ pub(crate) fn apply_within(doc: &mut Document, pages: &[u32], choice: Choice, ba
     Ok(applied)
 }
 
-/// Picks a variant of the theme the pages select: `colours` and `styles` are places 0 to 3 in the lists of variants. A page that selects no theme
-/// is an error. All or nothing, as [`apply`].
+/// Picks a variant of the theme the pages select: `colours` and `styles` are places 0 to 3 in the lists of variants. A page that selects no theme is an error. All or nothing, as [`apply`].
 pub(crate) fn set_variants(doc: &mut Document, pages: &[u32], colours: Option<u8>, styles: Option<u8>) -> Result<Applied, Problem> {
     set_variants_within(doc, pages, colours, styles, &Budget::default())
 }
@@ -900,11 +767,12 @@ pub(super) fn set_variants_within(
             Some(theme) => through_masters(doc, std::slice::from_ref(&plan), &[], theme),
             None => Families::new(),
         };
-        if let Some(theme) = wake {
-            super::masters::link(doc, &follows, theme)?;
+        let mut figures = wake.map(Figures::new);
+        if let Some(figures) = figures.as_mut() {
+            super::masters::link(doc, &follows, figures)?;
         }
+        let (links, cells) = carry_out(doc, &plan, figures.as_mut().map(|figures| (&follows, figures)))?;
         let PagePlan { plan, locked, theme_locked, .. } = plan;
-        let (links, cells) = carry_out(doc, page, &plan, wake, &follows)?;
         applied.links_made = applied.links_made.saturating_add(links);
         applied.cells_rewritten = applied.cells_rewritten.saturating_add(cells);
         applied.locked = applied.locked.saturating_add(locked);
@@ -954,8 +822,9 @@ pub(super) fn set_scheme_within(
         applied.part_added |= ensure_composite(doc, now, target, Some((kind, scheme)))?;
         write_page_cells(doc, page, target.numbers(), None)?;
         let rewrite: [bool; 7] = std::array::from_fn(|i| i == place);
-        let PagePlan { plan, locked, theme_locked, .. } = plan_page(doc, page, target.numbers(), None, rewrite, None, &REMOVED_CELLS)?;
-        let (_, cells) = carry_out(doc, page, &plan, None, &Families::new())?;
+        let plan = plan_page(doc, page, target.numbers(), None, rewrite, None, &REMOVED_CELLS)?;
+        let (_, cells) = carry_out(doc, &plan, None)?;
+        let PagePlan { locked, theme_locked, .. } = plan;
         applied.cells_rewritten = applied.cells_rewritten.saturating_add(cells);
         applied.locked = applied.locked.saturating_add(locked);
         applied.theme_locked = applied.theme_locked.saturating_add(theme_locked);

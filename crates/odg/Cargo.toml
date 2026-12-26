@@ -42,6 +42,10 @@ jiff = { workspace = true }
 # The preset shapes (`read/preset/`, ported from DeckCraft) are built as kurbo paths.
 kurbo = { workspace = true }
 
+[build-dependencies]
+# `build.rs` deflates the table of the refusals' sentences, and a save that is refused inflates it once, with the container's inflate (`write/save/person.rs`).
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
+
 [dev-dependencies]
 # This crate's own tests use the test-support helpers, so they turn it on, whichever package is tested.
 diacraft-odg = { workspace = true, features = ["test-support"] }

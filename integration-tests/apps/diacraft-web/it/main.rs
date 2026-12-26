@@ -25,6 +25,7 @@ mod my_shapes;
 mod native;
 mod page;
 mod prefs;
+mod recovery;
 mod scenejson;
 mod stencils;
 mod storage_words;

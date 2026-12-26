@@ -81,17 +81,11 @@ fn triangle(c: &Cv) -> [P; 3] {
 pub(in crate::stencil) fn m_3_phase_delta_1(c: &mut Cv) {
     let t = triangle(c);
     c.outline(&t);
+    super::super::ground::corner_ground(c, t[2]);
 }
 
 pub(in crate::stencil) fn m_3_phase_delta_2(c: &mut Cv) {
-    let t = triangle(c);
-    c.outline(&t);
-    let (_, r) = centre(c);
-    let corner = c.not_is("SubType", "Common point");
-    c.hidden_when(&corner, |c| c.line(&[t[1], (t[1].0, t[1].1 - r * 0.5)]));
-    let side = c.not_is("SubType", "Midpoint");
-    let mid = ((t[1].0 + t[2].0) / 2.0, t[1].1);
-    c.hidden_when(&side, |c| c.line(&[mid, (mid.0, mid.1 - r * 0.5)]));
+    super::super::ground::open_delta(c);
 }
 
 pub(in crate::stencil) fn m_3_phase_delta_3(c: &mut Cv) {

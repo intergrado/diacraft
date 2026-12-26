@@ -111,7 +111,7 @@ macro_rules! sheet_methods {
 }
 
 /// A shape: its `ID`, ties to a master, cells and members.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct ShapeBuilder {
     shape: Shape,
     sheet: Sheet,

@@ -3,8 +3,8 @@
 //! lines 1.2 to the line; the markup of the shape says neither, and alone it has LibreOffice draw the words left and at a single line (measured in
 //! headless 26.8.3.1: a plain rectangle's "Hello", and a Class's keyword line, `«Interface»`). So a new package says the root's two on its default
 //! graphic style, which LibreOffice applies to the text of every shape and which the reader makes the root from, so DiaCraft reads the same root
-//! back. The size of a run is not said there: LibreOffice takes none from the default graphic style, and a text property on it makes the reader build
-//! the root's `Character` row from that property alone.
+//! back. The colour of the letters is said there too, as LibreOffice draws letters that no style colours white on a dark shape. The size of a run is not said there: LibreOffice takes none from the default
+//! graphic style.
 
 use diacraft_container::xml::El;
 use diacraft_doc::{CellAddr, Document, Lookup, RowKey};
@@ -48,7 +48,8 @@ fn a_new_odg_says_the_roots_alignment_and_line_spacing_on_its_default_graphic_st
     assert_eq!(said["checked"]["classes"], json!([]), "{said}");
     let styles = part_of(&dir.read("root.odg"), "styles.xml");
     let paragraph = default_graphic_properties(&styles, "style:paragraph-properties").expect("a default graphic style with paragraph properties");
-    assert!(default_graphic_properties(&styles, "style:text-properties").is_none(), "no run size is said on the default graphic style: {styles}");
+    let text = default_graphic_properties(&styles, "style:text-properties").expect("the colour of letters that name none");
+    assert_eq!(text, [("fo:color".to_owned(), "#000000".to_owned())], "no run size is said on the default graphic style: {styles}");
     let value = |attrs: &[(String, String)], name: &str| attrs.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone());
     assert_eq!(value(&paragraph, "fo:text-align").as_deref(), Some("center"), "the root centres a paragraph");
     assert_eq!(value(&paragraph, "fo:line-height").as_deref(), Some("120%"), "the root spaces the lines 1.2 to the line");
@@ -56,7 +57,7 @@ fn a_new_odg_says_the_roots_alignment_and_line_spacing_on_its_default_graphic_st
     let mut back = diacraft_engine::Session::new();
     run(&mut back, "file.open", json!({ "path": path }));
     let (had, now) = (crate::draw::shapes::edit::doc(&s), crate::draw::shapes::edit::doc(&back));
-    for (section, name) in [("Paragraph", "HorzAlign"), ("Paragraph", "SpLine")] {
+    for (section, name) in [("Paragraph", "HorzAlign"), ("Paragraph", "SpLine"), ("Character", "Color"), ("Character", "Size")] {
         let (was, is) = (root_cell(had, section, name), root_cell(now, section, name));
         assert!(was.is_some() && is.is_some_and(|v| (v - was.unwrap_or(f64::NAN)).abs() < 1e-9), "{section}.{name}: {was:?} read back as {is:?}");
     }

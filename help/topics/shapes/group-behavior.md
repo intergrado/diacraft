@@ -2,7 +2,7 @@
 id: group-behavior
 title: Change a group's members and behavior
 summary: Add a shape to a group, take one out or delete a part of it, and set with Behavior what a click on a group picks and whether it takes dropped shapes.
-keywords: group, add to group, remove from group, member, take out of a group, delete a part, ungroup, behavior, group behavior, select, group first, members first, accept dropped shapes, add shape to groups on drop, snap to member shapes, edit text of group, resize, non-printing, handles, alignment box, developer, arrange
+keywords: group, fill a group, color a group, colour a group, add to group, remove from group, member, take out of a group, delete a part, ungroup, behavior, group behavior, select, group first, members first, accept dropped shapes, add shape to groups on drop, snap to member shapes, edit text of group, resize, non-printing, handles, alignment box, developer, arrange
 site: no
 ---
 A group keeps its shapes together. You can add a shape to a group or take one out without ungrouping it. The **Behavior** dialog sets how a shape, and above all a group, acts when you click it, drag it, drop another shape on it and snap to it.
@@ -16,7 +16,7 @@ The [Group](ctl:ObjectsGroupMenu) menu on Home, Arrange holds the rows below. Th
 
 Each shape stays where it is. It becomes a part of the group, in front of the other parts, and the group's box grows to hold it.
 
-When more than one group is selected, the first group you selected takes all the others, and they keep their own parts. The row is greyed unless a group is selected with at least one other shape.
+When more than one group is selected, the first group you selected takes all the others, and they keep their own parts. The row is grayed unless a group is selected with at least one other shape.
 
 ## Take a shape out of a group {#remove}
 
@@ -44,6 +44,12 @@ The rest of the group stays where it is. You can also delete a part that a stenc
 
 A part that a stencil shape came with is not copied or cut by itself. Select the whole shape instead.
 
+## Color a group {#colour}
+
+A fill, a line or a shadow that you give a group goes to its parts. A group that draws something itself takes it too: the front of a cube, or a box that holds shapes.
+
+The top and the side of a cube stay a little lighter and darker than its front. A part that you select by itself takes the color alone.
+
 ## The Behavior dialog {#dialog}
 
 1. Turn on the Developer tab in the Options dialog, if it is not shown.
@@ -53,17 +59,17 @@ A part that a stencil shape came with is not copied or cut by itself. Select the
 
 The boxes are written in one step, so one undo takes them all back. **Cancel** or [Esc](key:Escape) changes nothing. A box that you did not change leaves each shape as it is. Every box is a cell of the shape, so the ShapeSheet shows the same values.
 
-With several shapes selected, a box shows a dash if the shapes differ, and a press ticks it for all of them. A box that fits none of the shapes is greyed, and its tip says what it is for. A box that fits some of them is written to those shapes only.
+With several shapes selected, a box shows a dash if the shapes differ, and a press ticks it for all of them. A box that fits none of the shapes is grayed, and its tip says what it is for. A box that fits some of them is written to those shapes only.
 
-The **Double-Click** tab is greyed: not available yet.
+The **Double-Click** tab is grayed: not available yet.
 
 ## The boxes {#boxes}
 
 | Group of boxes | Box | What it does |
 |---|---|---|
-| Interaction style | Line, Box | Shows what the shape is. DiaCraft does not turn one into the other. |
+| Interaction style | Line (1-dimensional), Box (2-dimensional) | Shows what the shape is. DiaCraft does not turn one into the other. |
 | Selection highlighting | Show shape handles, Show control handles, Show alignment box | Which handles and which line a selected shape shows |
-| Resize behavior | Use group's setting, Reposition only, Scale with group | How a shape follows the resizing of its group |
+| Resize behavior | Use group's setting, Reposition only, Scale with group | How a shape follows the resizing of its group (see [Resizing a group](#resize)) |
 | Connector splitting | Connector can be split by shapes, Shape can split connectors | Whether a shape dropped on a connector cuts it in two |
 | Miscellaneous | Non-printing shape | Leaves the shape out of a printout |
 | Miscellaneous | Add shape to groups on drop | The shape joins a group that takes drops when you let it go over the group |
@@ -72,6 +78,20 @@ The **Double-Click** tab is greyed: not available yet.
 | Group behavior | Edit text of group | Typing on the group goes to its own text, not to a member |
 | Group behavior | Snap to member shapes | The members are targets for snap and glue, so a connector can join a member's point |
 | Group behavior | Accept dropped shapes | The group takes the shapes you let go over it |
+
+## Resizing a group {#resize}
+
+When you size a group by its handles, or type a size for it, its parts follow. The **Resize behavior** of each part says how.
+
+- **Scale with group**: the part gets bigger or smaller with the group.
+- **Reposition only**: the part moves with the group and keeps its size. The group still comes to the size you asked for, so the part may stick out over its edge or stop short of it.
+- **Use group's setting**: the part gets bigger or smaller with the group, as with **Scale with group**.
+
+A connector or a line always follows by its two ends. A part whose size is held by a formula follows the formula.
+
+When you group shapes, DiaCraft writes such formulas for them. Choose **Reposition only** for one, and DiaCraft turns its size formulas into plain numbers.
+
+A part that you drag, move with the arrow keys or size by its handles goes on following the group from its new place and size. A number that you type for one part in **Size & Position** stays as you typed it: a part with a typed width keeps that width when you resize the group.
 
 ## Drop a shape into a group {#drop}
 

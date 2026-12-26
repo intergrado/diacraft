@@ -37,10 +37,13 @@ impl HeldMemory {
     /// `nativefile::open::READ_BUDGET`), a `.diacraft` save's is `diacraft_native::MAX_MEMORY`, and the number a person is told is the one that was held against.
     pub fn words_of(&self, budget: u64) -> String {
         format!(
-            "the open drawing and its file hold {} bytes, the open stencils {} and the rest of the process {} of the {budget} bytes that reading a file may use at once: close a stencil, or the drawing, and open this file again",
-            self.drawing,
-            self.stencils,
-            self.elsewhere(),
+            crate::said!(
+                "the open drawing and its file hold {drawing} bytes, the open stencils {stencils} and the rest of the process {rest} of the {budget} bytes that reading a file may use at once: close a stencil, or the drawing, and open this file again"
+            ),
+            drawing = self.drawing,
+            stencils = self.stencils,
+            rest = self.elsewhere(),
+            budget = &budget
         )
     }
 }

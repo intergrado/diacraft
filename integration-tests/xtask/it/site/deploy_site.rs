@@ -155,12 +155,13 @@ fn the_website_is_deployed_by_hand_from_main_only_by_a_workflow_that_reads_the_r
     let lines = live(BY_HAND);
     // The one trigger is a run by hand.
     let on = lines.iter().position(|l| l == "on:").expect("an `on:` block");
-    let triggers: Vec<&str> = lines[on + 1..].iter().take_while(|l| l.starts_with("  ")).map(|l| l.trim()).collect();
+    let triggers: Vec<&str> =
+        lines[on + 1..].iter().take_while(|l| l.starts_with("  ")).filter(|l| !l.starts_with("   ")).map(|l| l.trim()).collect();
     assert_eq!(triggers, ["workflow_dispatch:"], "the workflow starts by hand and in no other way");
     // The token of the workflow, and of each job, can read the repository and nothing more.
     let text = lines.join("\n");
     assert!(text.contains("\npermissions:\n  contents: read\n"), "the workflow's permissions are contents: read");
-    for name in ["site", "deploy"] {
+    for name in ["source", "stencils", "site", "deploy"] {
         let header = header(BY_HAND, name);
         assert!(header.contains("permissions:\n      contents: read"), "{name}: {header}");
         assert!(!header.contains("write"), "{name}: {header}");
@@ -173,7 +174,90 @@ fn the_website_is_deployed_by_hand_from_main_only_by_a_workflow_that_reads_the_r
     let script = first.1.split("run: |").nth(1).expect("the step is a script");
     assert!(!script.contains("${{"), "the ref is read through the environment, and not written into the text of the script: {script}");
     assert_eq!(value(&header(BY_HAND, "deploy"), "if"), "github.ref == 'refs/heads/main'");
-    assert_eq!(value(&header(BY_HAND, "deploy"), "needs"), "[site]", "nothing is deployed unless the build passed");
+    assert_eq!(value(&header(BY_HAND, "deploy"), "needs"), "[source, site]", "nothing is deployed unless the build passed");
+}
+
+/// The deploy by hand can name the version: the input `tag` is checked by the first job, before anything uses it, and reaches a script by `env:` only.
+#[test]
+fn the_tag_to_deploy_is_an_optional_input_that_the_first_job_checks_and_that_reaches_a_script_by_env_only() {
+    let text = live(BY_HAND).join("\n");
+    assert!(text.contains("  workflow_dispatch:\n    inputs:\n      tag:\n"), "the workflow has one input, `tag`");
+    let input =
+        text.split("      tag:\n").nth(1).unwrap_or_default().lines().take_while(|l| l.starts_with("        ")).collect::<Vec<_>>().join("\n");
+    assert_eq!(value(&input, "type"), "string");
+    assert_eq!(value(&input, "required"), "false");
+    assert_eq!(value(&input, "default"), "", "an empty tag is main's head");
+
+    // The jobs, the check first: no other job can start before it, since each needs it.
+    let jobs: Vec<&str> = text
+        .split("\njobs:\n")
+        .nth(1)
+        .unwrap_or_else(|| panic!("{BY_HAND}: no jobs"))
+        .lines()
+        .filter(|l| l.starts_with("  ") && !l.starts_with("   ") && l.ends_with(':'))
+        .map(|l| l.trim().trim_end_matches(':'))
+        .collect();
+    assert_eq!(jobs, ["source", "stencils", "site", "deploy"]);
+    let names: Vec<String> = steps(BY_HAND, "source").into_iter().map(|(n, _)| n).collect();
+    assert!(names.len() == 3 && names[0] == "Stop unless this is main" && names[2] == "Choose the commit to build", "{names:?}");
+    let checkout = &steps(BY_HAND, "source")[1].1;
+    assert!(checkout.contains("uses: actions/checkout@") && value(checkout, "fetch-depth") == "0", "the tags and main's whole history: {checkout}");
+    let choose = step(BY_HAND, "source", "Choose the commit to build");
+    assert_eq!(value(&choose, "id"), "source");
+    assert_eq!(value(&choose, "TAG"), "${{ inputs.tag }}");
+    assert_eq!(value(&choose, "run"), "bash packaging/deploy-site-source.sh");
+    let source = header(BY_HAND, "source");
+    let outputs = source.split("\n    outputs:\n").nth(1).unwrap_or_else(|| panic!("the source job has outputs: {source}"));
+    for output in ["commit", "name", "year"] {
+        assert_eq!(value(outputs, output), format!("${{{{ steps.source.outputs.{output} }}}}"), "{output}");
+    }
+
+    // The input is named once, in that `env:`, and no script of the workflow has an expression written into it.
+    let named: Vec<&str> = text.lines().filter(|l| l.contains("inputs.") || l.contains("event.inputs")).map(str::trim).collect();
+    assert_eq!(named, ["TAG: ${{ inputs.tag }}"], "the input is read in one place");
+    for job_name in jobs {
+        for (name, text) in steps(BY_HAND, job_name) {
+            let script = text.split("run:").nth(1).unwrap_or_default();
+            assert!(!script.contains("${{"), "{job_name}/{name}: an expression is written into the text of a script: {script}");
+        }
+    }
+}
+
+/// The later jobs take the commit the first job checked, and not the input: they build it, named as the release workflow names a build, and say the deploy is of it. The lock of
+/// wrangler comes from main.
+#[test]
+fn the_later_jobs_build_and_deploy_the_commit_the_first_job_checked_and_wrangler_comes_from_mains_checkout() {
+    for (job_name, needs) in [("stencils", "[source]"), ("site", "[source, stencils]"), ("deploy", "[source, site]")] {
+        assert_eq!(value(&header(BY_HAND, job_name), "needs"), needs, "{job_name}");
+    }
+    for job_name in ["stencils", "site"] {
+        let checkout = steps(BY_HAND, job_name)
+            .into_iter()
+            .find(|(n, _)| n.starts_with("uses: actions/checkout@"))
+            .unwrap_or_else(|| panic!("{job_name}: no checkout of the repository"))
+            .1;
+        assert!(checkout.contains("ref: ${{ needs.source.outputs.commit }}"), "{job_name}: {checkout}");
+    }
+    let site = header(BY_HAND, "site");
+    assert_eq!(value(&site, "DIACRAFT_BUILD_GIT"), "${{ needs.source.outputs.name }}", "as release.yml names a build: the About names the version");
+    assert_eq!(value(&site, "DIACRAFT_BUILD_YEAR"), "${{ needs.source.outputs.year }}");
+    assert!(!job(BY_HAND, "site").contains("GITHUB_SHA"), "the site job does not build main's head when a tag is given");
+    let locks = step(BY_HAND, "deploy", "Check out the repository, which holds the lock of wrangler");
+    assert!(!locks.contains("ref:"), "the lock of wrangler is main's: {locks}");
+    assert_eq!(value(&header(BY_HAND, "deploy"), "COMMIT"), "${{ needs.source.outputs.commit }}");
+}
+
+/// The pictures of the stencils' shapes are drawn into the folder of the stencil files in both workflows' `stencils` job, where `site --web` looks.
+#[test]
+fn both_workflows_draw_the_pictures_of_the_stencils_beside_the_stencil_files() {
+    for workflow in [BY_HAND, RELEASE] {
+        let drawn = steps(workflow, "stencils");
+        let names: Vec<&str> = drawn.iter().map(|(name, _)| name.as_str()).collect();
+        let at = |wanted: &str| names.iter().position(|name| *name == wanted).unwrap_or_else(|| panic!("{workflow}: no step `{wanted}`: {names:?}"));
+        let (written, pictured) = (at("Write the stencil files"), at("Draw the pictures of the stencils for the website"));
+        assert!(written < pictured && pictured < at("Keep the stencil files as an artifact"), "{workflow}: {names:?}");
+        assert_eq!(value(&drawn[pictured].1, "run"), "cargo xtask stencils --sheets stencil-files/sheets", "{workflow}");
+    }
 }
 
 /// The build is the release workflow's `site` job: the same commands, from one script for the tools, with the same versions and checksums; and it makes no download.
@@ -239,7 +323,7 @@ fn it_deploys_with_the_pinned_wrangler_to_the_two_projects_and_only_the_two_depl
     ] {
         let run = value(&step(BY_HAND, "deploy", name), "run");
         assert!(run.starts_with(&format!("wrangler pages deploy {folder} --project-name {project} --branch main ")), "{name}: {run}");
-        assert!(run.contains("--commit-hash \"$GITHUB_SHA\"") && run.contains("--commit-dirty=false"), "{name}: {run}");
+        assert!(run.contains("--commit-hash \"$COMMIT\"") && run.contains("--commit-dirty=false"), "{name}: {run}");
         let release = value(&step(RELEASE, "deploy", name), "run");
         assert!(
             release.starts_with(&format!("wrangler pages deploy {folder} --project-name {project} --branch main ")),
@@ -326,7 +410,7 @@ fn sha256(path: &std::path::Path) -> String {
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn say(out: &std::process::Output) -> String {
+pub(crate) fn say(out: &std::process::Output) -> String {
     format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr))
 }
 

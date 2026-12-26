@@ -1,4 +1,4 @@
-//! What a drop asks of the shapes of a page, kept chunk by chunk: the highest `ID` and the count of the shapes (the new shape's `ID` and the page's
+//! What a drop asks of the shapes of a page, kept chunk by chunk: the highest `ID` that counts and the count of the shapes (the new shape's `ID` and the page's
 //! limit), where a shape is, whether a shape may be a container it falls into, and whether a name is taken (`names.rs`). Without it each
 //! question is a walk of the whole list, and a drop costs more on every shape the page holds.
 //!
@@ -8,12 +8,14 @@
 //! and enters it ([`InUse`]) for the time of an edit, and for the questions it asks of a page outside one (`Session::id_floor`,
 //! `Session::page_stats`); a call with no index in use reads the whole list.
 
+mod boxes;
 mod charge;
 mod entry;
 mod facts;
 mod in_use;
 mod kept_page_index;
 
+use boxes::Boxes;
 use charge::Charge;
 use entry::Entry;
 use facts::Facts;
@@ -27,6 +29,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use diacraft_doc::{CHUNK, Document, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE, Owner, Shape, ShapeList, ShapeRef, Sheet};
 
+use crate::draw::counted_ids::{counted, counted_highest};
+use crate::draw::page_fit::Span;
 use crate::memory::Hold;
 
 /// The fewest entries at which the entries of chunks that are gone are looked for.
@@ -53,6 +57,8 @@ thread_local! {
 #[derive(Debug)]
 pub(crate) struct PageIndex {
     chunks: HashMap<usize, Entry>,
+    /// What holds the sheets of a page with Auto Size on.
+    boxes: Boxes,
     /// An index kept between questions publishes as each chunk is added. A temporary index has no hold.
     charge: Option<Charge>,
     /// The entries at which those of chunks that are gone are looked for next.
@@ -61,7 +67,7 @@ pub(crate) struct PageIndex {
 
 impl PageIndex {
     fn kept() -> Self {
-        Self { charge: Some(Charge { hold: Hold::new(0), entries: 0, table: 0 }), ..Self::default() }
+        Self { charge: Some(Charge { hold: Hold::new(0), entries: 0, table: 0 }), boxes: Boxes::kept(), ..Self::default() }
     }
 
     /// The facts of the `at`-th chunk of `list`, read if they are not kept for that depth. `depth` is how deep the list is: the shapes of a list at [`MAX_SHAPE_DEPTH`] are not looked into.
@@ -78,10 +84,13 @@ impl PageIndex {
         let mut facts = Facts {
             lowest: u32::MAX,
             highest: 0,
+            highest_at: 0,
+            counted: 0,
             count: 0,
             ties_or_type: false,
             typed_inside: false,
             ends: false,
+            owned: false,
             masters: Box::default(),
             levels: 1,
             cut: false,
@@ -92,18 +101,21 @@ impl PageIndex {
         let mut names = Vec::new();
         let mut named_inside = Vec::new();
         let first = at.saturating_mul(CHUNK);
-        for place in first..first.saturating_add(chunk.len()) {
-            let Some(shape) = list.get(place) else { break };
+        for step in 0..chunk.len() {
+            let Some(shape) = list.get(first.saturating_add(step)) else { break };
+            let below = facts.highest;
             // A deleted-member marker is no shape: its `ID` keeps none from a new shape, and it is not counted.
             if !shape.del {
                 facts.lowest = facts.lowest.min(shape.id);
                 facts.highest = facts.highest.max(shape.id);
+                facts.counted = facts.counted.max(counted(shape.id));
                 facts.count = facts.count.saturating_add(1);
             }
             let typed = declares_a_structure(&shape.sheet);
             facts.typed_inside |= typed;
             facts.ties_or_type |= typed || shape.sheet.cell("Relationships").is_some();
             facts.ends |= shape.sheet.cell("BeginX").is_some();
+            facts.owned |= names_an_owner(&shape.sheet);
             masters.extend(shape.master);
             // A deleted member of a master (`Del`) is no shape of the page, and its name holds nothing.
             if !shape.del {
@@ -112,18 +124,16 @@ impl PageIndex {
             if depth < MAX_SHAPE_DEPTH {
                 for inner in 0..shape.children.chunk_count() {
                     let Some(inside) = self.facts(&shape.children, inner, depth + 1) else { break };
-                    facts.lowest = facts.lowest.min(inside.lowest);
-                    facts.highest = facts.highest.max(inside.highest);
-                    facts.count = facts.count.saturating_add(inside.count);
-                    facts.typed_inside |= inside.typed_inside;
-                    facts.levels = facts.levels.max(inside.levels.saturating_add(1));
-                    facts.cut |= inside.cut;
+                    facts.add_inside(&inside);
                     if inside.names_something() && !shape.del {
                         named_inside.push(inside);
                     }
                 }
             } else {
                 facts.cut |= !shape.children.is_empty();
+            }
+            if facts.highest > below {
+                facts.highest_at = step;
             }
         }
         facts.masters = masters.into_iter().collect();
@@ -152,11 +162,12 @@ impl PageIndex {
         self.look_at = self.chunks.len().saturating_mul(2).max(LOOK_AT);
     }
 
-    /// The highest `ID` among the shapes of `list` and those inside them (0 for none), and how many there are.
+    /// The highest `ID` among the shapes of `list` and those inside them, as [`counted_highest`] answers it, and how many there are.
     pub(crate) fn stats(&mut self, list: &ShapeList) -> (u32, usize) {
-        (0..list.chunk_count())
+        let (highest, count) = (0..list.chunk_count())
             .filter_map(|at| self.facts(list, at, 1))
-            .fold((0, 0), |(highest, count), f| (highest.max(f.highest), count.saturating_add(f.count)))
+            .fold((0, 0), |(highest, count), f| (f.counted.max(highest), f.count.saturating_add(count)));
+        (counted_highest([highest]), count)
     }
 
     /// The path of the first shape of `list` (document order, a group before its members) with the `ID` `id`, as `Document::find_shape` gives it.
@@ -164,6 +175,8 @@ impl PageIndex {
         self.find_at(list, id, 1)
     }
 
+    /// [`PageIndex::find`] for a list that is `depth` deep. A chunk is read up to the shape, but for the highest `ID` of the chunk, which the facts say the place of: it is the shape that an edit has just
+    /// made, and each step of the edit asks for it.
     fn find_at(&mut self, list: &ShapeList, id: u32, depth: usize) -> Option<Vec<u32>> {
         for at in 0..list.chunk_count() {
             let facts = self.facts(list, at, depth)?;
@@ -171,7 +184,8 @@ impl PageIndex {
                 continue;
             }
             let first = at.saturating_mul(CHUNK);
-            for place in first..first.saturating_add(CHUNK) {
+            let from = if id == facts.highest { facts.highest_at } else { 0 };
+            for place in first.saturating_add(from)..first.saturating_add(CHUNK) {
                 let Some(shape) = list.get(place) else { break };
                 let step = u32::try_from(place).ok()?;
                 if shape.id == id && !shape.del {
@@ -249,11 +263,28 @@ impl PageIndex {
         let p = doc.page(page)?;
         Some((0..p.shapes.chunk_count()).filter(|at| self.facts(&p.shapes, *at, 1).is_none_or(|facts| facts.ends)).collect())
     }
+
+    /// The chunks of `list` that hold a shape which names the timeline or the chart it belongs to ([`names_an_owner`]): what the search for the marks of a timeline reads
+    /// (`solutions/schedule/follow/tied.rs`), so that an edit of a timeline reads none of the page's other shapes. `depth` is how deep the list is, 1 for a page's own.
+    pub(crate) fn chunks_with_owned(&mut self, list: &ShapeList, depth: usize) -> Vec<usize> {
+        (0..list.chunk_count()).filter(|at| self.facts(list, *at, depth).is_none_or(|facts| facts.owned)).collect()
+    }
+
+    /// The box round what holds a sheet in each chunk of `list`, the shapes of a page of `doc` with `units` drawing units to a paper inch; `None` for a chunk whose box
+    /// is not kept, which the caller reads outside the index and gives to [`PageIndex::keep_boxes`].
+    pub(in crate::draw) fn boxes(&mut self, doc: &Document, list: &ShapeList, units: f64) -> Vec<Option<Span>> {
+        self.boxes.of(doc, list, units)
+    }
+
+    /// Keeps the boxes `read`, each with the place of its chunk in `list`.
+    pub(in crate::draw) fn keep_boxes(&mut self, doc: &Document, list: &ShapeList, units: f64, read: &[(usize, Span)]) {
+        self.boxes.keep(doc, list, units, read);
+    }
 }
 
 impl Default for PageIndex {
     fn default() -> Self {
-        Self { chunks: HashMap::new(), charge: None, look_at: LOOK_AT }
+        Self { chunks: HashMap::new(), boxes: Boxes::default(), charge: None, look_at: LOOK_AT }
     }
 }
 
@@ -269,6 +300,15 @@ fn declares_a_structure(sheet: &Sheet) -> bool {
         .iter()
         .filter(|s| s.name.as_str() == "User")
         .any(|s| s.rows.iter().any(|r| r.name.as_deref().is_some_and(|n| n.eq_ignore_ascii_case("msvStructureType"))))
+}
+
+/// Whether `sheet` holds a `User` row of its own that names the timeline a mark stands on or the frame of the Gantt chart a part is of.
+fn names_an_owner(sheet: &Sheet) -> bool {
+    sheet
+        .sections
+        .iter()
+        .filter(|s| s.name.as_str() == "User")
+        .any(|s| s.rows.iter().any(|r| r.name.as_deref().is_some_and(|n| crate::schedule::OWNER_ROWS.contains(&n))))
 }
 
 /// Asks the index of the session that is editing on this thread, or with none an index that lives for the question (which reads the whole list).

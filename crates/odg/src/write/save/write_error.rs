@@ -1,6 +1,7 @@
 //! Why a drawing was not saved.
 
 use super::budget::{items_refusal, past_what_a_save_may_take};
+use super::person::Say;
 use crate::ext::docfile::read_check::WORDS_READER_ITEMS;
 use crate::write::PAST_A_LIMIT;
 use crate::{ErrorKind, OdgError};
@@ -71,6 +72,39 @@ impl WriteError {
         items_refusal(self)
             || matches!(self, WriteError::Limit { what, .. } if what.contains("bytes of memory a save holds") || *what == WORDS_READER_ITEMS)
     }
+
+    /// The kind of this refusal's cause, as a person meets it.
+    pub fn say(&self) -> Say {
+        match self {
+            WriteError::Unsupported(what) | WriteError::UnsupportedOnShape { what, .. } => Say::of(what),
+            WriteError::Limit { .. } => Say::Room,
+            WriteError::Original(_) | WriteError::Package(_) | WriteError::SelfCheck(_) if self.is_too_large() => Say::Room,
+            WriteError::Original(_) | WriteError::Package(_) | WriteError::SelfCheck(_) => Say::Own,
+            WriteError::Mismatch(_) | WriteError::Thumbnail(_) => Say::Own,
+            WriteError::MediaType(_) => Say::Kind,
+            WriteError::Carried { .. } => Say::Kept,
+            WriteError::Group { .. } => Say::Group,
+            WriteError::FlatGroup { .. } => Say::Flat,
+        }
+    }
+
+    /// What a person is told of this refusal: the words of its kind, and for a refusal on a shape which shape it is and, where one cell is the cause, which
+    /// cell. For a change of the whole drawing that a flat file has no place for, what was changed ([`Say::changed_in_a_flat_file`]). No full stop at the end. The technical sentence is what
+    /// [`fmt::Display`] writes, for a log.
+    pub fn for_a_person(&self) -> String {
+        let words = self.say().words();
+        if let WriteError::Unsupported(what) = self
+            && let Some(name) = Say::changed_in_a_flat_file(what)
+        {
+            return format!("{words}. What changed belongs to the whole drawing ({name})");
+        }
+        let WriteError::UnsupportedOnShape { page, shape, cell, .. } = self else { return words.to_owned() };
+        let said = format!("{words}. It is shape {shape} on page {}", page.saturating_add(1));
+        match cell {
+            Some(cell) => format!("{said}. The cell is {cell}"),
+            None => said,
+        }
+    }
 }
 
 impl fmt::Display for WriteError {
@@ -78,39 +112,54 @@ impl fmt::Display for WriteError {
         match self {
             WriteError::Original(e) => write!(f, "the file this drawing was opened from cannot be read again: {e}"),
             WriteError::Package(e) => write!(f, "the file cannot be made: {e}"),
-            WriteError::Unsupported(what) => write!(f, "saving does not yet write this change: {what}"),
+            WriteError::Unsupported(what) => write!(f, "saving does not yet write this change: {why}", why = what),
             WriteError::UnsupportedOnShape { what, page, shape, cell } => {
-                write!(f, "saving does not yet write this change: {what}; it is shape {shape} on page {}", page.saturating_add(1))?;
+                write!(
+                    f,
+                    "saving does not yet write this change: {why}; it is shape {shape} on page {page}",
+                    why = what,
+                    page = page.saturating_add(1)
+                )?;
                 cell.as_deref().map_or(Ok(()), |cell| write!(f, ", cell {cell}"))
             }
-            WriteError::Mismatch(what) => write!(f, "the file on record is not the one this drawing was opened from: {what}"),
+            WriteError::Mismatch(what) => write!(f, "the file on record is not the one this drawing was opened from: {why}", why = what),
             WriteError::Limit { what, max } => write!(f, "{PAST_A_LIMIT}: more than {max} {what}"),
             WriteError::Thumbnail(what) => write!(f, "{what}"),
             WriteError::SelfCheck(why) => write!(f, "the file just made does not read back, so it was not kept: {why}"),
-            WriteError::MediaType(what) => write!(f, "the file cannot be saved as the other kind of document: {what}"),
+            WriteError::MediaType(what) => write!(f, "the file cannot be saved as the other kind of document: {why}", why = what),
             WriteError::Carried { part, why } if part.is_empty() => write!(f, "the file cannot carry the drawing's other data: {why}"),
             WriteError::Carried { part, why } => write!(f, "the file cannot carry the part \"{part}\": {why}"),
             WriteError::Group { page, page_nth, nth, why } => {
-                let page_place = if *page_nth > 1 { format!(" (the page numbered {page_nth} of that name)") } else { String::new() };
-                write!(
-                    f,
-                    "saving does not yet write this change: {why}; it is the group with no name numbered {nth} on the page \"{page}\"{page_place}"
-                )
+                if *page_nth > 1 {
+                    write!(
+                        f,
+                        "saving does not yet write this change: {why}; it is the group with no name numbered {nth} on the page \"{page}\" (the page numbered {page_nth} of that name)"
+                    )
+                } else {
+                    write!(f, "saving does not yet write this change: {why}; it is the group with no name numbered {nth} on the page \"{page}\"")
+                }
             }
             WriteError::FlatGroup { page, page_nth, name, nth } => {
                 // The names are the file's: cut, and escaped, so that the sentence stays whole and no control character reaches a log or a dialog.
                 let shown = |text: &str| crate::error::shown_escaped(text).escape_debug().to_string();
-                let page_place = if *page_nth > 1 { format!(" (the page numbered {page_nth} of that name)") } else { String::new() };
                 let group = match (name.is_empty(), *nth > 1) {
                     (true, _) => format!("the group with no name numbered {nth}"),
                     (false, false) => format!("the group \"{}\"", shown(name)),
                     (false, true) => format!("the group \"{}\" numbered {nth} of that name", shown(name)),
                 };
-                write!(
-                    f,
-                    "{group} on the page \"{}\"{page_place} has data of its own, and a flat file keeps none of it: put the data on a shape beside the group, or save the drawing as a .diacraft file, which holds it",
-                    shown(page)
-                )
+                if *page_nth > 1 {
+                    write!(
+                        f,
+                        "{group} on the page \"{}\" (the page numbered {page_nth} of that name) has data of its own, and a flat file keeps none of it: put the data on a shape beside the group, or save the drawing as a .diacraft file, which holds it",
+                        shown(page)
+                    )
+                } else {
+                    write!(
+                        f,
+                        "{group} on the page \"{}\" has data of its own, and a flat file keeps none of it: put the data on a shape beside the group, or save the drawing as a .diacraft file, which holds it",
+                        shown(page)
+                    )
+                }
             }
         }
     }

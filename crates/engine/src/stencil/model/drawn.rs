@@ -2,7 +2,8 @@
 //!
 //! The rule is `docs/commands/draw.md` ours; no specification gives the cells of a shape a tool draws: a drawn shape is a shape with no
 //! master, as a text box is (`text_box.rs` says why), holding its own cells; a path of one open segment of the Line, Arc, Pencil or Freeform tool is
-//! a 1-D shape ([`drawn_line_shape`], `draw/pen/oned.rs`), and every other one has a box ([`drawn_shape`]). Its cells follow
+//! a 1-D shape ([`drawn_line_shape`], `draw/pen/oned.rs`), and every other one has a box ([`drawn_shape`]). No drawn shape holds a
+//! connection point of its own, so a connector added to one glues to the whole of it. Its cells follow
 //! linked to the root style, as the shapes of files are and
 //! (a closed shape takes the default fill; an open one has line only).
 
@@ -10,17 +11,15 @@ use std::sync::Arc;
 
 use diacraft_doc::{Cell, Links, Section, Shape, ShapeType, Sheet};
 
-use crate::stencil::{length, length_formula, plain, put, text_box};
+use crate::stencil::{length, length_formula, plain, put};
 
-/// The frame of a drawn shape and what it holds besides its path.
+/// The frame of a drawn shape: the box round its path.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct DrawnFrame {
     /// The middle of the box on the page.
     pub pin: (f64, f64),
     pub width: f64,
     pub height: f64,
-    /// Whether the shape has the four middles of its sides as connection points.
-    pub sides: bool,
 }
 
 /// What every drawn shape is linked to: the root style, and no cell of fill or line of its own.
@@ -56,8 +55,5 @@ pub(crate) fn drawn_shape(id: u32, frame: &DrawnFrame, path: Section) -> Shape {
         put(cells, name, cell);
     }
     sheet.sections.push(Arc::new(path));
-    if frame.sides {
-        sheet.sections.push(Arc::new(text_box::sides("text_box", "Text Box", width, height)));
-    }
     Shape { kind: ShapeType::Shape, sheet: Arc::new(sheet), ..Shape::new(id) }
 }

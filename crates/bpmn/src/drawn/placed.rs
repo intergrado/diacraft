@@ -3,13 +3,13 @@
 mod enclosure;
 mod plan;
 
-use super::Shown;
+use super::{Shown, open};
 use crate::error::Error;
 use crate::geometry::Scale;
 use crate::limits::MAX_PAGES;
 use crate::model::{Page, Place};
 use crate::notes::class;
-use crate::raw::{Owner, RawShape};
+use crate::raw::{Owner, RawShape, Source};
 use crate::resolve::{Model, Thing};
 
 use enclosure::Enclosure;
@@ -30,12 +30,21 @@ pub(super) fn pages(model: &mut Model<'_>, shown: &mut Shown) -> Result<Vec<Page
             shown.things.extend(dropped);
             continue;
         }
-        pages.push(Plan::new(diagram, &diagrams, model).page(shown)?);
+        // What a page has of the notes is no detail of what it stands for.
+        let documentation = model.plane_documentation(diagram, shown);
+        let mut page = match diagram.source {
+            Source::Open => open::page(model, shown, Some(diagram))?,
+            Source::Written(_) | Source::Worked(_) => Plan::new(diagram, &diagrams, model).page(shown)?,
+        };
+        page.documentation = documentation;
+        page.plane_element = model.plane_element(diagram);
+        page.processes = model.processes_shown(diagram);
+        pages.push(page);
     }
     Ok(pages)
 }
 
-fn thing(owner: Option<Owner>) -> Option<Thing> {
+pub(super) fn thing(owner: Option<Owner>) -> Option<Thing> {
     Some(match owner? {
         Owner::Node(at) => Thing::Node(at),
         Owner::Flow(at) => Thing::Flow(at),

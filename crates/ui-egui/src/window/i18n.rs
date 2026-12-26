@@ -6,11 +6,15 @@
 //! (`options_dialog/language.rs`).
 
 mod fetched;
+mod months;
+mod pieces;
 
 use diacraft_i18n::limits::MAX_TAG_BYTES;
 use diacraft_i18n::{AUTO, Catalogs, DEFAULT_SETTING, Lang, catalogs, context_text, current, set_language};
 
 use crate::app::DiacraftApp;
+pub(crate) use months::{MONTHS, month_and_year, month_name};
+pub(crate) use pieces::around;
 
 /// The context of the ribbon's rows in a catalog.
 pub(crate) const RIBBON: &str = "ribbon";
@@ -48,6 +52,8 @@ pub(crate) struct LanguageState {
     now: Option<Lang>,
     /// The languages whose fetched catalog could not be had.
     unfetched: Vec<&'static str>,
+    /// The Japanese and Chinese faces of the window, in the order of the language.
+    pub(crate) han: crate::window::fonts::HanFaces,
 }
 
 impl RegionalFormat {
@@ -116,6 +122,8 @@ impl DiacraftApp {
             let choice = self.language_choice().to_owned();
             self.ui.language.now = Some(language_for(catalogs(), &choice, &self.ui.language.system));
             self.ui.language.seen = Some(choice);
+            // A tile shows the letters a drop of its shape writes, in the language the drop is made in.
+            self.ui.stencils.figures.clear();
         }
     }
 

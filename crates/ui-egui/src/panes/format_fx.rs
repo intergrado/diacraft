@@ -8,14 +8,21 @@
 //! undo step (`DiacraftApp::live_send`), and a number field sends on Enter (`fields.rs`). The pattern swatches are our own artwork, and the
 //! lists' words are ours where says the lists are not described.
 
+mod colour_words;
 mod controls;
 mod gradient;
+mod swatches;
+mod words;
 
+pub(in crate::panes) use colour_words::ColourBox;
 pub(in crate::panes) use controls::ChoiceList;
 use controls::{PercentSlider, TransparencyRow};
+use swatches::{paint_bar, paint_pattern};
+use words::{ARROW_SIZES, CAPS, COMPOUNDS, DIRECTIONS, KINDS, PATTERNS, PRESET_NAMES, RADIAL_ORIGINS};
 
 use diacraft_engine::formatting::{GradientLook, GradientTarget, SHADOW_PRESETS};
-use egui::{CornerRadius, Mesh, Painter, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+use diacraft_i18n::{filled, nc_, tc, tl};
+use egui::{CornerRadius, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
@@ -29,112 +36,22 @@ use crate::ribbon::palette::{WIDTH as PALETTE_WIDTH, colour_menu};
 use crate::ribbon::pickers;
 use crate::ribbon::spec::{self, Caption, Ctl, Palette};
 use crate::stencils::{Kind as StencilKind, MasterInfo, PatternUse};
+use crate::window::i18n::{ribbon_label, ribbon_label_in};
 use crate::window::theme::{self, Tokens, size};
 use crate::window::widgets::{self, paint_button_bg};
-
-/// The patterns of the fill the pane offers, in order: the number of `FillPattern` and a name in our words (gives only the kind of each).
-pub(crate) const PATTERNS: [(u8, &str); 23] = [
-    (2, "Diagonal lines, rising"),
-    (3, "Grid"),
-    (4, "Diagonal lattice"),
-    (5, "Diagonal lines, falling"),
-    (6, "Horizontal lines"),
-    (7, "Vertical lines"),
-    (8, "Dense speckle"),
-    (9, "Speckle"),
-    (10, "Medium speckle"),
-    (11, "Light speckle"),
-    (12, "Sparse dots"),
-    (13, "Heavy horizontal bars"),
-    (14, "Heavy vertical bars"),
-    (15, "Heavy diagonals, falling"),
-    (16, "Heavy diagonals, rising"),
-    (17, "Small checks"),
-    (18, "Dense lattice"),
-    (19, "Thin horizontal lines"),
-    (20, "Thin vertical lines"),
-    (21, "Thin diagonals, falling"),
-    (22, "Thin diagonals, rising"),
-    (23, "Fine grid"),
-    (24, "Fine lattice"),
-];
-
-/// The cap words of `shape.format` and what the pane calls them.
-const CAPS: [(&str, &str); 3] = [("round", "Round"), ("flat", "Flat"), ("square", "Square")];
-
-/// The compound words of `shape.format` and what the pane calls them.
-const COMPOUNDS: [(&str, &str); 5] = [
-    ("single", "Single"),
-    ("double", "Double"),
-    ("thick_thin", "Thick-thin"),
-    ("thin_thick", "Thin-thick"),
-    ("triple", "Triple (thin, thick, thin)"),
-];
-
-/// The size classes of a line end, 0 to 6, and what the pane calls them (very small, small, medium, large, extra large, jumbo, colossal).
-const ARROW_SIZES: [&str; 7] = ["Very Small", "Small", "Medium", "Large", "Extra Large", "Jumbo", "Colossal"];
-/// The layouts of a gradient and the words `shape.gradient` takes for them.
-const KINDS: [(&str, &str); 4] = [("linear", "Linear"), ("radial", "Radial"), ("rectangular", "Rectangular"), ("path", "Path")];
-
-/// Where a radial gradient starts, and a rectangular one (which has no edge middles).
-const RADIAL_ORIGINS: [(&str, &str); 7] = [
-    ("center", "From the center"),
-    ("top_left", "From the top left"),
-    ("top_right", "From the top right"),
-    ("bottom_left", "From the bottom left"),
-    ("bottom_right", "From the bottom right"),
-    ("top", "From the top"),
-    ("bottom", "From the bottom"),
-];
-
-/// The eight directions of a linear gradient and the angle each sets, in degrees clockwise from the right.
-const DIRECTIONS: [(&str, u16); 8] = [
-    ("To the right", 0),
-    ("To the bottom right", 45),
-    ("To the bottom", 90),
-    ("To the bottom left", 135),
-    ("To the left", 180),
-    ("To the top left", 225),
-    ("To the top", 270),
-    ("To the top right", 315),
-];
-
-/// The names of the shadow presets in the order of [`SHADOW_PRESETS`].
-const PRESET_NAMES: [&str; 10] = [
-    "No Shadow",
-    "Offset Bottom Right",
-    "Offset Bottom",
-    "Offset Bottom Left",
-    "Offset Right",
-    "Centered",
-    "Offset Left",
-    "Offset Top Right",
-    "Offset Top",
-    "Offset Top Left",
-];
-
-/// The lines a hatch is made of.
-#[derive(Clone, Copy)]
-enum Lines {
-    Horizontal,
-    Vertical,
-    Rising,
-    Falling,
-    Grid,
-    Lattice,
-}
 
 impl DiacraftApp {
     /// What is under the **Fill** radios for the kind the shapes have.
     pub(super) fn fill_details(&mut self, ui: &mut Ui, t: &Tokens, enabled: bool) {
         match self.fill_kind_mix() {
             Mix::One(PaintKind::Solid) => {
-                self.colour_swatch(ui, t, "Color", "pane.format.fill.colour", enabled, ("FillColorGallery", "format.shape", "fill", Some("No Fill")));
+                let what = ("FillColorGallery", "format.shape", ColourBox::Fill, Some(nc_!("ribbon", "No Fill")));
+                self.colour_swatch(ui, t, tc!("ribbon", "Color"), "pane.format.fill.colour", enabled, what);
                 self.transparency_row(
                     ui,
                     t,
                     TransparencyRow {
-                        label: "Transparency",
+                        label: tc!("ribbon", "Transparency"),
                         name: "pane.format.fill.transparency",
                         mix: self.fill_transparency_mix(),
                         enabled,
@@ -144,7 +61,7 @@ impl DiacraftApp {
             }
             Mix::One(PaintKind::Gradient) => self.gradient_editor(ui, t, GradientTarget::Fill, enabled),
             Mix::One(PaintKind::Pattern) => self.pattern_editor(ui, t, enabled),
-            Mix::Mixed => dim_note(ui, t, "The shapes differ: pick a type to give them all one."),
+            Mix::Mixed => dim_note(ui, t, tl!("The shapes differ: pick a type to give them all one.")),
             Mix::One(PaintKind::None) | Mix::Nothing => {}
         }
     }
@@ -153,12 +70,13 @@ impl DiacraftApp {
     pub(super) fn line_details(&mut self, ui: &mut Ui, t: &Tokens, enabled: bool) {
         match self.line_kind_mix() {
             Mix::One(PaintKind::Solid) => {
-                self.colour_swatch(ui, t, "Color", "pane.format.line.colour", enabled, ("LineColorGallery", "format.shape", "line", Some("No Line")));
+                let what = ("LineColorGallery", "format.shape", ColourBox::Line, Some(nc_!("ribbon", "No Line")));
+                self.colour_swatch(ui, t, tc!("ribbon", "Color"), "pane.format.line.colour", enabled, what);
                 self.transparency_row(
                     ui,
                     t,
                     TransparencyRow {
-                        label: "Transparency",
+                        label: tc!("ribbon", "Transparency"),
                         name: "pane.format.line.transparency",
                         mix: self.line_transparency_mix(),
                         enabled,
@@ -167,7 +85,7 @@ impl DiacraftApp {
                 );
             }
             Mix::One(PaintKind::Gradient) => self.gradient_editor(ui, t, GradientTarget::Line, enabled),
-            Mix::Mixed => dim_note(ui, t, "The shapes differ: pick a type to give them all one."),
+            Mix::Mixed => dim_note(ui, t, tl!("The shapes differ: pick a type to give them all one.")),
             _ => {}
         }
     }
@@ -175,15 +93,15 @@ impl DiacraftApp {
     /// The line's compound type.
     pub(super) fn compound_type(&mut self, ui: &mut Ui, t: &Tokens, enabled: bool) {
         let compound = match self.compound_mix() {
-            Mix::One(n) => COMPOUNDS.get(usize::from(n)).map(|(_, name)| (*name).to_owned()),
+            Mix::One(n) => COMPOUNDS.get(usize::from(n)).map(|(_, name)| ribbon_label(name).to_owned()),
             _ => None,
         };
-        let items: Vec<(String, Value)> = COMPOUNDS.iter().map(|(word, name)| ((*name).to_owned(), json!({"compound": word}))).collect();
+        let items: Vec<(String, Value)> = COMPOUNDS.iter().map(|(word, name)| (ribbon_label(name).to_owned(), json!({"compound": word}))).collect();
         self.choice_list(
             ui,
             t,
             ChoiceList {
-                label: "Compound type",
+                label: tl!("Compound type"),
                 name: "pane.format.line.compound",
                 shown: compound,
                 items: &items,
@@ -196,29 +114,31 @@ impl DiacraftApp {
     /// The line's cap type.
     pub(super) fn cap_type(&mut self, ui: &mut Ui, t: &Tokens, enabled: bool) {
         let cap = match self.cap_mix() {
-            Mix::One(n) => CAPS.get(usize::from(n)).map(|(_, name)| (*name).to_owned()),
+            Mix::One(n) => CAPS.get(usize::from(n)).map(|(_, name)| ribbon_label_in("line.cap", name).to_owned()),
             _ => None,
         };
-        let items: Vec<(String, Value)> = CAPS.iter().map(|(word, name)| ((*name).to_owned(), json!({"line_cap": word}))).collect();
+        let items: Vec<(String, Value)> =
+            CAPS.iter().map(|(word, name)| (ribbon_label_in("line.cap", name).to_owned(), json!({"line_cap": word}))).collect();
         self.choice_list(
             ui,
             t,
-            ChoiceList { label: "Cap type", name: "pane.format.line.cap", shown: cap, items: &items, command: "format.shape", enabled },
+            ChoiceList { label: tl!("Cap type"), name: "pane.format.line.cap", shown: cap, items: &items, command: "format.shape", enabled },
         );
     }
 
     /// Begin Arrow size or End Arrow size: a list of the size classes of a line end, Medium by default.
     pub(super) fn arrow_size(&mut self, ui: &mut Ui, t: &Tokens, enabled: bool, begin: bool) {
         let (label, name, mix, key) = if begin {
-            ("Begin Arrow size", "pane.format.line.begin_size", self.begin_arrow_size_mix(), "begin_arrow_size")
+            (tl!("Begin Arrow size"), "pane.format.line.begin_size", self.begin_arrow_size_mix(), "begin_arrow_size")
         } else {
-            ("End Arrow size", "pane.format.line.end_size", self.end_arrow_size_mix(), "end_arrow_size")
+            (tl!("End Arrow size"), "pane.format.line.end_size", self.end_arrow_size_mix(), "end_arrow_size")
         };
         let shown = match mix {
-            Mix::One(n) => ARROW_SIZES.get(usize::try_from(n).unwrap_or(usize::MAX)).map(|name| (*name).to_owned()),
+            Mix::One(n) => ARROW_SIZES.get(usize::try_from(n).unwrap_or(usize::MAX)).map(|name| ribbon_label(name).to_owned()),
             _ => None,
         };
-        let items: Vec<(String, Value)> = ARROW_SIZES.iter().enumerate().map(|(n, name)| ((*name).to_owned(), json!({ key: n }))).collect();
+        let items: Vec<(String, Value)> =
+            ARROW_SIZES.iter().enumerate().map(|(n, name)| (ribbon_label(name).to_owned(), json!({ key: n }))).collect();
         self.choice_list(ui, t, ChoiceList { label, name, shown, items: &items, command: "format.shape", enabled });
     }
 
@@ -226,7 +146,7 @@ impl DiacraftApp {
 
     /// The colours of a pane's slider: the rail is the input border's grey and what is passed is the accent, so that both show on the pane's own ground (egui paints the
     /// rail in the fill of an idle widget, which the theme makes the pane's white).
-    pub(super) fn slider_colours(ui: &mut Ui, t: &Tokens) {
+    pub(crate) fn slider_colours(ui: &mut Ui, t: &Tokens) {
         let widgets = &mut ui.visuals_mut().widgets;
         for state in [&mut widgets.inactive, &mut widgets.hovered, &mut widgets.active, &mut widgets.noninteractive] {
             state.bg_fill = t.input_border;
@@ -242,7 +162,7 @@ impl DiacraftApp {
         } else if resp.changed() {
             self.live_end();
             if let Err(e) = self.execute(command, params) {
-                self.set_notice(&e.to_string());
+                self.say_failure(&e);
             }
         }
         if resp.drag_stopped() {
@@ -261,9 +181,10 @@ impl DiacraftApp {
         label: &str,
         name: &str,
         enabled: bool,
-        what: (&str, &'static str, &'static str, Option<&'static str>),
+        what: (&str, &'static str, ColourBox, Option<&'static str>),
     ) {
-        let (home, command, key, none) = what;
+        let (home, command, colour, none) = what;
+        let key = colour.key();
         let Some(ctl) = spec::home_control(home) else { return };
         let mut control: Ctl = *ctl;
         control.command = Some(command);
@@ -272,8 +193,8 @@ impl DiacraftApp {
         control.palette = Some(Palette {
             key,
             none: none.map(|text| Caption { text, confirmed: false }),
-            more: Caption { text: "More Colors...", confirmed: false },
-            default: Caption { text: "Use Default", confirmed: false },
+            more: Caption { text: nc_!("ribbon", "More Colors..."), confirmed: false },
+            default: Caption { text: nc_!("ribbon", "Use Default"), confirmed: false },
             themed,
             keyed: false,
         });
@@ -282,14 +203,7 @@ impl DiacraftApp {
         ui.horizontal(|ui| {
             label_column(ui, t, label, enabled);
             let (rect, resp) = ui.allocate_exact_size(vec2(56.0, 22.0), if enabled { Sense::click() } else { Sense::hover() });
-            // The key names the parameter that is sent: a screen reader hears what the colour is for.
-            let of = match key {
-                "glow_colour" => "glow",
-                "depth_colour" => "depth",
-                "contour_colour" => "contour",
-                other => other,
-            };
-            widgets::name_button(&resp, enabled, &format!("{label} of the {of}"));
+            widgets::name_button(&resp, enabled, &colour.words());
             paint_button_bg(ui, rect, &resp, enabled, false, t, 3);
             let swatch = rect.shrink2(vec2(4.0, 4.0));
             match &current {
@@ -300,7 +214,7 @@ impl DiacraftApp {
                 other => pickers::paint_bar(ui.painter(), swatch, other, t, enabled),
             }
             self.note(name.to_owned(), rect, enabled);
-            let resp = resp.screen_tip(if enabled { "Pick a color" } else { "Not available" });
+            let resp = resp.screen_tip(if enabled { tl!("Pick a color") } else { tl!("Not available") });
             let cx = Cx { t: *t, tab: "pane" };
             if enabled {
                 egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
@@ -311,13 +225,20 @@ impl DiacraftApp {
         });
     }
 
-    /// The stop colour palette sends `stop_color` (`line_stop_color` for the line's gradient) of `format.gradient`.
-    fn stop_colour(&mut self, ui: &mut Ui, t: &Tokens, target: GradientTarget, enabled: bool) {
-        let (key, name) = match target {
-            GradientTarget::Fill => ("stop_color", "pane.format.fill.gradient.stop.colour"),
-            GradientTarget::Line => ("line_stop_color", "pane.format.line.gradient.stop.colour"),
+    /// The palette of the colour of the stop `stop` sends `stop_color` (`line_stop_color` for the line's gradient) of `format.gradient`.
+    fn stop_colour(&mut self, ui: &mut Ui, t: &Tokens, target: GradientTarget, stop: usize, enabled: bool) {
+        let name = match target {
+            GradientTarget::Fill => "pane.format.fill.gradient.stop.colour",
+            GradientTarget::Line => "pane.format.line.gradient.stop.colour",
         };
-        self.colour_swatch(ui, t, "Color", name, enabled, ("FillColorGallery", "format.gradient", key, None));
+        self.colour_swatch(
+            ui,
+            t,
+            tc!("ribbon", "Color"),
+            name,
+            enabled,
+            ("FillColorGallery", "format.gradient", ColourBox::GradientStop(target, stop), None),
+        );
     }
 
     // ---------------------------------------------------------------------------------------------------- lists
@@ -325,7 +246,7 @@ impl DiacraftApp {
     /// Sends `command` (a window `format.*` command) with `params` for the selection and says why it was refused.
     pub(super) fn pane_send(&mut self, command: &str, params: Value) {
         if let Err(e) = self.execute(command, &params) {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
         }
     }
 
@@ -336,7 +257,7 @@ impl DiacraftApp {
         let held = match self.gradient_mix(target) {
             Mix::One(Some(g)) => g,
             Mix::Mixed => {
-                dim_note(ui, t, "The gradients of the shapes differ: change one setting to give them all the same.");
+                dim_note(ui, t, tl!("The gradients of the shapes differ: change one setting to give them all the same."));
                 return;
             }
             _ => return,
@@ -355,13 +276,15 @@ impl DiacraftApp {
         self.note(format!("{name}.bar"), rect, enabled);
         let bar = Rect::from_min_size(rect.min + vec2(6.0, 2.0), vec2(width - 12.0, 20.0));
         paint_bar(ui.painter(), bar, g, t, enabled);
-        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, enabled, "Gradient"));
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, enabled, tc!("ribbon", "Gradient")));
         for (n, stop) in g.stops.iter().enumerate() {
             let x = bar.left() + bar.width() * stop.position as f32;
             let handle = Rect::from_center_size(pos2(x, bar.bottom() + 9.0), vec2(14.0, 14.0));
             let id = ui.scope_id().with((name, "stop", n));
             let r = ui.interact(handle, id, if enabled { Sense::click() } else { Sense::hover() });
-            widgets::name_toggle(&r, enabled, n == selected, &format!("Stop {}", n + 1));
+            let number = (n + 1).to_string();
+            // i18n: A stop of a gradient is a point of it that has a colour. {n} is its number.
+            widgets::name_toggle(&r, enabled, n == selected, &tl!("Stop {n}").replace("{n}", &number));
             let painter = ui.painter();
             let triangle = vec![pos2(x, bar.bottom() + 1.0), pos2(x - 6.0, bar.bottom() + 8.0), pos2(x + 6.0, bar.bottom() + 8.0)];
             painter.add(egui::Shape::convex_polygon(
@@ -381,7 +304,9 @@ impl DiacraftApp {
             if r.clicked() && enabled {
                 self.ui.panes.format.fx.stop = n;
             }
-            r.screen_tip(format!("Stop {}: {}%", n + 1, number_text(stop.position * 100.0)));
+            // i18n: The tip of a stop of a gradient: its number, and how far along the bar it is.
+            let tip = filled(tl!("Stop {n}: {percent}%"), &[("n", &number), ("percent", &number_text(stop.position * 100.0))]);
+            r.screen_tip(tip);
         }
     }
 
@@ -408,6 +333,7 @@ impl DiacraftApp {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 for (number, label) in row {
                     let (rect, resp) = ui.allocate_exact_size(vec2(cell, cell), if enabled { Sense::click() } else { Sense::hover() });
+                    let label = ribbon_label_in("ribbon.fill", label);
                     widgets::name_toggle(&resp, enabled, now == Some(u32::from(*number)), label);
                     let marked = now == Some(u32::from(*number));
                     let painter = ui.painter();
@@ -419,7 +345,7 @@ impl DiacraftApp {
                         StrokeKind::Inside,
                     );
                     self.note(format!("pane.format.fill.pattern.{number}"), rect, enabled);
-                    let resp = resp.screen_tip(*label);
+                    let resp = resp.screen_tip(label);
                     if resp.clicked() && enabled {
                         self.ui.panes.format.fx.pattern = *number;
                         self.pane_send("format.shape", json!({"fill_pattern": number}));
@@ -429,20 +355,19 @@ impl DiacraftApp {
             ui.add_space(2.0);
         }
         self.pattern_masters(ui, t, enabled, columns, cell);
-        self.colour_swatch(ui, t, "Foreground", "pane.format.fill.colour", enabled, ("FillColorGallery", "format.shape", "fill", None));
-        self.colour_swatch(
-            ui,
-            t,
-            "Background",
-            "pane.format.fill.background",
-            enabled,
-            ("FillColorGallery", "format.shape", "fill_background", None),
-        );
+        let foreground = ("FillColorGallery", "format.shape", ColourBox::PatternForeground, None);
+        // i18n: The colour of the marks of a pattern.
+        let marks = tl!("Foreground");
+        self.colour_swatch(ui, t, marks, "pane.format.fill.colour", enabled, foreground);
+        let background = ("FillColorGallery", "format.shape", ColourBox::PatternBackground, None);
+        // i18n: The colour between the marks of a pattern.
+        let between = tl!("Background");
+        self.colour_swatch(ui, t, between, "pane.format.fill.background", enabled, background);
         self.transparency_row(
             ui,
             t,
             TransparencyRow {
-                label: "Transparency",
+                label: tc!("ribbon", "Transparency"),
                 name: "pane.format.fill.transparency",
                 mix: self.fill_transparency_mix(),
                 enabled,
@@ -511,29 +436,35 @@ impl DiacraftApp {
         let mix = self.shadow_mix();
         let has = matches!(mix, Mix::One(Some(_)) | Mix::Mixed);
         let items: Vec<(String, Value)> =
-            SHADOW_PRESETS.iter().zip(PRESET_NAMES).map(|(word, name)| (name.to_owned(), json!({"preset": word}))).collect();
+            SHADOW_PRESETS.iter().zip(PRESET_NAMES).map(|(word, name)| (ribbon_label(name).to_owned(), json!({"preset": word}))).collect();
         let shown = match &mix {
-            Mix::One(None) => Some("No Shadow".to_owned()),
-            Mix::One(Some(s)) => Some(preset_name(s).to_owned()),
+            Mix::One(None) => Some(tc!("ribbon", "No Shadow").to_owned()),
+            Mix::One(Some(s)) => Some(ribbon_label_in("effect.preset", preset_name(s)).to_owned()),
             Mix::Mixed | Mix::Nothing => None,
         };
-        self.choice_list(
-            ui,
-            t,
-            ChoiceList { label: "Presets", name: "pane.format.shadow.presets", shown, items: &items, command: "format.shadow", enabled: selected },
-        );
+        let presets = ChoiceList {
+            label: tl!("Presets"),
+            name: "pane.format.shadow.presets",
+            shown,
+            items: &items,
+            command: "format.shadow",
+            enabled: selected,
+        };
+        self.choice_list(ui, t, presets);
         let enabled = selected && has;
         let shadow = match &mix {
             Mix::One(Some(s)) => Some(s.clone()),
             _ => None,
         };
-        self.colour_swatch(ui, t, "Color", "pane.format.shadow.colour", enabled, ("FillColorGallery", "format.shadow", "shadow_color", None));
+        let colour = ("FillColorGallery", "format.shadow", ColourBox::Shadow, None);
+        self.colour_swatch(ui, t, tc!("ribbon", "Color"), "pane.format.shadow.colour", enabled, colour);
         let shapes = self.format_target();
         let field = |app: &mut DiacraftApp, ui: &mut Ui, label: &str, name: &str, shown: Option<String>| {
             let target = shapes.as_ref().map(|(page, ids)| Target { page: *page, ids });
-            app.pane_field(ui, t, Field { label, name, shown, enabled, why_not: Some("The shapes have no shadow: pick a preset"), target });
+            app.pane_field(ui, t, Field { label, name, shown, enabled, why_not: Some(tl!("The shapes have no shadow: pick a preset")), target });
         };
-        field(self, ui, "Transparency", "pane.format.shadow.transparency", shadow.as_ref().map(|s| format!("{}%", number_text(s.transparency))));
+        let transparency = shadow.as_ref().map(|s| format!("{}%", number_text(s.transparency)));
+        field(self, ui, tc!("ribbon", "Transparency"), "pane.format.shadow.transparency", transparency);
         let mut value = shadow.as_ref().map_or(0.0, |s| s.transparency);
         self.percent_slider(
             ui,
@@ -547,10 +478,10 @@ impl DiacraftApp {
                 extra: "",
             },
         );
-        field(self, ui, "Size", "pane.format.shadow.size", shadow.as_ref().map(|s| format!("{}%", number_text(s.size))));
-        field(self, ui, "Blur", "pane.format.shadow.blur", shadow.as_ref().map(|s| format!("{} pt", number_text(s.blur))));
-        field(self, ui, "Angle", "pane.format.shadow.angle", shadow.as_ref().map(|s| format!("{} deg", number_text(s.angle))));
-        field(self, ui, "Distance", "pane.format.shadow.distance", shadow.as_ref().map(|s| format!("{} pt", number_text(s.distance))));
+        field(self, ui, tc!("ribbon", "Size"), "pane.format.shadow.size", shadow.as_ref().map(|s| format!("{}%", number_text(s.size))));
+        field(self, ui, tl!("Blur"), "pane.format.shadow.blur", shadow.as_ref().map(|s| format!("{} pt", number_text(s.blur))));
+        field(self, ui, tl!("Angle"), "pane.format.shadow.angle", shadow.as_ref().map(|s| format!("{} deg", number_text(s.angle))));
+        field(self, ui, tl!("Distance"), "pane.format.shadow.distance", shadow.as_ref().map(|s| format!("{} pt", number_text(s.distance))));
     }
 }
 
@@ -591,145 +522,6 @@ fn preset_name(s: &diacraft_engine::formatting::ShadowLook) -> &'static str {
             return name;
         }
     }
-    "Custom"
-}
-
-/// Paints the gradient as it runs from the first stop to the last along the bar (a stop's transparency shows the bar's ground through it).
-pub(crate) fn paint_bar(painter: &Painter, rect: Rect, g: &GradientLook, t: &Tokens, enabled: bool) {
-    painter.rect_filled(rect, CornerRadius::same(2), t.input_fill);
-    if enabled && !g.stops.is_empty() {
-        let mut mesh = Mesh::default();
-        let steps = 48_usize;
-        for i in 0..=steps {
-            let at = i as f64 / steps as f64;
-            let (r, gc, b, a) = crate::features::format_fx::gradient_colour_at(g, at);
-            let x = rect.left() + rect.width() * at as f32;
-            let colour = theme::document_colour_alpha(r, gc, b, a);
-            mesh.colored_vertex(pos2(x, rect.top()), colour);
-            mesh.colored_vertex(pos2(x, rect.bottom()), colour);
-            if i > 0 {
-                let k = (i * 2) as u32;
-                mesh.add_triangle(k - 2, k - 1, k);
-                mesh.add_triangle(k - 1, k, k + 1);
-            }
-        }
-        painter.add(egui::Shape::mesh(mesh));
-    }
-    painter.rect_stroke(rect, CornerRadius::same(2), Stroke::new(1.0, t.input_border), StrokeKind::Inside);
-}
-
-/// Paints the swatch of the pattern `number` (2 to 24) in `rect`: the colour between the marks, then the marks (our own artwork: a
-/// kind of fill and no Microsoft bitmap).
-pub(crate) fn paint_pattern(
-    painter: &Painter,
-    rect: Rect,
-    number: u8,
-    fore: diacraft_engine::formatting::Rgb,
-    back: diacraft_engine::formatting::Rgb,
-    t: &Tokens,
-    enabled: bool,
-) {
-    let ground = if enabled { theme::document_colour(back.0, back.1, back.2) } else { t.icon_fill_disabled };
-    let ink = if enabled { theme::document_colour(fore.0, fore.1, fore.2) } else { t.icon_ink_disabled };
-    let clip = painter.with_clip_rect(rect);
-    clip.rect_filled(rect, CornerRadius::ZERO, ground);
-    // (what it draws, the step between marks in points, the weight of a mark in points)
-    let hatch = |kind: Lines, step: f32, weight: f32| paint_lines(&clip, rect, kind, step, weight, ink);
-    match number {
-        2 => hatch(Lines::Rising, 6.0, 1.0),
-        3 => hatch(Lines::Grid, 6.0, 1.0),
-        4 => hatch(Lines::Lattice, 6.0, 1.0),
-        5 => hatch(Lines::Falling, 6.0, 1.0),
-        6 => hatch(Lines::Horizontal, 5.0, 1.0),
-        7 => hatch(Lines::Vertical, 5.0, 1.0),
-        8..=12 => {
-            // Speckle: the lower the number the fewer the dots (8 is the densest).
-            let keep = [8, 6, 4, 2, 1][usize::from(number - 8)];
-            let mut n = 0_u32;
-            let mut y = rect.top() + 1.0;
-            while y < rect.bottom() {
-                let mut x = rect.left() + 1.0;
-                while x < rect.right() {
-                    n = n.wrapping_mul(1_103_515_245).wrapping_add(12_345);
-                    if (n >> 16) % 10 < keep {
-                        clip.rect_filled(Rect::from_min_size(pos2(x, y), vec2(1.5, 1.5)), CornerRadius::ZERO, ink);
-                    }
-                    x += 2.5;
-                }
-                y += 2.5;
-            }
-        }
-        13 => hatch(Lines::Horizontal, 5.0, 3.0),
-        14 => hatch(Lines::Vertical, 5.0, 3.0),
-        15 => hatch(Lines::Falling, 5.0, 3.0),
-        16 => hatch(Lines::Rising, 5.0, 3.0),
-        17 => {
-            let cell = 4.0;
-            let mut row = 0;
-            let mut y = rect.top();
-            while y < rect.bottom() {
-                let mut x = rect.left() + if row % 2 == 0 { 0.0 } else { cell };
-                while x < rect.right() {
-                    clip.rect_filled(Rect::from_min_size(pos2(x, y), vec2(cell, cell)), CornerRadius::ZERO, ink);
-                    x += cell * 2.0;
-                }
-                y += cell;
-                row += 1;
-            }
-        }
-        18 => hatch(Lines::Grid, 3.0, 1.0),
-        19 => hatch(Lines::Horizontal, 3.0, 1.0),
-        20 => hatch(Lines::Vertical, 3.0, 1.0),
-        21 => hatch(Lines::Falling, 3.0, 1.0),
-        22 => hatch(Lines::Rising, 3.0, 1.0),
-        23 => hatch(Lines::Grid, 3.0, 0.5),
-        _ => hatch(Lines::Lattice, 3.0, 0.5),
-    }
-}
-
-/// Lines in `rect` every `step` points, `weight` points thick.
-fn paint_lines(painter: &Painter, rect: Rect, kind: Lines, step: f32, weight: f32, ink: egui::Color32) {
-    let stroke = Stroke::new(weight, ink);
-    let (w, h) = (rect.width(), rect.height());
-    let across = |painter: &Painter, rising: bool| {
-        // Diagonals at 45 degrees: a line for each step along the longer side, beyond the corners.
-        let mut d = -h;
-        while d < w {
-            let (a, b) = if rising {
-                (pos2(rect.left() + d, rect.bottom()), pos2(rect.left() + d + h, rect.top()))
-            } else {
-                (pos2(rect.left() + d, rect.top()), pos2(rect.left() + d + h, rect.bottom()))
-            };
-            painter.line_segment([a, b], stroke);
-            d += step;
-        }
-    };
-    let (rows, columns) = match kind {
-        Lines::Horizontal | Lines::Grid => (true, matches!(kind, Lines::Grid)),
-        Lines::Vertical => (false, true),
-        _ => (false, false),
-    };
-    if rows {
-        let mut y = rect.top() + step / 2.0;
-        while y < rect.bottom() {
-            painter.line_segment([pos2(rect.left(), y), pos2(rect.right(), y)], stroke);
-            y += step;
-        }
-    }
-    if columns {
-        let mut x = rect.left() + step / 2.0;
-        while x < rect.right() {
-            painter.line_segment([pos2(x, rect.top()), pos2(x, rect.bottom())], stroke);
-            x += step;
-        }
-    }
-    match kind {
-        Lines::Rising => across(painter, true),
-        Lines::Falling => across(painter, false),
-        Lines::Lattice => {
-            across(painter, true);
-            across(painter, false);
-        }
-        _ => {}
-    }
+    // i18n: What a list of presets shows for an effect that no preset stands for: a shadow, a reflection, a glow, soft edges, a bevel, a material, a light or a 3-D rotation.
+    nc_!("effect.preset", "Custom")
 }

@@ -20,6 +20,9 @@ pub(super) const DARK_EDGE: f64 = 0.5;
 /// How much of a wall shows under the soft edge material.
 const SOFT_WALL: f64 = 0.5;
 
+/// How much of its paint the front face of a solid with a depth and no top bevel shows under the Three Point rig on Matte, face on and turned about the vertical axis alike.
+const FRONT_SHARE: f64 = 0.969;
+
 /// A rig with no key and a material that changes nothing, for the tables to fall back on; they hold both.
 const NO_RIG: table::Rig = table::Rig { key: None, second: None, ambient: 1.0, tint: table::Tint::None };
 
@@ -58,6 +61,13 @@ impl Shading {
     pub(crate) fn read(cx: &Cx<'_, '_>, at: &SheetRef) -> Shading {
         let number = |name: &str| table_number(cx.num(at, name));
         Shading::of(number("BevelLightingType"), number("BevelMaterialType"), lighting_angle(cx, at))
+    }
+
+    /// The one light of the front face of a solid with a depth and no top bevel (`FRONT_SHARE`), where the cells of the shape at `at` ask for the Three Point rig on Matte: each of the
+    /// numbers 0 and 1. `None` for any other, whose front is lit by where it faces.
+    pub(crate) fn front(cx: &Cx<'_, '_>, at: &SheetRef) -> Option<Light> {
+        let first = |name: &str| matches!(table_number(cx.num(at, name)), 0 | 1);
+        (first("BevelLightingType") && first("BevelMaterialType")).then_some(Light { share: FRONT_SHARE, gloss: 0.0 })
     }
 
     /// The light on a face whose unit `normal` is in view space (x right, y down, z toward the viewer). `along` is how much of the normal lies along the depth of the solid: 1 on the

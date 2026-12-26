@@ -140,9 +140,9 @@ fn a_click_joins_the_nearest_neighbour_and_makes_no_shape() {
     assert_eq!(shapes(doc(&s)), shapes_before + 1, "the connector alone is new");
     assert_eq!(s.history().unwrap().undo_len(), undo_before + 1, "one undo step");
     assert_eq!(s.history().unwrap().next_undo_label(), Some("AutoConnect"));
-    // The connector runs from the right point of a to the left point of b: the ends that face each other.
-    assert_eq!(r["begin"], json!({"id": a, "point": 3}), "{r}");
-    assert_eq!(r["end"], json!({"id": b, "point": 1}), "{r}");
+    // The connector is glued to the whole of each.
+    assert_eq!(r["begin"], json!({"id": a, "point": null}), "{r}");
+    assert_eq!(r["end"], json!({"id": b, "point": null}), "{r}");
     // Neither moved, and c is untouched.
     assert!(near(centre(doc(&s), a).0, 3.0) && near(centre(doc(&s), b).0, 6.0) && near(centre(doc(&s), c).0, 9.0));
     assert_eq!((r["width"].as_f64(), r["height"].as_f64()), (Some(1.5), Some(1.0)));
@@ -177,11 +177,11 @@ fn a_click_with_no_neighbour_makes_a_copy_as_an_arrow_did_before() {
 #[test]
 fn a_drag_onto_a_shape_joins_it_whatever_side_it_is_on_and_a_point_can_be_named() {
     let (mut s, a, b, c) = row();
-    // c is two shapes along: joined by name, from the right point of a to the nearest point of c.
+    // c is two shapes along: joined by name, whole shape to whole shape.
     let r = run(&mut s, "connector.autoconnect", json!({"from": a, "direction": "right", "to": c}));
     assert_eq!((r["created"].as_bool(), r["id"].as_u64()), (Some(false), Some(u64::from(c))), "{r}");
-    assert_eq!(r["begin"], json!({"id": a, "point": 3}));
-    assert_eq!(r["end"], json!({"id": c, "point": 1}), "the nearest point of c to the begin is its left one: {r}");
+    assert_eq!(r["begin"], json!({"id": a, "point": null}));
+    assert_eq!(r["end"], json!({"id": c, "point": null}), "{r}");
     // A point named wins: the bottom point of b (the rectangle's points go right, top, left, bottom: 3, 4... the engine tells which by its answer).
     let named = run(&mut s, "connector.autoconnect", json!({"from": a, "direction": "right", "to": b, "to_point": 2}));
     assert_eq!(named["end"], json!({"id": b, "point": 2}), "{named}");
@@ -231,6 +231,6 @@ fn a_group_is_joined_by_a_drag_as_a_whole_and_a_point_named_on_it_is_refused() {
     let made = run(&mut s, "connector.autoconnect", json!({"from": a, "direction": "right", "to": group}));
     assert_eq!(made["created"], false, "{made}");
     assert_eq!(made["end"], json!({"id": group, "point": null}), "{made}");
-    assert!(made["begin"]["point"].is_u64(), "the arrow's own shape is glued at its point: {made}");
+    assert_eq!(made["begin"], json!({"id": a, "point": null}), "and so is the arrow's own shape, which has points: {made}");
     assert_eq!(check_session(&s), Ok(()));
 }

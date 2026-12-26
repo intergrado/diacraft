@@ -7,6 +7,8 @@ use diacraft_doc::Document;
 use super::document;
 use super::plan::Plan;
 use super::strip_carried;
+use crate::write::save::counted_read::read_old;
+use crate::write::save::thin_read::for_one_save;
 use crate::{Form, Limits, OriginalPackage, SaveNote, ShapeIndex, WriteError, WriteOptions, WriteWork, Written};
 
 /// The model the objects carried in it gave, and that model without the VSDX relationships that named them.
@@ -24,7 +26,7 @@ pub(super) struct Splice {
     pub(super) spliced: Result<Written, WriteError>,
 }
 
-/// The save's caps, the styles of the shapes that have moved to the other part, the forms of an earlier ODF version, the thumbnail check and the one refusal rule, before anything is made. Gives
+/// The save's caps, the styles of the shapes that have moved to the other part, the forms of an earlier ODF version and the thumbnail check, before anything is made. Gives
 /// the drawing to write when it is not `doc` itself ([`super::moved_shapes`]).
 pub(super) fn prepare_save(doc: &Document, options: &WriteOptions, work: &mut WriteWork) -> Result<Option<Document>, WriteError> {
     let limits = &options.limits;
@@ -40,10 +42,6 @@ pub(super) fn prepare_save(doc: &Document, options: &WriteOptions, work: &mut Wr
     if options.form == Some(Form::Flat) {
         return Err(WriteError::Unsupported(super::WORDS_FLAT));
     }
-    // The one rule a save across calls too: what this writer refuses of the drawing it is given, before anything is made.
-    if let Some(words) = super::model_refusal(doc) {
-        return Err(WriteError::Unsupported(words));
-    }
     Ok(settled)
 }
 
@@ -54,7 +52,7 @@ pub(super) fn carry_and_strip(doc: &Document, work: &mut WriteWork) -> Result<Ca
     let stripped = carried.as_ref().filter(|c| !c.rels.is_empty() && c.doc.vsdx.is_some()).map(|c| {
         let mut d = c.doc.clone();
         if let Some(held) = d.vsdx.as_mut() {
-            Arc::make_mut(held).rels.retain(|r| !c.rels.contains(&(r.source.to_string(), r.id.to_string())));
+            Arc::make_mut(held).rels.retain(|r| !c.replaces(r));
         }
         d
     });
@@ -74,8 +72,8 @@ pub(super) fn plan_and_build<'a>(
 }
 
 /// The package is read as the file a drawing was opened from is, for the index the splice maps the model's shapes by.
-pub(super) fn read_package(base: &[u8], limits: &Limits) -> Result<ShapeIndex, WriteError> {
-    let (_, report) = crate::read::read_unscaled(base, limits).map_err(super::made_error)?;
+pub(super) fn read_package(base: &[u8], limits: &Limits, work: &mut WriteWork) -> Result<ShapeIndex, WriteError> {
+    let (_, report) = read_old(base, limits, work).map_err(super::made_error)?;
     Ok(report.index)
 }
 
@@ -126,22 +124,26 @@ pub(super) fn splice_model(
         group_figures: std::sync::Arc::clone(&options.group_figures),
         hidden_text: std::sync::Arc::clone(&options.hidden_text),
         text_faces: std::sync::Arc::clone(&options.text_faces),
+        route_ends: std::sync::Arc::clone(&options.route_ends),
         style_looks: std::sync::Arc::clone(&options.style_looks),
         group_sides: std::sync::Arc::clone(&options.group_sides),
         group_points: std::sync::Arc::clone(&options.group_points),
         group_drawn: std::sync::Arc::clone(&options.group_drawn),
+        from_master: std::sync::Arc::clone(&options.from_master),
+        left_sections: std::sync::Arc::clone(&options.left_sections),
         shown_effects: std::sync::Arc::clone(&options.shown_effects),
         shown_effects_before: std::sync::Arc::clone(&options.shown_effects_before),
     };
     work.keep_meta = stamped;
     work.model_path = true;
     let first_work = work.clone();
-    let spliced = super::super::write_taken(&model, Some(original), &splice, work);
+    let spliced = for_one_save(work, |work| super::super::write_taken(&model, Some(original), &splice, work));
     Ok(Splice { model, stamped, splice, first_work, spliced })
 }
 
 /// **A text carried in DiaCraft's data is stamped with the formatting its markup says**: what the first pass wrote is read as any file is, and the second pass writes the same file
-/// with each such shape's `diacraft:fp-format` made from what the read gave. A read that cannot be made, and one that gives no text a formatting to stamp, leave the first pass's file.
+/// with each such shape's `diacraft:fp-format` made from what the read gave. **A first pass that measured the members of its groups has the stamps already**, from that read, and is the only one. A read
+/// that cannot be made, and one that gives no text a formatting to stamp, leave the first pass's file.
 pub(super) fn stamp_carried_texts(
     spliced: &mut Result<Written, WriteError>,
     model: &Document,
@@ -153,6 +155,7 @@ pub(super) fn stamp_carried_texts(
 ) {
     if let Ok(first) = &*spliced
         && work.carried_texts > 0
+        && !work.words_stamped
         && let Some(formats) = super::formats_of(&first.bytes, model, limits, work)
         && !formats.is_empty()
     {
@@ -165,7 +168,7 @@ pub(super) fn stamp_carried_texts(
         work.carry_consumed(&after_first);
         work.formats = formats;
         work.outline_known = Some(chosen);
-        match super::super::write_taken(model, Some(original), &second, work) {
+        match for_one_save(work, |work| super::super::write_taken(model, Some(original), &second, work)) {
             Err(e) if super::super::save::budget::past_what_a_save_may_take(&e) => {
                 let attempt = std::mem::replace(work, after_first);
                 work.carry_consumed(&attempt);

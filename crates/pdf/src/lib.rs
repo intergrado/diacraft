@@ -8,27 +8,33 @@
 //! **Hostile input.** The walk bounds the shapes, rows, glyphs and time (`diacraft_render::export::export_limits`); a path is checked against the coordinates a
 //! PDF may hold, and one that reaches far past the page is cut to it or left out and counted; the export runs under `craft-pdf`'s guard, so that a panic in the
 //! writer is an error and not a crash; and a picture or a font the writer could not take fails the export instead of vanishing.
+//!
+//! **A report** (`diacraft_report`) is text and tables with pictures between them, not a page of a drawing. [`prose`] says where each line, table row and picture
+//! of it stands on paper and on which sheet each heading is, and writes the report as a PDF.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
-#![allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::cast_precision_loss,
-    reason = "PDF writes coordinates and sizes as f32 and its sample counts are bounded"
-)]
+
+pub mod prose;
 
 mod failure;
 mod pdf_options;
 mod print;
+mod publish;
+mod spoken;
 mod target;
 mod text;
 
 pub use crate::print::{PrintOptions, Printed, export_sheets};
+pub use crate::publish::{ArchiveLevel, LinkTo, LinkWords, Links, Properties, PublishOptions, PublishPage, Published, publish};
 pub use diacraft_render::export::{ExportError, Exported, TextMode};
 pub use pdf_options::{POINTS_PER_INCH, PdfOptions, export_area, export_page, export_page_within};
 
 use craft_pdf::write::backend as krilla;
 use failure::Failure;
+
+#[cfg(test)]
+#[path = "../../../unit-tests/crates/pdf/test_support.rs"]
+mod test_support;
 
 #[cfg(kani)]
 #[path = "../../../kani-tests/crates/pdf/src/lib/kani_proofs.rs"]

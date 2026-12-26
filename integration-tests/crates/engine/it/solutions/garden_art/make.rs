@@ -11,8 +11,8 @@ use diacraft_doc::{Document, Master, RawAttrs, SharedVec};
 use diacraft_native::{Kind, State, WriteOptions};
 
 use super::outline::{Form, areas, polygons_of};
-use super::plant::{self, Plant};
-use super::{icon, source};
+use super::plant::{self, Art, Plant};
+use super::{icon, own, source};
 
 pub const CLIPART: &str = "residential-electrical-clipart.diacraft-stencil";
 
@@ -21,6 +21,10 @@ const SETS_TABLE: &str = include_str!("sets.tsv");
 
 /// The crops of the download that no bundled stencil holds. The download, its index and its CC0 credit keep all 253.
 pub const LEFT_OUT: [&str; 3] = ["Cannabis", "Hemp", "Psilocybin Mushroom"];
+
+/// The builds of a crop master that its identities tell apart: the download's picture at the centre of the ring, and a picture of DiaCraft's own.
+const PLACED: u8 = 2;
+const DRAWN: u8 = 3;
 
 /// The five, in the order a listing offers them.
 pub const SETS: [Set; 5] = [
@@ -59,6 +63,9 @@ fn check_sets(crops: &Document) -> Result<(), String> {
     let mut left: BTreeSet<&str> = crops.masters.iter().map(|m| name_of(m)).collect();
     if left.len() != crops.masters.len() {
         return Err("two crops of the download have one name".to_owned());
+    }
+    if let Some(name) = own::names().find(|name| rows().all(|(_, held)| held != *name)) {
+        return Err(format!("{name}: a drawing of ours for a crop that no list holds"));
     }
     for name in rows().map(|(_, name)| name).chain(LEFT_OUT) {
         if !left.remove(name) {
@@ -117,9 +124,10 @@ fn comment_of(master: &Master) -> Result<String, String> {
         .ok_or_else(|| format!("{}: no comment", name_of(master)))
 }
 
-/// What a crop master's `UniqueID` and `BaseID` become: a GUID of the version 4 form from the SHA-256 of the download's own, so that the same input gives the same bytes.
-fn renewed_guid(was: &str) -> String {
-    let hex = source::digest(format!("diacraft crop master 2 {was}").as_bytes()).to_ascii_uppercase();
+/// What a crop master's `UniqueID` and `BaseID` become: a GUID of the version 4 form from the SHA-256 of the download's own and the `build` of the picture ([`PLACED`],
+/// [`DRAWN`]), so that the same input gives the same bytes.
+fn renewed_guid(was: &str, build: u8) -> String {
+    let hex = source::digest(format!("diacraft crop master {build} {was}").as_bytes()).to_ascii_uppercase();
     let part = |from: usize, to: usize| hex.get(from..to).unwrap_or_default().to_owned();
     // The fourth group begins with the variant, 8 to B.
     let variant = (u8::from_str_radix(&part(16, 17), 16).unwrap_or(0) & 3) | 8;
@@ -131,14 +139,28 @@ fn plant_master(theirs: &Master, form: Form) -> Result<Master, String> {
     let name = name_of(theirs).to_owned();
     let mut of = theirs.clone();
     of.leave_package();
+    let drawing = own::layers(&name).transpose().map_err(|e| format!("{name}: {e}"))?;
     // The picture is at the centre of the ring, where an older crop master has it elsewhere, so the master has identities of its own: a drawing that
-    // holds the older one keeps it, and a drop adds this one beside it.
-    of.unique_id = of.unique_id.as_deref().map(|was| Arc::from(renewed_guid(was).as_str()));
-    of.raw = RawAttrs::from_pairs(of.raw.iter().map(|(attr, value)| (attr, if attr == "BaseID" { renewed_guid(value) } else { value.to_owned() })));
+    // holds the older one keeps it, and a drop adds this one beside it. A picture of ours is another master again.
+    let build = if drawing.is_some() { DRAWN } else { PLACED };
+    of.unique_id = of.unique_id.as_deref().map(|was| Arc::from(renewed_guid(was, build).as_str()));
+    let kept = of.raw.iter().map(|(attr, value)| {
+        let value = match attr {
+            "BaseID" => renewed_guid(value, build),
+            "Prompt" if drawing.is_some() => format!("{name} · {}", own::CREDIT),
+            _ => value.to_owned(),
+        };
+        (attr, value)
+    });
+    of.raw = RawAttrs::from_pairs(kept);
+    if let Some(layers) = drawing {
+        of.icon = Some(Arc::from(own::icon(&name)?));
+        return plant::master(of, &Plant { variety: &name, comment: own::COMMENT, art: Art::Drawing(&layers) });
+    }
     let ico = of.icon.as_deref().ok_or_else(|| format!("{name}: no icon"))?;
     of.icon = Some(Arc::from(icon::png_text(ico).map_err(|e| format!("{name}: {e}"))?.as_str()));
     let areas = areas(&polygons_of(theirs)?, form).map_err(|e| format!("{name}: {e}"))?;
-    plant::master(of, &Plant { variety: &name, comment: &comment_of(theirs)?, areas: &areas })
+    plant::master(of, &Plant { variety: &name, comment: &comment_of(theirs)?, art: Art::Areas(&areas) })
 }
 
 /// A stencil of the downloaded masters that `holds` names, in the order of the download, with their `ID` and the identities [`renewed_guid`] gives.

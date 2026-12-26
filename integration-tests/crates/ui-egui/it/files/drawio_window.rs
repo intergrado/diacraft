@@ -208,10 +208,6 @@ fn the_bytes_decide_a_diagram_called_xml_opens_and_text_called_drawio_is_refused
     let revision = w.state().session().revision();
     // The text file: refused in words that name the file and the types, the drawing as it was, no card.
     open_with_the_dialog(&mut w);
-    if w.state().prompt_open() {
-        press(&mut w, "prompt.dont_save");
-        w.rest();
-    }
     let words = w.state().open_error().expect("the text file was refused").to_owned();
     assert!(words.starts_with("notes.drawio is not a drawing file DiaCraft can open."), "{words}");
     assert!(words.contains(".drawio") && words.contains(".dio"), "the refusal lists the types it opens, a diagram's among them: {words}");
@@ -220,10 +216,6 @@ fn the_bytes_decide_a_diagram_called_xml_opens_and_text_called_drawio_is_refused
     assert!(w.state().import_note().is_none(), "a refusal is no import");
     // The diagram called `.xml`: opened by its bytes, named by its stem.
     open_with_the_dialog(&mut w);
-    if w.state().prompt_open() {
-        press(&mut w, "prompt.dont_save");
-        w.rest();
-    }
     assert!(w.state().open_error().is_none(), "{:?}", w.state().open_error());
     assert_eq!(w.state().window_title(), "exported - DiaCraft");
     assert!(card(&w)[0].starts_with("exported.xml was opened as a new drawing."), "{:?}", card(&w));

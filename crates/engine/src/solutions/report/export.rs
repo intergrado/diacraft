@@ -3,10 +3,13 @@
 //! The scan is the run's (`scan.rs`, [`walk_page`]): the same definitions, matching and columns, so a file holds the rows a table would, the four
 //! process lists in [`matches_by_text`]'s order on each page. What differs is what is kept: **a cell is not cut at the table's 160 characters**, and
 //! the file's writer (`diacraft_data::Writer`) cuts a field at the length a spreadsheet's cell holds and counts it. The scan reads one page, or every
-//! foreground page in order (a background page is not read) with a **Page** column first, and every record goes into the writer as it is made, so the
-//! rows are never held twice. **Inventory** writes the records of a page's kinds once the page is read, in name order (`inventory.rs`), and
-//! `matched` counts the shapes counted. **Caps**: the `MAX_EXPORT_*` constants; past one the scan stops, the file holds the records kept,
-//! the answer's notes say which cap, and a note is never written into the file.
+//! page (the foreground pages in the drawing's order, then the background pages in theirs) with a **Page** column first, and every record goes into the
+//! writer as it is made, so the rows are never held twice. **Inventory** writes the records of a page's kinds once the page is read, in name
+//! order (`inventory.rs`), and `matched` counts the shapes counted. **Caps**: the `MAX_EXPORT_*` constants; past one the scan stops, the file
+//! holds the records kept, the answer's notes say which cap, and a note is never written into the file. A value of Shape Data longer than the reader
+//! keeps is cut before the writer sees it, so the notes count those too ([`values_cut_note`]).
+
+pub use crate::draw::shapedata::{is_values_cut_note, values_cut_note};
 
 use diacraft_data::{Error as DataError, Separator, Writer, Written};
 use diacraft_doc::{Document, Page, ShapeRef};
@@ -14,7 +17,9 @@ use diacraft_doc::{Document, Page, ShapeRef};
 use super::defs::{Column, Report, Rows};
 use super::inventory::Tally;
 use super::inventory::with_what_it_counts;
-use super::scan::{Cells, End, MAX_REPORT_SHAPES, Reads, cell, columns_of, fields_at, matches_by_text, plain_whole, unread_note, walk_page};
+use super::scan::{
+    Cells, End, MAX_REPORT_SHAPES, Reads, cell, columns_of, fields_at, matches_by_text, plain_whole, unread_note, values_cut, walk_page,
+};
 use crate::draw::worked::Worked;
 use crate::draw::{Problem, Reader};
 
@@ -34,7 +39,7 @@ pub(crate) const PAGE_HEADING: &str = "Page";
 pub enum Scope {
     /// The page with this id, a background page too (a person named it).
     Page(u32),
-    /// Every foreground page, in the order of the drawing.
+    /// Every page: the foreground pages in the order of the drawing, then the background pages in theirs.
     AllPages,
 }
 
@@ -62,7 +67,9 @@ pub struct Exported {
     pub read: usize,
     /// Whether a cap stopped the scan: the records are the first ones.
     pub cut: bool,
-    /// What the caller is told besides: a cap met, fields guarded or cut, a shape whose data could not be read.
+    /// How many values of Shape Data in the file were cut as they were read, longer than the reader keeps.
+    pub values_cut: usize,
+    /// What the caller is told besides: a cap met, fields guarded or cut, values cut, a shape whose data could not be read.
     pub notes: Vec<String>,
 }
 
@@ -110,7 +117,7 @@ fn header(columns: &[Column], all: bool) -> Vec<String> {
 fn pages_of(doc: &Document, scope: Scope) -> Result<Vec<&Page>, Problem> {
     match scope {
         Scope::Page(id) => Ok(vec![doc.page(id).ok_or_else(|| Problem::bad(format!("there is no page {id}")))?]),
-        Scope::AllPages => Ok(doc.pages.iter().map(|p| &**p).filter(|p| !p.background).collect()),
+        Scope::AllPages => Ok(doc.numbered_pages().map(|p| &**p).collect()),
     }
 }
 
@@ -119,21 +126,28 @@ fn is_byte_cap(error: &DataError) -> bool {
     matches!(error, DataError::Limit("file bytes"))
 }
 
-/// Writes `record` unless the cap of records or of bytes stops it; counts it in `out` when it is kept.
-fn write_record(writer: &mut Writer, record: &[String], limits: Limits, out: &mut Exported) -> Wrote {
+/// Writes `record` unless the cap of records or of bytes stops it; counts it in `out` when it is kept, and with it its `cut_cells` cells that show a value
+/// cut as it was read.
+fn write_record(writer: &mut Writer, record: &[String], cut_cells: usize, limits: Limits, out: &mut Exported) -> Wrote {
     if out.rows >= limits.records {
         out.cut = true;
-        out.notes.push(format!("More than {} shapes match: the file holds the first {} records.", limits.records, limits.records));
+        out.notes.push(format!(
+            crate::said!("More than {max} shapes match: the file holds the first {first} records."),
+            max = limits.records,
+            first = limits.records
+        ));
         return Wrote::Capped;
     }
     match writer.record(record) {
         Ok(()) => {
             bump(&mut out.rows);
+            out.values_cut = out.values_cut.saturating_add(cut_cells);
             Wrote::Kept
         }
         Err(e) if is_byte_cap(&e) => {
             out.cut = true;
-            out.notes.push(format!("The file reached its limit of {} MiB: it holds the records before that.", limits.bytes >> 20));
+            out.notes
+                .push(format!(crate::said!("The file reached its limit of {max} MiB: it holds the records before that."), max = limits.bytes >> 20));
             Wrote::Capped
         }
         Err(e) => Wrote::Broken(e),
@@ -157,7 +171,7 @@ fn write_kinds(
         }
         record.push(kind);
         record.push(n.to_string());
-        match write_record(writer, &record, limits, out) {
+        match write_record(writer, &record, 0, limits, out) {
             Wrote::Kept => {}
             Wrote::Capped => return Ok(false),
             Wrote::Broken(e) => return Err(e),
@@ -166,28 +180,30 @@ fn write_kinds(
     Ok(true)
 }
 
-/// The record of the shape at `at`: the page's `name` first with every page, then a cell for each column, whole.
-fn record_of(doc: &Document, worked: &Worked<'_>, at: &ShapeRef, columns: &[Column], name: Option<&str>, unread: &mut usize) -> Vec<String> {
-    let fields = fields_at(doc, at, unread);
+/// The record of the shape at `at`: the page's `name` first with every page, then a cell for each column, whole; and how many of the cells show a value
+/// that was cut as it was read.
+fn record_of(doc: &Document, worked: &Worked<'_>, at: &ShapeRef, columns: &[Column], name: Option<&str>, unread: &mut usize) -> (Vec<String>, usize) {
+    let listed = fields_at(doc, at, unread);
     let mut record: Vec<String> = Vec::with_capacity(columns.len().saturating_add(1));
     if let Some(name) = name {
         record.push(name.to_owned());
     }
-    record.extend(columns.iter().map(|c| cell(worked, at, &fields, c, Cells::Whole)));
-    record
+    record.extend(columns.iter().map(|c| cell(worked, at, &listed.fields, c, Cells::Whole)));
+    (record, values_cut(&listed, columns))
 }
 
 /// Writes the records of `matches` in their order, until a cap stops the export. → whether to go on to the next page.
 fn write_matches(
     writer: &mut Writer,
     matches: &[ShapeRef],
-    mut record: impl FnMut(&ShapeRef) -> Vec<String>,
+    mut record_at: impl FnMut(&ShapeRef) -> (Vec<String>, usize),
     limits: Limits,
     out: &mut Exported,
 ) -> Result<bool, DataError> {
     for here in matches {
         out.matched = out.matched.saturating_add(1);
-        match write_record(writer, &record(here), limits, out) {
+        let (record, cut_cells) = record_at(here);
+        match write_record(writer, &record, cut_cells, limits, out) {
             Wrote::Kept => {}
             Wrote::Capped => return Ok(false),
             Wrote::Broken(e) => return Err(e),
@@ -245,8 +261,8 @@ fn export_page(reader: &Reader<'_>, report: &Report, page: &Page, columns: &[Col
                 return true;
             }
             out.matched = out.matched.saturating_add(1);
-            let record = record_of(doc, worked, here, columns, page_name, unread);
-            match write_record(writer, &record, limits, out) {
+            let (record, cut_cells) = record_of(doc, worked, here, columns, page_name, unread);
+            match write_record(writer, &record, cut_cells, limits, out) {
                 Wrote::Kept => true,
                 Wrote::Capped => false,
                 Wrote::Broken(e) => {
@@ -277,14 +293,19 @@ fn end_note(end: End, limits: Limits, out: &mut Exported) -> bool {
         End::PageCap => {
             out.cut = true;
             out.notes.push(format!(
-                "A page holds more than {} shapes: the export read the first {} of it and stopped.",
-                limits.page_shapes, limits.page_shapes
+                crate::said!("A page holds more than {max} shapes: the export read the first {first} of it and stopped."),
+                max = limits.page_shapes,
+                first = limits.page_shapes
             ));
             false
         }
         End::TotalCap => {
             out.cut = true;
-            out.notes.push(format!("The pages hold more than {} shapes: the export read the first {} and stopped.", limits.shapes, limits.shapes));
+            out.notes.push(format!(
+                crate::said!("The pages hold more than {max} shapes: the export read the first {first} and stopped."),
+                max = limits.shapes,
+                first = limits.shapes
+            ));
             false
         }
         End::Stopped => false,
@@ -295,21 +316,23 @@ fn end_note(end: End, limits: Limits, out: &mut Exported) -> bool {
 fn writer_notes(written: Written, out: &mut Exported) {
     if written.guarded > 0 {
         let n = written.guarded;
-        out.notes.push(format!(
-            "{n} {} a spreadsheet would run as a formula got a quote before {}, so the file shows {} as text.",
-            if n == 1 { "field that" } else { "fields that" },
-            if n == 1 { "it" } else { "them" },
-            if n == 1 { "it" } else { "them" },
+        out.notes.push(crate::counted!(
+            n,
+            "{n} field that a spreadsheet would run as a formula got a quote before it, so the file shows it as text.",
+            "{n} fields that a spreadsheet would run as a formula got a quote before them, so the file shows them as text.",
         ));
     }
     if written.cut > 0 {
         let n = written.cut;
-        out.notes.push(format!(
-            "{n} {} longer than {} characters, the most a spreadsheet's cell holds, and {} cut with an ellipsis.",
-            if n == 1 { "field was" } else { "fields were" },
-            diacraft_data::MAX_FIELD_CHARS,
-            if n == 1 { "was" } else { "were" },
+        out.notes.push(crate::counted!(
+            n,
+            "{n} field was longer than {max} characters, the most a spreadsheet's cell holds, and was cut with an ellipsis.",
+            "{n} fields were longer than {max} characters, the most a spreadsheet's cell holds, and were cut with an ellipsis.",
+            max = diacraft_data::MAX_FIELD_CHARS
         ));
+    }
+    if out.values_cut > 0 {
+        out.notes.push(values_cut_note(out.values_cut));
     }
     if out.rows > 0 {
         out.bytes = written.bytes;
@@ -320,8 +343,12 @@ fn writer_notes(written: Written, out: &mut Exported) {
 /// nothing was written.
 pub(crate) fn nothing_matched(report: &Report, scope: Scope, read: usize) -> String {
     let words = match scope {
-        Scope::Page(_) => format!("No shape on the page matches the report \"{}\", so no file was written.", report.name),
-        Scope::AllPages => format!("No shape on any page matches the report \"{}\", so no file was written.", report.name),
+        Scope::Page(_) => format!(crate::said!("No shape on the page matches the report \"{name}\", so no file was written."), name = report.name),
+        Scope::AllPages => format!(crate::said!("No shape on any page matches the report \"{name}\", so no file was written."), name = report.name),
     };
     with_what_it_counts(report, read, words)
 }
+
+#[cfg(test)]
+#[path = "../../../../../unit-tests/crates/engine/src/solutions/report/export/tests.rs"]
+mod tests;

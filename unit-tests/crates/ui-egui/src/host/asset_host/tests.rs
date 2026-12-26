@@ -26,6 +26,11 @@ fn the_keys_name_the_assets_and_only_them() {
         "no-stencils",
         "imported-file",
         "help-en",
+        "face-ja",
+        "face-zh-hans",
+        "face-handwriting",
+        "template-previews",
+        "stencil-masters",
         "dict-en-us-aff",
         "dict-en-us-dic",
         "dict-en-gb-aff",
@@ -36,6 +41,7 @@ fn the_keys_name_the_assets_and_only_them() {
         "dict-en-au-dic",
     ];
     wanted.extend(CATALOG_ASSETS.iter().map(|(_, key)| *key));
+    wanted.extend(HELP_ASSETS.iter().filter(|(.., translated)| *translated).map(|(_, key, _)| *key));
     assert_eq!(keys, wanted);
     let mut once = keys.clone();
     once.sort_unstable();
@@ -61,6 +67,9 @@ fn each_limit_is_above_its_file_and_a_picture_limit_is_not_a_text_limit() {
         (Asset::Splash, "assets/branding/diacraft-splash.png"),
         (Asset::Cover, "assets/branding/diacraft-cover.png"),
         (Asset::Licenses, "THIRD-PARTY-LICENSES-WEB.txt"),
+        (Asset::Face(HanFace::Japanese), "crates/fonts/faces/cjk/NotoSansJP-Regular-cut.otf"),
+        (Asset::Face(HanFace::Chinese), "crates/fonts/faces/cjk/NotoSansSC-Regular-cut.otf"),
+        (Asset::Handwriting, "crates/fonts/faces/handwriting/Caveat-Regular.ttf"),
     ] {
         let size = std::fs::metadata(root.join(file)).expect("the file is in the repository").len();
         assert!(size < asset.limit() as u64, "{file} is {size} bytes, over the {} bytes of its limit", asset.limit());
@@ -76,7 +85,7 @@ fn a_window_with_no_host_has_every_file_from_the_program_and_fetches_no_dictiona
     for asset in Asset::ALL {
         match app.asset_source().get(&ctx, asset) {
             Fetch::Ready(bytes) => assert!(!bytes.as_slice().is_empty(), "{asset:?}"),
-            Fetch::Failed(words) if matches!(asset, Asset::Dictionary(..) | Asset::Catalog(_)) => {
+            Fetch::Failed(words) if matches!(asset, Asset::Dictionary(..) | Asset::Catalog(_) | Asset::HelpIn(_) | Asset::StencilMasters) => {
                 assert!(words.contains("does not fetch"), "{asset:?}: {words}");
             }
             other => panic!("{asset:?}: {other:?}"),

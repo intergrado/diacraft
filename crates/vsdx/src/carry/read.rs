@@ -10,11 +10,14 @@
 mod blobs;
 mod load;
 mod no_blobs;
+mod originals;
 mod surface;
 
 use blobs::Blobs;
 use load::{BlobLoad, macro_blobs};
 use no_blobs::NoBlobs;
+use originals::Named;
+pub(crate) use originals::Originals;
 use surface::Surface;
 
 use std::collections::{HashMap, HashSet};
@@ -26,8 +29,7 @@ use diacraft_doc::{Comments, Document, Format, MAX_PARTS, Master, Page, Shape, d
 use diacraft_opc::Rels;
 use diacraft_opc::xml::{El, Node};
 use diacraft_sheetxml::model::unique::{Alone, by_key};
-use diacraft_sheetxml::model::{Budget, CodecError, DecodeNote, decode, decode_shape, decode_style, part_lists, stamp_of_bytes};
-use diacraft_sheetxml::price::arc_str;
+use diacraft_sheetxml::model::{Budget, CodecError, DecodeNote, decode, decode_shape, decode_style, part_lists};
 use diacraft_sort::SharedSort as _;
 
 use super::stamp::{self, SheetStamps};
@@ -82,12 +84,6 @@ enum Decoded<T> {
     Unaffordable,
 }
 
-/// A picture read back from one PNG part and one original, and the stamp of the PNG: every item that names the two passes its own checks against these.
-struct Made {
-    media: Arc<diacraft_doc::Media>,
-    stamp: Stamp,
-}
-
 /// The state of one judge: the caches that keep its cost linear and what it counted.
 struct State {
     stamps: SheetStamps,
@@ -120,15 +116,8 @@ impl<'p> Reader<'p> {
         if items.is_empty() {
             return;
         }
-        // The caches of the pages and masters the reader parsed hold the lists of their shapes: they are not needed again, and a list another holder shares is copied when an item
-        // puts data on a shape of it.
-        for parsed in self.parsed.values_mut().flatten().chain(self.masters_parsed.iter_mut().flatten()) {
-            parsed.shapes = diacraft_doc::ShapeList::new();
-            parsed.connects = diacraft_doc::Connects::new();
-        }
         let macros = self.notes.report.variant.is_some_and(|v| v.macro_enabled);
-        let mut state =
-            State { stamps: SheetStamps::default(), stopped: false, steps_left: self.limits.max_carry_steps, out_of_steps: false, macros };
+        let mut state = State { stamps: SheetStamps::default(), stopped: false, steps_left: self.carry_steps_left, out_of_steps: false, macros };
         let mut parts = Parts {
             by_id: rels
                 .items
@@ -160,6 +149,7 @@ impl<'p> Reader<'p> {
         self.judge_styles(doc, items, &mut state);
         self.judge_surfaces::<Page>(doc, items, &mut state);
         self.judge_shapes(doc, items, &mut state);
+        self.carry_steps_left = state.steps_left;
         if state.out_of_steps {
             self.notes.warn("diacraft_items_not_read", || {
                 "DiaCraft's part names more than the work a read may spend on items: the items that were not judged yet are left out".to_owned()
@@ -681,8 +671,6 @@ impl<'p> Reader<'p> {
         for (at, master) in doc.masters.iter().enumerate() {
             masters.entry(master.id).and_modify(|e| e.0 += 1).or_insert((1, at));
         }
-        // The pictures read back, one for each PNG part and original: shapes that showed one PNG show one picture again.
-        let mut made: HashMap<(usize, String), Made> = HashMap::new();
         for ((in_master, of), list) in by_container {
             let table = if in_master { &masters } else { &pages };
             let Some(&(1, at)) = table.get(&of) else {
@@ -703,7 +691,7 @@ impl<'p> Reader<'p> {
                 if state.stopped {
                     return;
                 }
-                self.judge_picture(doc, (in_master, at), item, &places, (parts, &mut made), state);
+                self.judge_picture(doc, (in_master, at), item, &places, parts, state);
             }
         }
     }
@@ -715,7 +703,7 @@ impl<'p> Reader<'p> {
         (in_master, at): (bool, usize),
         item: &Item<'_>,
         places: &Places,
-        (parts, made): (&mut Parts<'_>, &mut HashMap<(usize, String), Made>),
+        parts: &mut Parts<'_>,
         state: &mut State,
     ) {
         let Some(id) = item.wrapper.attr("id").and_then(|v| v.parse::<u32>().ok()) else { return };
@@ -734,40 +722,8 @@ impl<'p> Reader<'p> {
         let list = if in_master { doc.masters.get(at).map(|m| &m.shapes) } else { doc.pages.get(at).map(|p| &p.shapes) };
         let shown = list.and_then(|l| shape_at(l, &place)).and_then(|s| s.foreign.as_ref()).and_then(|f| f.picture.clone());
         let Some(png) = shown.filter(|m| m.part.eq_ignore_ascii_case(part)) else { return self.drop_item(Drop::Gone) };
-        // The stamp of the PNG's bytes: a picture another program changed keeps that program's PNG. A pair of a PNG and an original that was read is not hashed or read again, and each item
-        // that names the pair still passes its own checks: the PNG's stamp, and the original's size and type.
-        let key = (Arc::as_ptr(&png).addr(), path.to_owned());
-        let media = match made.get(&key) {
-            Some(found) => {
-                if found.stamp != fp {
-                    return self.drop_item(Drop::Stale);
-                }
-                if found.media.bytes.len() as u64 != size {
-                    return self.picture_missing();
-                }
-                if &*found.media.content_type != kind.media_type() {
-                    return self.left_out(state, Decoded::Damaged, "a picture");
-                }
-                Arc::clone(&found.media)
-            }
-            None => {
-                spend(state, (png.bytes.len() as u64 / TEXT_BYTES_PER_STEP).max(1));
-                if state.stopped {
-                    return;
-                }
-                crate::work::carry_png_checked(png.bytes.len());
-                if stamp_of_bytes(&png.bytes) != fp {
-                    return self.drop_item(Drop::Stale);
-                }
-                let Some(bytes) = self.part_of_picture(parts, path, size) else { return self.picture_missing() };
-                let media = Arc::new(diacraft_doc::Media { part: Arc::clone(&png.part), content_type: Arc::from(kind.media_type()), bytes });
-                if Original::of_media(&media) != Some(kind) {
-                    return self.left_out(state, Decoded::Damaged, "a picture");
-                }
-                made.insert(key, Made { media: Arc::clone(&media), stamp: fp });
-                media
-            }
-        };
+        // The stamp of the PNG's bytes: a picture another program changed keeps that program's PNG.
+        let Some(media) = self.original_of_item(&png, Named { path, size, kind, fp }, parts, state) else { return };
         // The copy of the shape and its foreign data that the new picture is put in.
         if !self.copy_charge(state, Copies { slots: 2, ..Copies::default() }) {
             return;
@@ -789,24 +745,6 @@ impl<'p> Reader<'p> {
         self.notes.warn("diacraft_part_missing", || {
             "a picture that DiaCraft's part carries is not in the file, or is not what the item says, and its PNG is shown".to_owned()
         });
-    }
-
-    /// The bytes of the part of DiaCraft's that the relationship `path` names, `size` long: copied once, and charged to the pool first.
-    fn part_of_picture(&mut self, parts: &mut Parts<'_>, path: &str, size: u64) -> Option<Arc<[u8]>> {
-        crate::work::carry_part_read(1);
-        self.notes.report.carry.parts_seen = self.notes.report.carry.parts_seen.saturating_add(1);
-        if let Some(copy) = parts.copies.get(path) {
-            return copy.clone().filter(|b| b.len() as u64 == size);
-        }
-        let row = parts.by_id.get(path)?;
-        let bytes = row.target.as_deref().and_then(|target| self.bytes_of(target))?;
-        if u64::try_from(bytes.len()).ok() != Some(size) || self.take_exact(arc_str(bytes.len())).is_err() {
-            return None;
-        }
-        crate::work::carry_blob_bytes(bytes.len());
-        let copy = Arc::<[u8]>::from(bytes);
-        parts.copies.insert(path.to_owned(), Some(Arc::clone(&copy)));
-        Some(copy)
     }
 
     // ----------------------------------------------------------------------------------------------------------------------- shapes
@@ -930,7 +868,7 @@ impl<'p> Reader<'p> {
                 list.and_then(|l| shape_at(l, &place)).map(|s| stamped(state, |stamps| stamp::shape_stamp(s, stamps)))
             };
             if current != Some(fp) {
-                self.drop_item(Drop::Stale);
+                self.drop_shape_item(item.fragment, id);
                 continue;
             }
             let at_places: Vec<(u32, u32)> = item
@@ -1034,10 +972,14 @@ pub(crate) fn known_items<'e>(data: &'e El, scope: &crate::ns::Scope) -> Vec<(us
             continue;
         }
         let Some(kind) = child.attr("kind").and_then(Kind::of) else { continue };
-        let Some(fragment) = child.elements().find(|e| e.is(kind.fragment())) else { continue };
-        out.push((at, Item { kind, wrapper: child, fragment }));
+        out.extend(item_of(kind, child).map(|item| (at, item)));
     }
     out
+}
+
+/// The item of `kind` that `wrapper` is, or `None` for a wrapper with no fragment of that kind.
+pub(crate) fn item_of(kind: Kind, wrapper: &El) -> Option<Item<'_>> {
+    wrapper.elements().find(|e| e.is(kind.fragment())).map(|fragment| Item { kind, wrapper, fragment })
 }
 
 /// Content of a thread record, ignoring XML formatting, comments and processing instructions.
@@ -1051,7 +993,7 @@ fn comment_nodes(el: &El) -> impl Iterator<Item = &Node> {
 
 /// The original a picture item's `type` names.
 fn original_of(media_type: &str) -> Option<Original> {
-    [Original::Svg, Original::Webp].into_iter().find(|o| o.media_type() == media_type)
+    [Original::Svg, Original::Webp, Original::Undrawn].into_iter().find(|o| o.media_type() == media_type)
 }
 
 /// The shape at a place: the index in the list, then in the shape's children, and so on down.

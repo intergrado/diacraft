@@ -11,11 +11,14 @@
 
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, CellAddr, CellEdit, Document, ForeignData, RawAttrs, RowKey, Shape, ShapeRef, ShapeType, SheetRef, Value as CellValue};
+use diacraft_doc::{
+    Cell, CellAddr, CellEdit, Document, ForeignData, Media, RawAttrs, RowKey, Shape, ShapeRef, ShapeType, SheetRef, Value as CellValue,
+};
 
 use super::super::pictures::{self, Info, media_for};
 use super::super::settle::{settle, settle_cells};
 use super::super::{Problem, shape_mut, write_cells};
+use super::org::Position;
 use super::org_group::{self, Form};
 use super::org_style;
 use crate::stencil::number_text;
@@ -87,6 +90,8 @@ pub(super) struct Taken {
     pub(super) picture: Option<Arc<ForeignData>>,
     /// Whether it was hidden.
     pub(super) hidden: bool,
+    /// The part the relationship ids of the picture belong to, where the shape that held it said one.
+    pub(super) rel_source: Option<Arc<str>>,
 }
 
 fn hidden_addr() -> CellAddr {
@@ -196,7 +201,7 @@ pub(super) fn cells(width: f64, height: f64, aspect: f64) -> Vec<(&'static str, 
 }
 
 /// The `ForeignData` of a picture of `bytes`.
-fn foreign_of(info: &Info, media: Arc<diacraft_doc::Media>) -> Arc<ForeignData> {
+fn foreign_of(info: &Info, media: Arc<Media>) -> Arc<ForeignData> {
     let attrs = RawAttrs::from_pairs([("ForeignType", info.format.foreign_type())]);
     Arc::new(ForeignData { attrs, picture: Some(media), ..ForeignData::default() })
 }
@@ -210,8 +215,16 @@ fn size_of(doc: &Document, at: &ShapeRef) -> (f64, f64) {
 
 /// Puts the picture `foreign` on the position `at` of `page`, shown or `hidden`: on its `frame` member for the group form (the member's `ForeignData` and
 /// `Type` `Foreign`, its box in its own, the group's flag; no text block), on the shape for the single form (the square at its left and the text block
-/// beside it). A family the position wears draws it again. Refused in words for a shape or a frame with no size to put it in; a frame of zero size keeps it ([`Put::Held`]).
-pub(super) fn put(doc: &mut Document, page: u32, at: &ShapeRef, foreign: Arc<ForeignData>, hidden: bool) -> Result<Put, Problem> {
+/// beside it). `rel_source` is the part the picture's relationship ids belong to where it came from a shape that said one ([`Shape::rel_source`]). A family the position wears draws
+/// it again. Refused in words for a shape or a frame with no size to put it in; a frame of zero size keeps it ([`Put::Held`]).
+pub(super) fn put(
+    doc: &mut Document,
+    page: u32,
+    at: &ShapeRef,
+    foreign: Arc<ForeignData>,
+    hidden: bool,
+    rel_source: Option<&str>,
+) -> Result<Put, Problem> {
     let id = doc.shape(at).map(|s| s.id).ok_or_else(|| Problem::failed("the position went away"))?;
     let aspect = aspect_of(&foreign);
     let earlier = doc.clone();
@@ -248,6 +261,9 @@ pub(super) fn put(doc: &mut Document, page: u32, at: &ShapeRef, foreign: Arc<For
     {
         let shape = shape_mut(doc, page, &holder_at.path).ok_or_else(|| Problem::failed("the shape went away"))?;
         shape.foreign = Some(foreign);
+        if rel_source.is_some() {
+            shape.set_rel_source(rel_source);
+        }
         shape.tidy_rel_source();
         // A shape of `Type` `Foreign` holds its picture in every format (a VSDX reader takes `ForeignData` of that type only); it keeps its geometry, text, data and glue.
         shape.kind = ShapeType::Foreign;
@@ -306,6 +322,7 @@ pub(super) fn take(doc: &mut Document, page: u32, at: &ShapeRef, any_cells: bool
     };
     let Some(held) = doc.shape(&holder_at) else { return Ok(None) };
     let picture = held.foreign.clone().filter(|f| f.picture.is_some());
+    let rel_source = held.rel_source().map(Arc::from);
     let leftovers = any_cells && (held.foreign.is_some() || names.iter().any(|n| held.sheet.cell(n).is_some()));
     if picture.is_none() && !leftovers {
         return Ok(None);
@@ -329,7 +346,7 @@ pub(super) fn take(doc: &mut Document, page: u32, at: &ShapeRef, any_cells: bool
     }
     org_style::refresh(doc, page, at)?;
     settle(doc, &before, page, &[id], &[])?;
-    Ok(Some(Taken { picture, hidden }))
+    Ok(Some(Taken { picture, hidden, rel_source }))
 }
 
 /// Puts a picture of `bytes` (which `info` says what they are) on position `id` (or the position a member `id` belongs to), replacing the one it has (Insert Picture and Change
@@ -337,6 +354,15 @@ pub(super) fn take(doc: &mut Document, page: u32, at: &ShapeRef, any_cells: bool
 /// hidden. Refused, with the document as it was, for a shape that is no position, a group position with no `frame`, a shape or frame with no size, and pictures that would pass
 /// the drawing's budget (`media_for`).
 pub(crate) fn set_picture(doc: &mut Document, page: u32, id: u32, info: &Info, bytes: Arc<[u8]>) -> Result<PictureSet, Problem> {
+    let position = framed_position(doc, page, id)?;
+    let before = state(doc, &position.at);
+    let (media, shared) = media_for(doc, info, bytes)?;
+    let held = set_media(doc, page, &position.at, info, media)?;
+    Ok(PictureSet { shared, replaced: before.has, held })
+}
+
+/// The position that a picture for `id` goes on: `id` itself, or the position that the member `id` belongs to. Refused in words for a shape that is no position and for a group position with no `frame`.
+pub(crate) fn framed_position(doc: &Document, page: u32, id: u32) -> Result<Position, Problem> {
     let position = org_group::position_of(doc, page, id)?;
     if holder(doc, &position.at) == Holder::None {
         return Err(Problem::bad(format!(
@@ -344,10 +370,23 @@ pub(crate) fn set_picture(doc: &mut Document, page: u32, id: u32, info: &Info, b
             position.id
         )));
     }
-    let before = state(doc, &position.at);
-    let (media, shared) = media_for(doc, info, bytes)?;
-    let put = put(doc, page, &position.at, foreign_of(info, media), false)?;
-    Ok(PictureSet { shared, replaced: before.has, held: put == Put::Held })
+    Ok(position)
+}
+
+/// The picture that the position at `at` holds now, shown or not: what a new one replaces.
+pub(crate) fn picture_of(doc: &Document, at: &ShapeRef) -> Option<Arc<Media>> {
+    let holder_at = match holder(doc, at) {
+        Holder::None => return None,
+        Holder::Own(own) => own,
+        Holder::Frame { frame, .. } => frame,
+    };
+    doc.shape(&holder_at)?.foreign.as_ref()?.picture.clone()
+}
+
+/// Puts `media` (a picture that `info` says what it is) on the position at `at` of `page`, shown, replacing the one it has. → whether its frame has no size, so that the picture is kept and not drawn. The
+/// document may be changed when this fails: a caller that goes on keeps a copy of it.
+pub(crate) fn set_media(doc: &mut Document, page: u32, at: &ShapeRef, info: &Info, media: Arc<Media>) -> Result<bool, Problem> {
+    Ok(put(doc, page, at, foreign_of(info, media), false, None)? == Put::Held)
 }
 
 /// Takes position `id`'s picture away (Delete Picture): the frame member's `ForeignData`, `Type` and box (group form), or the shape's `ForeignData`, box and text block's

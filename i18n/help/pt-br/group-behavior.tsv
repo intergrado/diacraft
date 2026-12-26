@@ -1,0 +1,88 @@
+# DiaCraft's Help in Brazilian Portuguese: the topic `group-behavior`.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the Brazilian Portuguese style note in
+# docs/translating.md and the glossary i18n/app/locales/pt-br/glossary.tsv. No other program's translation was consulted.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Change a group's members and behavior	Alterar os membros e o comportamento de um grupo
+summary	Add a shape to a group, take one out or delete a part of it, and set with Behavior what a click on a group picks and whether it takes dropped shapes.	Adicione uma forma a um grupo, retire ou exclua uma parte dele e defina em Comportamento o que um clique no grupo seleciona e se ele aceita formas.
+keywords	group, fill a group, color a group, colour a group, add to group, remove from group, member, take out of a group, delete a part, ungroup, behavior, group behavior, select, group first, members first, accept dropped shapes, add shape to groups on drop, snap to member shapes, edit text of group, resize, non-printing, handles, alignment box, developer, arrange	grupo, preencher um grupo, colorir um grupo, adicionar ao grupo, remover do grupo, membro, retirar de um grupo, excluir uma parte, desagrupar, comportamento, comportamento do grupo, selecionar, primeiro o grupo, primeiro os membros, aceitar formas arrastadas, encaixar nas formas membros, editar texto do grupo, redimensionar, não imprimir, alças, caixa de alinhamento, desenvolvedor, organizar
+para	A group keeps its shapes together. You can add a shape to a group or take one out without ungrouping it. The **Behavior** dialog sets how a shape, and above all a group, acts when you click it, drag it, drop another shape on it and snap to it.	Um grupo mantém as formas juntas. Você pode adicionar uma forma a um grupo ou retirar uma dele sem desagrupar. A caixa de diálogo **Comportamento** define como uma forma, e principalmente um grupo, reage quando você clica nela, a arrasta, solta outra forma sobre ela e encaixa algo nela.
+heading	Add a shape to a group	Adicionar uma forma a um grupo
+para	The [Group](ctl:ObjectsGroupMenu) menu on Home, Arrange holds the rows below. The **Group** menu of a shape's right-click menu has them too.	O menu [Agrupar](ctl:ObjectsGroupMenu), em Início, Organizar, tem as linhas abaixo. O menu **Agrupar** do menu de contexto de uma forma também as tem.
+item	Select the group together with the shapes you want in it. Hold **Shift** or **Ctrl** while you click them. To put a group into another group, select the other group first.	Selecione o grupo junto com as formas que você quer nele. Mantenha **Shift** ou **Ctrl** pressionada enquanto clica nelas. Para pôr um grupo dentro de outro, selecione primeiro o outro grupo.
+item	Choose **Group**, then [Add to Group](ctl:ObjectsAddToGroup).	Escolha **Agrupar** e, em seguida, [Adicionar ao grupo](ctl:ObjectsAddToGroup).
+para	Each shape stays where it is. It becomes a part of the group, in front of the other parts, and the group's box grows to hold it.	Cada forma fica onde está. Ela passa a ser uma parte do grupo, na frente das outras partes, e a caixa do grupo cresce para contê-la.
+para	When more than one group is selected, the first group you selected takes all the others, and they keep their own parts. The row is grayed unless a group is selected with at least one other shape.	Quando há mais de um grupo selecionado, o primeiro que você selecionou recebe todos os outros, e eles mantêm as próprias partes. A linha fica esmaecida enquanto não há um grupo selecionado com pelo menos outra forma.
+heading	Take a shape out of a group	Retirar uma forma de um grupo
+item	Click the group, then click the shape inside it, so that only that shape is selected.	Clique no grupo e depois na forma dentro dele, para que só essa forma fique selecionada.
+item	Choose **Group**, then [Remove from Group](ctl:ObjectsRemoveFromGroup).	Escolha **Agrupar** e, em seguida, [Remover do grupo](ctl:ObjectsRemoveFromGroup).
+para	The shape stays where it is, just in front of the group it left, and the group's box fits what is left. When the group is itself a part of another group, the shape moves up into that one.	A forma fica onde está, logo à frente do grupo que deixou, e a caixa do grupo se ajusta ao que resta. Quando o próprio grupo é parte de outro grupo, a forma sobe para esse outro.
+para	A group with one shape left is still a group. When you take out its last shape, or all its shapes together, the group goes: its shapes stand where it stood, in their order. One step of Undo brings the group back.	Um grupo que ficou com uma só forma ainda é um grupo. Quando você retira a última forma, ou todas as formas juntas, o grupo deixa de existir: as formas ficam no lugar dele, na mesma ordem. Um só Desfazer traz o grupo de volta.
+para	DiaCraft refuses these, and the status bar says why:	O DiaCraft recusa os casos abaixo, e a barra de status diz por quê:
+item	A group locked against changes to its parts takes no shape and gives none up. See [Lock and protect shapes](topic:locked-shapes#groups).	Um grupo protegido contra alterações nas partes não recebe nenhuma forma nem cede nenhuma. Veja [Bloquear e proteger formas](topic:locked-shapes#groups).
+item	A shape on a locked layer is not added or taken out, and a group that holds one does not change.	Uma forma em uma camada bloqueada não é adicionada nem retirada, e um grupo que contém uma forma assim não muda.
+item	A part that a stencil shape came with stays in it. A shape that you added yourself can be taken out again.	Uma parte que veio com uma forma de estêncil fica nela. Uma forma que foi adicionada por você pode ser retirada de novo.
+item	A container that draws itself from parts keeps its parts. To put a shape in a container, see [Containers](topic:containers).	Um contêiner que se desenha a partir de partes mantém as partes dele. Para pôr uma forma em um contêiner, veja [Contêineres](topic:containers).
+item	A connector or a line cannot go into or out of a group that is flipped.	Um conector ou uma linha não pode entrar em um grupo espelhado nem sair dele.
+heading	Delete a part of a group	Excluir uma parte de um grupo
+item	Click the group, then click the part inside it, so that only that part is selected.	Clique no grupo e depois na parte dentro dele, para que só essa parte fique selecionada.
+item	Press **Delete**.	Pressione **Delete**.
+para	The rest of the group stays where it is. You can also delete a part that a stencil shape came with, such as the top of a cube. It stays deleted when you save the drawing and open it again, and when you copy the shape. Undo brings it back.	O resto do grupo fica onde está. Você também pode excluir uma parte que veio com uma forma de estêncil, como o topo de um cubo. Ela continua excluída quando você salva o desenho e o abre de novo, e quando copia a forma. Desfazer traz a parte de volta.
+para	A part that a stencil shape came with is not copied or cut by itself. Select the whole shape instead.	Uma parte que veio com uma forma de estêncil não é copiada nem recortada sozinha. Em vez disso, selecione a forma inteira.
+heading	Color a group	Colorir um grupo
+para	A fill, a line or a shadow that you give a group goes to its parts. A group that draws something itself takes it too: the front of a cube, or a box that holds shapes.	Um preenchimento, uma linha ou uma sombra que você dá a um grupo vai para as partes dele. Um grupo que desenha algo próprio também recebe o formato: a frente de um cubo ou uma caixa que contém formas.
+para	The top and the side of a cube stay a little lighter and darker than its front. A part that you select by itself takes the color alone.	O topo e o lado de um cubo continuam um pouco mais claros e mais escuros que a frente. Quando você seleciona só uma parte, só ela recebe a cor.
+heading	The Behavior dialog	A caixa de diálogo Comportamento
+item	Turn on the Developer tab in the Options dialog, if it is not shown.	Se a aba Desenvolvedor não estiver visível, ative-a na caixa de diálogo Opções.
+item	Select one or more shapes.	Selecione uma ou mais formas.
+item	On the Developer tab, in the Shape Design group, choose [Behavior](ctl:ShapeBehavior).	Na aba Desenvolvedor, no grupo Design de forma, escolha [Comportamento](ctl:ShapeBehavior).
+item	Change the boxes you want, then choose **OK**.	Altere as caixas que quiser e escolha **OK**.
+para	The boxes are written in one step, so one undo takes them all back. **Cancel** or [Esc](key:Escape) changes nothing. A box that you did not change leaves each shape as it is. Every box is a cell of the shape, so the ShapeSheet shows the same values.	As caixas são gravadas em uma só etapa, então um só Desfazer reverte todas. **Cancelar** ou [Esc](key:Escape) não altera nada. Uma caixa que você não alterou deixa cada forma como está. Cada caixa é uma célula da forma, então a ShapeSheet mostra os mesmos valores.
+para	With several shapes selected, a box shows a dash if the shapes differ, and a press ticks it for all of them. A box that fits none of the shapes is grayed, and its tip says what it is for. A box that fits some of them is written to those shapes only.	Com várias formas selecionadas, uma caixa mostra um traço se as formas são diferentes entre si, e um clique marca a caixa para todas elas. Uma caixa que não serve para nenhuma das formas fica esmaecida, e a dica dela diz para que ela serve. Uma caixa que serve para algumas é gravada só nessas formas.
+para	The **Double-Click** tab is grayed: not available yet.	A aba **Clique duplo** está esmaecida: ainda não está disponível.
+heading	The boxes	As caixas
+cell	Group of boxes	Grupo de caixas
+cell	Box	Caixa
+cell	What it does	O que faz
+cell	Interaction style	Estilo de interação
+cell	Line (1-dimensional), Box (2-dimensional)	Linha (unidimensional), Caixa (bidimensional)
+cell	Shows what the shape is. DiaCraft does not turn one into the other.	Mostra o que a forma é. O DiaCraft não transforma uma na outra.
+cell	Selection highlighting	Realce da seleção
+cell	Show shape handles, Show control handles, Show alignment box	Mostrar alças da forma, Mostrar alças de controle, Mostrar caixa de alinhamento
+cell	Which handles and which line a selected shape shows	Quais alças e qual linha uma forma selecionada mostra
+cell	Resize behavior	Comportamento de redimensionamento
+cell	Use group's setting, Reposition only, Scale with group	Usar a configuração do grupo, Só reposicionar, Acompanhar a escala do grupo
+cell	How a shape follows the resizing of its group (see [Resizing a group](#resize))	Como uma forma acompanha o redimensionamento do grupo dela (veja [Redimensionar um grupo](#resize))
+cell	Connector splitting	Divisão de conectores
+cell	Connector can be split by shapes, Shape can split connectors	O conector pode ser dividido por formas, A forma pode dividir conectores
+cell	Whether a shape dropped on a connector cuts it in two	Se uma forma solta sobre um conector o corta em dois
+cell	Miscellaneous	Diversos
+cell	Non-printing shape	Forma que não é impressa
+cell	Leaves the shape out of a printout	Deixa a forma fora da impressão
+cell	Add shape to groups on drop	Adicionar forma a grupos ao soltar
+cell	The shape joins a group that takes drops when you let it go over the group	A forma entra em um grupo que aceita formas quando você a solta sobre ele
+cell	Group behavior	Comportamento do grupo
+cell	Selection	Seleção
+cell	What a click on a group picks: the group only, the group first and then a member, or the members first	O que um clique em um grupo seleciona: só o grupo, primeiro o grupo e depois um membro, ou primeiro os membros
+cell	Group data	Dados do grupo
+cell	Where the group's own drawing stands: in front of its members, behind them or hidden	Onde fica o desenho do próprio grupo: na frente dos membros, atrás deles ou oculto
+cell	Edit text of group	Editar texto do grupo
+cell	Typing on the group goes to its own text, not to a member	O que se digita no grupo vai para o texto do próprio grupo, não para um membro
+cell	Snap to member shapes	Encaixar nas formas membros
+cell	The members are targets for snap and glue, so a connector can join a member's point	Os membros são alvos para encaixar e prender, então um conector pode se ligar a um ponto de um membro
+cell	Accept dropped shapes	Aceitar formas arrastadas
+cell	The group takes the shapes you let go over it	O grupo recebe as formas que você solta sobre ele
+heading	Resizing a group	Redimensionar um grupo
+para	When you size a group by its handles, or type a size for it, its parts follow. The **Resize behavior** of each part says how.	Quando você muda o tamanho de um grupo pelas alças, ou digita um tamanho para ele, as partes acompanham. O **Comportamento de redimensionamento** de cada parte define como.
+item	**Scale with group**: the part gets bigger or smaller with the group.	**Acompanhar a escala do grupo**: a parte aumenta ou diminui com o grupo.
+item	**Reposition only**: the part moves with the group and keeps its size. The group still comes to the size you asked for, so the part may stick out over its edge or stop short of it.	**Só reposicionar**: a parte se move com o grupo e mantém o tamanho dela. O grupo fica mesmo assim com o tamanho que você pediu, então a parte pode passar da borda dele ou não chegar até ela.
+item	**Use group's setting**: the part gets bigger or smaller with the group, as with **Scale with group**.	**Usar a configuração do grupo**: a parte aumenta ou diminui com o grupo, como em **Acompanhar a escala do grupo**.
+para	A connector or a line always follows by its two ends. A part whose size is held by a formula follows the formula.	Um conector ou uma linha sempre acompanha pelas duas extremidades. Uma parte cujo tamanho vem de uma fórmula segue a fórmula.
+para	When you group shapes, DiaCraft writes such formulas for them. Choose **Reposition only** for one, and DiaCraft turns its size formulas into plain numbers.	Quando você agrupa formas, o DiaCraft escreve essas fórmulas para elas. Escolha **Só reposicionar** para uma forma, e o DiaCraft troca as fórmulas de tamanho dela por números simples.
+para	A part that you drag, move with the arrow keys or size by its handles goes on following the group from its new place and size. A number that you type for one part in **Size & Position** stays as you typed it: a part with a typed width keeps that width when you resize the group.	Uma parte que você arrasta, move com as teclas de seta ou dimensiona pelas alças continua acompanhando o grupo a partir do novo lugar e tamanho. Um número que você digita para uma parte em **Tamanho e posição** fica como você o digitou: uma parte com largura digitada mantém essa largura quando você redimensiona o grupo.
+heading	Drop a shape into a group	Soltar uma forma dentro de um grupo
+para	A shape joins a group when you let it go with the pointer inside the group's box. The group must have **Accept dropped shapes** ticked, and the shape **Add shape to groups on drop**.	Uma forma entra em um grupo quando você a solta com o ponteiro dentro da caixa do grupo. O grupo precisa ter **Aceitar formas arrastadas** marcada, e a forma, **Adicionar forma a grupos ao soltar**.
+para	This holds for a shape you drag on the page and for a master from a stencil. The group is marked while the pointer is over it.	Isso vale para uma forma que você arrasta na página e para um mestre de um estêncil. O grupo fica destacado enquanto o ponteiro está sobre ele.
+para	The shape joins as Add to Group adds it. The move and the joining are one undo step. Pasting, duplicating, the arrow keys, typed positions and the commands of a program place a shape and never join it. A connector, a line and a guide never join a group.	A forma entra do mesmo modo que com Adicionar ao grupo. O movimento e a entrada são uma só etapa de Desfazer. Colar, duplicar, as teclas de seta, as posições digitadas e os comandos de um programa posicionam uma forma e nunca a colocam em um grupo. Um conector, uma linha e uma guia nunca entram em um grupo.
+para	A member that you drag out of its group stays a member, and the group's box grows to hold it. Use Remove from Group to take it out.	Um membro que você arrasta para fora do grupo continua sendo membro, e a caixa do grupo cresce para contê-lo. Use Remover do grupo para retirá-lo.
+heading	Members that a drag does not move	Membros que não se movem ao arrastar
+para	The ShapeSheet cell `DontMoveChildren` of a group keeps its members where they are. A drag that starts on a selected member moves nothing, and the status bar says why. The arrow keys, **Size & Position**, Align and every command still move the member. Drag the group to move it with its members. The dialog has no box for this cell.	A célula `DontMoveChildren` da ShapeSheet de um grupo mantém os membros onde estão. Arrastar a partir de um membro selecionado não move nada, e a barra de status diz por quê. As teclas de seta, **Tamanho e posição**, Alinhar e todos os comandos continuam movendo o membro. Arraste o grupo para movê-lo com os membros. A caixa de diálogo não tem caixa para essa célula.

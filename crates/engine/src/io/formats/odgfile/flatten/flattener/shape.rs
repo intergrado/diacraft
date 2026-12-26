@@ -4,8 +4,16 @@ use super::super::{Lost, THEME_LINK, Work};
 use super::{ENDS, End, Entry, FRAME, FRAME_IF_SET, Flattener, MOST_INHERITED_FORMULA, Shown, deletions, holds_own_formula, own_markup};
 use crate::draw::pen::oned::keeps_its_path;
 use crate::draw::{PathStyle, path_style};
-use diacraft_doc::{Cell, CellAddr, CellName, FormulaSlot, Links, Passthrough, Shape, ShapeRef, Sheet, SheetRef, Source, Value, owner_places_after};
+use crate::formatting::draws_own_figure;
+use diacraft_doc::{
+    Cell, CellAddr, CellName, Ext, FormulaSlot, Links, OdfShape, Passthrough, Shape, ShapeRef, ShapeType, Sheet, SheetRef, Source, Value,
+    owner_places_after,
+};
+use diacraft_odg::write::held_of_copy;
 use std::sync::Arc;
+
+/// The `ShapeRouteStyle` of a line that no routing touches.
+const FIXED_ROUTE: f64 = 16.0;
 
 impl Flattener<'_, '_, '_> {
     /// Whether the copy has something to say for `FillGradientEnabled` of the shape at `at`: a value that is not 0, or a 0 the shape holds itself over a
@@ -14,6 +22,18 @@ impl Flattener<'_, '_, '_> {
         const CELL: &str = "FillGradientEnabled";
         let held = || self.look.res.sheet(at).is_some_and(|sheet| sheet.cells.contains_key(CELL));
         Ok(self.num(at, CELL, work)? != 0.0 || (held() && diacraft_odg::gradient_above(&self.look.res, at)))
+    }
+
+    /// The number a style cell resolves to. **A transparency, a line's cap and the switch of a gradient count for 0 where the shape holds a formula there that comes to no number**, a theme's value on a
+    /// page with no theme: the copy holds the 0, and the formula rides beside it.
+    pub(super) fn number_held(&self, at: &SheetRef, name: &str, work: &mut Work) -> Result<Option<Cell>, String> {
+        let number = self.number(at, name, work)?;
+        if number.is_some() || !["FillForegndTrans", "LineColorTrans", "LineCap", "FillGradientEnabled"].contains(&name) {
+            return Ok(number);
+        }
+        let own = self.look.res.sheet(at).and_then(|sheet| sheet.cells.get(name));
+        let holds_a_formula = own.is_some_and(|cell| matches!(cell.formula, FormulaSlot::Local(_)));
+        Ok(Value::from_number(0.0).filter(|_| holds_a_formula).map(Cell::constant))
     }
 
     /// Whether the shape is a connector: a 1-D shape that is glued, marked or routed, and not a drawn line ([`Flattener::shape_at`]).
@@ -33,6 +53,28 @@ impl Flattener<'_, '_, '_> {
         let link = carried.unwrap_or(0);
         let sheet = Sheet { links: Links { line: Some(link), fill: Some(link), text: Some(link) }, ..Sheet::default() };
         (carried, sheet)
+    }
+
+    /// The style the copy of `shape` (at `at`) keeps its three links to: the `Theme` style, when the three links of the shape name it, and none otherwise. **A link the
+    /// shape has from the master's shape it stands for counts, on a page that selects a theme** (a theme links the masters' shapes, and an instance keeps no link of
+    /// its own), each family by the shape's own link and else the master's (step 3): the copy is the shape another program draws, with no master to ask, and a
+    /// file read again holds it on the style, so a variant moves it as it moves a shape that links the style itself. On a page with no theme such a shape draws as the root style
+    /// does, and the copy holds that look as constants. **A group that draws nothing itself keeps the style where one link names it and the others the root**: it follows the theme for what its
+    /// members read of it, the file says one parent for all, and of the families that nobody reads nothing shows.
+    pub(super) fn carried_link(&self, shape: &Shape, at: &ShapeRef) -> Option<u32> {
+        let theme = self.theme?;
+        let own = shape.sheet.links;
+        let theirs = self.themed_page.then(|| self.look.res.master_step(at).ok().flatten()).flatten();
+        let theirs = theirs.and_then(|step| self.look.res.shape(&step.shape)).map(|shape| shape.sheet.links).unwrap_or_default();
+        let links = [own.line.or(theirs.line), own.fill.or(theirs.fill), own.text.or(theirs.text)];
+        let whole = links.iter().all(|link| *link == Some(theme));
+        let in_part = || {
+            shape.kind == ShapeType::Group
+                && links.contains(&Some(theme))
+                && links.iter().all(|link| matches!(link, None | Some(0)) || *link == Some(theme))
+                && !draws_own_figure(self.draw.worked(), at)
+        };
+        (whole || in_part()).then_some(theme)
     }
 
     /// A cell of the frame of a shape as the shape resolves it: its number, or **a value that is no number as it is** (`Themed`). The shape is drawn by the 0 such a value counts for, which is
@@ -83,6 +125,22 @@ impl Flattener<'_, '_, '_> {
         Ok(())
     }
 
+    /// Whether a line holds its turn as a number of its own while its pin follows its two ends by a formula: a junction, a pair of fan blades and a bracket stand upright wherever their ends go. Such a
+    /// turn may be the one its ends have (a line drawn level, at 0), and is no formula of them all the same: the copy holds the number, or the shape would turn with its ends once its file is read again.
+    ///
+    /// **A connector whose frame is the box of its two ends is not one**, unless its path is fixed: the routing gives it its whole frame anew when an end moves, the turn of 0 among it.
+    fn holds_a_turn_of_its_own(&self, at: &SheetRef, work: &mut Work) -> Result<bool, String> {
+        work.tick(3)?;
+        let resolved = |name: &str| self.look.res.resolve(at, &CellAddr::direct(name));
+        let reckons = |name: &str, end: &str| {
+            let formula = resolved(name).and_then(|found| found.formula.cell.and_then(|cell| cell.formula.text().map(|text| text.contains(end))));
+            formula == Some(true)
+        };
+        let turn = resolved("Angle").and_then(|found| found.formula.cell.map(|cell| matches!(cell.formula, FormulaSlot::Absent)));
+        let is_own = turn == Some(true) && reckons("PinX", "EndX");
+        Ok(is_own && (!reckons("Height", "EndY") || (self.num(at, "ShapeRouteStyle", work)? - FIXED_ROUTE).abs() < 0.5))
+    }
+
     /// The ends and the frame formulas of a 1-D shape, and the pin formula of an arc ([`Flattener::shape_at`]).
     pub(super) fn line_cells(
         &self,
@@ -106,7 +164,11 @@ impl Flattener<'_, '_, '_> {
             ("Width", "SQRT((EndX-BeginX)^2+(EndY-BeginY)^2)", (ex - bx).hypot(ey - by)),
             ("Angle", "ATAN2(EndY-BeginY,EndX-BeginX)", (ey - by).atan2(ex - bx)),
         ];
-        for (name, formula, value) in frame {
+        let own_turn = self.holds_a_turn_of_its_own(at, work)?;
+        if own_turn {
+            put(sheet, "Angle", self.number(at, "Angle", work)?);
+        }
+        for (name, formula, value) in frame.into_iter().filter(|(name, ..)| !(own_turn && *name == "Angle")) {
             if let Some(held) = self.number(at, name, work)?
                 && held.value.as_ref().and_then(Value::number).is_some_and(|n| (n - value).abs() <= 1e-9 * (1.0 + value.abs()))
                 && let Some(text) = held.value.as_ref().map(Value::text)
@@ -203,15 +265,16 @@ impl Flattener<'_, '_, '_> {
     }
 
     /// The shape's geometry and connection sections merged with its master's, and its kept markup ([`Flattener::shape_at`]).
-    pub(super) fn merge_sections(&self, shape: &Shape, at: &SheetRef, sheet: &mut Sheet, work: &mut Work) -> Result<(), String> {
+    pub(super) fn merge_sections(&self, shape: &Shape, at: &SheetRef, one_d: bool, sheet: &mut Sheet, work: &mut Work) -> Result<(), String> {
         // The sections: the geometry and the connection points, merged with the master's (a line's master may hold points too, which its drop has worked out for the line).
         // **A 1-D shape's connection points are in the copy too**: the writer carries them in DiaCraft's data on the shape's style, and a copy that leaves them out loses them,
         // so a shape glued by formula to a point of a line would have nothing to be glued to after a reopen.
-        self.sections(at, "Geometry", sheet, work)?;
+        // An outline that is the master's is put as it is, and nothing of the shape's own is left to put over it.
+        let masters = self.geometry(shape, at, one_d, sheet, work)?;
         self.sections(at, "Connection", sheet, work)?;
         repeated_sections(shape, sheet, work)?;
-        deletions::keep(shape, sheet, work)?;
-        own_markup(shape, sheet, work)
+        deletions::keep(shape, &masters, sheet, work)?;
+        own_markup(shape, &masters, sheet, work)
     }
 
     /// What the shape holds of its own and what a style gives it that has no attribute of a file ([`Flattener::shape_at`]).
@@ -258,6 +321,58 @@ impl Flattener<'_, '_, '_> {
             self.inherited_look(shape_ref, shape, sheet, work)?;
         }
         Ok(())
+    }
+
+    /// The data of another program's file that the copy holds, whose cells are `sheet`: the shape's, but the names of elements, with its fill and its dash beside the cells of the copy
+    /// ([`held_of_copy`]). **A copy that keeps no link (`carried`) is without the style sheets of the file**, so it also holds what they say of a thing that the shape's own style says in part, and the
+    /// gradient, the hatch or the picture they fill it with.
+    fn data_of_the_file(&self, shape: &Shape, carried: Option<u32>, sheet: &Sheet, work: &mut Work) -> Result<Ext<OdfShape>, String> {
+        let mut ext = diacraft_doc::ext_without_element_ids(&shape.ext);
+        let style_of = |id: u32| if carried.is_some() { None } else { self.look.res.style(id).map(|style| &**style) };
+        let mut steps = 0;
+        let held = held_of_copy(shape, sheet, style_of, &mut steps);
+        work.tick(steps)?;
+        if let Some(held) = held {
+            let bytes = held.iter().flat_map(|value| value.attrs.iter()).map(|(name, value)| name.len().saturating_add(value.len()));
+            work.charge(0, bytes.fold(size_of_val(held.as_slice()), usize::saturating_add) as u64)?;
+            ext.make_mut().odf.held = held;
+        }
+        Ok(ext)
+    }
+
+    /// The copy of a flattened shape with its sheet and the link it keeps, shown text and picture, nodes, loss and look of a path ([`Flattener::shape_at`]).
+    pub(super) fn shape_copy(
+        &self,
+        shape: &Shape,
+        (sheet, carried): (Sheet, Option<u32>),
+        (text, foreign): Shown,
+        owner_nodes: Passthrough,
+        (lost, style): (Lost, Option<PathStyle>),
+        work: &mut Work,
+    ) -> Result<Entry, String> {
+        // The slot goes with the copy, as for a group.
+        let ext = self.data_of_the_file(shape, carried, &sheet, work)?;
+        let copy = Shape {
+            id: shape.id,
+            name: shape.name.clone(),
+            name_u: shape.name_u.clone(),
+            kind: shape.kind.clone(),
+            master: shape.master,
+            master_shape: shape.master_shape,
+            del: false,
+            sheet: Arc::new(sheet),
+            text,
+            data1: shape.data1.clone(),
+            data2: shape.data2.clone(),
+            data3: shape.data3.clone(),
+            foreign,
+            // None, or the markers of a shape whose members are all deleted, which the writer keeps in the shape's data.
+            children: shape.children.clone(),
+            raw: diacraft_doc::without_element_ids(&shape.raw),
+            passthrough: owner_nodes,
+            ext,
+        };
+        Ok(Entry { flat: Arc::new(copy), lost, style })
     }
 
     /// Notes the link to the `Theme` style that the copy does not carry, when the shape has one ([`Flattener::shape_at`]).
@@ -311,31 +426,4 @@ pub(super) fn put(sheet: &mut Sheet, name: &str, cell: Option<Cell>) {
     if let Some(cell) = cell {
         sheet.cells.insert(CellName::new(name), cell);
     }
-}
-
-/// The copy of a flattened shape with its sheet, shown text and picture, nodes and loss ([`Flattener::shape_at`]).
-pub(super) fn shape_copy(shape: &Shape, sheet: Sheet, shown: Shown, owner_nodes: Passthrough, lost: Lost, style: Option<PathStyle>) -> Entry {
-    let (text, foreign) = shown;
-    let copy = Shape {
-        id: shape.id,
-        name: shape.name.clone(),
-        name_u: shape.name_u.clone(),
-        kind: shape.kind.clone(),
-        master: shape.master,
-        master_shape: shape.master_shape,
-        del: false,
-        sheet: Arc::new(sheet),
-        text,
-        data1: shape.data1.clone(),
-        data2: shape.data2.clone(),
-        data3: shape.data3.clone(),
-        foreign,
-        // None, or the markers of a shape whose members are all deleted, which the writer keeps in the shape's data.
-        children: shape.children.clone(),
-        raw: diacraft_doc::without_element_ids(&shape.raw),
-        passthrough: owner_nodes,
-        // The slot goes with the copy, as for a group above.
-        ext: diacraft_doc::ext_without_element_ids(&shape.ext),
-    };
-    Entry { flat: Arc::new(copy), lost, style }
 }

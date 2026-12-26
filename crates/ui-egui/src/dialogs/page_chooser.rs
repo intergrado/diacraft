@@ -10,6 +10,7 @@
 
 use diacraft_engine::doc::Document;
 use diacraft_engine::shown;
+use diacraft_i18n::{filled, tl};
 use egui::{
     Context, CornerRadius, Direction, Event, EventFilter, Id, Key, Layout, Modifiers, Painter, Rect, Response, RichText, Sense, Stroke, StrokeKind,
     Ui, UiBuilder, pos2, vec2,
@@ -141,17 +142,17 @@ impl DiacraftApp {
                 DialogKey::Cancel => return Outcome::Cancel,
             }
         }
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 60.0).clamp(240.0, 340.0);
         // A fixed height (a dialog that finds its size as its parts are drawn takes frames to settle in the middle of the window); in a window too short for ten rows the
         // list is shorter, and scrolls.
         let height = (screen.height() - 170.0).clamp(ROW_H * 3.0, ROW_H * LIST_ROWS);
         let mut outcome = Outcome::Open;
         let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("page_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("page_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(t)).show(ctx, |ui| {
             ui.set_width(width);
-            let title = ui.label(RichText::new("Page").font(theme::font(size::TAB + 1.0)).color(t.text));
-            title.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "Page"));
+            let title = ui.label(RichText::new(tl!("Page")).font(theme::font(size::TAB + 1.0)).color(t.text));
+            title.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, tl!("Page")));
             ui.add_space(6.0);
             if let Some(taken) = page_list(ui, t, chooser, on_show, height, &mut seen) {
                 outcome = Outcome::Take(taken);
@@ -166,20 +167,20 @@ impl DiacraftApp {
             let help_rect = Rect::from_min_size(pos2(cancel_rect.right() + gap, row.top()), size);
             // The reference's Tab order is the list, Help, OK, Cancel, so Help is built first although it is drawn last. It opens the dialog's help topic in the Help pane,
             // and the dialog stays open.
-            let help = place_button(ui, help_rect, true, egui::Button::new(RichText::new("Help").font(theme::font(size::LABEL))));
+            let help = place_button(ui, help_rect, true, egui::Button::new(RichText::new(tl!("Help")).font(theme::font(size::LABEL))));
             seen.push(("pageDialog.help".to_owned(), help.rect, true));
             crate::help::record_dialog(
                 ui.ctx(),
                 crate::help::DrawnDialog { dialog: "page", tab: None, button: help.rect, clicked: help.clicked(), window: None },
             );
-            let ok = place_button(ui, ok_rect, active, egui::Button::new(RichText::new("OK").font(theme::font(size::LABEL))));
+            let ok = place_button(ui, ok_rect, active, egui::Button::new(RichText::new(tl!("OK")).font(theme::font(size::LABEL))));
             seen.push(("pageDialog.ok".to_owned(), ok.rect, active));
             if ok.clicked()
                 && let Some(id) = chooser.selected
             {
                 outcome = Outcome::Take(id);
             }
-            let cancel = place_button(ui, cancel_rect, true, egui::Button::new(RichText::new("Cancel").font(theme::font(size::LABEL))));
+            let cancel = place_button(ui, cancel_rect, true, egui::Button::new(RichText::new(tl!("Cancel")).font(theme::font(size::LABEL))));
             seen.push(("pageDialog.cancel".to_owned(), cancel.rect, true));
             chooser.buttons = [Some(help.id), Some(ok.id), Some(cancel.id)];
             if cancel.clicked() {
@@ -233,8 +234,13 @@ fn can_take(selected: Option<u32>, on_show: Option<u32>) -> bool {
 
 /// The words a screen reader says of a row: its name, its kind, and whether it is the page shown (a proposal for the words).
 fn spoken(name: &str, background: bool, is_shown: bool) -> String {
-    let kind = if background { "background page" } else { "page" };
-    if is_shown { format!("{name}, {kind}, shown") } else { format!("{name}, {kind}") }
+    let form = match (background, is_shown) {
+        (false, false) => tl!("{name}, page"),
+        (false, true) => tl!("{name}, page, shown"),
+        (true, false) => tl!("{name}, background page"),
+        (true, true) => tl!("{name}, background page, shown"),
+    };
+    filled(form, &[("name", name)])
 }
 
 /// The drawing's pages in the order of the list: the order of the page tabs, the foreground pages and then the background pages, each in the drawing's order.
@@ -333,7 +339,10 @@ fn list_focus(ui: &mut Ui, t: &Tokens, rect: Rect, chooser: &PageChooser, on_sho
         list.request_focus();
     }
     let selected = chooser.entries.iter().find(|e| chooser.selected == Some(e.id));
-    let words = selected.map_or_else(|| "Pages".to_owned(), |e| format!("Pages: {}", spoken(&e.name, e.background, on_show == Some(e.id))));
+    let words = selected.map_or_else(
+        || tl!("Pages").to_owned(),
+        |e| filled(tl!("Pages: {page}"), &[("page", &spoken(&e.name, e.background, on_show == Some(e.id)))]),
+    );
     list.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ListBox, true, &words));
     if list.has_focus() {
         // Without this egui would move the focus away with the arrows that move the selection.

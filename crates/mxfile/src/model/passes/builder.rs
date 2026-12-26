@@ -7,18 +7,19 @@ use diacraft_doc::{CellName, Cells, DocError, Document, FormulaSlot, Sheet};
 use diacraft_sort::SharedSort as _;
 
 use super::kit::Forms;
+use super::whole_words::WholeWords;
 use crate::PaperScale;
 use crate::error::DrawioError;
 use crate::limits::Limits;
 use crate::model::drawing::groups::Frame;
 use crate::model::{
-    Approx, connectors::edges, contents::data, contents::lookup, drawing::layers, drawing::pages, figures::images, figures::stencil, passes::cost,
-    passes::fixups, passes::shapes, passes::walk,
+    Approx, ShapeOut, connectors::edges, contents::data, contents::lookup, drawing::layers, drawing::pages, figures::images, figures::stencil,
+    passes::cost, passes::fixups, passes::shapes, passes::walk,
 };
 use crate::read::cells::{Graph, Role};
 use crate::read::decode;
 use crate::read::file::{Mxfile, PageSettings, PageSource};
-use crate::report::{Reading, page_case, warn};
+use crate::report::{Reading, Unit, page_case, warn};
 use crate::style::StyleCache;
 
 /// The cells of a connector, or of a label of one, that a later label of the page may move ([`Builder::shift_edge_shape`]).
@@ -65,6 +66,8 @@ pub(crate) struct Builder {
     /// The bytes of the text of a shape's or a page's properties that were charged when their rows were reserved ([`data`]), which the sheet that holds them is charged for again when it is
     /// made: the sheet's charge leaves them out, so that the text is paid for once.
     pub(in crate::model) paid: usize,
+    /// The row that keeps the words of a label whole, which all the shapes share.
+    whole_words: WholeWords,
 }
 
 /// What one page's shapes need to know of the page.
@@ -127,12 +130,36 @@ impl Builder {
             let_go: None,
             based: false,
             paid: 0,
+            whole_words: WholeWords::new(),
         }
     }
 
     /// Makes this a read that only counts: [`Builder::let_go`] then holds each shape to the model's limits and drops what nothing later reads.
     pub(crate) fn count_only(&mut self) {
         self.let_go = Some(0);
+    }
+
+    /// Finishes the sheet of `out`, a shape that holds `members` shapes, and charges it and its place to the model. A shape that may be `moved` keeps the cells for it in a read that only
+    /// counts ([`Builder::let_go`]).
+    ///
+    /// # Errors
+    /// The page's work or the model's memory is past its budget, or the sheet is past a limit of the model.
+    pub(in crate::model) fn charge_sheet(
+        &mut self,
+        reading: &mut Reading<'_>,
+        out: &mut ShapeOut,
+        members: usize,
+        moved: bool,
+    ) -> Result<(), DrawioError> {
+        // A text a cell holds says `STR`, as every cell the engine writes does (a program that reads the unit takes a text with none for a number).
+        out.sheet.fit_string_units();
+        let shared = if out.whole_words { self.whole_words.put(&mut out.sheet) } else { 0 };
+        let (bytes, items) = cost::sheet(&out.sheet);
+        reading.charge(Unit::ModelItems, u64::try_from(items).unwrap_or(u64::MAX))?;
+        let bytes = bytes.saturating_sub(shared);
+        let paid = std::mem::take(&mut self.paid);
+        self.tally.charge(bytes.saturating_sub(paid).saturating_add(cost::shape(members)))?;
+        self.let_go(&mut out.sheet, bytes, moved)
     }
 
     /// In a read that only counts, drops from a sheet that was charged `charged` bytes all that nothing later in the read looks at, so that the read holds little more than the
@@ -232,6 +259,9 @@ impl Builder {
             text,
         };
         let (top, connects) = self.build(reading, graph, &walk, &mut facts, &source.settings)?;
+        if file.ours {
+            self.note_lines(reading, graph, &walk, &facts)?;
+        }
         self.page_level(reading, page_id, &source.id, &source.settings)?;
         let own = data::page(self, reading, graph)?;
         let own = layers::rows::add(self, reading, graph, &of_layers.firsts, plan.section.as_deref(), own)?;
@@ -294,8 +324,9 @@ impl Builder {
                     let front = walk.fronts.get(&i);
                     let words = front.and_then(|front| graph.cell(front.cell));
                     let paints = front.map_or(*paints, |front| front.paints);
-                    let input =
-                        shapes::Input { cell, words, cid: *id, style, paints, place: *place, parent, members, connectors, added, figure: None };
+                    let own = front.map_or(style, |front| &front.own);
+                    let (cid, place) = (*id, *place);
+                    let input = shapes::Input { cell, words, cid, style, own, paints, place, parent, members, connectors, added, figure: None };
                     let shape = self.make_shape(reading, input, facts)?;
                     if let Some(slot) = built.get_mut(i) {
                         *slot = Some(shape);

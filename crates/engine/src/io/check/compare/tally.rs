@@ -1,6 +1,7 @@
 //! What a comparison found: for each class the items that differ, and whether anything was the same content in another form.
 
 use super::super::class::{ALL, Class};
+use super::shape::numbers::Renumbered;
 
 /// What a comparison found: for each class the items that differ, and whether anything was the same content in another form.
 #[derive(Clone, Debug)]
@@ -8,6 +9,8 @@ pub(crate) struct Tally {
     counts: [u64; ALL.len()],
     /// Some content is written in a form the file format holds (a unit, a formula form, a value from a style sheet, a style link as its values).
     pub as_values: bool,
+    /// The shapes that an `.odg` of the model writer gives another number, not counted yet ([`Compare::numbers_named`](super::Compare)).
+    pub(super) renumbered: Vec<Renumbered>,
 }
 
 impl Tally {
@@ -35,7 +38,7 @@ impl Tally {
 
 impl Default for Tally {
     fn default() -> Tally {
-        Tally { counts: [0; ALL.len()], as_values: false }
+        Tally { counts: [0; ALL.len()], as_values: false, renumbered: Vec::new() }
     }
 }
 

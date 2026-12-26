@@ -100,17 +100,17 @@ impl NotObstacle {
     /// The reason, for the person and for the program that asks.
     pub(crate) fn words(self) -> &'static str {
         match self {
-            NotObstacle::Deleted => "it is deleted from its master",
-            NotObstacle::OneD => "it is a connector or a line, which a route does not go round",
-            NotObstacle::Guide => "it is a guide, an aid and no shape",
-            NotObstacle::NoBox => "its box is empty or lies beyond the page's reach",
-            NotObstacle::Neither => "its placement behavior is Do not lay out and route around",
+            NotObstacle::Deleted => crate::said!("it is deleted from its master"),
+            NotObstacle::OneD => crate::said!("it is a connector or a line, which a route does not go round"),
+            NotObstacle::Guide => crate::said!("it is a guide, an aid and no shape"),
+            NotObstacle::NoBox => crate::said!("its box is empty or lies beyond the page's reach"),
+            NotObstacle::Neither => crate::said!("its placement behavior is Do not lay out and route around"),
             NotObstacle::GroupMembers => {
-                "it is a group whose members are placed and not the group (ObjType 8 without 1): its members are the obstacles"
+                crate::said!("it is a group whose members are placed and not the group (ObjType 8 without 1): its members are the obstacles")
             }
-            NotObstacle::Routable => "it is marked routable and not placeable (ObjType 2)",
-            NotObstacle::NotPlaced => "its placement behavior is Let the application decide and no connector is glued to it",
-            NotObstacle::Hidden => "every layer it is on is hidden",
+            NotObstacle::Routable => crate::said!("it is marked routable and not placeable (ObjType 2)"),
+            NotObstacle::NotPlaced => crate::said!("its placement behavior is Let the application decide and no connector is glued to it"),
+            NotObstacle::Hidden => crate::said!("every layer it is on is hidden"),
         }
     }
 }

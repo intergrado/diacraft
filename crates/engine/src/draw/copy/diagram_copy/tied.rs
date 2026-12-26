@@ -14,17 +14,14 @@
 
 use std::collections::BTreeMap;
 
-use diacraft_doc::{CellAddr, FormulaSlot, Shape, ShapeRef, ShapeType, SheetRef};
-use diacraft_formula::{BinaryOp, CellRef, Expr, Qualifier, Segment, UnaryOp};
+use diacraft_doc::{CellAddr, Shape, ShapeRef, ShapeType, SheetRef};
 use diacraft_mxfile::write::{Cell, Shape as Kind, number};
 use diacraft_mxfile::write_file::FileCell;
 
 use super::shape::{Drawn, Mapper, Node, Place, paint, user_text};
 use super::{PX, edge, text};
+use crate::draw::connect::path_label;
 use crate::draw::{shown_parts_with, shows_something};
-
-/// The longest formula of a pin that is read.
-const MAX_FORMULA: usize = 2_048;
 
 /// The most `Geometry` sections of a label that are looked at.
 const MAX_SECTIONS: usize = 1_024;
@@ -55,6 +52,8 @@ pub(super) struct OnConnector {
     at: (f64, f64),
     /// What the formula of its pin adds to the place on the route, px with y down.
     added: (f64, f64),
+    /// From its pin to the middle of its box on the page, px with y down: nothing for a pin in the middle.
+    from_pin: (f64, f64),
 }
 
 /// A shape whose pin a connector's route holds, and where that is on it.
@@ -69,19 +68,6 @@ struct Paint {
     fill: Option<String>,
     line: Option<String>,
     approximated: bool,
-}
-
-/// What the formula of one pin of a tied label says.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Pin {
-    /// The connector's `ID`.
-    connector: u32,
-    /// The share of the connector's path from its begin, 0 to 1.
-    share: f64,
-    /// The distance to the left of the way of travel, in the connector's own frame.
-    left: f64,
-    /// What is added to the point along this axis, in the frame of the label's parent.
-    added: f64,
 }
 
 /// The cells of a page, or of a copy, in the order they are written: each tied label right after its connector's cell and that connector's own label cell, wherever its shape stood, so that a
@@ -149,7 +135,7 @@ impl<'d> Mapper<'_, 'd> {
         }
         self.locks(&sheet, &mut style);
         let visible = !self.is_hidden(&sheet) || self.has_hidden_ancestor(node);
-        (Cell { id, parent: tied.parent, label: label.value, style, link: None, shape: tied.shape }, None, visible)
+        (Cell { id, parent: tied.parent, label: label.value, style, settings: Vec::new(), link: None, shape: tied.shape }, None, visible)
     }
 }
 
@@ -158,7 +144,9 @@ impl<'d> Mapper<'_, 'd> {
 pub(super) fn of(mapper: &mut Mapper<'_, '_>, node: &Node, shape: &Shape, wrapped: bool, eligible: bool) -> (Option<Tied>, Option<OnConnector>) {
     let Some(held) = eligible.then(|| on_edge(mapper, node, shape)).flatten() else { return (None, None) };
     if user_text(mapper.reader, &node.sheet(), "drawio_edge_figure").is_some() {
-        return (None, Some(held.place));
+        let mut place = held.place;
+        place.from_pin = from_pin(mapper, node);
+        return (None, Some(place));
     }
     (label_of(mapper, node, shape, wrapped, held), None)
 }
@@ -170,11 +158,7 @@ fn on_edge(mapper: &mut Mapper<'_, '_>, node: &Node, shape: &Shape) -> Option<On
     if !node.left_out.is_empty() || !shape.children.is_empty() || reader.is_one_d(&sheet) {
         return None;
     }
-    let x = pin(&shape.sheet.cells.get("PinX")?.formula, "PNTX")?;
-    let y = pin(&shape.sheet.cells.get("PinY")?.formula, "PNTY")?;
-    if (x.connector, x.share, x.left) != (y.connector, y.share, y.left) {
-        return None;
-    }
+    let (x, y) = path_label::pins_of(shape)?;
     // A label and its connector stand in one list: the page's, or one group's.
     let connector = mapper.refs.get(&x.connector)?.clone();
     if connector.owner != node.base.owner || outer(&connector) != outer(&node.base) || connector == node.base {
@@ -190,8 +174,51 @@ fn on_edge(mapper: &mut Mapper<'_, '_>, node: &Node, shape: &Shape) -> Option<On
     // The distance is to the left of the way in the connector's own frame: a mirrored connector has that side on its right on the page.
     let left = if reader.is_mirrored(&connector) { -x.left } else { x.left };
     let added = reader.parent_vector_to_page(node.at(), (x.added, y.added));
-    let place = OnConnector { parent, at: (2.0 * x.share - 1.0, left * PX), added: (added.0 * PX, -added.1 * PX) };
+    // The step along an arrow of an Excalidraw text is a way of the page, turned as the leg it runs on is.
+    let step = if x.along == 0.0 { (0.0, 0.0) } else { step_along(mapper, &connector, x.share, x.along)? };
+    let added = (added.0 * PX + step.0, -added.1 * PX + step.1);
+    let place = OnConnector { parent, at: (2.0 * x.share - 1.0, left * PX), added, from_pin: (0.0, 0.0) };
     Some(OnEdge { place, connector })
+}
+
+/// The way from the pin of the shape of `node` to the middle of its box on the page, px with y down: a moved `LocPin` turns and flips with the shape.
+fn from_pin(mapper: &Mapper<'_, '_>, node: &Node) -> (f64, f64) {
+    let (reader, sheet) = (mapper.reader, node.sheet());
+    let n = |name: &str| mapper.n(&sheet, name);
+    let pin = node.parent_to_page(reader, (n("PinX"), n("PinY")));
+    let middle = node.to_page(reader, (n("Width") / 2.0, n("Height") / 2.0));
+    ((middle.0 - pin.0) * PX, (pin.1 - middle.1) * PX)
+}
+
+/// What `along` drawing units of travel at the share `share` of the connector's route are on the page, px with y down. `None` for a route with no length.
+fn step_along(mapper: &Mapper<'_, '_>, connector: &ShapeRef, share: f64, along: f64) -> Option<(f64, f64)> {
+    let (x, y) = heading_at(&edge::points_of(mapper, connector), share)?;
+    Some((along * PX * x, along * PX * y))
+}
+
+/// The direction, a unit vector, of the leg of `points` that the share `share` of their length is on; at a corner the leg that begins there, as `POINTALONGPATH` takes it.
+fn heading_at(points: &[(f64, f64)], share: f64) -> Option<(f64, f64)> {
+    let legs: Vec<((f64, f64), f64)> = points
+        .windows(2)
+        .filter_map(|pair| {
+            let (a, b) = (pair.first()?, pair.get(1)?);
+            let (x, y) = (b.0 - a.0, b.1 - a.1);
+            let length = x.hypot(y);
+            (length > 1e-9).then(|| ((x / length, y / length), length))
+        })
+        .collect();
+    let total: f64 = legs.iter().map(|(_, length)| length).sum();
+    let (far, near) = (share * total, 1e-9 * total);
+    let mut end = 0.0;
+    let mut heading = None;
+    for (way, length) in legs {
+        end += length;
+        heading = Some(way);
+        if end > far + near {
+            break;
+        }
+    }
+    heading
 }
 
 /// The label cell of the shape of `node`, which is beside the connector of `held`, when it is a tied label.
@@ -210,7 +237,7 @@ fn label_of(mapper: &mut Mapper<'_, '_>, node: &Node, shape: &Shape, wrapped: bo
     let turn = edge::clockwise(node.turn(reader).to_degrees());
     // A label with no `rotation` takes the turn of the group its connector is in, so a level one in a turned group says 0.
     let group_turned = outer(&held.connector).is_some_and(|at| edge::clockwise(Node::of(at).turn(reader).to_degrees()) != 0.0);
-    let OnConnector { parent, at: (x, y), added } = held.place;
+    let OnConnector { parent, at: (x, y), added, .. } = held.place;
     Some(Tied {
         parent,
         shape: Kind::Label { x, y, offset: added, size: (width * PX, height * PX) },
@@ -226,7 +253,8 @@ pub(super) fn on_connector(figure: Option<OnConnector>, mut held: FileCell) -> F
     let Kind::Vertex { width, height, .. } = held.cell.shape else { return held };
     held.cell.style.retain(|(key, _)| *key != "labelBorderColor");
     held.cell.parent = figure.parent;
-    let offset = (figure.added.0 - width / 2.0, figure.added.1 - height / 2.0);
+    // draw.io places the top left corner of the box at the place on the route plus the offset; the shape's pin is at that place plus what its formula adds.
+    let offset = (figure.added.0 + figure.from_pin.0 - width / 2.0, figure.added.1 + figure.from_pin.1 - height / 2.0);
     held.cell.shape = Kind::Figure { x: figure.at.0, y: figure.at.1, offset, size: (width, height) };
     held
 }
@@ -237,65 +265,9 @@ fn outer(at: &ShapeRef) -> Option<ShapeRef> {
     (!outer.is_empty()).then(|| ShapeRef { owner: at.owner, path: outer.to_vec() })
 }
 
-/// What the formula of a pin of a tied label says, `component` being `PNTX` or `PNTY`. `None` for any other formula.
-fn pin(formula: &FormulaSlot, component: &str) -> Option<Pin> {
-    let FormulaSlot::Local(formula) = formula else { return None };
-    if formula.source.len() > MAX_FORMULA {
-        return None;
-    }
-    let (point, added) = match formula.ast.as_ref().ok()? {
-        Expr::Binary(BinaryOp::Add, point, by) => (&**point, literal(by)?),
-        Expr::Binary(BinaryOp::Sub, point, by) => (&**point, -literal(by)?),
-        point => (point, 0.0),
-    };
-    let Expr::Call(along) = only_argument(only_argument(point, component)?, "PAR")? else { return None };
-    if !along.qualifiers.is_empty() || !along.is("POINTALONGPATH") {
-        return None;
-    }
-    let [Some(Expr::Ref(path)), Some(share), Some(left)] = along.args.as_slice() else { return None };
-    let share = literal(share).filter(|share| (0.0..=1.0).contains(share))?;
-    Some(Pin { connector: path_owner(path)?, share, left: literal(left)?, added })
-}
-
-/// The one argument of the call of `name`, with no qualifier.
-fn only_argument<'a>(expr: &'a Expr, name: &str) -> Option<&'a Expr> {
-    let Expr::Call(call) = expr else { return None };
-    if !call.qualifiers.is_empty() || !call.is(name) {
-        return None;
-    }
-    let [Some(one)] = call.args.as_slice() else { return None };
-    Some(one)
-}
-
-/// A number written as one, with its sign.
-fn literal(expr: &Expr) -> Option<f64> {
-    let n = match expr {
-        Expr::Number(n) => n.quantity()?.stored,
-        Expr::Unary(sign, inner) => {
-            let Expr::Number(n) = &**inner else { return None };
-            let n = n.quantity()?.stored;
-            if *sign == UnaryOp::Minus { -n } else { n }
-        }
-        _ => return None,
-    };
-    n.is_finite().then_some(n)
-}
-
-/// The `ID` of the shape a reference `Sheet.<id>!Geometry1.Path` names.
-fn path_owner(path: &CellRef) -> Option<u32> {
-    let [Qualifier::Path(sheet)] = path.qualifiers.as_slice() else { return None };
-    let [word, id] = sheet.as_slice() else { return None };
-    let [section, field] = path.path.as_slice() else { return None };
-    let named = |segment: &Segment, name: &str| segment.index.is_none() && segment.name.eq_ignore_ascii_case(name);
-    if !named(word, "Sheet") || id.index.is_some() || !named(section, "Geometry1") || !named(field, "Path") {
-        return None;
-    }
-    id.name.parse().ok()
-}
-
 /// Whether the shape shows any text: a character, or a field.
 fn has_text(mapper: &Mapper<'_, '_>, node: &Node) -> bool {
-    shows_something(&shown_parts_with(mapper.reader.resolver(), node.at()))
+    shows_something(&shown_parts_with(mapper.reader.worked(), node.at()))
 }
 
 /// Whether the shape draws a fill or a line. One with more `Geometry` sections than are looked at is taken to.

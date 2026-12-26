@@ -10,6 +10,7 @@
 //! common style has one, and its entry says which it lacks. Two sheets of one `ID` ([`WORDS_DUP`]) are refused in words. What is written is read back ([`check`]).
 mod expect;
 mod plan;
+mod same;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -17,14 +18,17 @@ use std::sync::Arc;
 use super::super::super::elements::frame::Editor;
 use super::super::super::markup::emit::Pfx;
 use super::super::super::markup::scan::{CommonStyleDef, CommonStyles};
+use super::super::super::model::strip_sheet;
 use super::super::super::save::made_file::MadeFile;
 use super::super::super::{WriteError, WriteWork};
 use crate::ShapeIndex;
 use crate::ext::docfile::NativeStyle;
 use crate::ext::units::{Of, entries};
-use diacraft_doc::{Document, Links, Shape, Style};
+use diacraft_doc::{Document, Links, Shape, Sheet, Style};
 pub(crate) use expect::Expect;
 pub(crate) use plan::Plan;
+use same::held_same;
+pub(crate) use same::{style_same, styles_same};
 
 /// The most characters of a style's name a new style is written with.
 const MOST_NAME_BYTES: usize = 1024;
@@ -184,27 +188,6 @@ fn markup_is_empty(file: &[NativeStyle], at: usize) -> bool {
     file.get(at).is_some_and(|n| n.sheet.cells.is_empty() && n.sheet.sections.is_empty())
 }
 
-/// Whether two style sheets are one to the writer: every field the same, but for the `.odg` data in the slot (the names, the unmapped properties and the units that the reader
-/// holds): a held value is no edit (as for a shape, `own::shape_kept_same`), and a style the model made has none.
-pub(crate) fn style_same(old: &Style, now: &Style) -> bool {
-    old.id == now.id
-        && old.name == now.name
-        && old.name_u == now.name_u
-        && (Arc::ptr_eq(&old.sheet, &now.sheet) || old.sheet == now.sheet)
-        && old.raw == now.raw
-        && old.passthrough == now.passthrough
-        && held_same(old, now)
-}
-
-/// Whether what two style sheets hold for other formats and `.odg` is one: a style with nothing in the slot is one with an empty slot.
-fn held_same(old: &Style, now: &Style) -> bool {
-    match (old.ext.get(), now.ext.get()) {
-        (None, None) => true,
-        (Some(a), Some(b)) => a.vsdx == b.vsdx && a.native == b.native,
-        (Some(only), None) | (None, Some(only)) => only.vsdx.0.is_empty() && only.native == diacraft_doc::Kept::default(),
-    }
-}
-
 /// Whether `now` is `old` but for the units of some lengths, which the style's entry names (`units`): a unit refuses no save.
 fn differs_in_units_alone(old: &Style, now: &Style, steps: &mut u64) -> bool {
     if !differs_in_cells_alone(old, now) || !held_same(old, now) {
@@ -214,11 +197,6 @@ fn differs_in_units_alone(old: &Style, now: &Style, steps: &mut u64) -> bool {
     let cells = rows.fold(old.sheet.cells.len().saturating_add(old.sheet.sections.len()), |sum, row| sum.saturating_add(row.cells.len()));
     *steps = steps.saturating_add(cells as u64);
     *entries::compared(&now.sheet, &old.sheet, Of::Style).1 == *now.sheet
-}
-
-/// Whether the style sheets of two documents are the same ones, as [`style_same`] says, in the same order.
-pub(crate) fn styles_same(a: &Document, b: &Document) -> bool {
-    a.styles.len() == b.styles.len() && a.styles.iter().zip(b.styles.iter()).all(|(x, y)| Arc::ptr_eq(x, y) || style_same(x, y))
 }
 
 /// Whether the model's `now` is the baseline's `old` but for the cells and sections of its sheet: the names, the links and what the model keeps of the element are as
@@ -482,7 +460,8 @@ pub(crate) fn paragraph_ids(doc: &Document, base: &Document) -> HashSet<u32> {
 /// Reads the bytes made back: each style sheet the save added or carried the cells of is there as the model has it (its `ID`, names, links and the whole of its sheet),
 /// found by the number the reader gives it, the file reads with as many style sheets as the model has, **and each shape whose parent the save wrote reads with the links
 /// the model has** (a parent that named no style was read back as the root, and the save said nothing). A difference is a refused save and never
-/// a lost sheet. **A package of more than [`super::super::super::MOST_READ_BACK`] bytes is not read again** (the read is counted: [`WriteWork::read_back_bytes`]).
+/// a lost sheet. **A package of more than [`super::super::super::MOST_READ_BACK`] bytes is not read again, nor one that the memory left does not hold** (the read is counted:
+/// [`WriteWork::read_back_bytes`]).
 pub(crate) fn check(
     made: &mut MadeFile<'_>,
     doc: &Document,
@@ -491,13 +470,13 @@ pub(crate) fn check(
     limits: &crate::Limits,
     work: &mut WriteWork,
 ) -> Result<(), WriteError> {
-    // A package past the most the read back reads is left unchecked, as the checks of the paragraphs and of tier 2 leave it (the writer builds no third model
-    // beside the caller's for a drawing near the reader's caps). Most saves of a themed drawing write a parent (every shape put on it), so this read is no rare one.
+    // A package past the most the read back reads is left unchecked, as the checks of the paragraphs and of tier 2 leave it (the writer builds no model of
+    // its file beside the drawing for one near the reader's caps). Most saves of a themed drawing write a parent (every shape put on it), so this read is no rare one.
     if expect.is_empty() || made.is_past_the_most() {
         return Ok(());
     }
     let failed = |words: &str| WriteError::SelfCheck(words.to_owned());
-    let (read, report) = made.get(limits, work)?;
+    let Some((read, report)) = made.get(limits, work)? else { return Ok(()) };
     if read.styles.len() != doc.styles.len() {
         return Err(failed("the file made holds another number of style sheets than the model"));
     }
@@ -512,12 +491,22 @@ pub(crate) fn check(
             if back.id != wanted.id || back.name != wanted.name || back.name_u != wanted.name_u || back.sheet.links != wanted.sheet.links {
                 return Err(failed("a new style sheet is not read back with the names and links the model has"));
             }
-            if back.sheet != wanted.sheet {
+            if !read_as_wanted(&back.sheet, &wanted.sheet, work.model_path) {
                 return Err(failed("a new style sheet is not read back with the cells the model has"));
             }
         }
     }
     check_links(read, &report.index, expect, index, work)
+}
+
+/// Whether the sheet `back` of a style sheet read again is the one the drawing has. **The model writer hands the splice each sheet without the VSDX data that DiaCraft's document file carries of it**
+/// ([`strip_sheet`]: what a VSDX file held beside the cells, the places of the cells that stood after a section among it), and the read gives that back: on its path the rest is compared.
+fn read_as_wanted(back: &Arc<Sheet>, wanted: &Sheet, model_path: bool) -> bool {
+    let mut rest = Arc::clone(back);
+    if model_path {
+        strip_sheet(&mut rest);
+    }
+    *rest == *wanted
 }
 
 /// Each shape whose parent the save wrote is read back with the links the model has: its element is the one the index the save made gives it, and the shape read

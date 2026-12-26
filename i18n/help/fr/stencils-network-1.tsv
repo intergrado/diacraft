@@ -1,0 +1,41 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the French note of docs/translating.md and by i18n/app/locales/fr/glossary.tsv.
+# No other program's translated help, window or documentation was read. The names of stencils and of the folders of More Shapes stay as the window shows them.
+title	Network stencils: C	Gabarits Réseau : C
+summary	Shapes for network, rack and cloud diagrams: routers, switches, firewalls, servers, computers, rack equipment, LDAP entries, cloud services and Kubernetes.	Des formes pour les diagrammes de réseau, de baie et de cloud : routeurs, commutateurs, pare-feu, serveurs, ordinateurs, matériel de baie, entrées LDAP, services cloud et Kubernetes.
+keywords	network, network diagram, router, switch, hub, firewall, wireless, server, server rack, rack, rack unit, cabinet, patch panel, ups, computer, laptop, monitor, printer, phone, internet, ldap, directory, data center, cloud, cloud architecture, virtual machine, storage, container, kubernetes, k8s	réseau, diagramme de réseau, schéma réseau, routeur, commutateur, concentrateur, pare-feu, sans fil, serveur, baie de serveurs, baie, unité de baie, armoire, panneau de brassage, onduleur, ordinateur, ordinateur portable, écran, imprimante, téléphone, internet, ldap, annuaire, centre de données, cloud, architecture cloud, machine virtuelle, stockage, conteneur, kubernetes, k8s
+description	C: Every shape in DiaCraft's Network stencils, for network, rack and cloud diagrams: a picture of each stencil and the names of all its shapes.	C : toutes les formes des gabarits Réseau de DiaCraft, pour les diagrammes de réseau, de baie et de cloud : une image par gabarit et le nom de ses formes.
+para	Draw a network, a server rack or a system in the cloud. Start with [Network and Peripherals](stencil:network) or with the template **Basic Network Diagram** in File, New. The template **Rack Diagram** opens the rack equipment, and **Cloud Architecture Diagram** the cloud stencils. [Draw a network, a rack or a directory](topic:network) explains how to join devices and fill a rack.	Dessinez un réseau, une baie de serveurs ou un système dans le cloud. Commencez par [Network and Peripherals](stencil:network) ou par le modèle **Diagramme de réseau simple** dans Fichier, Nouveau. Le modèle **Diagramme de baie** ouvre le matériel de baie, et **Diagramme d’architecture cloud** les gabarits de cloud. La rubrique [Dessiner un réseau, une baie ou un annuaire](topic:network) explique comment relier des appareils et remplir une baie.
+heading	Cloud AI and Machine Learning	Cloud AI and Machine Learning
+para	30 shapes. [Open this stencil](stencil:cloud-ai)	30 formes. [Ouvrir ce gabarit](stencil:cloud-ai)
+alt	Shapes of Cloud AI and Machine Learning	Formes du gabarit Cloud AI and Machine Learning
+heading	Cloud Analytics	Cloud Analytics
+para	34 shapes. [Open this stencil](stencil:cloud-analytics)	34 formes. [Ouvrir ce gabarit](stencil:cloud-analytics)
+alt	Shapes of Cloud Analytics	Formes du gabarit Cloud Analytics
+heading	Cloud Applications and Media	Cloud Applications and Media
+para	34 shapes. [Open this stencil](stencil:cloud-apps-media)	34 formes. [Ouvrir ce gabarit](stencil:cloud-apps-media)
+alt	Shapes of Cloud Applications and Media	Formes du gabarit Cloud Applications and Media
+heading	Cloud Compute	Cloud Compute
+para	72 shapes. [Open this stencil](stencil:cloud-compute)	72 formes. [Ouvrir ce gabarit](stencil:cloud-compute)
+alt	Shapes of Cloud Compute	Formes du gabarit Cloud Compute
+heading	Cloud Containers	Cloud Containers
+para	12 shapes. [Open this stencil](stencil:cloud-containers)	12 formes. [Ouvrir ce gabarit](stencil:cloud-containers)
+alt	Shapes of Cloud Containers	Formes du gabarit Cloud Containers
+heading	Cloud Databases	Cloud Databases
+para	34 shapes. [Open this stencil](stencil:cloud-databases)	34 formes. [Ouvrir ce gabarit](stencil:cloud-databases)
+alt	Shapes of Cloud Databases	Formes du gabarit Cloud Databases
+heading	Cloud Developer Tools	Cloud Developer Tools
+para	35 shapes. [Open this stencil](stencil:cloud-devtools)	35 formes. [Ouvrir ce gabarit](stencil:cloud-devtools)
+alt	Shapes of Cloud Developer Tools	Formes du gabarit Cloud Developer Tools
+heading	Cloud General	Cloud General
+para	46 shapes. [Open this stencil](stencil:cloud)	46 formes. [Ouvrir ce gabarit](stencil:cloud)
+alt	Shapes of Cloud General	Formes du gabarit Cloud General
+heading	Cloud Groups	Cloud Groups
+para	23 shapes. [Open this stencil](stencil:cloud-groups)	23 formes. [Ouvrir ce gabarit](stencil:cloud-groups)
+alt	Shapes of Cloud Groups	Formes du gabarit Cloud Groups
+heading	Cloud Integration	Cloud Integration
+para	34 shapes. [Open this stencil](stencil:cloud-integration)	34 formes. [Ouvrir ce gabarit](stencil:cloud-integration)
+alt	Shapes of Cloud Integration	Formes du gabarit Cloud Integration
+heading	Cloud IoT and Edge	Cloud IoT and Edge
+para	65 shapes. [Open this stencil](stencil:cloud-iot)	65 formes. [Ouvrir ce gabarit](stencil:cloud-iot)
+alt	Shapes of Cloud IoT and Edge	Formes du gabarit Cloud IoT and Edge

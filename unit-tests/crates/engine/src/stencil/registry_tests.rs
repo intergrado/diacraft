@@ -119,9 +119,27 @@ fn only_two_sizes_that_are_variants_make_identities_in_the_shipped_catalogue() {
         let expected = if master.has_unit_sizes() { 2 } else { 1 };
         assert_eq!(master.identities().len(), expected, "{}", master.id);
     }
-    // Process and Decision of Basic Flowchart have an observed size for each unit system.
+    // The fourteen flowchart masters whose US drop was measured have a size for each unit system.
     let flowchart = find_stencil("flowchart").unwrap();
-    assert_eq!(flowchart.masters().iter().filter(|m| m.has_unit_sizes()).map(|m| m.id).collect::<Vec<_>>(), ["process", "decision"]);
+    assert_eq!(
+        flowchart.masters().iter().filter(|m| m.has_unit_sizes()).map(|m| m.id).collect::<Vec<_>>(),
+        [
+            "process",
+            "decision",
+            "terminator",
+            "data",
+            "document",
+            "predefined_process",
+            "on_page_reference",
+            "off_page_reference",
+            "database",
+            "external_data",
+            "custom_1",
+            "custom_2",
+            "custom_3",
+            "custom_4"
+        ]
+    );
     // The Decision has the variants of its two units.
     assert!(spec("decision").has_unit_sizes());
     // The General batch: its variants are exactly its masters whose specs record a US size beside the metric one.
@@ -129,10 +147,10 @@ fn only_two_sizes_that_are_variants_make_identities_in_the_shipped_catalogue() {
     let general: BTreeSet<&str> = super::family_general::fixtures::own_ids().filter(|id| spec(id).has_unit_sizes()).collect();
     assert_eq!(general, evidence);
     assert_eq!(evidence.len(), 46);
-    // A master with a metric reading alone has no variants: the Pentagon, which has the identity of the ordinal it writes alone (72, `meta/renewed.rs`).
+    // A master with a metric reading alone has no variants: the Pentagon, which has the identity of the ordinal it writes alone (119, `meta/renewed.rs`).
     let pentagon = spec("pentagon");
     assert!(!pentagon.has_unit_sizes());
-    assert_eq!(pentagon.identities(), ["{D1AC0001-0000-4000-8000-000000000048}"]);
+    assert_eq!(pentagon.identities(), ["{D1AC0001-0000-4000-8000-000000000077}"]);
 }
 
 /// The two default size cells of the shape.

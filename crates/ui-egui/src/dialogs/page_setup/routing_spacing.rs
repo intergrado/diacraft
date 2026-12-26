@@ -8,6 +8,7 @@
 //! as the paper length times the scale. A box takes a number in the unit shown, or a length with a unit (`1 cm`: `measure.rs`). **A box the person changed that is no length more than 0
 //! is told in words and the dialog stays; a box that still says what it said is not looked at** (a file may hold a gap of 0).
 
+use diacraft_i18n::{text, tl};
 use egui::{Context, Id, Key, Modifiers, RichText, Ui};
 
 use super::routing::{GROUP_KEYS, GROUP_NAMES, GROUPS, Routing, Seen, Shown, length_words};
@@ -80,14 +81,14 @@ impl DiacraftApp {
         else {
             return;
         };
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 60.0).clamp(250.0, 420.0);
         let max_height = (screen.height() - 190.0).clamp(60.0, 400.0);
         let typing = ctx.text_edit_focused();
         let mut seen: Seen = Vec::new();
         let mut pressed = Pressed::default();
         let mut defaults = false;
-        let modal = egui::Modal::new(Id::unique("routing_spacing_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("routing_spacing_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
             (defaults, pressed) = content(ui, &t, &mut state, shown, max_height, &mut seen);
         });
@@ -98,7 +99,7 @@ impl DiacraftApp {
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
             pressed.cancel = true;
         }
-        if !typing && crate::window::widgets::take_default_enter(ctx) {
+        if !typing && crate::window::widgets::take_default_enter(ctx, self.ui.menu_was_open) {
             pressed.ok = true;
         }
         if defaults {
@@ -124,17 +125,17 @@ impl DiacraftApp {
 
 /// The groups and the buttons of the dialog.
 fn content(ui: &mut Ui, t: &Tokens, state: &mut Spacing, shown: Shown, max_height: f32, seen: &mut Seen) -> (bool, Pressed) {
-    ui.label(RichText::new("Layout and Routing Spacing").font(theme::font(size::TAB + 1.0)).color(t.text));
+    ui.label(RichText::new(tl!("Layout and Routing Spacing")).font(theme::font(size::TAB + 1.0)).color(t.text));
     ui.add_space(6.0);
-    egui::ScrollArea::vertical().id_salt("routing_spacing_content").max_height(max_height).auto_shrink([false, true]).show(ui, |ui| {
+    crate::card_scroll(max_height).id_salt("routing_spacing_content").auto_shrink([false, true]).show(ui, |ui| {
         for (group, name) in GROUP_NAMES.iter().enumerate() {
-            heading(ui, t, name);
+            heading(ui, t, text(name));
             let key = GROUP_KEYS.get(group).copied().unwrap_or("group");
             if let Some((x, y)) = state.boxes.get_mut(group) {
                 ui.horizontal_wrapped(|ui| {
-                    label(ui, t, "Horizontal");
+                    label(ui, t, tl!("Horizontal"));
                     field(ui, x, &format!("routingspacing.{key}.x"), true, seen);
-                    label(ui, t, "Vertical");
+                    label(ui, t, tl!("Vertical"));
                     field(ui, y, &format!("routingspacing.{key}.y"), true, seen);
                     label(ui, t, shown.word());
                 });
@@ -151,7 +152,8 @@ fn content(ui: &mut Ui, t: &Tokens, state: &mut Spacing, shown: Shown, max_heigh
     let mut defaults = false;
     ui.horizontal_wrapped(|ui| {
         crate::window::widgets::dialog_help(ui, "routing_spacing", None);
-        for (words, key) in [("Defaults", "routingspacing.defaults"), ("OK", "routingspacing.ok"), ("Cancel", "routingspacing.cancel")] {
+        for (words, key) in [(tl!("Defaults"), "routingspacing.defaults"), (tl!("OK"), "routingspacing.ok"), (tl!("Cancel"), "routingspacing.cancel")]
+        {
             let button = ui.add(egui::Button::new(RichText::new(words).font(theme::font(size::LABEL))).min_size(egui::vec2(84.0, 26.0)));
             seen.push((key.to_owned(), button.rect, true));
             if button.clicked() {

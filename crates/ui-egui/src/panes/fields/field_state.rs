@@ -10,6 +10,10 @@ pub(crate) struct FieldState {
     pub error: Option<Refusal>,
     /// An Escape ended an edit in this frame: it was the box's, and the drawing's Escape (which clears the selection) stands aside.
     pub(super) took_escape: bool,
+    /// The greyed box that was clicked on last, until the next click or Escape: what is typed meanwhile is for that box, which takes nothing, and not for the drawing.
+    pub(super) greyed: Option<String>,
+    /// Whether that box was drawn since the top of the last frame.
+    pub(super) greyed_drawn: bool,
     /// What each field showed in this frame so far, and in the last: `pane_field_text` answers from the last, as `elements` does.
     pub(super) now: Vec<(String, String)>,
     pub(super) last: Vec<(String, String)>,

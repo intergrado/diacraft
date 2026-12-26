@@ -6,13 +6,13 @@ use diacraft_engine::draw::container::title_member;
 use serde_json::{Value as Json, json};
 
 use crate::draw::container::container::{add_container, ties};
-use crate::draw::container::swimlane::{codes, ids, made, structure, user_text};
+use crate::draw::container::lanes::swimlane::{codes, ids, made, structure, user_text};
 use crate::draw::shapes::edit::{doc, drop_shape, id_of, num};
 use crate::support::odg_build::Dir;
 use crate::{blank_session, check_session, run, snapshot};
 
-/// The paper-inch length of a flowchart lane's title strip, 10 mm.
-const LANE_STRIP: f64 = 10.0 / 25.4;
+/// The paper-inch length of a flowchart lane's title strip on a US page.
+const LANE_STRIP: f64 = 0.5;
 
 // ---- helpers ------------------------------------------------------------------------------------------------------------------------------------------------
 
@@ -137,7 +137,7 @@ fn inserting_a_separator_leaves_the_frame_and_the_lanes_as_they_are() {
 
 #[test]
 fn a_lane_inserted_into_a_dropped_swimlane_keeps_the_strips_length() {
-    // `drop_scale::built_in_fit`: a structure dropped on a 1:4 page is drawn at the master's own inches, its strip 10 mm of them.
+    // `drop_scale::built_in_fit`: a structure dropped on a 1:4 page is drawn at the master's own inches, its strip half an inch of them.
     let mut s = blank_session();
     run(&mut s, "page.scale", json!({"paper": 1.0, "drawing": 4.0}));
     let dropped = run(&mut s, "shape.drop", json!({"master": "xfunc.swimlane", "stencil": "cross-functional", "page": 1, "x": 4.0, "y": 5.0}));
@@ -429,7 +429,7 @@ fn a_class_in_a_lane_keeps_its_items_one_under_another_when_the_flowchart_turns(
 /// A lane's label turned, by itself or with the whole flowchart, leaves the lane the line its style draws on every edge.
 #[test]
 fn a_lane_keeps_the_edge_line_of_its_style_when_its_label_turns() {
-    use crate::draw::container::swimlane::{EDGE, cell_text};
+    use crate::draw::container::lanes::swimlane::{EDGE, cell_text};
 
     for turn in ["swimlane.orientation", "swimlane.rotate_label"] {
         let (mut s, r) = made("horizontal");

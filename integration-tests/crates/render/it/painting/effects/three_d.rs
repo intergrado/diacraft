@@ -1,9 +1,9 @@
 //! The 3-D solid of a turned shape: the turn, the extrusion and the parallel and oblique projections (`shape-effects.md`).
 //!
-//! Every test draws with no paper, so a pixel's alpha is what the shape puts there, and measures boxes in paper inches. The sense of the
-//! angles is DiaCraft's own reading of "counterclockwise" (a right-handed turn with x right, y up and z toward the viewer).
+//! Every test draws with no paper, so a pixel's alpha is what the shape puts there, and measures boxes in paper inches. A positive turn about
+//! the vertical axis brings the right side toward the viewer, one about the horizontal axis the top, and one about the view is counterclockwise.
 
-use std::f64::consts::{FRAC_PI_6, SQRT_2};
+use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_6, SQRT_2};
 
 use diacraft_render::SkipKind;
 use diacraft_testkit::build::ShapeBuilder;
@@ -149,22 +149,22 @@ fn a_turned_extrusion_shows_a_wall_beside_the_face() {
     let flat = one(deep(mid_square(), 20.0).cell("RotationType", "0").cell("RotationXAngle", &degrees(30.0)));
     same_pixels(&flat, &one(mid_square()), "no turn, no depth to see");
     assert_eq!(rows(&flat), []);
-    // Turned 30 degrees about the vertical axis: a wall 10 pt wide (20 pt x sin 30) on the left of the face, which is 72 cos 30 wide.
+    // Turned 30 degrees about the vertical axis: a wall 10 pt wide (20 pt x sin 30) on the right of the face, which is 72 cos 30 wide.
     let pic = one(turned(deep(mid_square(), 20.0), "1", 30.0, 0.0, 0.0));
     let half = 36.0 * FRAC_PI_6.cos();
-    boxed(ink(&pic), Rect::new(1.0 - pt(half + 10.0), 0.5, 1.0 + pt(half), 1.5), pt(0.3), "the face and the wall");
-    assert!(is_green(&pic, -half - 5.0, 0.0), "the middle of the wall");
-    assert!(is_green(&pic, -half - 9.5, 30.0) && is_green(&pic, -half - 0.5, -30.0), "its whole width and height");
+    boxed(ink(&pic), Rect::new(1.0 - pt(half), 0.5, 1.0 + pt(half + 10.0), 1.5), pt(0.3), "the face and the wall");
+    assert!(is_green(&pic, half + 5.0, 0.0), "the middle of the wall");
+    assert!(is_green(&pic, half + 9.5, 30.0) && is_green(&pic, half + 0.5, -30.0), "its whole width and height");
     assert!(is_black(&pic, -half + 0.5, 0.0) && is_black(&pic, half - 0.5, 0.0), "the face is the shape's own fill");
-    assert!(clear(&pic, half + 1.0, 0.0) && clear(&pic, -half - 11.0, 0.0), "no wall on the other side");
+    assert!(clear(&pic, -half - 1.0, 0.0) && clear(&pic, half + 11.0, 0.0), "no wall on the other side");
     assert_eq!(rows(&pic), []);
 }
 
 #[test]
 fn the_other_way_round_shows_the_other_wall_and_the_horizontal_axis_the_top_or_bottom() {
     let half = 36.0 * FRAC_PI_6.cos();
-    let right = one(turned(deep(mid_square(), 20.0), "1", -30.0, 0.0, 0.0));
-    assert!(is_green(&right, half + 5.0, 0.0) && clear(&right, -half - 1.0, 0.0), "a negative X turn shows the right wall");
+    let left = one(turned(deep(mid_square(), 20.0), "1", -30.0, 0.0, 0.0));
+    assert!(is_green(&left, -half - 5.0, 0.0) && clear(&left, half + 1.0, 0.0), "a negative X turn shows the left wall");
     let top = one(turned(deep(mid_square(), 20.0), "1", 0.0, 30.0, 0.0));
     assert!(is_green(&top, 0.0, half + 5.0) && clear(&top, 0.0, -half - 1.0), "a positive Y turn shows the top wall");
     let bottom = one(turned(deep(mid_square(), 20.0), "1", 0.0, -30.0, 0.0));
@@ -228,7 +228,7 @@ fn the_bevel_heights_count_in_the_depth() {
     // A top and a bottom bevel of 6 and 4 pt over a depth of 10 pt: 20 pt of solid. The face stands 6 pt toward the viewer, so the turn
     // takes it 3 pt to the right, and the back is 14 pt behind the shape's plane. The bevels slope in from the shape's outline, which stands at the
     // plane.
-    let sb = turned(deep(mid_square(), 10.0), "1", 30.0, 0.0, 0.0)
+    let sb = turned(deep(mid_square(), 10.0), "1", -30.0, 0.0, 0.0)
         .cell("BevelTopType", "1")
         .cell("BevelTopHeight", &in_points(6.0))
         .cell("BevelTopWidth", &in_points(6.0))
@@ -283,7 +283,7 @@ fn a_contour_on_a_turned_shape_is_drawn_round_it() {
 #[test]
 fn the_line_is_on_the_face_and_the_wall_takes_it_in() {
     // A 4 pt red line: the face is the shape's paint, line and all, and the walls stand out to the line's outer edge.
-    let sb = turned(deep(mid_square(), 20.0), "1", 30.0, 0.0, 0.0)
+    let sb = turned(deep(mid_square(), 20.0), "1", -30.0, 0.0, 0.0)
         .cell("LinePattern", "1")
         .cell("LineWeight", &in_points(4.0))
         .cell("LineColor", "#FF0000");
@@ -413,11 +413,11 @@ fn a_turned_shape_with_fill_patterns_and_a_gradient_is_drawn_on_its_face() {
 #[test]
 fn the_walls_of_a_solid_are_lit_by_where_they_face() {
     // A wall shows the depth colour by the light on it. The key comes from the upper left, 45 degrees above the face, with 0.75 of the
-    // light and 0.35 more on every face. Turned 30 degrees about the vertical axis, the left wall faces it: 0.940 of green 255.
+    // light and 0.35 more on every face. Turned -30 degrees about the vertical axis, the left wall faces it: 0.940 of green 255.
     let half = 36.0 * FRAC_PI_6.cos();
     let at = |x: f64, y: f64, rx: f64, ry: f64| green(&one(turned(deep(mid_square(), 20.0), "1", rx, ry, 0.0)), x, y);
-    near(at(-half - 5.0, 0.0, 30.0, 0.0), 240.0, 2.0, "the left wall");
-    near(at(half + 5.0, 0.0, -30.0, 0.0), 89.0, 2.0, "the right wall, turned from the light");
+    near(at(-half - 5.0, 0.0, -30.0, 0.0), 240.0, 2.0, "the left wall");
+    near(at(half + 5.0, 0.0, 30.0, 0.0), 89.0, 2.0, "the right wall, turned from the light");
     near(at(0.0, half + 5.0, 0.0, 30.0), 240.0, 2.0, "the top wall");
     near(at(0.0, -half - 5.0, 0.0, -30.0), 89.0, 2.0, "the bottom wall");
 }
@@ -425,11 +425,11 @@ fn the_walls_of_a_solid_are_lit_by_where_they_face() {
 #[test]
 fn an_oblique_view_lights_its_walls_by_where_they_face_and_leaves_its_front_face() {
     // The shear toward the top right shows the top and the right walls. The top one faces the light's side (0.725), the right one does not (0.35),
-    // and the front, which is not turned, is the shape's own paint.
+    // and the front, which is not turned, shows 0.969 of the shape's own paint, as every deep solid's does.
     let pic = one(turned(deep(mid_square(), 20.0).cell("FillForegnd", "#FFFFFF"), "4", 0.0, 0.0, 0.0));
     near(green(&pic, 0.0, 39.0), 185.0, 2.0, "the top wall");
     near(green(&pic, 39.0, 0.0), 89.0, 2.0, "the right wall");
-    assert!(pic.is(1.0, 1.0, (255, 255, 255), 1), "the front face");
+    assert!(pic.is(1.0, 1.0, (247, 247, 247), 1), "the front face");
 }
 
 #[test]
@@ -439,15 +439,97 @@ fn the_back_of_a_solid_is_lit() {
     near(green(&pic, 0.0, 0.0), 224.0, 2.0, "the back");
 }
 
+/// The pixel in the middle of the page of 2 by 2 inches.
+fn middle(sb: ShapeBuilder) -> [u8; 4] {
+    one(sb).at(1.0, 1.0)
+}
+
+/// The square in red with a depth of 20 pt, turned `x`, `y` and `z` degrees in a parallel view.
+fn red_solid(x: f64, y: f64, z: f64) -> ShapeBuilder {
+    turned(deep(mid_square(), 20.0).cell("FillForegnd", "#FF0000"), "1", x, y, z)
+}
+
 #[test]
 fn the_front_face_of_a_turned_solid_is_lit_with_no_bevel() {
-    // A white square turned 30 degrees each way shows 0.622 of its white turned from the light and 0.997 turned toward it.
-    let white = |x: f64| {
-        let pic = one(turned(deep(mid_square(), 20.0).cell("FillForegnd", "#FFFFFF"), "1", x, 0.0, 0.0));
-        f64::from(pic.at(1.0, 1.0)[0])
-    };
+    // With a depth and no top bevel, the Three Point rig on Matte shows 0.969 of the front's paint, face on and turned about the vertical axis alike.
+    for x in [0.0, 1.0, 10.0, 30.0, -30.0] {
+        let p = middle(red_solid(x, 0.0, 0.0));
+        assert!(p[0].abs_diff(247) <= 1 && p[1] == 0 && p[2] == 0 && p[3] == 255, "turned {x} degrees about the vertical axis: {p:?}");
+    }
+    // Turned about the horizontal axis it is lit by where it faces: a white square turned 30 degrees each way shows 0.622 of its white turned from the light and 0.997
+    // turned toward it.
+    let white = |y: f64| f64::from(middle(turned(deep(mid_square(), 20.0).cell("FillForegnd", "#FFFFFF"), "1", 0.0, y, 0.0))[0]);
     near(white(30.0), 158.6, 2.0, "turned from the light");
     near(white(-30.0), 254.2, 2.0, "turned toward it");
+}
+
+#[test]
+fn the_front_of_another_material_rig_or_bevel_or_of_no_depth_is_lit_by_where_it_faces() {
+    // Turned -30 degrees about the vertical axis, the front faces right and strikes the key at 0.362 of its light; face on it is the shape's own paint.
+    let red = |sb: ShapeBuilder| f64::from(middle(sb)[0]);
+    let struck = 30.0_f64.to_radians().cos() * FRAC_1_SQRT_2 - 30.0_f64.to_radians().sin() / 2.0;
+    let of = |ambient: f64, key: f64| 255.0 * (ambient + key * struck);
+    for (cell, number, turned_30) in [("BevelMaterialType", "4", of(0.35, 0.7 * 0.75)), ("BevelLightingType", "2", of(0.45, 0.6))] {
+        near(red(red_solid(-30.0, 0.0, 0.0).cell(cell, number)), turned_30, 2.0, &format!("{cell} {number}"));
+        near(red(red_solid(0.0, 0.0, 0.0).cell(cell, number)), 255.0, 0.0, &format!("{cell} {number}, face on"));
+    }
+    // The numbers 0 and 1 are one look.
+    for (light, material) in [("1", "1"), ("0", "1"), ("1", "0")] {
+        near(
+            red(red_solid(-30.0, 0.0, 0.0).cell("BevelLightingType", light).cell("BevelMaterialType", material)),
+            247.0,
+            1.0,
+            "Three Point on Matte",
+        );
+    }
+    // A top bevel, no depth, and a turn about either other axis.
+    let bevelled = |x: f64| {
+        let sb = red_solid(x, 0.0, 0.0).cell("BevelTopType", "5");
+        sb.cell("BevelTopWidth", &in_points(6.0)).cell("BevelTopHeight", &in_points(6.0))
+    };
+    near(red(bevelled(-30.0)), of(0.35, 0.75), 2.0, "a top bevel");
+    near(red(bevelled(0.0)), 255.0 * 0.8803, 2.0, "a top bevel, face on");
+    near(red(turned(mid_square().cell("FillForegnd", "#FF0000"), "1", -30.0, 0.0, 0.0)), of(0.35, 0.75), 2.0, "no depth");
+    near(red(red_solid(0.0, 0.0, 30.0)), 255.0 * 0.8803, 2.0, "turned about the view");
+    let both = 10.0_f64.to_radians().cos() * FRAC_1_SQRT_2 - turned_in_view(10.0, 30.0);
+    near(red(red_solid(-10.0, 0.0, 30.0)), 255.0 * (0.35 + 0.75 * both), 2.0, "about both");
+}
+
+/// How much of the key's light, which comes from the upper left, a front turned `x` degrees to face right about the vertical axis and then `z` about the view loses.
+fn turned_in_view(x: f64, z: f64) -> f64 {
+    let (sin, cos) = z.to_radians().sin_cos();
+    x.to_radians().sin() * (cos - sin) / 2.0
+}
+
+#[test]
+fn a_depth_with_no_turn_type_leaves_the_flat_paint() {
+    let sb = red_solid(30.0, 0.0, 0.0).cell("RotationType", "0");
+    assert_eq!(middle(sb), [255, 0, 0, 255]);
+}
+
+#[test]
+fn a_solid_seen_face_on_is_the_flat_drawing_with_its_fill_and_picture_lit_and_nothing_else() {
+    use crate::painting::picture::pictures::{foreign, png_of};
+    let lined = |sb: ShapeBuilder| sb.cell("LinePattern", "1").cell("LineWeight", &in_points(4.0)).cell("LineColor", "#0000FF");
+    let shadowed = |sb: ShapeBuilder| {
+        let sb = sb.cell("ShdwPattern", "1").cell("ShapeShdwType", "1").cell("ShdwForegnd", "#00FF00");
+        sb.cell("ShapeShdwOffsetX", &in_points(10.0)).cell("ShapeShdwOffsetY", "0")
+    };
+    let pic = one(shadowed(lined(red_solid(0.0, 0.0, 0.0))));
+    assert_eq!(rows(&pic), []);
+    let at = |x: f64| pic.at(1.0 + pt(x), 1.0);
+    assert!(at(0.0)[0].abs_diff(247) <= 1, "the fill: {:?}", at(0.0));
+    assert_eq!(at(-36.0), [0, 0, 255, 255], "the line");
+    assert_eq!(at(42.0), [0, 255, 0, 255], "the shadow");
+    // The light over a picture is the fill's.
+    let white = png_of(4, 4, |_, _| [255, 255, 255, 255]);
+    for x in [0.0, 1.0] {
+        let p = middle(red_solid(x, 0.0, 0.0).foreign(foreign("Bitmap", "image/png", white.clone())));
+        assert!(p[0].abs_diff(247) <= 1 && p[1].abs_diff(247) <= 1, "a picture turned {x} degrees: {p:?}");
+    }
+    // What a reflection copies is as bright.
+    let below = one(red_solid(0.0, 0.0, 0.0).cell("ReflectionSize", "0.5").cell("ReflectionTrans", "0")).at(1.0, 0.49);
+    assert!(below[3] > 200 && f64::from(below[0]) < f64::from(below[3]) * 0.98, "the copy under the shape: {below:?}");
 }
 
 #[test]
@@ -466,7 +548,7 @@ fn the_light_cells_count_with_a_bevel_type_or_a_3d_turn() {
     // A turned shape with no bevel type is lit by its own light cells; with a type, even of no size, by its own.
     // Lighting 12 is flat: every face is its colour.
     let turned_right = |kind: &str| {
-        let sb = turned(deep(mid_square(), 20.0), "1", -30.0, 0.0, 0.0).cell("BevelTopType", kind).cell("BevelLightingType", "12");
+        let sb = turned(deep(mid_square(), 20.0), "1", 30.0, 0.0, 0.0).cell("BevelTopType", kind).cell("BevelLightingType", "12");
         green(&one(sb), 36.0 * FRAC_PI_6.cos() + 5.0, 0.0)
     };
     near(turned_right("0"), 255.0, 1.0, "a turn and no bevel type: the flat light");
@@ -478,7 +560,7 @@ fn a_3d_turn_with_no_bevel_type_takes_its_material_cells() {
     // A turned shape with no bevel type takes its material from its own cells: the dark edge material halves a wall's light, where
     // the stand-in material leaves it as the rig has it.
     let wall = |material: &str| {
-        let sb = turned(deep(mid_square(), 20.0), "1", 30.0, 0.0, 0.0).cell("BevelMaterialType", material);
+        let sb = turned(deep(mid_square(), 20.0), "1", -30.0, 0.0, 0.0).cell("BevelMaterialType", material);
         green(&one(sb), -36.0 * FRAC_PI_6.cos() - 5.0, 0.0)
     };
     near(wall("0"), 240.0, 2.0, "the stand-in material");
@@ -504,7 +586,7 @@ fn the_walls_of_a_solid_seen_in_perspective_are_lit_too() {
         .cell("LinePattern", "0");
     let sb = turned(deep(sb, 20.0), "2", 0.0, 0.0, 0.0).cell("Perspective", &degrees(45.0));
     let pic = drawn(sb);
-    let eye = 2.0_f64.hypot(0.5).hypot(pt(20.0)) / (45.0_f64.to_radians() / 2.0).sin();
+    let eye = 6.25 / (45.0_f64.to_radians() / 2.0).tan();
     let back_left = 1.0 + eye / (eye + pt(20.0));
     let p = pic.at((back_left + 2.0) / 2.0, 2.0);
     assert!(p[3] > 250 && p[0] < 6 && p[2] < 6, "the wall: {p:?}");

@@ -618,7 +618,8 @@ fn a_stencil_file_of_both_decision_masters_takes_the_description_else_the_name_a
     let rows = master_rows(&path);
     assert_eq!(rows.len(), 2);
     for (unique, prompt) in &rows {
-        let want = if *unique == masters[0].1 { described } else { "Decision" };
+        // The second master, the metric one, took the free name, and a prompt that is not authored is its own name.
+        let want = if *unique == masters[0].1 { described } else { "Decision.1" };
         assert_eq!(prompt.as_deref(), Some(want), "{unique}");
     }
     let mut other = blank_session();
@@ -650,7 +651,9 @@ fn a_vsdx_file_keeps_the_masters_authored_alt_text_and_writes_no_prompt_of_the_c
     assert!(described.is_some(), "the authored description is read back");
     for m in masters.iter() {
         // No prompt is known, so the catalogue adds none: a writer that gives a master a prompt of its own takes the authored alt text, else the master's name.
-        assert!(matches!(m.raw.get("Prompt"), None | Some("A branch of the process" | "Decision")), "{:?}", m.raw.get("Prompt"));
-        assert_eq!(m.name.as_deref(), Some("Decision"));
+        assert!(matches!(m.raw.get("Prompt"), None | Some("A branch of the process" | "Decision" | "Decision.1")), "{:?}", m.raw.get("Prompt"));
     }
+    // The US master holds the name, and the metric one the free one.
+    let names: Vec<Option<&str>> = masters.iter().map(|m| m.name.as_deref()).collect();
+    assert_eq!(names, [Some("Decision"), Some("Decision.1")]);
 }

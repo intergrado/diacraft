@@ -1,0 +1,41 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the French note of docs/translating.md and by i18n/app/locales/fr/glossary.tsv.
+# No other program's translated help, window or documentation was read. The names of stencils and of the folders of More Shapes stay as the window shows them.
+title	Network stencils: C to D	Gabarits Réseau : C à D
+summary	Shapes for network, rack and cloud diagrams: routers, switches, firewalls, servers, computers, rack equipment, LDAP entries, cloud services and Kubernetes.	Des formes pour les diagrammes de réseau, de baie et de cloud : routeurs, commutateurs, pare-feu, serveurs, ordinateurs, matériel de baie, entrées LDAP, services cloud et Kubernetes.
+keywords	network, network diagram, router, switch, hub, firewall, wireless, server, server rack, rack, rack unit, cabinet, patch panel, ups, computer, laptop, monitor, printer, phone, internet, ldap, directory, data center, cloud, cloud architecture, virtual machine, storage, container, kubernetes, k8s	réseau, diagramme de réseau, schéma réseau, routeur, commutateur, concentrateur, pare-feu, sans fil, serveur, baie de serveurs, baie, unité de baie, armoire, panneau de brassage, onduleur, ordinateur, ordinateur portable, écran, imprimante, téléphone, internet, ldap, annuaire, centre de données, cloud, architecture cloud, machine virtuelle, stockage, conteneur, kubernetes, k8s
+description	C to D: Every shape in DiaCraft's Network stencils, for network, rack and cloud diagrams: a picture of each stencil and the names of all its shapes.	C à D : toutes les formes des gabarits Réseau de DiaCraft, pour les diagrammes de réseau, de baie et de cloud : une image par gabarit et le nom de ses formes.
+para	Draw a network, a server rack or a system in the cloud. Start with [Network and Peripherals](stencil:network) or with the template **Basic Network Diagram** in File, New. The template **Rack Diagram** opens the rack equipment, and **Cloud Architecture Diagram** the cloud stencils. [Draw a network, a rack or a directory](topic:network) explains how to join devices and fill a rack.	Dessinez un réseau, une baie de serveurs ou un système dans le cloud. Commencez par [Network and Peripherals](stencil:network) ou par le modèle **Diagramme de réseau simple** dans Fichier, Nouveau. Le modèle **Diagramme de baie** ouvre le matériel de baie, et **Diagramme d’architecture cloud** les gabarits de cloud. La rubrique [Dessiner un réseau, une baie ou un annuaire](topic:network) explique comment relier des appareils et remplir une baie.
+heading	Cloud Management and Governance	Cloud Management and Governance
+para	93 shapes. [Open this stencil](stencil:cloud-management)	93 formes. [Ouvrir ce gabarit](stencil:cloud-management)
+alt	Shapes of Cloud Management and Governance	Formes du gabarit Cloud Management and Governance
+heading	Cloud Migration and Transfer	Cloud Migration and Transfer
+para	18 shapes. [Open this stencil](stencil:cloud-migration)	18 formes. [Ouvrir ce gabarit](stencil:cloud-migration)
+alt	Shapes of Cloud Migration and Transfer	Formes du gabarit Cloud Migration and Transfer
+heading	Cloud Networking	Cloud Networking
+para	56 shapes. [Open this stencil](stencil:cloud-networking)	56 formes. [Ouvrir ce gabarit](stencil:cloud-networking)
+alt	Shapes of Cloud Networking	Formes du gabarit Cloud Networking
+heading	Cloud Security and Identity	Cloud Security and Identity
+para	58 shapes. [Open this stencil](stencil:cloud-security)	58 formes. [Ouvrir ce gabarit](stencil:cloud-security)
+alt	Shapes of Cloud Security and Identity	Formes du gabarit Cloud Security and Identity
+heading	Cloud Specialised Services	Cloud Specialised Services
+para	13 shapes. [Open this stencil](stencil:cloud-specialised)	13 formes. [Ouvrir ce gabarit](stencil:cloud-specialised)
+alt	Shapes of Cloud Specialised Services	Formes du gabarit Cloud Specialised Services
+heading	Cloud Status Indicators	Cloud Status Indicators
+para	33 shapes. [Open this stencil](stencil:cloud-status)	33 formes. [Ouvrir ce gabarit](stencil:cloud-status)
+alt	Shapes of Cloud Status Indicators	Formes du gabarit Cloud Status Indicators
+heading	Cloud Storage	Cloud Storage
+para	53 shapes. [Open this stencil](stencil:cloud-storage)	53 formes. [Ouvrir ce gabarit](stencil:cloud-storage)
+alt	Shapes of Cloud Storage	Formes du gabarit Cloud Storage
+heading	Computers and Monitors	Computers and Monitors
+para	13 shapes. [Open this stencil](stencil:computers)	13 formes. [Ouvrir ce gabarit](stencil:computers)
+alt	Shapes of Computers and Monitors	Formes du gabarit Computers and Monitors
+heading	Computers and Monitors - 3D	Computers and Monitors - 3D
+para	10 shapes. [Open this stencil](stencil:computers-3d)	10 formes. [Ouvrir ce gabarit](stencil:computers-3d)
+alt	Shapes of Computers and Monitors - 3D	Formes du gabarit Computers and Monitors - 3D
+heading	Detailed Network Diagram	Detailed Network Diagram
+para	15 shapes. [Open this stencil](stencil:detailed-network)	15 formes. [Ouvrir ce gabarit](stencil:detailed-network)
+alt	Shapes of Detailed Network Diagram	Formes du gabarit Detailed Network Diagram
+heading	Detailed Network Diagram - 3D	Detailed Network Diagram - 3D
+para	16 shapes. [Open this stencil](stencil:detailed-network-3d)	16 formes. [Ouvrir ce gabarit](stencil:detailed-network-3d)
+alt	Shapes of Detailed Network Diagram - 3D	Formes du gabarit Detailed Network Diagram - 3D

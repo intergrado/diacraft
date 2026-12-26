@@ -4,21 +4,25 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 
-use diacraft_doc::data_sets::{Column, DataSet};
+use diacraft_doc::data_sets::{Column, DataSet, Row as DataRow};
 use diacraft_doc::{Document, ShapeRef, SheetRef};
 
 use super::{Target, data_set, data_set_mut, fields_of, held_by_others, kind_of, refused, rows_by_id, value_of};
 use crate::draw::shapedata::{self, LinkWrite, NewField, SeenRow};
+use crate::draw::shapedata_sets::tag_of;
 use crate::draw::sheet_follow::{RowRenames, follow_row_names};
 use crate::draw::{Problem, require_shape_indexed, row_names};
+use crate::stencil::hooks::TriggerNotes;
 
 /// What a refresh wrote on the linked shapes of one page.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Written {
     /// How many shapes took a value.
     pub updated: usize,
     /// How many values were left for a `GUARD`.
     pub left: usize,
+    /// The events whose type lacks a trigger the data gave them, or had before the type it gave.
+    pub triggers: TriggerNotes,
 }
 
 /// A shape linked to a row of a data set, with the rows of its Shape Data.
@@ -33,9 +37,13 @@ struct Linked {
 pub(crate) fn guarded_note(left: usize) -> Option<String> {
     match left {
         0 => None,
-        1 => Some("1 guarded value is left".to_owned()),
-        _ => Some(format!("{left} guarded values are left")),
+        _ => Some(crate::counted!(left, "{n} guarded value is left", "{n} guarded values are left")),
     }
+}
+
+/// What an answer says of a write of linked values: the values left for a `GUARD`, and the triggers the events' types lack or have again.
+pub(crate) fn notes_of(left: &shapedata::Left) -> impl Iterator<Item = String> {
+    guarded_note(left.values).into_iter().chain(left.triggers.notes())
 }
 
 /// The shapes linked to a row of `set`, each once.
@@ -55,20 +63,7 @@ fn linked_shapes(doc: &Document, set: &DataSet) -> Result<Vec<Linked>, Problem> 
 /// too, and every formula that names them follows, so that hiding, relabelling and refreshing the column find them.
 fn free_field_names(doc: &mut Document, page: u32, set_id: u32, targets: &mut [Target], only: Option<&str>) -> Result<(), Problem> {
     let set = data_set(doc, set_id)?;
-    let mut wanted: Vec<usize> = Vec::new();
-    for target in targets.iter() {
-        let held = held_by_others(&doc.data_sets, set_id, page, target.shape, &target.rows);
-        let found = fields_of(&set, &target.rows, &held);
-        for (at, (column, found)) in set.columns().iter().zip(found).enumerate() {
-            let asked = column.visible && only.is_none_or(|identity| &*column.identity == identity);
-            if asked && found.is_none() && !wanted.contains(&at) {
-                let name = column.field_name.to_lowercase();
-                if target.rows.iter().any(|r| r.name.to_lowercase() == name) {
-                    wanted.push(at);
-                }
-            }
-        }
-    }
+    let wanted = clashed_columns(doc, page, &set, targets, only);
     if wanted.is_empty() {
         return Ok(());
     }
@@ -120,6 +115,33 @@ fn free_field_names(doc: &mut Document, page: u32, set_id: u32, targets: &mut [T
     Ok(())
 }
 
+/// The places of the columns of `set` that need a row on a shape of `targets` and whose field name is taken there: by a row of the shape, or by a shown column before it that names its field
+/// the same in another case, which a formula reads as one name. `only` limits it to one column, by identity.
+fn clashed_columns(doc: &Document, page: u32, set: &DataSet, targets: &[Target], only: Option<&str>) -> Vec<usize> {
+    let mut named: HashSet<String> = HashSet::with_capacity(set.columns().len());
+    let repeated: Vec<bool> = set.columns().iter().map(|c| c.visible && !named.insert(c.field_name.to_lowercase())).collect();
+    let mut wanted: Vec<usize> = Vec::new();
+    for target in targets {
+        let held = held_by_others(&doc.data_sets, set.id(), page, target.shape, &target.rows);
+        let found = fields_of(set, &target.rows, &held);
+        for (at, (column, found)) in set.columns().iter().zip(found).enumerate() {
+            let asked = column.visible && only.is_none_or(|identity| &*column.identity == identity);
+            if asked && found.is_none() && !wanted.contains(&at) {
+                let name = column.field_name.to_lowercase();
+                if repeated.get(at).is_some_and(|&again| again) || target.rows.iter().any(|r| r.name.to_lowercase() == name) {
+                    wanted.push(at);
+                }
+            }
+        }
+    }
+    wanted
+}
+
+/// The language of the field linking makes of `column`: the column's, or `drawing`, the drawing's, when it names none. A number a file holds is the tag it stands for.
+fn language_of(column: &Column, drawing: &str) -> String {
+    column.language().and_then(tag_of).unwrap_or_else(|| drawing.to_owned())
+}
+
 /// Brings back the row of a column's field that the shape has marked deleted, where the shape shows no field of the column: the master's field is back when a hidden column is shown again,
 /// or a row is linked again, and takes the row's value.
 fn bring_back(doc: &mut Document, page: u32, set: &DataSet, target: &mut Target, only: Option<&str>) -> Result<(), Problem> {
@@ -139,8 +161,8 @@ fn bring_back(doc: &mut Document, page: u32, set: &DataSet, target: &mut Target,
 
 /// Writes the fields of data set `set_id` to the shapes `(shape, row)` of page `page`, which are linked to those rows: for each shown column the field the shape has takes the row's
 /// value and `DataLinked` 1, and a shape that has none gets one. A hidden column writes nothing. `only` limits it to one column, by identity. → how many
-/// values were left for a `GUARD`.
-pub(super) fn write_fields(doc: &mut Document, page: u32, set_id: u32, pairs: &[(u32, u32)], only: Option<&str>) -> Result<usize, Problem> {
+/// values were left for a `GUARD`, and what is to be said of triggers.
+pub(super) fn write_fields(doc: &mut Document, page: u32, set_id: u32, pairs: &[(u32, u32)], only: Option<&str>) -> Result<shapedata::Left, Problem> {
     let mut targets = pairs.iter().map(|&(shape, row)| Target::read(doc, page, shape, row)).collect::<Result<Vec<_>, _>>()?;
     let asked = data_set(doc, set_id)?;
     for target in &mut targets {
@@ -149,7 +171,7 @@ pub(super) fn write_fields(doc: &mut Document, page: u32, set_id: u32, pairs: &[
     free_field_names(doc, page, set_id, &mut targets, only)?;
     let set = data_set(doc, set_id)?;
     let data = rows_by_id(&set);
-    let language = diacraft_doc::lang::document_language(doc, None).as_str().to_owned();
+    let drawing = diacraft_doc::lang::document_language(doc, None).as_str().to_owned();
     let mut shapes = Vec::with_capacity(targets.len());
     for target in &targets {
         // A link is always to a row the set holds.
@@ -173,6 +195,12 @@ pub(super) fn write_fields(doc: &mut Document, page: u32, set_id: u32, pairs: &[
                         if field.kind != kind_of(column) {
                             writes.push(LinkWrite::Type { row: field.name.clone(), kind: kind_of(column) });
                         }
+                        if let Some(tag) = column.language().and_then(tag_of) {
+                            writes.push(LinkWrite::Language { row: field.name.clone(), tag });
+                        }
+                        if let Some(calendar) = column.calendar {
+                            writes.push(LinkWrite::Calendar { row: field.name.clone(), calendar });
+                        }
                     }
                 }
                 None => writes.push(LinkWrite::Make(NewField {
@@ -181,12 +209,13 @@ pub(super) fn write_fields(doc: &mut Document, page: u32, set_id: u32, pairs: &[
                     kind: kind_of(column),
                     value,
                     calendar: column.calendar.unwrap_or(0),
+                    language: language_of(column, &drawing),
                 })),
             }
         }
         shapes.push((target.at.clone(), writes));
     }
-    Ok(shapedata::write_linked(doc, page, &shapes, &language)?.values)
+    shapedata::write_linked(doc, page, &shapes)
 }
 
 /// Writes the values of the rows of data set `set_id` to the linked shapes `(shape, row)` of page `page`: each field the shape has of a shown column takes its row's value when the field
@@ -219,16 +248,17 @@ pub(crate) fn refresh_fields(doc: &mut Document, page: u32, set_id: u32, pairs: 
             shapes.push((at, writes));
         }
     }
-    let language = diacraft_doc::lang::document_language(doc, None).as_str().to_owned();
-    let left = shapedata::write_linked(doc, page, &shapes, &language)?;
+    let left = shapedata::write_linked(doc, page, &shapes)?;
     done.updated = done.updated.saturating_sub(left.shapes);
     done.left = done.left.saturating_add(left.values);
+    done.triggers = left.triggers;
     Ok(done)
 }
 
 /// Brings the linked shapes to a setting of a column, in the edit that made it: `before` is the column as it was. A new heading relabels the field on every linked shape; hiding
 /// the column takes away the field linking made and leaves one the shape had; showing it again adds the fields back; a new type writes `Type` and, where the field is still linked, the
-/// value read as the new type, and a new unit or currency rewrites that value too (a value takes its column's unit). → how many values were left for a `GUARD`.
+/// value read as the new type, and a new unit or currency rewrites that value too (a value takes its column's unit). A new language or calendar is written to the field, its value
+/// stays. → how many values were left for a `GUARD`.
 pub(crate) fn follow_column(doc: &mut Document, set_id: u32, before: &Column) -> Result<usize, Problem> {
     let set = data_set(doc, set_id)?;
     let mut left = 0_usize;
@@ -238,7 +268,8 @@ pub(crate) fn follow_column(doc: &mut Document, set_id: u32, before: &Column) ->
     let revalued = retyped || after.unit != before.unit || after.currency != before.currency;
     let hidden = before.visible && !after.visible;
     let shown = !before.visible && after.visible;
-    if !(renamed || revalued || hidden || shown) || set.link_count() == 0 {
+    let resettled = after.language() != before.language() || after.calendar != before.calendar;
+    if !(renamed || revalued || hidden || shown || resettled) || set.link_count() == 0 {
         return Ok(left);
     }
     let mut pages: BTreeMap<u32, Vec<(u32, u32)>> = BTreeMap::new();
@@ -246,6 +277,7 @@ pub(crate) fn follow_column(doc: &mut Document, set_id: u32, before: &Column) ->
         pages.entry(link.page).or_default().push((link.shape, link.row));
     }
     let data = rows_by_id(&set);
+    let drawing = diacraft_doc::lang::document_language(doc, None).as_str().to_owned();
     for (page, pairs) in pages {
         let mut writes = Vec::new();
         for &(shape, row) in &pairs {
@@ -270,27 +302,45 @@ pub(crate) fn follow_column(doc: &mut Document, set_id: u32, before: &Column) ->
                 shapedata::take_rows(doc, page, &at, &HashSet::from([field.name.clone()]))?;
                 continue;
             }
-            let mut wanted = Vec::new();
-            if renamed {
-                wanted.push(LinkWrite::Label { row: field.name.clone(), label: shapedata::held(&after.display_name) });
-            }
-            if revalued && after.visible {
-                if retyped {
-                    wanted.push(LinkWrite::Type { row: field.name.clone(), kind: kind_of(&after) });
-                }
-                if field.linked
-                    && let Some(&data_row) = data.get(&row)
-                {
-                    wanted.push(LinkWrite::Fill { row: field.name.clone(), value: value_of(&set, data_row, &after), formula: field.formula.clone() });
-                }
-            }
-            writes.push((at, wanted));
+            writes.push((at, setting_writes(&set, (before, &after), field, data.get(&row).copied(), &drawing)));
         }
-        let language = diacraft_doc::lang::document_language(doc, None).as_str().to_owned();
-        left = left.saturating_add(shapedata::write_linked(doc, page, &writes, &language)?.values);
+        left = left.saturating_add(shapedata::write_linked(doc, page, &writes)?.values);
         if shown {
-            left = left.saturating_add(write_fields(doc, page, set_id, &pairs, Some(&after.identity))?);
+            left = left.saturating_add(write_fields(doc, page, set_id, &pairs, Some(&after.identity))?.values);
         }
     }
     Ok(left)
 }
+
+/// What the change of a column's settings from `before` to `after` writes to `field`, the field that holds the column on a linked shape whose row is `row`. `drawing` is the drawing's
+/// language.
+fn setting_writes(set: &DataSet, (before, after): (&Column, &Column), field: &SeenRow, row: Option<&DataRow>, drawing: &str) -> Vec<LinkWrite> {
+    let mut wanted = Vec::new();
+    if after.display_name != before.display_name {
+        wanted.push(LinkWrite::Label { row: field.name.clone(), label: shapedata::held(&after.display_name) });
+    }
+    if !after.visible {
+        return wanted;
+    }
+    let retyped = after.kind != before.kind;
+    if retyped {
+        wanted.push(LinkWrite::Type { row: field.name.clone(), kind: kind_of(after) });
+    }
+    if (retyped || after.unit != before.unit || after.currency != before.currency)
+        && field.linked
+        && let Some(row) = row
+    {
+        wanted.push(LinkWrite::Fill { row: field.name.clone(), value: value_of(set, row, after), formula: field.formula.clone() });
+    }
+    if after.language() != before.language() {
+        wanted.push(LinkWrite::Language { row: field.name.clone(), tag: language_of(after, drawing) });
+    }
+    if after.calendar != before.calendar {
+        wanted.push(LinkWrite::Calendar { row: field.name.clone(), calendar: after.calendar.unwrap_or(0) });
+    }
+    wanted
+}
+
+#[cfg(test)]
+#[path = "../../../../../../unit-tests/crates/engine/src/draw/data/data_linking/write/tests.rs"]
+mod tests;

@@ -66,10 +66,23 @@ fn the_calendar_goes_from_december_1899_to_december_9999() {
     assert_eq!(month_turned(date(2027, 1, 1), -1), Some(date(2026, 12, 1)));
 }
 
+/// The head of the calendar and the name of a day are in the window's language, in the order the language has.
+#[test]
+fn a_date_is_said_in_the_language_of_the_window() {
+    let said = |code: &str| {
+        let language = diacraft_i18n::catalogs().lang(code).unwrap_or_else(|| panic!("{code} is offered"));
+        diacraft_i18n::set_language(language);
+        (month_and_year(date(2026, 3, 1)), day_words(date(2026, 3, 12)))
+    };
+    assert_eq!(said("de"), ("März 2026".to_owned(), "Donnerstag, 12. März 2026".to_owned()));
+    assert_eq!(said("da"), ("marts 2026".to_owned(), "Torsdag den 12. marts 2026".to_owned()));
+    assert_eq!(said("fr"), ("mars 2026".to_owned(), "Jeudi 12 mars 2026".to_owned()));
+}
+
 /// Dates are said in words, and the headers follow the first day of the week.
 #[test]
 fn dates_are_in_words_and_the_headers_start_on_the_first_day() {
-    assert_eq!(month_words(date(2026, 3, 1)), "March 2026");
+    assert_eq!(month_and_year(date(2026, 3, 1)), "March 2026");
     assert_eq!(day_words(date(2026, 3, 12)), "Thursday, March 12, 2026");
     assert_eq!(day_words(date(1899, 12, 2)), "Saturday, December 2, 1899");
     let headers = |start| (0..7).map(|n| weekday_column(start, n).0).collect::<Vec<_>>();

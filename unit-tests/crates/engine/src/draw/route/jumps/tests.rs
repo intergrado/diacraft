@@ -1,6 +1,21 @@
+mod cost;
+
 use super::*;
+use diacraft_doc::Owner;
+
 use crate::draw::connectors::write_route;
 use crate::draw::rows;
+
+/// Where the rows of a route are held.
+#[derive(Clone, Copy, Debug)]
+enum Held {
+    /// By the connector, each with its number.
+    Own,
+    /// By the connector, the number of the farthest corner left to its formula.
+    Unsaved,
+    /// By the connector's master.
+    Master,
+}
 
 fn part(id: u32, stack: usize, points: &[P], pose: Pose) -> Part {
     Part {
@@ -14,6 +29,7 @@ fn part(id: u32, stack: usize, points: &[P], pose: Pose) -> Part {
         style: 0,
         dir: (0, 0),
         follow_width: false,
+        holds_a_point: false,
     }
 }
 
@@ -170,6 +186,22 @@ fn a_connectors_own_code_overrides_the_page_as_the_specification_has_it() {
         assert_eq!(carrier(Some(First), a, b), None, "{a} {b}");
         assert_eq!(carrier(None, a, b), None, "{a} {b}");
     }
+}
+
+/// A jump makes a path longer and moves the point half way along it, with what stands there.
+#[test]
+fn a_flow_that_something_stands_on_is_crossed_by_the_other_line() {
+    let holder = |code: u32, holds_a_point: bool| Part { code, holds_a_point, ..part(1, 0, &[(0.0, 0.0), (4.0, 0.0)], unturned()) };
+    let (free, held) = (holder(0, false), holder(0, true));
+    let chosen = |choice: Option<Side>, first: &Part, second: &Part| clear_of_points(choice, first, second);
+    assert_eq!(chosen(Some(Side::First), &free, &free), Some(Side::First));
+    assert_eq!(chosen(Some(Side::First), &held, &free), Some(Side::Second));
+    assert_eq!(chosen(Some(Side::Second), &free, &held), Some(Side::First));
+    assert_eq!(chosen(Some(Side::Second), &held, &free), Some(Side::Second));
+    assert_eq!(chosen(Some(Side::First), &held, &held), None);
+    assert_eq!(chosen(None, &held, &free), None, "the page makes no jumps");
+    // A person gave the flow a jump at every crossing.
+    assert_eq!(chosen(Some(Side::First), &holder(2, true), &free), Some(Side::First));
 }
 
 #[test]
@@ -540,12 +572,15 @@ fn a_slanted_straight_connector_with_a_jump_stays_straight_when_its_shape_moves(
     let mut bent = Vec::new();
     for height in 1..=7 {
         let mut s = crate::Session::new();
+        // Two boxes of the stencil, which hold the points: each is dropped inside the page and sized to its place.
         for (command, params) in [
             ("file.new", json!({})),
-            ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[0, 0], [1, 1]]})),
-            ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[8, height], [9, height + 1]]})),
+            ("shape.drop", json!({"page": 1, "master": "rectangle", "x": 5, "y": 5})),
+            ("shape.resize", json!({"page": 1, "id": 1, "x": 0, "y": 0, "width": 1, "height": 1})),
+            ("shape.drop", json!({"page": 1, "master": "rectangle", "x": 5, "y": 5})),
+            ("shape.resize", json!({"page": 1, "id": 2, "x": 8, "y": height, "width": 1, "height": 1})),
             ("connector.add", json!({"from": {"x": 4, "y": -1}, "to": {"x": 4, "y": 10}})),
-            ("connector.add", json!({"from": {"id": 1, "point": 3}, "to": {"id": 2, "point": 1}})),
+            ("connector.add", json!({"from": {"id": 1, "point": 1}, "to": {"id": 2, "point": 3}})),
             ("connector.style", json!({"ids": [4], "style": "straight"})),
             ("connector.reroute", json!({"ids": [4], "mode": "never"})),
         ] {
@@ -559,4 +594,59 @@ fn a_slanted_straight_connector_with_a_jump_stays_straight_when_its_shape_moves(
         }
     }
     assert!(bent.is_empty(), "(height of the far shape, points of the straight line): {bent:?}");
+}
+
+/// Gives the connector at `place` of the page's list the route through `points` of the page.
+fn lay(doc: &mut Document, place: u32, points: &[P]) {
+    let at = ShapeRef { owner: Owner::Page(1), path: vec![place] };
+    let pose = Reader::new(doc).pose(&SheetRef::Shape(at.clone()));
+    write_route(doc, 1, &at.path, rows::rows(&local(&rows::polyline(points), &pose), false), &None).unwrap();
+}
+
+/// The connector 1 of a page: its ends are an inch apart and its route goes nineteen inches out and back, its rows held as `held` says.
+fn goes_far(doc: &mut Document, held: Held) {
+    lay(doc, 0, &[(1.0, 1.0), (1.0, 3.0), (20.0, 3.0), (20.0, 1.0), (2.0, 1.0)]);
+    let page = doc.pages.get_mut(0).map(Arc::make_mut).unwrap();
+    let mut wire = page.shapes.get(0).map(|shape| diacraft_doc::Shape::clone(shape)).unwrap();
+    let sheet = Arc::make_mut(&mut wire.sheet);
+    let place = sheet.sections.iter().position(|s| s.name.as_str() == "Geometry").unwrap();
+    match held {
+        Held::Own => return,
+        Held::Unsaved => {
+            let mut section = Section::clone(&sheet.sections[place]);
+            let mut corner = Row::clone(&section.rows[2]);
+            // The connector is one inch long.
+            corner.cells.insert(diacraft_doc::CellName::new("X"), Cell::with_formula("Width*19", None));
+            section.rows[2] = Arc::new(corner);
+            sheet.sections[place] = Arc::new(section);
+        }
+        Held::Master => {
+            let mut drawn = diacraft_doc::Shape::new(1);
+            Arc::make_mut(&mut drawn.sheet).sections.push(sheet.sections.remove(place));
+            wire.master = Some(7);
+            let shapes = diacraft_doc::ShapeList::from_vec(vec![Arc::new(drawn)]);
+            doc.masters.push(Arc::new(diacraft_doc::Master { id: 7, shapes, ..diacraft_doc::Master::default() }));
+        }
+    }
+    page.shapes.set(0, Arc::new(wire)).unwrap();
+}
+
+/// A connector whose route runs far outside its ends jumps over a line that comes to cross it out there, wherever the rows of its route are held.
+#[test]
+fn a_route_far_outside_the_ends_of_its_connector_is_given_its_hop() {
+    use crate::draw::connectors::{End, attach_connector_above};
+    for way in [Held::Own, Held::Unsaved, Held::Master] {
+        let mut doc = Document::new_blank();
+        let mut line = |from: P, to: P| {
+            attach_connector_above(&mut doc, 1, &End::Point { x: from.0, y: from.1 }, &End::Point { x: to.0, y: to.1 }, 0).unwrap().id
+        };
+        let (wire, upright) = (line((1.0, 1.0), (2.0, 1.0)), line((15.0, 2.0), (15.0, 4.0)));
+        goes_far(&mut doc, way);
+        lay(&mut doc, 1, &[(30.0, 2.0), (30.0, 4.0)]);
+        let before = doc.clone();
+        lay(&mut doc, 1, &[(15.0, 2.0), (15.0, 4.0)]);
+        refresh(&mut doc, &before, 1, &[upright], false).unwrap();
+        let kinds: Vec<String> = held(&doc, wire).iter().map(|row| row.row_type.as_deref().unwrap_or_default().to_owned()).collect();
+        assert_eq!(kinds, ["MoveTo", "LineTo", "LineTo", "ArcTo", "LineTo", "LineTo", "LineTo"], "{way:?}: the level leg jumps the upright line");
+    }
 }

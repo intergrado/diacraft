@@ -135,6 +135,7 @@ fn bounds(before: &Document, next: &Document, what: &str) {
         ("items", bound.items, whole.items),
         ("part items", bound.part_items, whole.part_items),
         ("child items", bound.child_items, whole.child_items),
+        ("child bytes", bound.child_bytes, whole.child_bytes),
         ("document items", bound.document_items, whole.document_items),
         ("blob bytes", bound.blob_bytes, whole.blob_bytes),
         ("blobs", bound.blobs, whole.blobs),
@@ -272,6 +273,18 @@ fn connects(n: u32) -> Connects {
             })
             .collect(),
     )
+}
+
+#[test]
+fn the_largest_shape_is_told_by_its_bytes_and_by_its_items_with_what_it_holds_and_the_page_has_no_less() {
+    // One shape of a long text beside forty of short ones: it has the most bytes, and as many items as each of them.
+    let mut shapes: Vec<Shape> = (1..=40).map(|i| shape(i, "w")).collect();
+    let of_short = save_figures(&drawing(shapes.clone()));
+    shapes.push(shape(41, &"w".repeat(100_000)));
+    let figures = save_figures(&drawing(shapes));
+    assert_eq!(figures.child_items, of_short.child_items, "a long text is one item, as a short one is");
+    assert_eq!(figures.child_bytes, of_short.child_bytes + 99_999, "and has its bytes");
+    assert!(figures.child_bytes < figures.part_bytes && figures.child_items < figures.part_items, "{figures:?}");
 }
 
 #[test]

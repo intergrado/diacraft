@@ -5,7 +5,7 @@ use diacraft_testkit::package::{PageSpec, VsdxBuilder, shape, web_page_drawing};
 use crate::{TempDir, cli, cli_env, json_lines, s, text};
 
 /// A 4 by 3 inch page with a red box, [1, 3] x [1, 2] in paper inches, and a label.
-fn drawing() -> Vec<u8> {
+pub(crate) fn drawing() -> Vec<u8> {
     drawing_in("")
 }
 
@@ -291,7 +291,7 @@ fn the_output_is_never_the_drawing_and_a_folder_that_is_not_there_is_an_error() 
 fn a_mistake_in_the_line_is_status_two_and_runs_nothing() {
     let dir = TempDir::new("export-line");
     let drawing = dir.write("d.vsdx", &drawing());
-    let out = dir.path("p.gif");
+    let out = dir.path("p.webp");
     for args in [
         vec!["export", s(&drawing)],
         vec!["export", s(&drawing), "--out", s(&out)],
@@ -387,8 +387,10 @@ fn a_web_page_is_written_with_every_page_and_the_line_says_the_pages_and_the_lin
     assert_eq!(r["format"], "html");
     assert_eq!(r["out"], s(&out));
     assert_eq!(r["pages"], serde_json::json!([{"id": 1, "name": "Ground"}, {"id": 2, "name": "First"}]));
-    assert_eq!(r["links"], serde_json::json!({"written": 2, "refused": 1}));
+    // The third is the marker of the shape that links to the page First.
+    assert_eq!(r["links"], serde_json::json!({"written": 3, "refused": 1}));
     assert_eq!((r["data_rows"].as_u64(), r["data_rows_left_out"].as_u64()), (Some(1), Some(0)));
+    assert_eq!((r["documentation_plain"].as_u64(), r["links_dropped"].as_u64()), (Some(0), Some(0)));
     let file = std::fs::read_to_string(&out).unwrap();
     assert_eq!(r["bytes"].as_u64(), Some(file.len() as u64));
     assert!(file.starts_with("<!DOCTYPE html>") && file.contains("<title>plan</title>") && file.contains("<h1>plan</h1>"));

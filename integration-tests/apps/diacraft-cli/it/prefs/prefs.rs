@@ -243,6 +243,8 @@ fn a_rooted_mcp_session_keeps_settings_changes_in_memory_only() {
         run_command(6, "theme.apply_to_new_shapes", json!({})),
         run_command(7, "proofing.options", json!({"ignore_uppercase": false})),
         run_command(8, "proofing.options", json!({})),
+        run_command(9, "autocorrect.options", json!({"dashes": false})),
+        run_command(10, "autocorrect.options", json!({})),
     ]
     .concat();
     let mut child = Command::new(BIN)
@@ -271,6 +273,9 @@ fn a_rooted_mcp_session_keeps_settings_changes_in_memory_only() {
     assert_eq!(answer(5)["on"], true, "{}", replies[5]);
     assert_eq!(answer(6)["changed"], json!(["ignore_uppercase"]), "{}", replies[6]);
     assert_eq!(answer(7)["ignore_uppercase"], false, "{}", replies[7]);
+    // An AutoCorrect change says in its answer that this session writes nothing.
+    assert_eq!((answer(8)["changed"].clone(), answer(8)["saved"].clone()), (json!(["dashes"]), json!(false)), "{}", replies[8]);
+    assert_eq!(answer(9)["dashes"], false, "{}", replies[9]);
     assert_eq!(files_in(&settings), before, "the config folder holds no new or changed file");
     let said = stderr(&out);
     assert_eq!(said.lines().filter(|line| line.contains("settings") && line.contains("not saved")).count(), 1, "{said}");

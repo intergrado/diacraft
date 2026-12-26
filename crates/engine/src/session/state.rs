@@ -4,12 +4,14 @@ use super::Session;
 use super::clipboard;
 use super::held::Held;
 use super::let_go::LetGo;
+use super::saving::{Crossed, DocMark};
 use super::{Recorded, Restamp};
 use crate::draw::Clipboard;
+use crate::draw::counted_ids::counted;
 use crate::error::Result;
 use crate::file::{ContentStamp, OpenFile};
 use crate::history::History;
-use diacraft_doc::Document;
+use diacraft_doc::{COUNTED_ID_LIMIT, Document, RawElement};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -23,7 +25,7 @@ pub(crate) struct State {
     pub(super) source: Option<OpenFile>,
     /// The document that the file (or, for a document never saved, the blank document `file.new` made) holds: the drawing is **unsaved** when
     /// the document is not this very allocation. Compared by pointer, so an edit and its undo are clean again, and no pass over the document
-    /// is made to know (gaps F2).
+    /// is made to know: no edit audits the document as a whole.
     pub(super) clean: Arc<Document>,
     /// The document as reading `source`'s bytes gives it: the model a save compares the document with, to write what changed and keep the
     /// rest. `None` with no `source`.
@@ -36,6 +38,8 @@ pub(crate) struct State {
     /// What `edit.copy` and `edit.cut` put aside: the shapes of this document, with the masters they use, or the shapes of another drawing read from the system clipboard.
     /// It goes with the document, so a new or opened drawing starts with none, and a command that fails puts it back as it was.
     pub(super) clipboard: Option<Clipboard>,
+    /// The number of that copy: of the copies of two sessions, the one with the higher number is the newer. It goes with the copy.
+    pub(super) copied: u64,
     /// What a window read from another program, for `edit.paste_external`. It goes with the document, as the clipboard does.
     pub(super) incoming: Option<clipboard::Incoming>,
     /// What Paste as Hyperlink last made a link to, and how often in a row (`edit.paste_hyperlink`): the next link to the same goes a step further. It goes with
@@ -58,12 +62,19 @@ pub(crate) struct State {
     pub(super) read_counted: bool,
     /// The document is a stencil that has no file yet ([`Session::be_an_untitled_stencil`](super::Session::be_an_untitled_stencil)). Once it is saved, its file says what it is.
     pub(super) untitled_stencil: bool,
+    /// The document has another form than the file it stands on, which a save then writes whole ([`Crossed`]): it was changed while a save across was made, and could not become what the file
+    /// reads as. The next save that finds it as it was saved ends that.
+    pub(super) crossed: Option<Crossed>,
+    /// How far Auto Size has carried the drawing of each page ([`Carried`](super::Carried)), in paper inches: a command that fails puts it back.
+    pub(super) carried: Arc<BTreeMap<u32, (f64, f64)>>,
+    /// Tells this document from the one that takes its place: every clone of the state has the same.
+    pub(super) mark: Arc<DocMark>,
 }
 
 impl State {
-    /// Whether the file holds less than the drawing: the document is not the one it was written from, or the file, a scene of one page, holds no other page of it ([`OpenFile::lacks_pages`]).
+    /// Whether the file holds less than the drawing: the document is not the one it was written from, or the file lacks something drawn ([`OpenFile::lacks_drawn`]).
     pub(super) fn is_unsaved(&self) -> bool {
-        !Arc::ptr_eq(&self.doc, &self.clean) || self.source.as_ref().is_some_and(OpenFile::lacks_pages)
+        !Arc::ptr_eq(&self.doc, &self.clean) || self.source.as_ref().is_some_and(OpenFile::lacks_drawn)
     }
 
     /// Raises the marks of the `ID`s given on each page to the highest the file holds there, before the model of the file (the baseline) is replaced or let go of: a shape of the file that was
@@ -72,10 +83,16 @@ impl State {
         let Some(old) = self.baseline.clone() else { return };
         for page in old.pages.iter() {
             if let Some((highest, _)) = crate::draw::page_stats(&old, page.id) {
-                let mark = self.given_ids.entry(page.id).or_insert(0);
-                *mark = (*mark).max(highest);
+                self.raise_mark(page.id, highest.min(COUNTED_ID_LIMIT));
             }
         }
+    }
+
+    /// Raises the mark of `page` to `id`, an `ID` that a shape of it has or had. A stray's is not taken (`counted_ids.rs`), so a mark is at most [`COUNTED_ID_LIMIT`]: that one says that the page has
+    /// no room for new `ID`s.
+    pub(super) fn raise_mark(&mut self, page: u32, id: u32) {
+        let mark = self.given_ids.entry(page).or_insert(0);
+        *mark = (*mark).max(counted(id));
     }
 
     /// Lets go of `what` ([`super::Session::let_go`]). The drawing is as unsaved as it was.
@@ -115,7 +132,7 @@ impl State {
             let cell = match restamp {
                 Restamp::Pending => {
                     let cell = ContentStamp::pending();
-                    cell.keep(Arc::clone(&self.doc));
+                    cell.keep(Arc::clone(&self.clean));
                     cell
                 }
                 Restamp::Known(stamp) => ContentStamp::known(stamp),
@@ -133,6 +150,17 @@ impl Session {
         }
     }
 
+    /// Calls the drawing `title`, as a Save As of a stencil does: no undo step.
+    pub(crate) fn call_the_drawing(&mut self, cmd: &str, title: &str) -> Result<()> {
+        self.edit_view(cmd, |doc| {
+            let changed = *doc.title != *title;
+            if changed {
+                doc.title = Arc::from(title);
+            }
+            Ok(((), changed))
+        })
+    }
+
     /// Puts `doc`, a copy of the open drawing, in its place as a drawing that has no file, a fresh history and no undo ([`Session::replace_document`]). The copy is a
     /// stencil when the drawing was one, and it holds the ledger of the shape `ID`s given, as the open of the file left it.
     pub(crate) fn replace_with_copy(&mut self, cmd: &str, doc: Document) -> Result<()> {
@@ -147,5 +175,29 @@ impl Session {
             }
         }
         Ok(())
+    }
+
+    /// The baseline of a drawing just opened from its file is `read`, the document as the file holds it, where the open changed the one the drawing was given: it broke a loop of
+    /// containers the file holds, or took out values of the simulation that are nobody's. A save into the file then writes what the open repaired, as it writes an
+    /// edit (the splice writes the pages that differ from the baseline, and no other), and the drawing is clean all the same: the open is no edit and no step of the
+    /// history. `read` shares every page the open left alone with the drawing.
+    pub(crate) fn set_read_baseline(&mut self, read: Document) {
+        if let Some(state) = self.state.as_mut() {
+            state.baseline = Some(Arc::new(read));
+        }
+        self.publish_held();
+    }
+
+    /// [`Session::set_read_baseline`] where the open took something out of DiaCraft's data, which the file holds as `read`; nothing where it did not.
+    pub(super) fn keep_data_as_read(&mut self, read: Option<Arc<RawElement>>) {
+        let Some(doc) = self.state.as_ref().map(|state| &state.doc) else { return };
+        let same = match (&read, &doc.diacraft) {
+            (Some(read), Some(now)) => Arc::ptr_eq(read, now),
+            (read, now) => read.is_none() && now.is_none(),
+        };
+        if !same {
+            let read = Document { diacraft: read, ..Document::clone(doc) };
+            self.set_read_baseline(read);
+        }
     }
 }

@@ -1,7 +1,7 @@
 //! The attribute families of a properties element: mapped cells, DiaCraft's marks and the rest.
 
 use super::super::super::typed::Prop;
-use super::super::{Collect, Dia, P};
+use super::super::{Collect, Dia, P, named};
 use super::{exact_value, is_px, unread_value};
 use crate::ext::names::{DEFAULT_FONT_ATTR, DEFAULT_SIZE_ATTR};
 use crate::read::values::names::{Attr, Attrs, Names, Ns};
@@ -65,13 +65,18 @@ pub(super) fn held_as_written<'t>(walk: &mut Walk<'_, '_, 't>, a: Attr<'t>) {
 
 /// The property of `table` that the attribute `a` of an element with the attributes `attrs` is. **An attribute for another script type is one only beside the `fo:` attribute that says the same of
 /// Latin words** ([`scripts::first_of`]): the two are read and written together, and one that stands alone is held with the attributes no cell reads.
-pub(super) fn property_of(table: &[(Ns, &str, P)], attrs: &Attrs<'_>, a: &Attr<'_>) -> Option<P> {
-    let (_, _, p) = table.iter().find(|(ns, local, _)| *ns == a.ns && *local == a.local)?;
+pub(super) fn property_of(table: &[(Ns, &str, P)], (names, attrs): (&Names<'_>, &Attrs<'_>), a: &Attr<'_>) -> Option<P> {
+    let (_, _, p) = table.iter().find(|(ns, local, _)| *ns == a.ns && *local == a.local && named(names, *ns, a.name))?;
     scripts::first_of(a.ns, a.local).is_none_or(|first| attrs.peek(Ns::Fo, first).is_some()).then_some(*p)
 }
 
 /// A mapped property: one cell, or the repeat held with the attributes no cell reads.
 pub(super) fn mapped<'t>(walk: &mut Walk<'_, '_, 't>, a: Attr<'t>, p: P) {
+    // `false` says nothing of a colour: it is held as written and is no property, so a `true` under it stands.
+    if p == P::WindowFontColor && a.value != "true" {
+        held_as_written(walk, a);
+        return;
+    }
     if !walk.out.iter().any(|(q, _)| *q == p) {
         // The value the file's writer carried for a value ODF 1.4 lists no such value for, while the attribute is the one it wrote for it.
         let value = exact_value(walk.attrs, walk.holder, &a);
@@ -130,6 +135,7 @@ pub(super) fn dia_attribute<'t>(walk: &mut Walk<'_, '_, 't>, a: Attr<'t>) {
         }
         (local, Some(d)) if crate::ext::names::owned(local) => {
             if d.tier2.len() < crate::ext::payload::MOST_ATTRIBUTES {
+                d.drawn |= crate::ext::names::marks_drawn(local);
                 d.tier2.push((local.to_owned(), a.value.to_owned()));
             } else {
                 walk.r.keep("diacraft_attribute");

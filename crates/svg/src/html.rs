@@ -2,33 +2,46 @@
 //!
 //! [`export_html`] writes **one self-contained `.html` file**: each page an inline `<svg>` drawn by [`crate::export_page`]'s walk, its background pages behind,
 //! links to the pages when there are several, and under each page a closed "Shape data" table. Nothing is loaded from anywhere, and no script is written.
+//! A shape that leads to a page of its own also has a link beside its drawing, after all the shapes of its page ([`HtmlLinks::add_marker`]).
 //! **What it never holds**: a `<script>`, an `on…` attribute, an `<iframe>`, `<object>`, `<embed>` or `<link>`, or an `href` or `src` that is not a `data:`
 //! picture, an anchor of the file or a link the caller checked ([`allowed_href`]); a `<meta>` content policy forbids every other fetch. Every text is escaped
 //! for its place, ids are numbers only, and a page's ids carry the prefix `p<page id>-` ([`SvgTarget::inline`]), so that they are unique in the file.
 //! **Who decides what is safe**: the engine, which alone knows which address a click follows, gives the checked links ([`HtmlLinks`]) and the
 //! data rows; the writer only escapes, places and bounds them. **Hostile input**: the file is held to [`HtmlOptions::max_bytes`] and the export to
-//! [`HtmlOptions::max_time`], past which it fails in words with nothing written, and a data cell is cut at [`MAX_CELL_CHARS`] characters.
+//! [`HtmlOptions::max_time`], past which it fails in words with nothing written, and a data cell of text is cut at [`MAX_CELL_CHARS`] characters; a formatted
+//! documentation ([`DataValue::Blocks`]) is written whole.
 
 mod html_options;
+mod page_marker;
+mod sheet_svg;
 
+/// The content policy of the page: the one of every web page DiaCraft writes.
+pub use diacraft_report::html::CONTENT_POLICY;
 pub use html_options::HtmlOptions;
+pub use sheet_svg::{SheetSvg, sheet_svg};
 
+pub(crate) use page_marker::PageMarker;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::sync::Arc;
 
-use diacraft_doc::{Document, SheetRef};
+use diacraft_doc::{Document, MAX_SHAPES_PER_PAGE, SheetRef};
 use diacraft_render::export::{ExportError, MAX_EXPORT_BYTES, PageLayout, draw_page_within};
 use diacraft_render::{Limits, Renderer, Skipped, merge_skipped};
+use diacraft_report::html::{Headings, escape, lang_attr, write_blocks};
+use diacraft_report::{Block, Link, Target};
+use kurbo::Rect;
 use web_time::Instant;
 
-use crate::num::escape;
 use crate::target::SvgTarget;
 
 /// The most characters of one cell of the data table: a longer text is cut where a character ends, and ends in an ellipsis.
 pub const MAX_CELL_CHARS: usize = 2_000;
 
-/// The most bytes of the address of a link: a longer one is not written.
+/// The most characters of the name of the page a marker leads to: a longer one is cut where a character ends, and ends in an ellipsis.
+const MAX_MARKER_NAME_CHARS: usize = 255;
+
+/// The most bytes of an anchor of the file: a longer one is not written. An address has the report writer's own limit ([`Link::address`]).
 const MAX_HREF_BYTES: usize = 8_192 + 64;
 
 /// The rules of the page: DiaCraft's own, neutral ones (no colour from the drawing, no font to fetch).
@@ -45,8 +58,11 @@ th,td{border:1px solid #c8c8c8;padding:.25rem .5rem;text-align:left;vertical-ali
 th{background:#f1f1f1}\
 @media print{section{break-after:page}svg{border:0}nav{display:none}}";
 
-/// The content policy: nothing is fetched, a picture may be a `data:` address, and the page's own style applies.
-pub const CONTENT_POLICY: &str = "default-src 'none'; img-src data:; style-src 'unsafe-inline'";
+/// The rules of a cell that holds blocks: its own paragraphs, lists and tables stand close, and an inner table does not take the whole width. Written only into a file that has such a cell.
+const CELL_STYLE: &str = "td p,td ul,td ol,td blockquote,td pre{margin:0 0 .35rem}\
+td ul,td ol{padding-left:1.25rem}\
+td pre{white-space:pre-wrap}\
+td table{width:auto;margin:0 0 .35rem}";
 
 /// What a link on a shape goes to, as the caller checked it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -60,23 +76,30 @@ pub struct PageLink {
 }
 
 /// The links of the shapes of a web page and the shapes they point at, keyed by the page's `ID` and the shape's.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct HtmlLinks {
     by_shape: HashMap<(u32, u32), PageLink>,
     anchors: HashSet<(u32, u32)>,
+    markers: HashMap<u32, Vec<PageMarker>>,
+    /// The shapes, by page and `ID`, that have a marker: a shape has one.
+    marked: HashSet<(u32, u32)>,
+    /// The names of the pages that markers lead to, by `ID`: each held once, however many markers lead there.
+    names: HashMap<u32, String>,
 }
 
 /// What a row of the data table shows in its Value column.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum DataValue {
     /// A text, as it is shown.
     Text(String),
     /// A link of the shape that is not the one its drawing carries: its text, and where it goes (the caller checked it, as for [`PageLink`]).
     Link { text: String, href: String, new_window: bool },
+    /// A documentation, read as Markdown: its blocks, written whole in the cell.
+    Blocks(Vec<Block>),
 }
 
 /// One row of a page's "Shape data" table.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct DataRow {
     /// The shape: its alt text title, else its name, else the first characters of its text.
     pub shape: String,
@@ -85,7 +108,7 @@ pub struct DataRow {
 }
 
 /// One page of the file.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct HtmlPage {
     /// The page's `ID`: the section is `page-<id>`.
     pub id: u32,
@@ -117,6 +140,18 @@ impl HtmlLinks {
         self.by_shape.insert((page, shape), link);
     }
 
+    /// Gives shape `shape` of page `page`, whose box on paper (inches, y up) is `around`, a marker that leads to page `target`, called `name`. The marker is a link of its own beside the
+    /// shape's drawing, after all the shapes of the page. A shape has one marker, and a page takes no more markers than it may have shapes. Says whether the marker was taken.
+    pub fn add_marker(&mut self, page: u32, shape: u32, target: u32, name: &str, around: Rect) -> bool {
+        let markers = self.markers.entry(page).or_default();
+        let taken = markers.len() < MAX_SHAPES_PER_PAGE && self.marked.insert((page, shape));
+        if taken {
+            markers.push(PageMarker::new(target, around));
+            self.names.entry(target).or_insert_with(|| cut(name, MAX_MARKER_NAME_CHARS));
+        }
+        taken
+    }
+
     /// Gives shape `shape` of page `page` an id (`shape-<page>-<shape>`), for a link that points at it.
     pub fn add_anchor(&mut self, page: u32, shape: u32) {
         self.anchors.insert((page, shape));
@@ -132,6 +167,16 @@ impl HtmlLinks {
         self.anchors.contains(&(page, shape))
     }
 
+    /// The markers of page `page`, in the order they were given.
+    pub(crate) fn markers_of(&self, page: u32) -> &[PageMarker] {
+        self.markers.get(&page).map_or(&[], Vec::as_slice)
+    }
+
+    /// The name of page `target`, as [`HtmlLinks::add_marker`] was first given it.
+    pub(crate) fn name_of(&self, target: u32) -> &str {
+        self.names.get(&target).map_or("", String::as_str)
+    }
+
     /// How many shapes have a link.
     pub fn len(&self) -> usize {
         self.by_shape.len()
@@ -143,38 +188,27 @@ impl HtmlLinks {
     }
 }
 
-/// Whether `href` is an address a web page may hold in a link: an anchor of the file (`#` and letters, digits and hyphens) or an address of one of the schemes a click follows, with no
-/// control character, space, quote, angle bracket, backslash or backtick, and no longer than an address is held. The caller's own check is stricter; this is the writer's last look.
+/// Whether `href` is an address a web page may hold in a link: an anchor of the file (`#` and letters, digits and hyphens) or an address [`Link::address`] takes as it stands (one of the schemes
+/// a click follows, with no blank, control character, quote, angle bracket, backslash, backtick or noncharacter, and no longer than it holds). The caller's own check is stricter; this is the writer's last look.
 pub fn allowed_href(href: &str) -> bool {
-    if href.len() > MAX_HREF_BYTES {
-        return false;
-    }
-    if href.chars().any(|c| c.is_control() || c.is_whitespace() || matches!(c, '"' | '<' | '>' | '\\' | '`')) {
-        return false;
-    }
     if let Some(name) = href.strip_prefix('#') {
-        return !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+        return href.len() <= MAX_HREF_BYTES && !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
     }
-    let lower = href.to_ascii_lowercase();
-    ["http://", "https://", "ftp://", "ftps://", "mailto:"].iter().any(|scheme| lower.starts_with(scheme) && lower.len() > scheme.len())
+    // `Link::address` takes blanks off the ends: an address it would have to change is not written.
+    Link::address(href).is_some_and(|link| link.target() == Target::Address(href))
 }
 
-/// `text` cut to [`MAX_CELL_CHARS`] characters, with an ellipsis when it was cut.
-fn cell(text: &str) -> String {
-    match text.char_indices().nth(MAX_CELL_CHARS) {
+/// `text` cut to `most` characters, with an ellipsis when it was cut.
+fn cut(text: &str, most: usize) -> String {
+    match text.char_indices().nth(most) {
         Some((at, _)) => format!("{}…", text.get(..at).unwrap_or_default()),
         None => text.to_owned(),
     }
 }
 
-/// A language tag as the `lang` attribute takes it: letters, digits and hyphens, at most 35 characters, starting with a letter.
-fn lang_attr(lang: Option<&str>) -> Option<&str> {
-    let tag = lang?.trim();
-    let ok = !tag.is_empty()
-        && tag.len() <= 35
-        && tag.starts_with(|c: char| c.is_ascii_alphabetic())
-        && tag.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
-    ok.then_some(tag)
+/// A cell of the data table: `text` cut to [`MAX_CELL_CHARS`] characters.
+fn cell(text: &str) -> String {
+    cut(text, MAX_CELL_CHARS)
 }
 
 /// Writes `pages` of `doc` as one web page.
@@ -209,7 +243,8 @@ pub fn export_html(
     // The policy holds no character an attribute needs escaped (its quotes are single).
     let _ = writeln!(out, "<meta http-equiv=\"Content-Security-Policy\" content=\"{CONTENT_POLICY}\">");
     out.push_str("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");
-    let _ = writeln!(out, "<title>{}</title>\n<style>{STYLE}</style>\n</head>\n<body>\n<h1>{}</h1>", escape(title), escape(title));
+    let cells = cell_style(pages, options.details);
+    let _ = writeln!(out, "<title>{}</title>\n<style>{STYLE}{cells}</style>\n</head>\n<body>\n<h1>{}</h1>", escape(title), escape(title));
     if pages.len() > 1 {
         out.push_str("<nav aria-label=\"Pages\">\n<ul>\n");
         for page in pages {
@@ -231,11 +266,12 @@ pub fn export_html(
         let room = cap.saturating_sub(out.len());
         let mut target = SvgTarget::inline(layout.to_px, (layout.width, layout.height), options.text, room, page.id, Arc::clone(links));
         let walked = draw_page_within(renderer, doc, page.id, options.paper, &mut target, limits)?;
+        target.add_markers(links, page.id);
         // The page's own alt text is the picture's title and description; a page with no title is named by its name.
         let alt = diacraft_doc::alt_text::read_in(doc, &SheetRef::Page(page.id));
         let said = if alt.title.has_text() { alt.title.text } else { page.name.as_str() };
         // A page whose picture passes what is left of the file's room fails the whole export, in the file's own words.
-        let (svg, lost) = target.finish_with(Some(said), Some(alt.description.text)).map_err(|e| match e {
+        let (svg, lost, _) = target.finish_with(Some(said), Some(alt.description.text)).map_err(|e| match e {
             ExportError::TooLarge(_) => too_large(),
             other => other,
         })?;
@@ -253,6 +289,12 @@ pub fn export_html(
         return Err(too_large());
     }
     Ok(HtmlExported { bytes: out.into_bytes(), skipped, dropped_links: dropped.len() })
+}
+
+/// The rules for the cells that hold blocks, when the file has such a cell: a file with none keeps the style it always had.
+fn cell_style(pages: &[HtmlPage], details: bool) -> &'static str {
+    let formatted = details && pages.iter().flat_map(|page| &page.data).any(|row| matches!(row.value, DataValue::Blocks(_)));
+    if formatted { CELL_STYLE } else { "" }
 }
 
 /// The closed "Shape data" element of a page: a table of Shape, Label and Value. `false` as soon as the file passes `cap` bytes: a row is escaped and appended only while there is room,
@@ -275,6 +317,11 @@ fn write_table(out: &mut String, rows: &[DataRow], cap: usize) -> bool {
             }
             // An address the writer does not take is shown as text, and is no link.
             DataValue::Link { text, .. } => out.push_str(&escape(&cell(text))),
+            DataValue::Blocks(blocks) => {
+                if write_blocks(out, blocks, Headings::Bold, cap).is_err() {
+                    return false;
+                }
+            }
         }
         out.push_str("</td></tr>\n");
     }

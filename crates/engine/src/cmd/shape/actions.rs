@@ -4,11 +4,13 @@
 
 use serde_json::{Value, json};
 
+use super::add_notes;
 use crate::Session;
 use crate::cmd::params::{optional_whole, page_for};
 use crate::cmd::{CommandSpec, arrange, has_document, required_text, required_u32};
 use crate::draw::actions::{self, Behaviour, Dialog, Effect, Item, RowBehaviour};
 use crate::error::{Result, failed};
+use crate::stencil::hooks;
 use crate::undo_label;
 
 pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
@@ -107,12 +109,22 @@ fn run(s: &mut Session, p: &Value) -> Result<Value> {
     if !item.submenu.is_empty() {
         return Err(failed(ID, format!("`{}` opens a submenu and does nothing itself: choose one of its items", crate::error::shown(&item.label))));
     }
+    // A drain part whose new size is not that of an end it is joined to says so.
+    let sizes = hooks::fitting_sizes(doc, page, id);
+    let mut answer = run_item(s, (page, id), &item)?;
+    add_notes(&mut answer, hooks::unlike_fittings(s.document_or(ID)?, page, id, sizes));
+    Ok(answer)
+}
+
+/// Runs an item that can be chosen.
+fn run_item(s: &mut Session, (page, id): (u32, u32), item: &Item) -> Result<Value> {
+    const ID: &str = "shape.run_action";
     if item.own.is_some() {
-        return run_own(s, page, id, &item);
+        return run_own(s, page, id, item);
     }
     let effect = item.effect.ok_or_else(|| failed(ID, "the item has no command DiaCraft runs"))?;
     if effect == Effect::SetCells {
-        return set_cells(s, page, id, &item);
+        return set_cells(s, page, id, item);
     }
     let mut answer = json!({ "page": page, "id": id, "row": item.row, "effect": effect.word() });
     let result = perform(s, effect, page, id)?;
@@ -185,10 +197,13 @@ fn run_own(s: &mut Session, page: u32, id: u32, item: &Item) -> Result<Value> {
             }
             return Ok(answer);
         }
-        Behaviour::RestoreDefaultSize => "Set to Default Size",
-        Behaviour::Choose { .. } | Behaviour::Toggle { .. } | Behaviour::Step { .. } | Behaviour::Run(_) | Behaviour::Make(_) => {
-            undo_label::SHAPE_ACTION
-        }
+        Behaviour::RestoreDefaultSize => crate::step!("Set to Default Size"),
+        Behaviour::Choose { .. }
+        | Behaviour::Toggle { .. }
+        | Behaviour::Step { .. }
+        | Behaviour::Run(_)
+        | Behaviour::Make(_)
+        | Behaviour::Tell(_) => undo_label::SHAPE_ACTION,
     };
     apply_effect(s, ID, label, (page, id), (declared.row, behaviour, &rows), answer)
 }
@@ -204,10 +219,18 @@ fn apply_effect(
 ) -> Result<Value> {
     let revision = s.revision();
     // Any shape the effect makes takes an `ID` above every one the session has given on the page and the file it saved from holds (`Session::id_floor`).
-    let above = s.id_floor(page);
+    let (above, follow) = (s.id_floor(page), s.apply_theme_to_new_shapes());
     let mut answer = s.edit_if(label, |doc| {
-        let passed = actions::apply::run(doc, (page, id), row, behaviour, rows, above).map_err(|problem| problem.into_engine(command))?;
-        crate::cmd::container::note_locked(doc, page, &passed, &mut answer).map_err(|problem| problem.into_engine(command))?;
+        let floor = crate::theme::shapes_floor(doc, page);
+        let ran = actions::apply::run(doc, (page, id), row, behaviour, rows, above).map_err(|problem| problem.into_engine(command))?;
+        if !ran.notes.is_empty()
+            && let Some(map) = answer.as_object_mut()
+        {
+            map.insert("notes".to_owned(), json!(ran.notes));
+        }
+        crate::cmd::container::note_locked(doc, page, &ran.passed, &mut answer).map_err(|problem| problem.into_engine(command))?;
+        // What the item made on the page takes its theme, or keeps its own look.
+        crate::theme::new_shapes_above(doc, page, floor, follow).map_err(|problem| problem.into_engine(command))?;
         Ok((answer, true))
     })?;
     // The `ID`s it gave are noted as given.
@@ -229,5 +252,5 @@ fn restore(s: &mut Session, p: &Value) -> Result<Value> {
     let doc = s.document_or(ID)?;
     let (row, rows) = actions::restoring_row(doc, page, id).map_err(|problem| problem.into_engine(ID))?;
     let answer = json!({ "page": page, "id": id, "effect": Behaviour::RestoreDefaultSize.word() });
-    apply_effect(s, ID, "Set to Default Size", (page, id), (row, Behaviour::RestoreDefaultSize, &rows), answer)
+    apply_effect(s, ID, crate::step!("Set to Default Size"), (page, id), (row, Behaviour::RestoreDefaultSize, &rows), answer)
 }

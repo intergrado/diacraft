@@ -57,6 +57,25 @@ fn v22(flags: u8, halign: u8) -> Laid {
 }
 
 #[test]
+fn the_mark_of_a_soft_hyphen_stands_at_the_left_end_of_a_right_to_left_line_and_needs_room_there() {
+    let faces = db(&[SynthFont::new("Em").ascii(1000).chars("\u{0628}", 1000)]);
+    let t = "\u{0628}\u{0628}\u{0628}\u{0628}\u{00AD}\u{0628}\u{0628}";
+    // Room for four letters and the mark, in a block an inch wide with its text against the right.
+    let p = ParaFormat { ind_left: 0.5, ..rtl(0) };
+    let marked = lay(&faces, t, &p, &top_block(), Some(1.0));
+    assert_eq!(marked.lines.len(), 2);
+    assert!(marked.lines[0].hyphenated);
+    spans(&marked.lines[0], 0.0, 0.5);
+    let mark = marked.lines[0].runs.iter().flat_map(|r| &r.glyphs).find(|g| g.chars == (4..5)).expect("the mark is drawn");
+    close(mark.x, 0.0);
+    // Room for the letters alone.
+    let bare = lay(&faces, t, &ParaFormat { ind_left: 0.6, ..rtl(0) }, &top_block(), Some(1.0));
+    assert_eq!(bare.lines.len(), 2);
+    assert!(!bare.lines[0].hyphenated && !bare.overflow);
+    spans(&bare.lines[0], 0.0, 0.4);
+}
+
+#[test]
 fn v22_alignment_0_puts_the_line_against_the_start_indent_on_the_right() {
     // From 1.75 to 2.75: the start indent 0.25 in from the right edge. The old rule gives 0.25 to 1.25.
     spans(&v22(1, 0).lines[0], 1.75, 2.75);

@@ -105,3 +105,29 @@ fn a_glued_line_of_a_file_with_the_gap_of_a_line_jump_still_goes_with_its_box() 
     // The begin went up with the box, so the line, 2.75 along from there to its end at first, now spans that and the move; rows that were kept would end where they did.
     assert!((after[after.len() - 1].1 - 2.75_f64.hypot(1.0)).abs() < 1.0e-6, "the line goes up with its box: {after:?}");
 }
+
+/// [`glued`] for a path with one `ArcTo` row of the bow `bow`.
+fn glued_with_an_arc(steps: &[Step], bow: f64) -> (Session, u32, u32) {
+    let (mut s, held, line) = glued(steps, false);
+    let ix = steps.iter().position(|step| step.0 == "ArcTo").unwrap() + 1;
+    run(&mut s, "sheet.set_cell", json!({"id": line, "cell": format!("Geometry1.A{ix}"), "formula": bow.to_string()}));
+    (s, held, line)
+}
+
+/// Half a circle that goes on along its leg is a line jump. One that folds back over the way the line came is part of the drawing.
+#[test]
+fn half_a_circle_that_folds_back_over_its_leg_is_no_line_jump() {
+    let with_arc_to = |x: f64| [("MoveTo", 0.0, 0.0), ("LineTo", 1.5, 0.0), ("ArcTo", x, 0.0), ("LineTo", 3.0, 0.0)];
+    let (mut s, held, line) = glued_with_an_arc(&with_arc_to(1.3), 0.1);
+    let was = drawn(&s, line);
+    move_up(&mut s, held);
+    assert_eq!(drawn(&s, line), was, "the half circle goes back: a figure, whose rows stay");
+
+    let (mut s, held, line) = glued_with_an_arc(&with_arc_to(1.7), 0.1);
+    move_up(&mut s, held);
+    let after = drawn(&s, line);
+    assert!(
+        (after[after.len() - 1].1 - 2.75_f64.hypot(1.0)).abs() < 1.0e-6,
+        "the half circle goes on: a line, which goes up with its box: {after:?}"
+    );
+}

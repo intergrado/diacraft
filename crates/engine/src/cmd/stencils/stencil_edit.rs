@@ -11,13 +11,15 @@ use diacraft_doc::Document;
 use diacraft_sheetxml::model::held_bytes_of;
 use serde_json::{Value, json};
 
+use crate::cmd::file::save_job::{After, SaveJob, in_a_row};
+use crate::cmd::file::stencil_file;
 use crate::cmd::masters::{self, Target};
 use crate::cmd::params::optional_bool;
 use crate::cmd::{CommandSpec, has_document, optional_text, required_text};
 use crate::error::{Result, bad, failed, shown};
 use crate::session::{DocId, SideKind, SideSpec, State};
 use crate::stencil::editable::{self, Copied};
-use crate::stencil::{self, MAX_OPEN_STENCILS, ModelCost, OpenedStencil, Remade, Units};
+use crate::stencil::{self, OpenedStencil, Remade, Units};
 use crate::{Session, template};
 
 pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
@@ -69,11 +71,6 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
     ]
 }
 
-/// What a refusal says when as many stencils are open as may be.
-fn full_words() -> String {
-    format!("{MAX_OPEN_STENCILS} stencils are open, and that is the most: close one with stencil.close first")
-}
-
 /// The answer about a stencil open for editing: its listing as `stencil.open` answers one, `document_id` (its id as a document), `editable` and `unsaved`.
 fn answer(s: &Session, stencil: &OpenedStencil) -> Value {
     let mut v = stencil.to_json();
@@ -88,18 +85,9 @@ fn answer(s: &Session, stencil: &OpenedStencil) -> Value {
     v
 }
 
-/// Adds the stencil that `doc` is to the list and to the documents of the session, open for editing, with no file: it is given the next id, and the next title unless `titled` names one. → the stencil.
+/// Adds the stencil that `doc` is to the list and to the documents of the session, open for editing, with no file and no change to save. → the stencil.
 fn add_editable(s: &mut Session, cmd: &str, doc: Document, titled: Option<String>) -> Result<Arc<OpenedStencil>> {
-    s.stencils().room_for_one().map_err(|_| failed(cmd, full_words()))?;
-    let doc = Arc::new(doc);
-    let id = s.stencils_mut().next_id();
-    let name = match titled {
-        Some(title) => title,
-        None => s.stencils_mut().next_title(),
-    };
-    let stencil = OpenedStencil::over(id.clone(), name.clone(), None, 0, ModelCost::default(), Arc::clone(&doc));
-    s.add_side(cmd, SideSpec { kind: SideKind::Stencil { id }, title: name, state: State::fresh(doc) })?;
-    s.stencils_mut().try_add(stencil, None).map_err(|_| failed(cmd, full_words()))
+    s.add_editable(cmd, State::fresh(Arc::new(doc)), titled)
 }
 
 /// Makes an empty stencil, open for editing → the stencil as `stencil.open` answers one, and `document_id`, `editable`, `unsaved`, `units`, `save_type` (the type a Save dialog offers first).
@@ -131,6 +119,7 @@ fn edit(s: &mut Session, p: &Value) -> Result<Value> {
     if let Some(words) = masters::shipped_words(id) {
         return Err(failed(ID, words));
     }
+    // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
     let held = s.stencils().get(id).cloned().ok_or_else(|| bad(ID, format!("no stencil `{}` is open (see stencil.list)", shown(id))))?;
     if on { begin(s, &held) } else { end(s, &held, discard) }
 }
@@ -146,6 +135,7 @@ fn begin(s: &mut Session, held: &Arc<OpenedStencil>) -> Result<Value> {
         return Ok(done);
     }
     let Some(path) = held.file_path() else {
+        // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
         return Err(failed(ID, format!("{} has no file to read: close it with stencil.close", shown(held.name()))));
     };
     let read = crate::cmd::file::stencil_file::read_as_document(s, ID, path)?;
@@ -175,6 +165,7 @@ fn end(s: &mut Session, held: &Arc<OpenedStencil>, discard: bool) -> Result<Valu
     }
     // First: a stencil with no file has nothing to go back to, so neither a save nor a discard ends its editing.
     if held.file_path().is_none() {
+        // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
         return Err(failed(ID, format!("{} has no file yet: save it with stencil.save_as, or close it with stencil.close", shown(held.name()))));
     }
     refuse_unsaved(s, held.name(), &doc, discard, "stencil.save", ID)?;
@@ -254,30 +245,34 @@ pub(in crate::cmd) fn mark_editable(s: &Session, answer: &mut Value) {
 fn editable_named(s: &Session, id: &str, cmd: &str) -> Result<String> {
     match masters::resolve(s, Some(id), cmd)? {
         Target::Stencil(found) => Ok(found),
+        // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
         Target::Drawing => Err(failed(cmd, "the Document Stencil is the drawing's own masters: save the drawing with file.save")),
     }
 }
 
-/// Adds `stencil` to the answer of a save.
-fn saved(mut answer: Value, id: &str) -> Value {
-    if let Some(map) = answer.as_object_mut() {
-        map.insert("stencil".to_owned(), json!(id));
-    }
-    answer
-}
-
 /// Writes a stencil open for editing to its own file → the answer of a save, and `stencil`.
 fn save(s: &mut Session, p: &Value) -> Result<Value> {
+    let job = begin_save(s, p)?;
+    in_a_row(s, job)
+}
+
+/// [`save`], begun ([`Session::begin_save`]).
+pub(in crate::cmd) fn begin_save(s: &mut Session, p: &Value) -> Result<SaveJob> {
     const ID: &str = "stencil.save";
     let force = optional_bool(p, "force", ID)?.unwrap_or(false);
     let id = editable_named(s, required_text(p, "stencil", ID)?, ID)?;
-    let done = s.in_document(ID, &DocId::Stencil(id.clone()), |s| crate::cmd::file::stencil_file::save_active(s, ID, force))?;
-    s.refile_stencil(&id);
-    Ok(saved(done, &id))
+    let job = s.in_document(ID, &DocId::Stencil(id.clone()), |s| stencil_file::begin_active(s, ID, force))?;
+    Ok(job.then(After::Stencil { id }))
 }
 
 /// Writes a stencil to `path`: one open for editing becomes the file, and one that comes with DiaCraft or is open to read only is copied.
 fn save_as(s: &mut Session, p: &Value) -> Result<Value> {
+    let job = begin_save_as(s, p)?;
+    in_a_row(s, job)
+}
+
+/// [`save_as`], begun ([`Session::begin_save`]).
+pub(in crate::cmd) fn begin_save_as(s: &mut Session, p: &Value) -> Result<SaveJob> {
     const ID: &str = "stencil.save_as";
     let id = required_text(p, "stencil", ID)?;
     let place;
@@ -295,9 +290,9 @@ fn save_as(s: &mut Session, p: &Value) -> Result<Value> {
     crate::file_access::refuse_unreached(path, crate::file_access::Access::Write)
         .map_err(|why| failed(ID, format!("the stencil could not be saved: {why}")))?;
     if DocId::is_stencil_id(id) && s.side_is_open(&DocId::Stencil(id.to_owned())) {
-        return save_editable_as(s, id, path, force);
+        return begin_editable_as(s, id, path, force);
     }
-    copy_to(s, id, path, force)
+    begin_copy(s, id, path, force)
 }
 
 /// Refuses a name that is the file of another open stencil: two stencils would stand on one file.
@@ -310,42 +305,28 @@ fn refuse_if_open_elsewhere(s: &Session, id: &str, path: &Path) -> Result<()> {
     match place.as_deref().and_then(|place| s.stencils().of_file(place)) {
         Some(other) if other.id() != id => Err(failed(
             "stencil.save_as",
+            // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
             format!("{} is open from that file: close it with stencil.close first, or choose another file name", shown(other.name())),
         )),
         _ => Ok(()),
     }
 }
 
-fn save_editable_as(s: &mut Session, id: &str, path: &Path, force: bool) -> Result<Value> {
+/// Begins the save of the stencil `id`, open for editing, to `path`, which becomes its file.
+fn begin_editable_as(s: &mut Session, id: &str, path: &Path, force: bool) -> Result<SaveJob> {
     const ID: &str = "stencil.save_as";
     refuse_if_open_elsewhere(s, id, path)?;
     // The title is the file's name without its type, so that what a .vssx says of its title is that name and not Untitled.
     let title = path.file_stem().map(|stem| stem.to_string_lossy().into_owned()).filter(|stem| !stem.trim().is_empty());
-    let done = s.in_document(ID, &DocId::Stencil(id.to_owned()), |s| {
-        if let Some(title) = &title {
-            s.edit_view(ID, |doc| {
-                let changed = *doc.title != *title;
-                if changed {
-                    doc.title = Arc::from(title.as_str());
-                }
-                Ok(((), changed))
-            })?;
-        }
-        let done = crate::cmd::file::stencil_file::save_active_as(s, ID, path, force)?;
-        // No step of the history takes the name back.
-        if let Some(title) = &title {
-            s.keep_title(title);
-        }
-        Ok(done)
-    })?;
-    s.refile_stencil(id);
-    Ok(saved(done, id))
+    let job = s.in_document(ID, &DocId::Stencil(id.to_owned()), |s| stencil_file::begin_active_as(s, ID, path, force))?;
+    Ok(job.titled(title).then(After::Stencil { id: id.to_owned() }))
 }
 
 /// The copy of the stencil `id`, a document, and the title the copy is called by: a built-in stencil's masters made in the drawing's units, or the masters an open or bundled stencil lists.
 fn copy_of(s: &mut Session, id: &str, cmd: &str) -> Result<(Copied, String)> {
     let units = Units::of_drawing(s.document());
     if id == stencil::document_stencil::ID {
+        // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
         return Err(failed(cmd, "the Document Stencil is the drawing's own masters: they are saved with the drawing"));
     }
     if let Some(spec) = stencil::named_stencil(id) {
@@ -353,27 +334,27 @@ fn copy_of(s: &mut Session, id: &str, cmd: &str) -> Result<(Copied, String)> {
     }
     let held = match crate::cmd::stencils::stencil_for_use(s, id, cmd)? {
         Some(found) => found,
+        // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
         None => return Err(bad(cmd, format!("no stencil `{}` is open (see stencil.list)", shown(id)))),
     };
     Ok((editable::copy_of_opened(cmd, &held, units)?, held.name().to_owned()))
 }
 
-/// Writes the masters of a stencil that is not open for editing to `path` as a new stencil, which then opens read only after the original's title → `{copy_of, path, masters, left_out,
-/// stencil}`, `stencil` being the answer of `stencil.open` for the copy.
-fn copy_to(s: &mut Session, id: &str, path: &Path, force: bool) -> Result<Value> {
+/// Begins the save of the masters of a stencil that is not open for editing to `path` as a new stencil, which then opens read only after the original's title → `{copy_of, path, masters,
+/// left_out, stencil}`, `stencil` being the answer of `stencil.open` for the copy.
+fn begin_copy(s: &mut Session, id: &str, path: &Path, force: bool) -> Result<SaveJob> {
     const ID: &str = "stencil.save_as";
     refuse_if_open_elsewhere(s, "", path)?;
     let (mut copied, title) = copy_of(s, id, ID)?;
     copied.doc.title = Arc::from(title.as_str());
-    let (masters, left_out) = (copied.masters, copied.left_out);
+    let answer = json!({ "copy_of": id, "path": shown(&path.to_string_lossy()), "masters": copied.masters, "left_out": copied.left_out });
     let made = add_editable(s, ID, copied.doc, Some(title))?;
     let temporary = DocId::Stencil(made.id().to_owned());
-    s.in_document(ID, &temporary, |s| crate::cmd::file::stencil_file::save_active_as(s, ID, path, force))?;
-    // The copy was only the way to write the file: it is closed, and the file is opened as any stencil file is.
+    let job = s.in_document(ID, &temporary, |s| stencil_file::begin_active_as(s, ID, path, force))?;
+    // The copy was only the way to begin the save: it is closed, and the file is opened as any stencil file is once it is written.
     s.side_take(ID, &temporary)?;
     s.stencils_mut().close(made.id());
-    let opened = s.execute("stencil.open", &json!({ "path": path.to_string_lossy() }))?;
-    Ok(json!({ "copy_of": id, "path": shown(&path.to_string_lossy()), "masters": masters, "left_out": left_out, "stencil": opened }))
+    Ok(job.then(After::Copy { answer }))
 }
 
 #[cfg(test)]

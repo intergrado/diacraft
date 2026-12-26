@@ -529,8 +529,7 @@ fn the_first_save_of_the_new_drawing_gives_it_times_of_its_own_and_the_template_
 
 #[test]
 fn every_variant_file_starts_its_full_model_and_matches_the_named_start_when_listed() {
-    let dir = Dir::new();
-    let mut variants = 0;
+    let (dir, mut variants) = (Dir::new(), 0);
     for spec in template::registered() {
         for variant in spec.variants() {
             let built = template::build_variant("test", spec, variant).unwrap();
@@ -552,9 +551,9 @@ fn every_variant_file_starts_its_full_model_and_matches_the_named_start_when_lis
             assert_eq!(from_file["stencils"], from_open["stencils"]);
             assert_eq!(from_open["file"]["new_from_template"], true);
             assert_eq!(from_file["template"], json!({"id":null,"name":null,"builtin":false}));
-            assert!(read.source().is_none() && opened.source().is_none());
-            assert!(read.path().is_none() && opened.path().is_none());
-            if template::find(spec.id).is_some() {
+            assert!([&read, &opened].iter().all(|s| s.source().is_none() && s.path().is_none()));
+            // The file of a finished BPMN process holds its page alone: commands draw its content (`bpmn_starters.rs`).
+            if template::find(spec.id).is_some() && (spec.seed.is_some() || !template::is_bpmn(spec.id)) {
                 let mut named = pinned_clock();
                 let from_id = run(&mut named, "file.new", json!({"template":spec.id,"units":variant.units.word()}));
                 assert_eq!(named.document(), read.document(), "{}", spec.id);
@@ -565,7 +564,7 @@ fn every_variant_file_starts_its_full_model_and_matches_the_named_start_when_lis
             variants += 1;
         }
     }
-    assert_eq!(variants, 186, "the unit variants of the 95 registered templates, each started from its own template file");
+    assert_eq!(variants, 198, "the unit variants of the 101 registered templates, each started from its own template file");
 }
 
 #[test]

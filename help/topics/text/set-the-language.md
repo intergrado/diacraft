@@ -14,7 +14,7 @@ Every run of text has a language. DiaCraft keeps it in the drawing, and it says 
 3. Choose a language in the list. Your editing languages stand first. Type in **Find a language** to narrow the list.
 4. Choose **OK**.
 
-The window marks what you had selected:
+What takes the language depends on what you had selected:
 
 - **Characters selected** while you type: those characters take the language. With only a cursor, the whole text of the shape does.
 - **Shapes selected**: all their text takes the language.

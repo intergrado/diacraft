@@ -1,32 +1,34 @@
 //! The kind of value a field holds: the `Type` cell.
 
 use diacraft_calc::{Value as Calc, decode, field_text};
+use diacraft_i18n::nc_;
 use diacraft_units::{Quantity, Unit};
 
 /// A string's menu, by the reference's words.
-const STRING_MENU: [(&str, &str); 3] = [("@", "Normal"), ("@+", "UPPERCASE"), ("@-", "lowercase")];
+const STRING_MENU: [(&str, &str); 3] =
+    [("@", nc_!("data.format", "Normal")), ("@+", nc_!("data.format", "UPPERCASE")), ("@-", nc_!("data.format", "lowercase"))];
 
 /// A duration's menu, by the reference's pictures and words.
 const DURATION_MENU: [(&str, &str); 7] = [
-    ("[w] 'ew.'", "Weeks"),
-    ("[d] 'ed.'", "Days"),
-    ("[h] 'eh.'", "Hours"),
-    ("[m] 'em.'", "Minutes"),
-    ("[s] 'es.'", "Seconds"),
-    ("[h]:[mm]", "Hours and minutes (1:23)"),
-    ("[m]:[ss]", "Minutes and seconds (0:12)"),
+    ("[w] 'ew.'", nc_!("data.format", "Weeks")),
+    ("[d] 'ed.'", nc_!("data.format", "Days")),
+    ("[h] 'eh.'", nc_!("data.format", "Hours")),
+    ("[m] 'em.'", nc_!("data.format", "Minutes")),
+    ("[s] 'es.'", nc_!("data.format", "Seconds")),
+    ("[h]:[mm]", nc_!("data.format", "Hours and minutes (1:23)")),
+    ("[m]:[ss]", nc_!("data.format", "Minutes and seconds (0:12)")),
 ];
 
 /// A number's menu: the reference's pictures, its words, and whether the words end in what [`NUMBER_SAMPLE`] shows through the picture.
 const NUMBER_MENU: [(&str, &str, bool); 8] = [
-    ("#.####", "General", false),
-    ("#.#### u", "General units", false),
-    ("0", "Whole number", true),
-    ("0 u", "Whole number w/ units", true),
-    ("0.00", "Floating pt", true),
-    ("0.00 u", "Floating pt w/ units", true),
-    ("# ##/##", "Fraction", true),
-    ("# ##/## u", "Fraction w/ units", true),
+    ("#.####", nc_!("data.format", "General"), false),
+    ("#.#### u", nc_!("data.format", "General units"), false),
+    ("0", nc_!("data.format", "Whole number"), true),
+    ("0 u", nc_!("data.format", "Whole number w/ units"), true),
+    ("0.00", nc_!("data.format", "Floating pt"), true),
+    ("0.00 u", nc_!("data.format", "Floating pt w/ units"), true),
+    ("# ##/##", nc_!("data.format", "Fraction"), true),
+    ("# ##/## u", nc_!("data.format", "Fraction w/ units"), true),
 ];
 
 /// The number the menu's examples show, in the drawing's unit.

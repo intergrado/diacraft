@@ -2,11 +2,13 @@
 //!
 //! Both are the program's: the window sets the language before it draws a frame (`set_language`), and the macros read it. A program that never says one shows English.
 
+use std::borrow::Cow;
 use std::sync::{PoisonError, RwLock};
 
 use craft_i18n::Lang;
 
 use crate::catalogs::Catalogs;
+use crate::kept;
 use crate::lang::LangInfo;
 
 /// What the program has chosen; nothing before a choice (the built-in catalogs, English).
@@ -63,14 +65,19 @@ pub fn context_text<'a>(context: &str, source: &'a str) -> &'a str {
     now.catalogs.tc(now.language, context, source)
 }
 
-/// A command's label by its `id` in the current language (`tid!`).
-pub fn label<'a>(id: &str, label: &'a str) -> &'a str {
-    let now = active();
-    now.catalogs.tid(now.language, id, label)
-}
-
 /// The wording of a count in the current language (`tn!`).
 pub fn count(n: u64, one: &str, other: &str) -> String {
     let now = active();
     now.catalogs.count(now.language, n, one, other)
+}
+
+/// A finished English reason (why a command was refused, what is wrong with a file, what a save left out) in the current language, or the text itself: [`Catalogs::reason`].
+/// The names and numbers in it stay as they are. For the place where a person reads it: a program is given the English text.
+pub fn reason(english: &str) -> Cow<'_, str> {
+    let now = active();
+    if now.language == Lang::EN {
+        return Cow::Borrowed(english);
+    }
+    let answer = kept::answer(now.catalogs, now.language, english);
+    if answer == english { Cow::Borrowed(english) } else { Cow::Owned(answer) }
 }

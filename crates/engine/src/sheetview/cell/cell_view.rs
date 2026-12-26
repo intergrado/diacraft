@@ -14,8 +14,10 @@ pub struct CellView {
     pub col: Option<usize>,
     /// The reference a formula names the cell by (`Geometry1.X2`), or `None` where no reference can be spelled.
     pub reference: Option<String>,
-    /// The formula as the file has it, `No Formula`, or the value as a literal when the cell has no formula.
+    /// The formula the cell holds, with each page by the name of its tab, `No Formula`, or the value as a literal when the cell has no formula.
     pub formula: String,
+    /// The formula as the file holds it, with each page by its universal name: `None` when it is `formula`, and for a read that cuts the texts.
+    pub formula_u: Option<String>,
     pub value: CellValue,
     /// The unit the value is in (`U`).
     pub unit: Option<&'static str>,

@@ -13,7 +13,9 @@ Thirteen stencils under **More Shapes**, **Software and Database** draw the scre
 
 A new drawing does not open them. Open one from **More Shapes**, or start from a wireframe template that opens it.
 
-Every shape is drawn in plain greys, so the screen reads as a sketch and not as a finished design. Most controls are groups of named parts (a field, its icon, its label); type on a control to change its words.
+To see each shape first, read the Wireframe stencils, [1](topic:stencils-wireframe-1) and [2](topic:stencils-wireframe-2), or [Software stencils](topic:stencils-software-1).
+
+Every shape is drawn in plain grays, so the screen reads as a sketch and not as a finished design. Most controls are groups of named parts (a field, its icon, its label); type on a control to change its words.
 
 ## Windows, forms and panels {#windows}
 
@@ -23,7 +25,7 @@ Every shape is drawn in plain greys, so the screen reads as a sketch and not as 
 
 ## States from the menu {#states}
 
-Many controls change their look from their right-click menu: the item you choose is ticked, the control is drawn again, and [Cmd+Z](key:Cmd+Z) takes the choice back in one step.
+Many controls change their look from their right-click menu: the item you choose is ticked, the control is drawn again, and [Ctrl+Z](key:Cmd+Z) takes the choice back in one step.
 
 - **Button**: **Square** or **Rounded**, and **Active**, **Disabled**, **On Hover** or **Pressed**.
 - **Check Box** and **Checkbox**: checked, unchecked or mixed, and disabled. **Radio Button**: selected or not, and disabled.

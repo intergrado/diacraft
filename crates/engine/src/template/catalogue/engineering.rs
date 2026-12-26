@@ -1,13 +1,18 @@
 //! Engineering template variants from the clean engineering specification.
 
+use diacraft_i18n::nc_;
+
 use super::{METRIC_PAGE, PageSpec, TemplateSpec, US_PAGE, cm, inch, layer, metre, metric, mm, scalar, us};
 
 pub(super) const TEMPLATES: &[TemplateSpec] = &[
     TemplateSpec {
         id: "basic_electrical",
-        name: "Basic Electrical",
-        category: "Engineering",
-        description: "Electrical and electronic schematics: fundamental items, qualifying symbols, semiconductors, switches and relays, and transmission paths.",
+        name: nc_!("template", "Basic Electrical"),
+        category: nc_!("template", "Engineering"),
+        description: nc_!(
+            "template",
+            "Electrical and electronic schematics: fundamental items, qualifying symbols, semiconductors, switches and relays, and transmission paths."
+        ),
         first: metric(
             "EEGENR_M",
             &["ee-fundamental-items", "ee-qualifying-symbols", "ee-semiconductors", "ee-switches-relays", "ee-transmission-paths"],
@@ -29,9 +34,12 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "circuits_and_logic",
-        name: "Circuits and Logic",
-        category: "Engineering",
-        description: "Logic and circuit diagrams: analog and digital logic, integrated circuit components, terminals and connectors and the paths between them.",
+        name: nc_!("template", "Circuits and Logic"),
+        category: nc_!("template", "Engineering"),
+        description: nc_!(
+            "template",
+            "Logic and circuit diagrams: analog and digital logic, integrated circuit components, terminals and connectors and the paths between them."
+        ),
         first: metric(
             "EECHIP_M",
             &["ee-analog-digital-logic", "ee-ic-components", "ee-terminals-connectors", "ee-transmission-paths"],
@@ -46,9 +54,12 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "fluid_power",
-        name: "Fluid Power",
-        category: "Engineering",
-        description: "Pneumatic and hydraulic control system diagrams: fluid power equipment, valves and valve assemblies, joined by connectors and annotated.",
+        name: nc_!("template", "Fluid Power"),
+        category: nc_!("template", "Engineering"),
+        description: nc_!(
+            "template",
+            "Pneumatic and hydraulic control system diagrams: fluid power equipment, valves and valve assemblies, joined by connectors and annotated."
+        ),
         first: metric(
             "FPALL_M",
             &["annotations", "me-fluid-power-equipment", "me-fluid-power-valve-assembly", "me-fluid-power-valves", "connectors"],
@@ -63,9 +74,12 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "industrial_control_systems",
-        name: "Industrial Control Systems",
-        category: "Engineering",
-        description: "Control circuits for industrial machines: motors and mechanical functions, switches and relays, transformers, terminals and wiring.",
+        name: nc_!("template", "Industrial Control Systems"),
+        category: nc_!("template", "Engineering"),
+        description: nc_!(
+            "template",
+            "Control circuits for industrial machines: motors and mechanical functions, switches and relays, transformers, terminals and wiring."
+        ),
         first: metric(
             "EEICS_M",
             &[
@@ -94,9 +108,12 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "part_and_assembly_drawing",
-        name: "Part and Assembly Drawing",
-        category: "Engineering",
-        description: "Mechanical part and assembly drawings at a scale: fasteners, springs and bearings, welding and tolerance symbols, dimensions, drawing tools and a title block.",
+        name: nc_!("template", "Part and Assembly Drawing"),
+        category: nc_!("template", "Engineering"),
+        description: nc_!(
+            "template",
+            "Mechanical part and assembly drawings at a scale: fasteners, springs and bearings, welding and tolerance symbols, dimensions, drawing tools and a title block."
+        ),
         first: metric(
             "MEALL_M",
             &[
@@ -152,9 +169,12 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "piping_and_instrumentation",
-        name: "Piping and Instrumentation Diagram",
-        category: "Engineering",
-        description: "A piping and instrumentation diagram of a process plant: equipment, vessels, pumps, heat exchangers, instruments, valves and the pipelines between them.",
+        name: nc_!("template", "Piping and Instrumentation Diagram"),
+        category: nc_!("template", "Engineering"),
+        description: nc_!(
+            "template",
+            "A piping and instrumentation diagram of a process plant: equipment, vessels, pumps, heat exchangers, instruments, valves and the pipelines between them."
+        ),
         first: metric(
             "PEPIPE_M",
             &[
@@ -212,9 +232,12 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     },
     TemplateSpec {
         id: "process_flow_diagram",
-        name: "Process Flow Diagram",
-        category: "Engineering",
-        description: "A process flow diagram: the main equipment and flows of a process plant, from the same process engineering stencils as the piping and instrumentation diagram.",
+        name: nc_!("template", "Process Flow Diagram"),
+        category: nc_!("template", "Engineering"),
+        description: nc_!(
+            "template",
+            "A process flow diagram: the main equipment and flows of a process plant, from the same process engineering stencils as the piping and instrumentation diagram."
+        ),
         first: metric(
             "PEDG_M",
             &[
@@ -273,18 +296,24 @@ pub(super) const TEMPLATES: &[TemplateSpec] = &[
     // DiaCraft's own: no reference file, a letter or A4 landscape page at 1 to 1.
     TemplateSpec {
         id: "residential_electrical_panel",
-        name: "Residential Electrical Panel",
-        category: "Engineering",
-        description: "A residential electrical panel: an enclosure with numbered spaces, breakers, circuit symbols, named loads and a panel directory.",
+        name: nc_!("template", "Residential Electrical Panel"),
+        category: nc_!("template", "Engineering"),
+        description: nc_!(
+            "template",
+            "A residential electrical panel: an enclosure with numbered spaces, breakers, circuit symbols, named loads and a panel directory."
+        ),
         first: metric("", &["residential-equipment"], METRIC_PAGE),
         second: Some(us("", &["residential-equipment"], US_PAGE)),
         seed: None,
     },
     TemplateSpec {
         id: "electrical_systems",
-        name: "Systems",
-        category: "Engineering",
-        description: "Electrical systems diagrams: composite assemblies, maintenance and telecom symbols, maps and charts, switches, transformers, terminals, transmission paths and radio-frequency parts.",
+        name: nc_!("template", "Systems"),
+        category: nc_!("template", "Engineering"),
+        description: nc_!(
+            "template",
+            "Electrical systems diagrams: composite assemblies, maintenance and telecom symbols, maps and charts, switches, transformers, terminals, transmission paths and radio-frequency parts."
+        ),
         first: metric(
             "EESYS_M",
             &[

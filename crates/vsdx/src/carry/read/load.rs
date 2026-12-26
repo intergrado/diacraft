@@ -6,9 +6,8 @@ use std::sync::Arc;
 use diacraft_doc::is_macro_name;
 use diacraft_opc::xml::El;
 use diacraft_sheetxml::model::{BlobRecord, stamp_of_bytes};
-use diacraft_sheetxml::price::arc_str;
 
-use super::Parts;
+use super::{Drop, Parts};
 use crate::read::reader::Reader;
 
 /// What loading one blob record gave.
@@ -34,23 +33,15 @@ impl Reader<'_> {
         let Some(row) = parts.by_id.get(record.path.as_str()) else {
             return BlobLoad::Missing;
         };
-        let Some(bytes) = row.target.as_deref().and_then(|target| self.bytes_of(target)) else {
+        // What the record says it is: the size first, which costs nothing; the stamp of the bytes is the codec's to check as it takes them.
+        let Some(target) = row.target.as_deref().filter(|target| self.has_part(target) && self.len_of(target) as u64 == record.size) else {
             return BlobLoad::Missing;
         };
-        // What the record says it is: the size first, which costs nothing; the stamp of the bytes is the codec's to check as it takes them.
-        if u64::try_from(bytes.len()).ok() != Some(record.size) {
-            return BlobLoad::Missing;
-        }
         let copy = match parts.copies.get(&record.path) {
             Some(copy) => copy.clone(),
             None => {
                 // Charged first, as every byte the model keeps is.
-                let made = if self.take_exact(arc_str(bytes.len())).is_ok() {
-                    crate::work::carry_blob_bytes(bytes.len());
-                    Some(Arc::<[u8]>::from(bytes))
-                } else {
-                    None
-                };
+                let made = self.blob_of(target, record.size);
                 parts.copies.insert(record.path.clone(), made.clone());
                 if made.is_none() {
                     return BlobLoad::Unaffordable;
@@ -65,6 +56,17 @@ impl Reader<'_> {
         } else {
             BlobLoad::Missing
         }
+    }
+
+    /// Drops the item `fragment` of shape `id`, which was changed after the item was written. Words another program had hidden have no place to go back to in a text that was changed: they are left
+    /// out, and the person is told.
+    pub(super) fn drop_shape_item(&mut self, fragment: &El, id: u32) {
+        if fragment.children_named("text").any(|text| text.child("hidden").is_some()) {
+            self.notes.warn("diacraft_hidden_words_stale", || {
+                format!("words that another program had hidden in shape {id} are left out: the shape was changed after DiaCraft saved them")
+            });
+        }
+        self.drop_item(Drop::Stale);
     }
 
     /// The four warnings of a blob list's losses.

@@ -1,5 +1,7 @@
 //! What a row's menu does.
 
+use diacraft_i18n::n_;
+
 /// What a row's menu does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RowAction {
@@ -25,14 +27,14 @@ impl RowAction {
     /// The menu row's words.
     pub const fn label(self) -> &'static str {
         match self {
-            RowAction::Open => "Open",
-            RowAction::OpenCopy => "Open a copy",
-            RowAction::CopyPath => "Copy path to clipboard",
-            RowAction::AddFavorite => "Add to Favorites",
-            RowAction::RemoveFavorite => "Remove from Favorites",
-            RowAction::Remove => "Remove from list",
-            RowAction::Clear => "Clear non-favorite items",
-            RowAction::Delete => "Delete file",
+            RowAction::Open => n_!("Open"),
+            RowAction::OpenCopy => n_!("Open a copy"),
+            RowAction::CopyPath => n_!("Copy path to clipboard"),
+            RowAction::AddFavorite => n_!("Add to Favorites"),
+            RowAction::RemoveFavorite => n_!("Remove from Favorites"),
+            RowAction::Remove => n_!("Remove from list"),
+            RowAction::Clear => n_!("Clear non-favorite items"),
+            RowAction::Delete => n_!("Delete file"),
         }
     }
 

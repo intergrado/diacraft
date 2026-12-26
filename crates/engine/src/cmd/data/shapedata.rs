@@ -1,14 +1,17 @@
 //! The Data tab's side of the engine: the Shape Data of a shape (`shapedata.list`, `shapedata.set`, `shapedata.define`, `shapedata.types`). The rules are named in `draw/data/shapedata.rs`
 //! and in `docs/commands/data.md`, "Shape Data".
 
+use diacraft_doc::FormulaPages;
 use diacraft_units::Unit;
 use serde_json::{Map, Value, json};
 
 use crate::Session;
+use crate::cmd::data::shapedata_several;
 use crate::cmd::params::{known_keys, optional_bool, optional_whole, target_page};
 use crate::cmd::{CommandSpec, has_document, required_u32};
-use crate::draw::shapedata::{self, Applied, Field, FieldSpec, Kind, MAX_FIELDS, MAX_VALUES};
+use crate::draw::shapedata::{self, Applied, Field, FieldSpec, Kind, Listed, MAX_FIELDS, MAX_VALUES};
 use crate::error::{Result, bad};
+use crate::stencil::hooks;
 use crate::undo_label;
 
 pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
@@ -18,14 +21,16 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             "Shape Data",
             ["Data", "Show/Hide"],
             None,
-            "id: whole number, the shape, whose Shape Data section (its own rows, and those it takes from its master) is listed in the order the Shape Data window shows. That is by \
+            "id: whole number, optional, the shape, whose Shape Data section (its own rows, and those it takes from its master) is listed in the order the Shape Data window shows. Without \
+             id and ids the call lists the rows of the page named by page (its own Shape Data) and answers id null. A shape or a page is listed in the order of \
              SortKey ignoring case, then row order, the fields with no key last. Each field's value is given as typed (value, with unit and formula when it has them) and as shown \
              through its Format (shown). The list is at most 512 fields and the answer says how many are hidden (hidden, left out unless asked for). Answers {page, id, name, \
              fields, hidden}, each field {row, label, type, type_code, format, value, unit, formula, shown, prompt, sort_key, invisible, ask, lang_id, calendar, calendar_name, \
              items}. Its type is unknown for a Type cell that holds no number from 0 to 7 (type_code is the whole number it holds, null for a fraction or a text, and the value is a \
              string's). Its ask is the Verify cell, and lang_id the LangID cell's text (a tag such as en-US, or a number a file holds, kept as it is). Its calendar_name is the name \
-             of the calendar number, and a date never set (a plain 0 with no unit) shows nothing. Its items is a list's items; hidden: true or false, optional (default false). True \
-             lists the fields whose Invisible cell is on too; page: whole number, optional, the id of the page (default: the first page with the shape)",
+             of the calendar number, and a date never set (a plain 0 with no unit) shows nothing. Its items is a list's items; ids: array of 1 to 200000 whole numbers, optional, instead of id, the shapes of one page. \
+             The fields are those of the first of them that has some (a guide, a connector and a shape with no rows are passed over), with its values, and id is that shape, or null when none has a field. A field of a row that another \
+             of the shapes holds with another value has differs: true. A shape without the row counts for nothing; hidden: true or false, optional (default false). True lists the fields whose Invisible cell is on too; page: whole number, optional, the id of the page (default: the first page with the shape or shapes, and needed without id and ids)",
             has_document,
             list
         ),
@@ -34,14 +39,22 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             "Enter Shape Data",
             ["Data", "Show/Hide"],
             None,
-            "id: whole number, the shape; row: text, the name of one of the shape's rows (the name formulas read, Prop.<row>), with value; value: text, \
+            "id: whole number, optional, the shape (without id and ids the rows of the page named by page are set, and the answer's id is null); ids: array of 1 to 200000 whole numbers, optional, instead of id, the shapes of one page. \
+             Each takes a value by its own field: a shape with no row of the name gets none, and a guide, a connector and a shape with no rows are passed over. A shape whose field does not take the value keeps its own and is listed in kept with why, and a shape on a locked \
+             layer is left as it is and listed in locked, with says. When no shape takes it the call is refused in words. A LockCustProp bars no value. It is one undo step, and the answer is {page, ids, changed, values, notes, kept, locked, says}, its ids the shapes that hold the value and kept and locked given only when a shape is in them; row: text, the name of one of the shape's rows (the name formulas read, Prop.<row>), with value; value: text, \
              or a number, or true or false, read as its field's type. A string and a list item are read as they are, a number with a unit or without, \
              and true or false. A date is read such as 2026-03-04 or 3/4/2026, with a time after it if wanted, a duration such as 36 hours and a \
              currency such as $1,234.50. An empty text clears the field, a fixed list takes only its items, and a variable list adds a value it lacks \
-             to its Format. The value replaces any formula the Value cell has, even one under GUARD, and what reads Prop.<row> is worked out again. A \
-             text that is no value of the type is refused in words; values: array of objects {row, value}, optional, instead of row and value. At most \
-             512 values, all set in one undo step; page: whole number, optional, the id of the page (default: the first page with the shape). Answers \
-             {page, id, changed, values, fields}: the fields as shapedata.define gives them. A value that is the one a field has is no undo step",
+             to its Format. The rows BpmnResponsible, BpmnAccountable, BpmnConsulted and BpmnInformed of a BPMN activity take names of the drawing's \
+             list of resources only (bpmn.resources), one or several parted by semicolons. The value replaces any formula the Value cell has, even one \
+             under GUARD, and what reads Prop.<row> is worked out again. A \
+             text that is no value of the type is refused in words. A value longer than 32768 characters is cut at 32768, and notes say how many \
+             values were cut. The trigger or result of a BPMN event is in BpmnTriggerOrResult and in one row for each \
+             type of event, and a value given to any of them is written to all. A BpmnEventType keeps a trigger that the type allows. Else the rows take None, \
+             notes say so, and a later type that allows the trigger gives it back to an event that has none. A BpmnActivityType of Task takes an Event or \
+             Transaction boundary away; values: array of objects {row, value}, optional, instead of row \
+             and value. At most 512 values, all set in one undo step; page: whole number, optional, the id of the page (default: the first page with \
+             the shape or shapes, and needed without id and ids). Unless ids is given it answers {page, id, changed, values, fields, notes}: the fields as shapedata.define gives them. A value that is the one a field has is no undo step",
             has_document,
             set
         ),
@@ -61,26 +74,31 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
              leaves the window). Then comes ask (true or false, Ask on drop, the Verify cell). The field's lang_id is a text, a language tag such as en-US: letters and \
              digits apart at hyphens, the first part 2 to 8 letters, and a field added has none unless one is given. Last comes calendar (whole number from 0 to 13, the \
              calendars shapedata.types lists, which only a date reads, default 0 for a field added). At most 512 fields and 4096 characters of each text but a value and a \
-             format, which take 32768. One undo step. A list that changes nothing is no undo step. Answers {page, id, changed, fields, notes}: every field, hidden ones \
-             too, in the order listed, and notes are what a change of type left as it was. A shape whose LockCustProp is set keeps its fields: the call is refused in \
+             format, which take 32768 (a longer value is cut there). One undo step. A list that changes nothing is no undo step. Answers {page, id, changed, fields, notes}: every \
+             field, hidden ones too, in the order listed, and notes are what a change of type left as it was and how many values were cut. A shape whose LockCustProp is set keeps its fields: the call is refused in \
              words (its values are still entered by shapedata.set); page: whole number, optional, the id of the page (default: the first page with the shape)",
             has_document,
             define
         ),
-        cmd!(
-            query "shapedata.types",
-            "Shape Data Types",
-            ["Data", "Show/Hide"],
-            None,
-            "page: whole number, optional. The id of the page whose drawing unit the examples of a number are in (default: the first page that is not a background); calendar: \
-             whole number, optional. The calendar a date field holds, which date_calendars lists after Gregorian when it is one of 1 to 13. Answers {types, calendars, \
-             date_calendars}: the eight types as {code, id, label, list, formats, live}, the fourteen calendars as {code, name} and date_calendars, the calendars a date field's \
-             Calendar box offers. A type's formats is the menu of the List formats button as {picture, label}: the picture a pick writes into Format and the words the menu \
-             shows, a date's an example, none for a list and a truth value. Its live is {language, calendar, list_formats}, which of those three controls apply to the type",
-            has_document,
-            types
-        ),
+        types_spec(),
     ]
+}
+
+/// `shapedata.types`, which reads no shape and has a place of its own beside the other three.
+fn types_spec() -> CommandSpec {
+    cmd!(
+        query "shapedata.types",
+        "Shape Data Types",
+        ["Data", "Show/Hide"],
+        None,
+        "page: whole number, optional. The id of the page whose drawing unit the examples of a number are in (default: the first page that is not a background); calendar: \
+         whole number, optional. The calendar a date field holds, which date_calendars lists after Gregorian when it is one of 1 to 13. Answers {types, calendars, \
+         date_calendars}: the eight types as {code, id, label, list, formats, live}, the fourteen calendars as {code, name} and date_calendars, the calendars a date field's \
+         Calendar box offers. A type's formats is the menu of the List formats button as {picture, label}: the picture a pick writes into Format and the words the menu \
+         shows, a date's an example, none for a list and a truth value. Its live is {language, calendar, list_formats}, which of those three controls apply to the type",
+        has_document,
+        types
+    )
 }
 
 pub(in crate::cmd) fn field_json(f: &Field) -> Value {
@@ -104,6 +122,15 @@ pub(in crate::cmd) fn field_json(f: &Field) -> Value {
     });
     if let (true, Some(map)) = (f.kind.is_list(), out.as_object_mut()) {
         map.insert("items".to_owned(), json!(f.items));
+    }
+    out
+}
+
+/// [`field_json`] for a field of the drawing of `pages`: its formula names a page by its tab, as a sheet shows it.
+pub(in crate::cmd) fn listed_json(f: &Field, pages: &FormulaPages<'_>) -> Value {
+    let mut out = field_json(f);
+    if let (Some(shown), Some(map)) = (f.formula.as_deref().and_then(|held| pages.shown(held)), out.as_object_mut()) {
+        map.insert("formula".to_owned(), json!(shown));
     }
     out
 }
@@ -162,6 +189,7 @@ pub(in crate::cmd) fn specs_of(p: &Value, cmd: &str) -> Result<Vec<FieldSpec>> {
         return Err(bad(cmd, "`fields` must be an array of fields"));
     };
     if items.len() > MAX_FIELDS {
+        // i18n: A field is one entry of the shape data of a shape.
         return Err(bad(cmd, format!("a shape holds at most {MAX_FIELDS} shape data fields")));
     }
     const KEYS: [&str; 12] = ["row", "name", "label", "type", "format", "value", "prompt", "sort_key", "invisible", "ask", "lang_id", "calendar"];
@@ -176,6 +204,7 @@ pub(in crate::cmd) fn specs_of(p: &Value, cmd: &str) -> Result<Vec<FieldSpec>> {
             None => None,
             Some(word) => Some(Kind::from_word(&word).ok_or_else(|| {
                 let words: Vec<&str> = Kind::ALL.iter().map(|k| k.word()).collect();
+                // i18n: A field is one entry of the shape data of a shape.
                 bad(cmd, format!("field {n}: there is no type `{}`; the types are {}", crate::error::shown(&word), words.join(", ")))
             })?),
         };
@@ -192,6 +221,7 @@ pub(in crate::cmd) fn specs_of(p: &Value, cmd: &str) -> Result<Vec<FieldSpec>> {
             kind,
             format: text_of(map, "format", cmd, n)?,
             value: typed_key("value")?,
+            off_list: false,
             prompt: text_of(map, "prompt", cmd, n)?,
             sort_key: typed_key("sort_key")?,
             invisible: flag_of(map, "invisible", cmd, n)?,
@@ -204,7 +234,7 @@ pub(in crate::cmd) fn specs_of(p: &Value, cmd: &str) -> Result<Vec<FieldSpec>> {
 }
 
 /// The values a `set` gives: `row` and `value`, or `values`.
-fn values_of(p: &Value, cmd: &str) -> Result<Vec<FieldSpec>> {
+pub(in crate::cmd) fn values_of(p: &Value, cmd: &str) -> Result<Vec<FieldSpec>> {
     let (row, value, values) =
         (p.get("row").filter(|v| !v.is_null()), p.get("value").filter(|v| !v.is_null()), p.get("values").filter(|v| !v.is_null()));
     match (row, value, values) {
@@ -243,51 +273,106 @@ fn values_of(p: &Value, cmd: &str) -> Result<Vec<FieldSpec>> {
     }
 }
 
-/// The list the shape has now, every field, as the answers give it.
-fn answer(s: &Session, page: u32, id: u32, applied: &Applied, cmd: &str) -> Result<Value> {
+/// Whether a call names several shapes (`ids`).
+fn several(p: &Value) -> bool {
+    p.get("ids").is_some_and(|ids| !ids.is_null())
+}
+
+/// The page and the shape whose rows a call is for. With `page` and no `id` they are the rows of the page itself.
+fn whose(s: &Session, p: &Value, cmd: &str) -> Result<(u32, Option<u32>)> {
+    if p.get("id").is_none_or(Value::is_null)
+        && let Some(page) = optional_whole(p, "page", cmd)?
+    {
+        return if s.document_or(cmd)?.page(page).is_some() { Ok((page, None)) } else { Err(bad(cmd, format!("there is no page {page}"))) };
+    }
+    let id = required_u32(p, "id", cmd)?;
+    Ok((target_page(s, p, &[id], cmd)?, Some(id)))
+}
+
+/// The fields of the shape `id`, or of the page itself without it.
+fn listed_of(s: &Session, page: u32, id: Option<u32>, cmd: &str) -> Result<Listed> {
     let doc = s.document_or(cmd)?;
-    let listed = shapedata::read_fields(doc, page, id).map_err(|p| p.into_engine(cmd))?;
+    let listed = match id {
+        Some(id) => shapedata::read_fields(doc, page, id),
+        None => shapedata::page::read(doc, page),
+    };
+    listed.map_err(|p| p.into_engine(cmd))
+}
+
+/// The list there is now, every field, as the answers give it.
+fn answer(s: &Session, page: u32, id: Option<u32>, applied: &Applied, cmd: &str) -> Result<Value> {
+    let listed = listed_of(s, page, id, cmd)?;
+    let pages = FormulaPages::new(s.document_or(cmd)?);
     Ok(json!({
         "page": page,
         "id": id,
         "changed": applied.changed,
         "values": applied.values,
-        "fields": listed.fields.iter().map(field_json).collect::<Vec<_>>(),
+        "fields": listed.fields.iter().map(|f| listed_json(f, &pages)).collect::<Vec<_>>(),
         "notes": applied.notes,
     }))
 }
 
-/// The fields the shape has → `{page, id, name, fields, hidden}`.
+/// The fields the shape or the page has → `{page, id, name, fields, hidden}`.
 fn list(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "shapedata.list";
-    let id = required_u32(p, "id", ID)?;
+    if several(p) {
+        return shapedata_several::list(s, p);
+    }
+    let (page, id) = whose(s, p, ID)?;
     let all = optional_bool(p, "hidden", ID)?.unwrap_or(false);
-    let page = target_page(s, p, &[id], ID)?;
+    let listed = listed_of(s, page, id, ID)?;
     let doc = s.document_or(ID)?;
-    let listed = shapedata::read_fields(doc, page, id).map_err(|e| e.into_engine(ID))?;
-    let name = shapedata::shape_title(doc, page, id).map_err(|e| e.into_engine(ID))?;
+    let name = match id {
+        Some(id) => shapedata::shape_title(doc, page, id).map_err(|e| e.into_engine(ID))?,
+        None => doc.page(page).map(|on| on.name.to_string()).unwrap_or_default(),
+    };
     let hidden = if all { 0 } else { listed.hidden() };
-    let fields: Vec<Value> = listed.fields.iter().filter(|f| all || !f.invisible).map(field_json).collect();
+    let pages = FormulaPages::new(doc);
+    let fields: Vec<Value> = listed.fields.iter().filter(|f| all || !f.invisible).map(|f| listed_json(f, &pages)).collect();
     Ok(json!({"page": page, "id": id, "name": name, "fields": fields, "hidden": hidden}))
 }
 
 /// Enters values → `{page, id, changed, values, fields, notes}`.
 fn set(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "shapedata.set";
-    let id = required_u32(p, "id", ID)?;
+    if several(p) {
+        return shapedata_several::set(s, p);
+    }
+    let (page, id) = whose(s, p, ID)?;
     let specs = values_of(p, ID)?;
-    let page = target_page(s, p, &[id], ID)?;
-    let applied = s.edit_if(undo_label::SHAPE_DATA, |doc| {
-        let applied = shapedata::apply(doc, page, id, &specs, false).map_err(|problem| problem.into_engine(ID))?;
+    let Some(id) = id else { return set_page(s, page, &specs) };
+    let sizes = hooks::fitting_sizes(s.document_or(ID)?, page, id);
+    let mut applied = s.edit_if(undo_label::SHAPE_DATA, |doc| {
+        let applied = shapedata::enter(doc, page, id, &specs).map_err(|problem| problem.into_engine(ID))?;
         let changed = applied.changed;
         Ok((applied, changed))
     })?;
-    answer(s, page, id, &applied, ID)
+    // A drain part whose new size is not that of an end it is joined to says so.
+    applied.notes.extend(hooks::unlike_fittings(s.document_or(ID)?, page, id, sizes));
+    answer(s, page, Some(id), &applied, ID)
+}
+
+/// Enters values into the rows of the page itself.
+fn set_page(s: &mut Session, page: u32, specs: &[FieldSpec]) -> Result<Value> {
+    const ID: &str = "shapedata.set";
+    let applied = s.edit_if(undo_label::SHAPE_DATA, |doc| {
+        let applied = shapedata::page::apply(doc, page, specs).map_err(|problem| problem.into_engine(ID))?;
+        let changed = applied.changed;
+        Ok((applied, changed))
+    })?;
+    answer(s, page, None, &applied, ID)
 }
 
 /// Defines the shape's whole list of fields → `{page, id, changed, values, fields, notes}`.
 fn define(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "shapedata.define";
+    if p.get("id").is_none_or(Value::is_null) && p.get("page").is_some_and(|page| !page.is_null()) {
+        return Err(bad(
+            ID,
+            "`id` is needed: the rows of a page cannot be defined, only listed and entered (shapedata.list and shapedata.set with `page`)",
+        ));
+    }
     let id = required_u32(p, "id", ID)?;
     let specs = specs_of(p, ID)?;
     let page = target_page(s, p, &[id], ID)?;
@@ -299,7 +384,7 @@ fn define(s: &mut Session, p: &Value) -> Result<Value> {
         let changed = applied.changed;
         Ok((applied, changed))
     })?;
-    answer(s, page, id, &applied, ID)
+    answer(s, page, Some(id), &applied, ID)
 }
 
 /// The unit the page measures in (its `DrawingScale`'s), the inch for a drawing with no page. A page named that is not there is refused.

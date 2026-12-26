@@ -11,6 +11,7 @@ mod ask;
 mod body_phases;
 mod chosen_files;
 mod dialog_phases;
+mod said;
 mod save_results;
 
 use ask::Ask;
@@ -22,11 +23,13 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 use diacraft_engine::diff::{GROUPS, Group, group_of};
 use diacraft_engine::{EngineError, guard};
-use egui::{Context, CornerRadius, Id, Painter, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
+use diacraft_i18n::{filled, tl, tn};
+use egui::{Context, CornerRadius, Id, Painter, Pos2, Rect, RichText, Stroke, StrokeKind, Ui};
 use serde_json::{Map, Value, json};
 
 use crate::answer::id_of;
 use crate::app::DiacraftApp;
+use crate::commands::refusal::refusal_reason;
 use crate::commands::{flag, optional_text};
 use crate::edit::{Cx, overlay::paint::clipped_dashes};
 use crate::files::chooser::Chooser;
@@ -88,6 +91,8 @@ struct Mark {
 #[derive(Clone, Debug)]
 struct Row {
     words: String,
+    /// What the answer names of the line, for the window's words: the cell, its value before and after.
+    parts: [Option<String>; 3],
     kind: String,
     group: &'static str,
     page: Option<(u32, String)>,
@@ -188,7 +193,7 @@ impl DiacraftApp {
 
     /// The pane's title: Compare Organization Data for a comparison of positions.
     pub(crate) fn compare_title(&self) -> String {
-        if self.ui.compare.run.as_ref().is_some_and(|r| r.org) { "Compare Organization Data".to_owned() } else { Pane::Compare.title().to_owned() }
+        String::from(if self.ui.compare.run.as_ref().is_some_and(|r| r.org) { Pane::ORGANIZATION_COMPARISON } else { Pane::Compare.title() })
     }
 
     // ---------------------------------------------------------------------------------------------------------- the command
@@ -325,11 +330,11 @@ impl DiacraftApp {
             wake.request_repaint();
         });
         if spawned.is_err() {
-            let words = "The drawings were not compared: this build cannot work in the background.".to_owned();
+            let words = tl!("The drawings were not compared: this build cannot work in the background.").to_owned();
             self.compare_refused(words);
             return;
         }
-        self.set_work_notice("Comparing the drawings...");
+        self.set_work_notice(crate::window::notice::Work::Compare, tl!("Comparing the drawings..."));
         self.ui.compare.job = Some(Job { rx, ask });
         ctx.request_repaint();
     }
@@ -362,11 +367,8 @@ impl DiacraftApp {
             Ok(answer) => {
                 let this_name = self.display_name();
                 let run = run_of(&answer, &ask, &this_name);
-                let said = if run.same {
-                    "The drawings are the same.".to_owned()
-                } else {
-                    format!("{} {} found.", run.total, if run.total == 1 { "change" } else { "changes" })
-                };
+                let said =
+                    if run.same { tl!("The drawings are the same.").to_owned() } else { tn!(run.total, "{n} change found.", "{n} changes found.") };
                 if !ask.closed {
                     self.ui.compare.dialog = None;
                     self.ui.compare.chosen = None;
@@ -378,16 +380,17 @@ impl DiacraftApp {
                 }
                 match &ask.results {
                     Some(path) => {
-                        let name =
-                            std::path::Path::new(path).file_name().map_or_else(|| "the results".to_owned(), |n| n.to_string_lossy().into_owned());
-                        self.set_notice(&format!("Saved {name}. {said}"));
-                        self.hand_over(ctx, std::path::Path::new(path), &format!("Saved {name}."), &said);
+                        let name = std::path::Path::new(path)
+                            .file_name()
+                            .map_or_else(|| tl!("the results").to_owned(), |n| n.to_string_lossy().into_owned());
+                        self.set_notice(&filled(tl!("Saved {name}. {said}"), &[("name", &name), ("said", &said)]));
+                        self.hand_over(ctx, std::path::Path::new(path), &tl!("Saved {name}.").replace("{name}", &name), &said);
                     }
                     None => self.set_notice(&said),
                 }
             }
             Err(e) => {
-                let words = format!("The drawings were not compared: {e}");
+                let words = tl!("The drawings were not compared: {why}").replace("{why}", &refusal_reason(&e));
                 self.compare_refused(words);
             }
         }
@@ -404,7 +407,7 @@ impl DiacraftApp {
         }
         let Some(picker) = self.ui.compare.picker.clone() else {
             if let Some(dialog) = self.ui.compare.dialog.as_mut() {
-                dialog.message = Some("Browse needs a file dialog, which this build does not have: type the path of the drawing.".to_owned());
+                dialog.message = Some(tl!("Browse needs a file dialog, which this build does not have: type the path of the drawing.").to_owned());
             }
             return;
         };
@@ -419,8 +422,8 @@ impl DiacraftApp {
         if self.ui.compare.save.is_some() || self.ui.compare.run.is_none() || self.refuse_while_a_file_dialog_is_open() {
             return;
         }
-        let name = self.display_name();
-        let suggestion = format!("{} changes.csv", crate::files::save_kinds::stem_of(&name));
+        let name = self.file_title();
+        let suggestion = tl!("{name} changes.csv").replace("{name}", crate::files::save_kinds::stem_of(&name));
         if self.has_file_host() {
             // The browser keeps no file system: the results are written in the engine's memory and handed over as a download.
             let path = crate::host::file_host::place(&suggestion);
@@ -430,7 +433,7 @@ impl DiacraftApp {
             return;
         }
         let Some(picker) = self.ui.compare.results_picker.clone() else {
-            self.set_notice("Save Results needs a file dialog, which this build does not have: use the command with a path.");
+            self.set_notice(tl!("Save Results needs a file dialog, which this build does not have: use the command with a path."));
             return;
         };
         match self.start_chooser(ctx, FileDialog::CompareResults, "diacraft-compare-results", move || picker(suggestion)) {
@@ -442,14 +445,14 @@ impl DiacraftApp {
     // ---------------------------------------------------------------------------------------------------------- the dialog
 
     pub(crate) fn compare_dialog(&mut self, ctx: &Context, t: Tokens) {
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 60.0).clamp(280.0, 520.0);
         let Some(mut dialog) = self.ui.compare.dialog.take() else { return };
         let mut pressed = Pressed::default();
         let mut seen: Vec<(String, Rect, bool)> = Vec::new();
-        let title = if dialog.org { "Compare Organization Data" } else { "Compare Drawings" };
+        let title = if dialog.org { tl!("Compare Organization Data") } else { tl!("Compare Drawings") };
         let busy = self.ui.compare.job.is_some() || self.ui.compare.pending.is_some();
-        let modal = egui::Modal::new(Id::unique("compare_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("compare_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
             ui.label(RichText::new(title).font(theme::font(size::TAB + 1.0)).color(t.text));
             ui.add_space(6.0);
@@ -462,7 +465,7 @@ impl DiacraftApp {
         for (name, rect, enabled) in seen {
             self.note(name, rect, enabled);
         }
-        compare_keys(ctx, &mut pressed);
+        compare_keys(ctx, self.ui.menu_was_open, &mut pressed);
         if compare_cancel(self, &pressed) {
             return;
         }
@@ -478,9 +481,9 @@ impl DiacraftApp {
         let running = self.ui.compare.job.is_some() || self.ui.compare.pending.is_some();
         let Some(run) = run else {
             let words = if running {
-                "Comparing the drawings..."
+                tl!("Comparing the drawings...")
             } else {
-                "No comparison yet. Review, Compare, Compare Drawings compares this drawing with another one."
+                tl!("No comparison yet. Review, Compare, Compare Drawings compares this drawing with another one.")
             };
             ui.add(egui::Label::new(RichText::new(words).font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
             if let Some(refusal) = self.ui.compare.refusal.clone() {
@@ -492,28 +495,6 @@ impl DiacraftApp {
         self.compare_filters(ui, t, &run);
         self.compare_buttons(ui, t, &run, running);
         self.compare_list(ui, t, &run);
-    }
-
-    /// The legend: what the colours and the dashes of the marks say.
-    fn compare_legend(&mut self, ui: &mut Ui, t: &Tokens) {
-        let newer = self.ui.compare.run.as_ref().is_none_or(|r| r.newer);
-        let (here, there) = if newer { (t.compare_added, t.compare_removed) } else { (t.compare_removed, t.compare_added) };
-        ui.horizontal_wrapped(|ui| {
-            for (label, colour, dashed) in [
-                (if newer { "Added" } else { "Removed" }, here, false),
-                (if newer { "Removed (where it stood)" } else { "Added (where it stands)" }, there, true),
-                ("Changed", t.compare_changed, false),
-            ] {
-                let (r, _) = ui.allocate_exact_size(vec2(18.0, 12.0), Sense::hover());
-                if dashed {
-                    let points = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
-                    ui.painter().extend(clipped_dashes(ui.clip_rect(), &points, Stroke::new(1.6, colour), 3.0, 2.0));
-                } else {
-                    ui.painter().rect_stroke(r, CornerRadius::same(2), Stroke::new(1.6, colour), StrokeKind::Inside);
-                }
-                ui.label(RichText::new(label).font(theme::font(size::LABEL)).color(t.text_dim));
-            }
-        });
     }
 
     // ---------------------------------------------------------------------------------------------------------- the marks
@@ -571,7 +552,8 @@ fn run_of(answer: &Value, ask: &Ask, this_name: &str) -> Run {
             let bbox: [f64; 4] = corners.try_into().ok()?;
             Some(Mark { page: u32::try_from(m.get("page")?.as_u64()?).ok()?, bbox, style })
         });
-        rows.push(Row { words: text(&item["words"]), group: CompareUi::group_id(&kind), kind, page, shape, mark });
+        let parts = ["item", "was", "now"].map(|key| item.get(key).and_then(Value::as_str).map(str::to_owned));
+        rows.push(Row { words: text(&item["words"]), parts, group: CompareUi::group_id(&kind), kind, page, shape, mark });
     }
     let mut groups: Vec<(&'static str, u64)> = GROUPS.iter().map(|g| (g.id(), 0)).collect();
     for (kind, n) in answer.get("counts").and_then(Value::as_object).into_iter().flatten() {

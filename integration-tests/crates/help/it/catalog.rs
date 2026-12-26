@@ -192,6 +192,21 @@ fn a_translation_may_move_its_links_but_not_change_where_they_go() {
 }
 
 #[test]
+fn a_translation_may_not_change_the_stencil_a_link_opens() {
+    let source = "Open [the valves](stencil:valves-1).";
+    let t = topic(&format!("{source}\n"));
+    let kept = catalog(&[("para", source, "Öffne [die Ventile](stencil:valves-1).")]);
+    let done = translate(&t, &kept);
+    assert!(done.skipped.is_empty(), "{:?}", done.skipped);
+    assert_eq!(done.translated, 1);
+
+    let changed = catalog(&[("para", source, "Öffne [die Ventile](stencil:valves-2).")]);
+    let done = translate(&t, &changed);
+    assert_eq!(done.skipped.first().map(|s| s.1.code), Some(Code::TranslationTargets));
+    assert_eq!(done.translated, 0, "the English is shown");
+}
+
+#[test]
 fn a_translation_keeps_its_code_spans_verbatim_and_is_valid_help_markdown() {
     let t = topic("Run `diacraft-cli run` now, in **bold**.\n");
     let src = "Run `diacraft-cli run` now, in **bold**.";
@@ -229,6 +244,15 @@ fn a_picture_alt_and_a_table_are_translated_cell_by_cell() {
         }
         other => panic!("{other:?}"),
     }
+}
+
+#[test]
+fn a_stencils_shapes_alt_is_translated_and_its_stencil_is_kept() {
+    let t = topic("![Shapes of Arrows](stencil:arrows)\n");
+    let done = translate(&t, &catalog(&[("alt", "Shapes of Arrows", "Formen der Pfeile")]));
+    let alt = "Formen der Pfeile".to_owned();
+    assert_eq!(done.topic.doc.blocks[0], Block::Shapes { stencil: "arrows".to_owned(), alt, line: 8 });
+    assert!(segments(&t).iter().any(|s| s.context == "alt" && s.source == "Shapes of Arrows"));
 }
 
 #[test]

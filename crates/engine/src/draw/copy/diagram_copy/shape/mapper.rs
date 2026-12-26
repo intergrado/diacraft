@@ -1,13 +1,26 @@
 //! What the walk of a page keeps while it maps the shapes.
 
+mod bpmn_words;
+mod figure;
+mod kept_name;
+mod losses;
 mod paint;
+mod params;
 mod phases;
+mod shares;
+mod stems;
 
-pub(in crate::draw::copy::diagram_copy) use self::paint::{gradient_stops, paint, paint_at};
+pub(in crate::draw::copy::diagram_copy) use self::bpmn_words::said_by_style;
+use self::figure::NamedFigure;
+pub(in crate::draw::copy::diagram_copy) use self::kept_name::{keeps_library_name, user_text};
+use self::kept_name::{library_keys, stand_in};
+pub(in crate::draw::copy::diagram_copy) use self::paint::{gradient_stops, gradient_stops_of, paint, paint_at};
+pub(in crate::draw::copy::diagram_copy) use self::stems::Stems;
 
 use super::super::PX;
+use super::super::apart;
 use super::super::data;
-use super::super::drawn::Outline;
+use super::super::drawn::{self, Outline};
 use super::super::edge;
 use super::super::front;
 use super::super::lane;
@@ -21,23 +34,23 @@ use super::{Node, case_name};
 use crate::draw::Problem;
 use crate::draw::read::Reader;
 use crate::draw::route::P;
+use crate::draw::{shown_parts_with, shows_something};
 use crate::drawiofile::Written;
-use diacraft_doc::CellAddr;
 use diacraft_doc::Connect;
-use diacraft_doc::RowKey;
-use diacraft_doc::SectionKey;
 use diacraft_doc::Shape;
 use diacraft_doc::ShapeRef;
 use diacraft_doc::ShapeType;
 use diacraft_doc::SheetRef;
+use diacraft_geom::kurbo::Affine;
 use diacraft_geom::kurbo::Rect;
 use diacraft_geom::kurbo::Size;
 use diacraft_mxfile::library;
+use diacraft_mxfile::style::Direction;
 use diacraft_mxfile::write::Cell;
 use diacraft_mxfile::write::number;
-use diacraft_mxfile::write::share;
 use diacraft_mxfile::write_file::FileCell;
 use diacraft_mxfile::write_file::Wrapper;
+use diacraft_render::PatternDashes;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::collections::HashSet;
@@ -45,6 +58,9 @@ use std::sync::Arc;
 
 /// The lock cells that together lock a shape.
 const LOCK_CELLS: [&str; 8] = ["LockMoveX", "LockMoveY", "LockWidth", "LockHeight", "LockRotate", "LockDelete", "LockTextEdit", "LockSelect"];
+
+/// The `LinePattern` of a line that a master draws.
+const PATTERN_MASTER: f64 = 254.0;
 
 /// What the walk of a page keeps while it maps the shapes.
 pub(in crate::draw::copy::diagram_copy) struct Mapper<'a, 'd> {
@@ -61,6 +77,9 @@ pub(in crate::draw::copy::diagram_copy) struct Mapper<'a, 'd> {
     pub glued_to: HashSet<u32>,
     /// For each shape glued to, the box its cell is when that is not its own frame, and whether it is an edge ([`edge::written_box`]), found once.
     pub boxes: HashMap<u32, Option<(Rect, bool)>>,
+    /// For each shape glued to, the direction by which draw.io turns the fixed points of its cell ([`shares`]), found once.
+    pub turns: HashMap<u32, Direction>,
+    pub stems: Stems,
     /// The cell id of each page written, by its `ID`.
     pub page_ids: data::PageIds,
     pub pictures: picture::Pictures<'d>,
@@ -73,6 +92,8 @@ pub(in crate::draw::copy::diagram_copy) struct Mapper<'a, 'd> {
     pub data_rows: &'a outline::RowBudget,
     /// Whether each shape looked at is hidden, by where it stands, with the depth at which that answer holds.
     pub hidden: RefCell<HashMap<ShapeRef, (bool, usize)>>,
+    /// The dashes of each line pattern master that a line names, by the master's `ID`, found once; `None` for one that is no dash.
+    pub dashes: RefCell<HashMap<u32, Option<PatternDashes>>>,
     /// The shapes whose words the layers of the page hide (`layers.rs`), a layer the file cannot say it of: their labels are written hidden.
     pub unseen: HashSet<ShapeRef>,
 }
@@ -123,6 +144,7 @@ impl<'a, 'd> Mapper<'a, 'd> {
         // A one-dimensional group glued at neither end is a group, written and its text placed as any group's, and a draw.io arrow that is a line here is a box again; every other
         // one-dimensional shape is a line.
         let way = edge::group_way(self, node, shape);
+        edge::count_control_glue(self, node, shape);
         let boxed = is_boxed_line(self, node, &sheet, shape).then(|| node.boxed());
         let one_d = boxed.is_none() && reader.is_one_d(&sheet) && way != Some(edge::GroupWay::Group);
         let node = boxed.as_ref().unwrap_or(node);
@@ -132,20 +154,35 @@ impl<'a, 'd> Mapper<'a, 'd> {
         let turned = if one_d || tied.is_some() { None } else { self.turned_node(node, &sheet, shape) };
         let node = turned.as_ref().unwrap_or(node);
         // A label cell's text is placed as a connector's: its box does not hold it as a shape's does.
+        let line_like = one_d || tied.is_some();
+        let about = if line_like || boxed.is_some() || turned.is_some() { None } else { self.about_face_node(node, &sheet, shape) };
+        let node = about.as_ref().unwrap_or(node);
         let hidden = self.is_hidden(&sheet);
+        let (sections, cut) = if line_like { (Vec::new(), false) } else { outline::shown_for(reader, &sheet, self.rows, hidden) };
+        let named = if line_like { None } else { NamedFigure::of(self, node, &sheet, shape, (sections.as_slice(), cut)) };
+        let bounds = named.as_ref().and_then(|figure| figure.label);
+        // A frame with no size whose outline reaches past it is written as the box of its path: its label is laid out in that box, not in the frame.
+        let size = Size::new(self.n(&sheet, "Width"), self.n(&sheet, "Height"));
+        let path_box = (!line_like && !cut).then(|| drawn::frameless_box(self, node, shape, size, &sections)).flatten();
         // A front cell is a plain one, which draw.io fills no placeholder of.
-        let mut label = text::label(self, node, (!fronted).then_some(&props), one_d || tied.is_some(), hidden);
+        let mut label = text::label(self, node, (!fronted).then_some(&props), line_like || path_box.is_some(), hidden, bounds);
         label.unseen_by_layers(self.unseen.contains(node.at()) && !hidden);
         self.count_losses(&sheet, shape);
         if way == Some(edge::GroupWay::Line) {
             self.count("drawio_write_group_as_line", shape);
         }
+        // A phase whose title stands in a strip of its own has it in a text cell of its own, after its cell.
+        let words = if tied.is_none() && !one_d && !fronted { apart::words(reader, node, &sheet, &id, &mut label) } else { None };
         let place = Place { node, id, parent, origin, shape, sheet };
+        if let Some((_, rect)) = path_box {
+            self.words_in_path_box(&place, rect, &mut label);
+        }
         let ((mut cell, label_place, visible), text_cell) = match tied {
             Some(tied) => (self.tied_label(place, label, tied), None),
             None if one_d => self.one_d(place, label),
-            None => (self.two_d(place, label), None),
+            None => (self.two_d(place, label, (sections, cut), named, path_box), words),
         };
+        self.keep_params(&node.sheet(), shape, &mut cell);
         cell.link = link;
         if fronted {
             // The group's own cell has no label, so only its tooltip may hold a placeholder.
@@ -162,30 +199,6 @@ impl<'a, 'd> Mapper<'a, 'd> {
         Ok((tied::on_connector(figure, FileCell { cell, wrapper, label_place, visible }), text_cell))
     }
 
-    /// The losses a shape is counted for, whatever it is: behaviour, protection the file has no place for, and a container or list.
-    fn count_losses(&mut self, sheet: &SheetRef, shape: &Shape) {
-        if self.has_behaviour(sheet) {
-            self.count("drawio_write_behaviour_dropped", shape);
-        }
-        if other_locks(self, sheet) {
-            self.count("drawio_write_lock_dropped", shape);
-        }
-        let structure = CellAddr::in_row("User", None, RowKey::name("msvStructureType"), "Value");
-        let kind = self.reader.resolver().resolve(sheet, &structure).and_then(|found| self.reader.worked().text_of(sheet, &structure, &found));
-        if kind.is_some_and(|t| matches!(t.trim(), "Container" | "List")) {
-            self.count("drawio_write_container_flattened", shape);
-        }
-    }
-
-    fn has_behaviour(&self, sheet: &SheetRef) -> bool {
-        let rows = |name: &str| match self.reader.resolver().effective_rows_within(sheet, &SectionKey::new(name, None), 1) {
-            Some(Ok(rows)) => !rows.is_empty(),
-            Some(Err(_)) => true,
-            None => false,
-        };
-        rows("Actions") || rows("Control") || rows("ActionTag") || double_click_is_its_own(self.reader, sheet)
-    }
-
     /// The keys of a shape's fill.
     pub(in crate::draw::copy::diagram_copy) fn fill(
         &mut self,
@@ -200,8 +213,9 @@ impl<'a, 'd> Mapper<'a, 'd> {
             style.push(("fillColor", "none".to_owned()));
             return;
         }
+        let mut of_stops = None;
         if self.n(sheet, "FillGradientEnabled") != 0.0 {
-            self.gradient(sheet, shape, style);
+            of_stops = self.gradient(sheet, shape, style);
         } else {
             if pattern != 1.0 {
                 self.count("drawio_write_fill_pattern", shape);
@@ -210,25 +224,27 @@ impl<'a, 'd> Mapper<'a, 'd> {
                 style.push(("fillColor", colour));
             }
         }
-        opacity(self, sheet, "FillForegndTrans", "fillOpacity", style);
+        paint::opacity(of_stops.unwrap_or_else(|| self.n(sheet, "FillForegndTrans")), "fillOpacity", style);
     }
 
-    /// A gradient as the two colours and the nearest of the four directions the file holds, counted where that is not what the shape draws.
+    /// A gradient as the two colours and the nearest of the four directions the file holds, counted where that is not what the shape draws. Gives the transparency that the file's one
+    /// opacity of the fill stands for, where the gradient has stops of its own.
     #[expect(clippy::cast_possible_truncation, reason = "the angle is wrapped to 0 to 360, so its quarter is 0 to 4 (0 for a non-number)")]
-    fn gradient(&mut self, sheet: &SheetRef, shape: &Shape, style: &mut Vec<(&'static str, String)>) {
+    fn gradient(&mut self, sheet: &SheetRef, shape: &Shape, style: &mut Vec<(&'static str, String)>) -> Option<f64> {
         let stops = gradient_stops(self.reader, sheet);
         let degrees = self.n(sheet, "FillGradientAngle").to_degrees().rem_euclid(360.0);
         let quarter = ((degrees / 90.0).round() as i64).rem_euclid(4);
         let exact = self.n(sheet, "FillGradientDir") == 0.0 && stops.len() == 2 && (degrees - (degrees / 90.0).round() * 90.0).abs() < 0.5;
-        if !exact {
+        let of_stops = paint::gradient_transparency(&stops);
+        if !exact || of_stops.is_some_and(|(_, uneven)| uneven) {
             self.count("drawio_write_gradient_approximated", shape);
         }
-        let first = stops.first().cloned().or_else(|| paint(self.reader, sheet, "FillForegnd"));
-        let Some(first) = first else { return };
-        let last = stops.last().cloned().unwrap_or_else(|| first.clone());
+        let first = stops.first().map(|(colour, _)| colour.clone()).or_else(|| paint(self.reader, sheet, "FillForegnd"))?;
+        let last = stops.last().map_or_else(|| first.clone(), |(colour, _)| colour.clone());
         style.push(("fillColor", first));
         style.push(("gradientColor", last));
         style.push(("gradientDirection", super::gradient_direction::direction(quarter).to_owned()));
+        of_stops.map(|(transparency, _)| transparency)
     }
 
     /// The keys of a shape's line. `effect` is set when the line pattern is one the file does not have.
@@ -243,14 +259,31 @@ impl<'a, 'd> Mapper<'a, 'd> {
             style.push(("strokeColor", colour));
         }
         style.push(("strokeWidth", self.page.paper.number(self.page.paper.px(self.n(sheet, "LineWeight")))));
-        if pattern > 1.0 {
+        if let Some(master) = crate::formatting::line_styles::used_master(self.reader.doc(), self.reader.resolver(), sheet, "LinePattern") {
+            // A pattern of marks and gaps is written as them, and any other as the plain line under it.
+            let factor = Some(self.n(sheet, "DropOnPageScale")).filter(|n| n.is_finite() && *n > 0.0).unwrap_or(1.0);
+            let mut kept = self.dashes.borrow_mut();
+            let dashes = kept.entry(master.id).or_insert_with(|| PatternDashes::of(self.reader.doc(), master.id));
+            if let Some(list) = dashes.as_ref().and_then(|dashes| dashes.on_line(self.n(sheet, "LineWeight"), factor / self.page.scale)) {
+                style.push(("dashed", "1".to_owned()));
+                style.push(("dashPattern", list.into_iter().map(|n| number((n * 100.0).round() / 100.0)).collect::<Vec<_>>().join(" ")));
+            }
+            *effect = true;
+        } else if pattern == PATTERN_MASTER {
+            // The drawing does not hold the master: the page draws a plain line.
+            *effect = true;
+        } else if pattern > 1.0 {
             style.push(("dashed", "1".to_owned()));
+            // `LineCap` 0 is a round cap, which the lengths of a pattern are for, 1 a flat one and 2 a square one.
+            let cap = self.n(sheet, "LineCap").round();
             match diacraft_render::line_pattern_lengths(pattern as i64) {
-                Some(lengths) => style.push(("dashPattern", lengths.iter().map(|n| number(*n)).collect::<Vec<_>>().join(" "))),
+                Some(lengths) => style.push(("dashPattern", dash_words(lengths, cap == 1.0))),
                 None => *effect = true,
             }
+            // The file has no place for the ends of the marks.
+            *effect |= cap != 0.0;
         }
-        opacity(self, sheet, "LineColorTrans", "strokeOpacity", style);
+        paint::opacity(self.n(sheet, "LineColorTrans"), "strokeOpacity", style);
     }
 
     /// The shadow key and the count of effects the file has no place for, a shape once.
@@ -275,84 +308,11 @@ impl<'a, 'd> Mapper<'a, 'd> {
             || set("RotationXAngle")
             || set("RotationYAngle")
             || set("RotationZAngle")
-            || set("SketchEnabled");
+            // No style draws the ground of a page design by hand (`hand-drawn.md`).
+            || (set("SketchEnabled") && !diacraft_render::is_plain_ground(self.reader.resolver(), sheet));
         if effect {
             self.count("drawio_write_effect_dropped", shape);
         }
-    }
-
-    /// The connection points: each `Connection` row as shares of the box from its top left, in order; `[]` for none. `None` when the shape is past its own
-    /// [`MAX_ROWS`](super::super::MAX_ROWS) or past what is left of the drawing's budget: it is written with no `points` key, so the editor offers its own points, and counted once for
-    /// the shape.
-    pub(in crate::draw::copy::diagram_copy) fn points(&mut self, sheet: &SheetRef, shape: &Shape, w: f64, h: f64) -> Option<String> {
-        // A library shape drawn as a master of DiaCraft's writes the points of its own only: the master's are its library shape's own in draw.io (S-R52, the one exception to this rule).
-        let own = drawn_as_master(self.reader, sheet, shape).is_some();
-        let rows = self.connection_rows(sheet, shape, own)?;
-        if own && rows.is_empty() {
-            return None;
-        }
-        let (reader, far) = (self.reader, lane::far_mirror(self.reader, sheet, self.is_hidden(sheet)));
-        let shares = rows.into_iter().map(|key| {
-            let value = |name: &str| reader.addr_number(sheet, &CellAddr::in_row("Connection", None, key.clone(), name));
-            let x = if w.abs() > 1e-12 { value("X") / w } else { 0.0 };
-            let y = if h.abs() > 1e-12 { 1.0 - value("Y") / h } else { 0.0 };
-            far((x, y))
-        });
-        Some(join_shares(shares))
-    }
-
-    /// The `Connection` row keys of `shape` on `sheet` within the shape's and the drawing's budgets: its own rows for a library shape drawn as a master (`own`), else the effective rows.
-    /// A library shape's own row holds cells of its own; an instance also holds its master's rows, inherited with the values they have on the shape, and its own rows are its points in draw.io.
-    /// `None` after counting the shape when it is past either budget; a list with no rows when there are none.
-    fn connection_rows(&mut self, sheet: &SheetRef, shape: &Shape, own: bool) -> Option<Vec<RowKey>> {
-        let key = SectionKey::new("Connection", None);
-        let (count, own_keys) = if own {
-            let Some(section) = shape.sheet.section(&key) else { return Some(Vec::new()) };
-            let own_row = |row: &diacraft_doc::Row| !row.del && row.cells.values().any(|cell| cell.origin() == diacraft_doc::Origin::Local);
-            let keys: Vec<RowKey> = section.rows.iter().filter(|row| own_row(row)).filter_map(|row| row.key("Connection")).collect();
-            (keys.len(), Some(keys))
-        } else {
-            let Some(held) = self.reader.resolver().rows_held(sheet, &key) else { return Some(Vec::new()) };
-            (held, None)
-        };
-        if count > super::super::MAX_ROWS || count > self.point_rows.left() {
-            self.count("drawio_write_points_dropped", shape);
-            return None;
-        }
-        let keys = match own_keys {
-            Some(keys) => keys,
-            None => match self.reader.resolver().effective_rows_within(sheet, &key, super::super::MAX_ROWS) {
-                Some(Ok(rows)) => rows.iter().map(|row| row.key.clone()).collect(),
-                Some(Err(_)) => {
-                    self.count("drawio_write_points_dropped", shape);
-                    return None;
-                }
-                None => return Some(Vec::new()),
-            },
-        };
-        self.point_rows.take(count);
-        Some(keys)
-    }
-
-    /// The connection points of a shape whose cell is the box `rect` (page px) and not its own frame: each `Connection` row's place on the page as shares of that box. `None` as
-    /// [`Mapper::points`] gives it.
-    pub(in crate::draw::copy::diagram_copy) fn points_in(
-        &mut self,
-        node: &Node,
-        sheet: &SheetRef,
-        shape: &Shape,
-        rect: diacraft_geom::kurbo::Rect,
-    ) -> Option<String> {
-        let rows = self.connection_rows(sheet, shape, false)?;
-        let reader = self.reader;
-        let shares = rows.into_iter().map(|key| {
-            let value = |name: &str| reader.addr_number(sheet, &CellAddr::in_row("Connection", None, key.clone(), name));
-            let at = self.px(node.to_page(reader, (value("X"), value("Y"))), (0.0, 0.0));
-            let x = if rect.width() > 1e-12 { (at.0 - rect.x0) / rect.width() } else { 0.0 };
-            let y = if rect.height() > 1e-12 { (at.1 - rect.y0) / rect.height() } else { 0.0 };
-            (x, y)
-        });
-        Some(join_shares(shares))
     }
 
     /// The box the cell of the shape `id` is when that is not its own frame, and whether it is an edge, found once for the shape.
@@ -375,43 +335,6 @@ impl<'a, 'd> Mapper<'a, 'd> {
     pub(in crate::draw::copy::diagram_copy) fn floats_on(&mut self, id: u32, index: u32) -> bool {
         let Some(sheet) = self.refs.get(&id).map(|at| SheetRef::Shape(at.clone())) else { return false };
         edge::is_middle(self, &sheet, index) && self.written_box(id).is_some_and(|(_, edge)| edge)
-    }
-
-    /// The place `at` (page px) as shares of the box the cell of the shape `id` is, from the top left: `None` for a shape whose cell is its own frame.
-    pub(in crate::draw::copy::diagram_copy) fn share_in_box(&mut self, id: u32, at: P) -> Option<P> {
-        self.written_box(id).map(|(rect, _)| share_of(rect, at))
-    }
-
-    /// Where connection point `index` of shape `id` is, as shares of the box its cell is, from the top left: its own frame's, or for a curve written as a vertex its path's box,
-    /// as its `points` are.
-    pub(in crate::draw::copy::diagram_copy) fn point_share(&mut self, id: u32, index: u32) -> Option<P> {
-        let at = self.refs.get(&id)?.clone();
-        let rect = self.written_box(id).map(|(rect, _)| rect);
-        // The points are on the page.
-        let point = self.reader.connection_points_within(&at, super::super::MAX_ROWS)?.into_iter().find(|p| p.index == index)?;
-        if let Some(rect) = rect {
-            return Some(share_of(rect, self.px((point.x, point.y), (0.0, 0.0))));
-        }
-        Some(self.frame_share(&at, (point.x, point.y)))
-    }
-
-    /// Where the place `at` of the page (drawing units, y up) is in the own frame of shape `id`, as shares of its box from the top left: `None` for a shape whose cell is not its own
-    /// frame (a one-dimensional one, written as an edge or as a vertex of its path). The shape's turn and flips are taken back, as draw.io puts them on a constraint point again.
-    pub(in crate::draw::copy::diagram_copy) fn share_in_frame(&mut self, id: u32, at: P) -> Option<P> {
-        let shape = self.refs.get(&id)?.clone();
-        if self.written_box(id).is_some() {
-            return None;
-        }
-        Some(self.frame_share(&shape, at))
-    }
-
-    /// The place `at` of the page (drawing units) carried back into the own frame of `shape`, as shares of its box from the top left.
-    fn frame_share(&self, shape: &ShapeRef, at: P) -> P {
-        let sheet = SheetRef::Shape(shape.clone());
-        let (w, h) = (self.n(&sheet, "Width"), self.n(&sheet, "Height"));
-        let (x, y) = self.reader.pose(&sheet).down(self.reader.point_from_page(shape, at));
-        let over = |v: f64, size: f64| if size.abs() > 1e-12 { v / size } else { 0.0 };
-        lane::far_mirror(self.reader, &sheet, self.is_hidden(&sheet))((over(x, w), if h.abs() > 1e-12 { 1.0 - over(y, h) } else { 0.0 }))
     }
 
     /// The `locked` and other keys of protection, and `aspect=fixed` for `LockAspect` (S-R21): a connector's cell takes the same keys, which DiaCraft's reader takes from
@@ -440,24 +363,29 @@ impl<'a, 'd> Mapper<'a, 'd> {
 }
 
 impl<'d> Mapper<'_, 'd> {
-    /// A two-dimensional shape: a vertex.
-    fn two_d(&mut self, place: Place<'_, 'd>, label: text::Label) -> Drawn {
+    /// A two-dimensional shape: a vertex. `shown` is its outline as [`outline::shown_for`] reads it, `named` the outline of draw.io's own that it is written as, and `path_box` the box of its
+    /// path when the cell is that and not its frame.
+    fn two_d(
+        &mut self,
+        place: Place<'_, 'd>,
+        label: text::Label,
+        shown: (Vec<Section>, bool),
+        named: Option<NamedFigure>,
+        path_box: Option<(Affine, Rect)>,
+    ) -> Drawn {
         let reader = self.reader;
         let (w, h) = (self.n(&place.sheet, "Width"), self.n(&place.sheet, "Height"));
         let centre = self.px(place.node.to_page(reader, (w / 2.0, h / 2.0)), place.origin);
         // The cell is the box the drawing fills on the page: for a frame turned a quarter, its sides are the frame's swapped.
-        let made = phases::vertex_style(self, &place, &label, (w, h), centre);
+        let made = phases::vertex_style(self, &place, &label, ((w, h), centre), (shown, named), path_box);
         // A group has no arrowheads: those on a one-dimensional group's own outline are lost, and counted with the effects as any one-dimensional vertex's are.
         phases::vertex_cell(self, place, label, made)
     }
 
     /// The node of the shape `shape` at `sheet` with the `direction` it is written with, when it is a library annotation that was opened turned by one and a save writes by its name: it
-    /// holds `User.drawio_turned`, has no member, and is still the master's instance or still the box it was read as. `None` for every other shape.
+    /// holds `User.drawio_turned`, and is still the master's instance, whose members are the master's parts, or has no member and is still the box it was read as. `None` for every other shape.
     fn turned_node(&self, node: &Node, sheet: &SheetRef, shape: &Shape) -> Option<Node> {
         let reader = self.reader;
-        if shape.kind == ShapeType::Group {
-            return None;
-        }
         let quarters = match user_text(reader, sheet, library::TURNED_ROW).as_deref() {
             Some("south") => 1,
             Some("west") => 2,
@@ -465,20 +393,28 @@ impl<'d> Mapper<'_, 'd> {
             _ => return None,
         };
         stand_in(reader, sheet)?;
-        let by_name = drawn_as_master(reader, sheet, shape).is_some() || shape.master.is_none() && self.is_still_the_box(sheet);
+        let is_box = || shape.kind != ShapeType::Group && shape.master.is_none() && self.is_still_the_box(sheet);
+        let by_name = drawn_as_master(reader, sheet, shape).is_some() || is_box();
         by_name.then(|| node.turned(quarters))
     }
 
-    /// Whether the outline of a shape with no master is still the box it was read as, or none: a save then writes the shape by its name (see [`Mapper::outline`]).
-    fn is_still_the_box(&self, sheet: &SheetRef) -> bool {
-        let (sections, cut) = outline::shown_for(self.reader, sheet, self.rows, self.is_hidden(sheet));
-        let size = Size::new(self.n(sheet, "Width"), self.n(sheet, "Height"));
-        let walked = outline::walk_all(&sections, size);
-        let named = match (sections.as_slice(), walked.as_slice()) {
-            ([section], [Some(steps)]) if !cut => outline::named(section, steps, size, self.n(sheet, "Rounding").max(0.0)),
-            _ => None,
-        };
-        sections.is_empty() && !cut || named.is_some_and(|keys| keys.iter().any(|(k, _)| *k == "rounded"))
+    /// The node of a two-dimensional shape with words whose label is half a turn or three quarters against its box, said the other way round: `None` for every other shape, and
+    /// for those whose pose cannot be said so: a lane, a frame with no size (its cell is the box of its path) and a group with members in the file, which draw.io does not turn with it.
+    fn about_face_node(&self, node: &Node, sheet: &SheetRef, shape: &Shape) -> Option<Node> {
+        let reader = self.reader;
+        let small = |name: &str| self.n(sheet, name).abs() <= 1e-9;
+        if !node.label_against_its_back(reader)
+            || small("Width")
+            || small("Height")
+            || !shows_something(&shown_parts_with(reader.worked(), node.at()))
+        {
+            return None;
+        }
+        let members = shape.kind == ShapeType::Group && reader.resolver().effective_members(node.at()).is_some_and(|members| !members.is_empty());
+        if members && !parts_are_the_library_shapes(reader, sheet, shape) || lane::of(reader, node, sheet, self.is_hidden(sheet)).is_some() {
+            return None;
+        }
+        Some(node.about_face())
     }
 
     /// The keys of the outline of a shape that is no picture (M-OUT-GEO).
@@ -488,38 +424,9 @@ impl<'d> Mapper<'_, 'd> {
         let walked: Vec<Option<Vec<Step>>> = outline::walk_all(sections, size);
         // An outline that was not all read is no named one, whatever is left of it: it is the box, counted.
         let named = super::table_row::named_of(reader, sheet, (sections, &walked, cut), (size, rounding));
-        let is_box = named.as_ref().is_some_and(|keys| keys.iter().any(|(k, _)| *k == "rounded"));
-        // A library shape drawn as one of DiaCraft's masters goes back to its name while it is still that master's instance (S-R52): the outline shown is the master's, not the box.
-        let master_row = drawn_as_master(reader, sheet, shape);
-        let master_drawn = master_row.is_some();
-        if let Some((name, icon)) = stand_in(reader, sheet).filter(|(name, _)| !matches!(name.as_str(), "tableRow" | "table")) {
-            // So does one drawn as a figure, while its outline is still the figure's: the outline's own key would draw over the library shape's, so it is not written.
-            let figure_drawn = drawn_as_figure(shape, &name, icon.as_ref().map(|(_, value)| value.as_str()), named.as_deref());
-            // A stand-in has no master: one that was drawn as a master and no longer is (an edit, a Replace Shape) is written by its outline.
-            if master_drawn || figure_drawn || shape.master.is_none() && (sections.is_empty() && !cut || is_box) {
-                style.push(("shape", name.clone()));
-                if let Some((key, value)) = icon {
-                    style.push((key, value));
-                }
-                // What chose the master among the rows of its name (a block arrow's `direction`, its notch; a BPMN event's `outline`) goes back with it, so that draw.io draws it the
-                // same way. A block arrow, a BPMN or a C4 shape that stayed a box has what drew it kept beside its name.
-                if let Some(row) = master_row {
-                    style.extend(row.written_from(user_text(reader, sheet, library::VALUES_ROW).as_deref()));
-                } else if shape.master.is_none() {
-                    let turned = user_text(reader, sheet, library::DIRECTION_ROW).filter(|word| matches!(word.as_str(), "south" | "west" | "north"));
-                    style.extend(turned.map(|word| ("direction", word)));
-                    if let Some(kept) = user_text(reader, sheet, library::ARROW_VALUES_ROW) {
-                        style.extend(library::arrow_values_of(&kept).map(|(key, value)| (key, value.to_owned())));
-                    }
-                    if let Some(kept) = user_text(reader, sheet, library::VALUES_ROW) {
-                        style.extend(library::values_of(&name, &kept).map(|(key, value)| (key, value.to_owned())));
-                    }
-                }
-                if !master_drawn && !figure_drawn {
-                    style.extend(named.into_iter().flatten().filter(|(k, v)| !(*k == "rounded" && v == "0")));
-                }
-                return;
-            }
+        if let Some(keys) = library_keys(reader, sheet, shape, (sections, cut), named.as_deref()) {
+            style.extend(keys);
+            return;
         }
         if sections.is_empty() && !cut {
             style.push(("text", String::new()));
@@ -551,64 +458,15 @@ impl<'d> Mapper<'_, 'd> {
     }
 }
 
-/// The place `at` as shares of the box `rect`, from its top left. A box of no height or width (a line, or its frame) has the place at the start of it: what is left of a turn's rounding
-/// is no size.
-fn share_of(rect: Rect, at: P) -> P {
-    let share = |v: f64, from: f64, size: f64| if size > 1e-6 { (v - from) / size } else { 0.0 };
-    (share(at.0, rect.x0, rect.width()), share(at.1, rect.y0, rect.height()))
-}
-
-/// The shares `(x, y)` as a `points` value: each pair from its top left, rounded to four decimals, joined.
-fn join_shares(points: impl IntoIterator<Item = (f64, f64)>) -> String {
-    let pairs: Vec<String> = points.into_iter().map(|(x, y)| format!("[{},{}]", share(x), share(y))).collect();
-    format!("[{}]", pairs.join(","))
-}
-
-/// Locks that the file has no place for, any of which is set.
-fn other_locks(mapper: &Mapper<'_, '_>, sheet: &SheetRef) -> bool {
-    let locked = |name: &str| mapper.n(sheet, name) != 0.0;
-    let whole = LOCK_CELLS.iter().all(|name| locked(name));
-    let half = !whole && (locked("LockMoveX") != locked("LockMoveY") || locked("LockWidth") != locked("LockHeight") || locked("LockSelect"));
-    half || [
-        "LockBegin",
-        "LockEnd",
-        "LockCrop",
-        "LockFormat",
-        "LockGroup",
-        "LockCustProp",
-        "LockVtxEdit",
-        "LockCalcWH",
-        "LockFromGroupFormat",
-        "LockThemeColors",
-        "LockThemeEffects",
-        "LockThemeConnectors",
-        "LockThemeFonts",
-        "LockThemeIndex",
-        "LockReplace",
-        "LockVariation",
-    ]
-    .iter()
-    .any(|name| locked(name))
-}
-
-/// Whether the shape's double click does something of its own: a formula that is not the default's call.
-fn double_click_is_its_own(reader: &Reader<'_>, sheet: &SheetRef) -> bool {
-    let Some(found) = reader.resolver().resolve(sheet, &CellAddr::direct("EventDblClick")) else { return false };
-    let Some(diacraft_doc::FormulaSlot::Local(formula)) = found.formula.cell.map(|c| &c.formula) else { return false };
-    match &formula.ast {
-        Ok(diacraft_formula::Expr::Call(call)) => !["OPENTEXTWIN", "_OPENTEXTWIN", "DEFAULTEVENT"].iter().any(|name| call.is(name)),
-        Ok(diacraft_formula::Expr::Number(_)) => false,
-        _ => true,
-    }
-}
-
-/// The `…Opacity` key of the transparency a cell holds: 100 times what is left, a whole number, only when below 100 (S-W2).
-fn opacity(mapper: &Mapper<'_, '_>, sheet: &SheetRef, cell: &str, key: &'static str, style: &mut Vec<(&'static str, String)>) {
-    let t = mapper.n(sheet, cell).clamp(0.0, 1.0);
-    let left = (100.0 * (1.0 - t)).round();
-    if left < 100.0 {
-        style.push((key, number(left)));
-    }
+/// The marks and gaps of `lengths` (in line weights) as the page draws them in `dashPattern`: under a flat cap each mark is a weight longer and each gap a weight shorter than
+/// the list, which is for a round cap.
+fn dash_words(lengths: &[f64], flat: bool) -> String {
+    let drawn = lengths.iter().enumerate().map(|(i, &n)| match (flat, i % 2 == 0) {
+        (false, _) => n,
+        (true, true) => n + 1.0,
+        (true, false) => (n - 1.0).max(0.0),
+    });
+    drawn.map(number).collect::<Vec<_>>().join(" ")
 }
 
 /// The row of the key table the shape is still drawn by, if it is a library shape of draw.io's that was drawn as one of DiaCraft's masters and still is (S-R52): it keeps its draw.io name in
@@ -620,10 +478,15 @@ fn drawn_as_master(reader: &Reader<'_>, sheet: &SheetRef, shape: &Shape) -> Opti
     if shape.sheet.sections.iter().any(|s| s.name.as_str() == "Geometry" && edits_outline(s)) || !parts_are_the_masters(shape) {
         return None;
     }
-    let master = shape.master.and_then(|id| reader.doc().master(id));
-    let id = master.and_then(|m| m.raw.get("BaseID")).and_then(crate::stencil::builtin_master_id)?;
+    let (_, spec) = crate::stencil::known_master(reader.doc().master(shape.master?)?)?;
     let icon = icon.as_ref().map(|(_, value)| value.as_str());
-    library::rows_of(&name, icon).find(|row| row.kind == library::Kind::Master && row.target == id)
+    let mut fitting = library::rows_of(&name, icon).filter(|row| row.kind == library::Kind::Master && row.target == spec.id);
+    let (first, second) = (fitting.next()?, fitting.next());
+    let Some(second) = second else { return Some(first) };
+    // Of the rows that draw the same master, the one that the file's words chose.
+    let kept = user_text(reader, sheet, library::VALUES_ROW);
+    let chosen = kept.and_then(|kept| [first, second].into_iter().chain(fitting).find(|row| row.is_met_by(&kept)));
+    Some(chosen.unwrap_or(first))
 }
 
 /// Whether the shape is a line that is written as the box of the library shape it is drawn as (the notched and the striped arrow): it is still that master's
@@ -663,47 +526,9 @@ fn parts_are_the_masters(shape: &Shape) -> bool {
     true
 }
 
-/// Whether the shape is a library shape of draw.io's that a `figure` row drew and still is (S-R52): it has no master (a Replace Shape gives it one), and `named`, the keys of
-/// the one outline it shows, name the figure the key table gives its draw.io name.
-fn drawn_as_figure(shape: &Shape, name: &str, icon: Option<&str>, named: Option<&[(&'static str, String)]>) -> bool {
-    let Some(row) = library::find(name, icon).filter(|row| row.kind == library::Kind::Figure) else { return false };
-    shape.master.is_none() && named.is_some_and(|keys| keys.iter().any(|(key, _)| *key == row.target))
-}
-
 /// Whether a `Geometry` section of a shape's own sheet is an edit of its outline: it is taken out, or holds a cell of its own (a formula or a value, not the master's formula inherited
 /// with the value it works out to on the shape, which every instance holds once its cells are worked out), or a row taken out.
 fn edits_outline(section: &diacraft_doc::Section) -> bool {
     let own = |cell: &diacraft_doc::Cell| cell.origin() == diacraft_doc::Origin::Local;
     section.del || section.cells.values().any(own) || section.rows.iter().any(|row| row.del || row.cells.values().any(own))
-}
-
-/// Whether the shape keeps the name of a draw.io library shape (`User.drawio_shape`): it was read from one, a stand-in or a master's instance, and a save writes it back under that name.
-pub(in crate::draw::copy::diagram_copy) fn keeps_library_name(reader: &Reader<'_>, sheet: &SheetRef) -> bool {
-    user_text(reader, sheet, "drawio_shape").is_some()
-}
-
-/// The text of the `User` row `name` of a shape, if it holds one.
-pub(in crate::draw::copy::diagram_copy) fn user_text(reader: &Reader<'_>, sheet: &SheetRef, name: &str) -> Option<String> {
-    let addr = CellAddr::in_row("User", None, RowKey::name(name), "Value");
-    let found = reader.resolver().resolve(sheet, &addr)?;
-    reader.worked().text_of(sheet, &addr, &found).filter(|t| !t.is_empty())
-}
-
-/// The draw.io shape name a stand-in keeps (M-KEEP), and its icon key and value.
-fn stand_in(reader: &Reader<'_>, sheet: &SheetRef) -> Option<(String, Option<(&'static str, String)>)> {
-    let user = |name: &str| user_text(reader, sheet, name);
-    let name = user("drawio_shape")?;
-    let icon = user("drawio_icon").map(|value| {
-        let key = match user("drawio_icon_key").as_deref() {
-            Some("resIcon") => "resIcon",
-            Some("prIcon") => "prIcon",
-            Some("grIcon") => "grIcon",
-            // A drawing read before the reader kept the key: by the shape's name.
-            _ if name.ends_with("productIcon") => "prIcon",
-            _ if name.contains(".group") => "grIcon",
-            _ => "resIcon",
-        };
-        (key, value)
-    });
-    Some((name, icon))
 }

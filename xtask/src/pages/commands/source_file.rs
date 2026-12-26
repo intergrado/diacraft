@@ -5,7 +5,7 @@
 pub(super) struct SourceFile {
     /// The path from the root of the repository, with `/`.
     pub(super) rel: String,
-    /// The module of the engine's commands the file belongs to; empty for the window's table.
+    /// The module of the engine's commands the file belongs to.
     pub(super) module: String,
     pub(super) text: String,
 }

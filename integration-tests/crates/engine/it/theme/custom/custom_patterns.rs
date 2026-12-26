@@ -4,7 +4,9 @@
 //!
 //! The pattern masters are the tests' own (`stencil::synthetic::patterns`): no shipped stencil is used.
 
-use diacraft_doc::{Document, FormulaSlot};
+use std::sync::Arc;
+
+use diacraft_doc::{Cell, CellName, Document, FormulaSlot, Value as CellValue};
 use diacraft_engine::Session;
 use diacraft_engine::stencil::synthetic::patterns::{self, BADGE, BRICKS, DASHES, NAMES, PLAIN, SCALED, STENCIL, STRETCH, ZIGZAG};
 use serde_json::{Value, json};
@@ -249,4 +251,25 @@ fn a_use_with_no_such_master_keeps_its_formula_on_every_save() {
         assert_eq!(formula.as_deref(), Some("USE(\"Gx1\")"), "{name}");
         assert_eq!(value.as_deref(), Some("254"), "{name}: USE always gives 254");
     }
+}
+
+#[test]
+fn a_pattern_named_in_other_letters_is_shown_as_the_master_it_is() {
+    let _installed = patterns::install();
+    let mut s = session();
+    let shape = drop_at(&mut s, PLAIN, 3.0, 3.0);
+    run(&mut s, "shape.format", json!({ "ids": [shape], "fill_pattern_master": BRICKS }));
+    // What another program writes: the same name in other letters.
+    s.edit("Test setup", |d| {
+        let page = Arc::make_mut(d.pages.get_mut(0).unwrap());
+        let at = page.shapes.iter().position(|s| s.id == shape).unwrap();
+        let found = Arc::make_mut(page.shapes.get_mut(at).unwrap());
+        let sheet = Arc::make_mut(&mut found.sheet);
+        let cell = Cell::with_formula("USE(\"PATTERN BRICKS\")", Some(CellValue::from_text("254")));
+        sheet.cells.insert(CellName::new("FillPattern"), cell);
+        Ok(())
+    })
+    .unwrap();
+    let look = run(&mut s, "shape.formatting", json!({ "ids": [shape] }))["shapes"][0].clone();
+    assert_eq!(look["fill_pattern_master"], "Pattern Bricks", "{look}");
 }

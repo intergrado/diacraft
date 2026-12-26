@@ -8,19 +8,23 @@ mod boxed;
 mod kept_answers;
 mod page;
 mod reading;
+mod said;
+
+pub(crate) use said::said_of_import;
 
 use boxed::Boxed;
 use kept_answers::KeptAnswers;
 use page::Page;
 use reading::{Reading, Then};
+use said::imported_words;
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use egui::{
-    ComboBox, Context, CornerRadius, Id, Key, Modifiers, Rect, RichText, ScrollArea, Sense, Stroke, StrokeKind, TextEdit, Ui, Vec2, pos2, vec2,
-};
+use egui::{ComboBox, Context, CornerRadius, Id, Rect, RichText, ScrollArea, Sense, Stroke, StrokeKind, TextEdit, Ui, Vec2, pos2, vec2};
 use serde_json::{Map, Value, json};
+
+use diacraft_i18n::{filled, n_, text, tl};
 
 use crate::app::DiacraftApp;
 use crate::features::data::file::{self as data_file, FileKind, PathBox, Preview, Seen, Wanted};
@@ -43,24 +47,24 @@ const SHOWN_CHARS: usize = 40;
 /// The sources of the first page, in the reference's order with the text file after the workbook: the word the controls are named by, the label, and the kind of file DiaCraft reads for it. The
 /// sources DiaCraft does not read are greyed.
 const SOURCES: [(&str, &str, Option<FileKind>); 7] = [
-    ("excel", "Excel workbook", Some(FileKind::Workbook)),
-    ("csv", "Text file (CSV)", Some(FileKind::Text)),
-    ("access", "Access database", None),
-    ("sharepoint", "SharePoint Foundation list", None),
-    ("sqlserver", "SQL Server database", None),
-    ("odbc", "Other OLEDB or ODBC data source", None),
-    ("previous", "Previously created connection", None),
+    ("excel", n_!("Excel workbook"), Some(FileKind::Workbook)),
+    ("csv", n_!("Text file (CSV)"), Some(FileKind::Text)),
+    ("access", n_!("Access database"), None),
+    ("sharepoint", n_!("SharePoint Foundation list"), None),
+    ("sqlserver", n_!("SQL Server database"), None),
+    ("odbc", n_!("Other OLEDB or ODBC data source"), None),
+    ("previous", n_!("Previously created connection"), None),
 ];
 
 /// The tip of a source that is greyed.
-const NOT_READ: &str = "Not available in DiaCraft";
+const NOT_READ: &str = n_!("Not available in DiaCraft");
 
 /// The radio buttons of the delimiter: its value, the word its control is named by and its label.
 const DELIMITERS: [(Delimiter, &str, &str); 4] = [
-    (Delimiter::Comma, "comma", "Comma"),
-    (Delimiter::Semicolon, "semicolon", "Semicolon"),
-    (Delimiter::Tab, "tab", "Tab"),
-    (Delimiter::Other, "other", "Other"),
+    (Delimiter::Comma, "comma", n_!("Comma")),
+    (Delimiter::Semicolon, "semicolon", n_!("Semicolon")),
+    (Delimiter::Tab, "tab", n_!("Tab")),
+    (Delimiter::Other, "other", n_!("Other")),
 ];
 
 /// The encodings a text file is read in: what `data.import` takes and what the list says.
@@ -305,7 +309,7 @@ impl Selector {
                 let names: Vec<&String> =
                     columns.iter().filter(|i| !self.picks.skipped_columns.contains(*i)).filter_map(|&i| self.headings().get(i)).collect();
                 if names.is_empty() {
-                    return Err("Choose at least one column that tells the rows apart, or use the order of the rows.".to_owned());
+                    return Err(tl!("Choose at least one column that tells the rows apart, or use the order of the rows.").to_owned());
                 }
                 p.insert("key".to_owned(), json!(names));
             }
@@ -373,7 +377,7 @@ impl Selector {
                     self.message = None;
                 }
                 None => {
-                    self.message = Some("Keep at least one column.".to_owned());
+                    self.message = Some(tl!("Keep at least one column.").to_owned());
                     self.boxed = Some(Boxed::Columns(ticked));
                 }
             },
@@ -383,7 +387,7 @@ impl Selector {
                     self.message = None;
                 }
                 None => {
-                    self.message = Some("Keep at least one row.".to_owned());
+                    self.message = Some(tl!("Keep at least one row.").to_owned());
                     self.boxed = Some(Boxed::Rows { ticked, listed });
                 }
             },
@@ -497,16 +501,13 @@ impl Selector {
     }
 
     /// Escape closes the box, else the dialog. Enter is the box's OK, else Next, else Finish. A list that is open takes the keys itself.
-    fn keys(&self, ctx: &Context) -> Vec<Act> {
+    fn keys(&self, ctx: &Context, list_was_open: bool) -> Vec<Act> {
         let mut acts = Vec::new();
-        if egui::Popup::is_any_open(ctx) {
-            return acts;
-        }
         let in_box = self.boxed.is_some();
-        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        if crate::window::widgets::take_escape(ctx, list_was_open) {
             acts.push(if in_box { Act::BoxCancel } else { Act::Cancel });
         }
-        if crate::window::widgets::take_default_enter(ctx) {
+        if crate::window::widgets::take_default_enter(ctx, list_was_open) {
             if in_box {
                 if !self.reading() {
                     acts.push(Act::BoxOk);
@@ -524,8 +525,8 @@ impl Selector {
 
     fn draw(&mut self, ui: &mut Ui, view: &View<'_>, seen: &mut Seen, acts: &mut Vec<Act>) {
         let t = view.t;
-        let title = self.boxed.as_ref().map_or("Data Selector", Boxed::title);
-        ui.label(RichText::new(title).font(theme::font(size::TAB + 1.0)).color(t.text));
+        let title = self.boxed.as_ref().map_or(n_!("Data Selector"), Boxed::title);
+        ui.label(RichText::new(text(title)).font(theme::font(size::TAB + 1.0)).color(t.text));
         ui.add_space(6.0);
         if let Some(boxed) = &mut self.boxed {
             let table = self.preview.as_deref();
@@ -551,36 +552,36 @@ impl Selector {
             // The dialog's help button and F1 open the topic's section on the dialog.
             crate::window::widgets::dialog_help(ui, "data_selector", None);
             if self.boxed.is_some() {
-                if button(ui, seen, "OK", "data.box.ok", !self.reading()) {
+                if button(ui, seen, tl!("OK"), "data.box.ok", !self.reading()) {
                     acts.push(Act::BoxOk);
                 }
-                if button(ui, seen, "Cancel", "data.box.cancel", true) {
+                if button(ui, seen, tl!("Cancel"), "data.box.cancel", true) {
                     acts.push(Act::BoxCancel);
                 }
                 return;
             }
-            if button(ui, seen, "Cancel", "data.selector.cancel", true) {
+            if button(ui, seen, tl!("Cancel"), "data.selector.cancel", true) {
                 acts.push(Act::Cancel);
             }
-            if button(ui, seen, "< Back", "data.selector.back", self.page.back().is_some() && !self.finishing()) {
+            if button(ui, seen, tl!("< Back"), "data.selector.back", self.page.back().is_some() && !self.finishing()) {
                 acts.push(Act::Back);
             }
-            if button(ui, seen, "Next >", "data.selector.next", self.next_enabled()) {
+            if button(ui, seen, tl!("Next >"), "data.selector.next", self.next_enabled()) {
                 acts.push(Act::Next);
             }
-            if button(ui, seen, "Finish", "data.selector.finish", self.finish_enabled()) {
+            if button(ui, seen, tl!("Finish"), "data.selector.finish", self.finish_enabled()) {
                 acts.push(Act::Finish);
             }
         });
     }
 
     fn source_page(&self, ui: &mut Ui, view: &View<'_>, seen: &mut Seen, acts: &mut Vec<Act>) {
-        heading(ui, view.t, "What data do you want to use?");
+        heading(ui, view.t, tl!("What data do you want to use?"));
         for (word, label, kind) in SOURCES {
             let enabled = kind.is_some();
             let radio = ui
-                .add_enabled(enabled, egui::RadioButton::new(kind == Some(self.kind), RichText::new(label).font(theme::font(size::LABEL))))
-                .disabled_screen_tip(NOT_READ);
+                .add_enabled(enabled, egui::RadioButton::new(kind == Some(self.kind), RichText::new(text(label)).font(theme::font(size::LABEL))))
+                .disabled_screen_tip(text(NOT_READ));
             seen.push((format!("data.selector.source.{word}"), radio.rect, enabled));
             if radio.clicked()
                 && let Some(kind) = kind
@@ -592,13 +593,17 @@ impl Selector {
 
     fn file_page(&mut self, ui: &mut Ui, view: &View<'_>, seen: &mut Seen, acts: &mut Vec<Act>) {
         let (question, finish) = match (self.kind, self.changing) {
-            (FileKind::Workbook, false) => ("What workbook do you want to import?", "Finish imports the first worksheet. Next lets you choose."),
-            (FileKind::Text, false) => ("What text file do you want to import?", "Finish imports the file as it is read. Next lets you choose."),
+            (FileKind::Workbook, false) => {
+                (tl!("What workbook do you want to import?"), tl!("Finish imports the first worksheet. Next lets you choose."))
+            }
+            (FileKind::Text, false) => {
+                (tl!("What text file do you want to import?"), tl!("Finish imports the file as it is read. Next lets you choose."))
+            }
             (FileKind::Workbook, true) => {
-                ("What workbook should the data set be read from?", "Finish takes the first worksheet. Next lets you choose.")
+                (tl!("What workbook should the data set be read from?"), tl!("Finish takes the first worksheet. Next lets you choose."))
             }
             (FileKind::Text, true) => {
-                ("What text file should the data set be read from?", "Finish takes the file as it is read. Next lets you choose.")
+                (tl!("What text file should the data set be read from?"), tl!("Finish takes the file as it is read. Next lets you choose."))
             }
         };
         let asked = self.file.show(ui, view.t, question, "data.selector", view.recent, seen);
@@ -620,7 +625,7 @@ impl Selector {
     }
 
     fn sheet_page(&self, ui: &mut Ui, view: &View<'_>, seen: &mut Seen, acts: &mut Vec<Act>) {
-        heading(ui, view.t, "What worksheet or range do you want to use?");
+        heading(ui, view.t, tl!("What worksheet or range do you want to use?"));
         let Some(preview) = &self.preview else { return };
         // The table read, unless another was chosen that is still being read.
         let picked = self.options.selection.as_deref();
@@ -641,10 +646,10 @@ impl Selector {
             }
         });
         if let Some(range) = selection.filter(|_| !preview.choices.iter().any(chosen)) {
-            ui.label(RichText::new(format!("Range: {range}")).font(theme::font(size::LABEL)).color(view.t.text));
+            ui.label(RichText::new(tl!("Range: {range}").replace("{range}", range)).font(theme::font(size::LABEL)).color(view.t.text));
         }
         ui.add_space(4.0);
-        if button(ui, seen, "Select Custom Range...", "data.selector.customRange", !preview.choices.is_empty() && !self.reading_again()) {
+        if button(ui, seen, tl!("Select Custom Range..."), "data.selector.customRange", !preview.choices.is_empty() && !self.reading_again()) {
             acts.push(Act::CustomRange);
         }
         ui.add_space(4.0);
@@ -653,7 +658,7 @@ impl Selector {
 
     fn headings_box(&self, ui: &mut Ui, seen: &mut Seen, acts: &mut Vec<Act>) {
         let mut on = !self.options.no_headings;
-        let box_ = ui.checkbox(&mut on, RichText::new("First row of data contains column headings").font(theme::font(size::LABEL)));
+        let box_ = ui.checkbox(&mut on, RichText::new(tl!("First row of data contains column headings")).font(theme::font(size::LABEL)));
         seen.push(("data.selector.headers".to_owned(), box_.rect, true));
         if box_.changed() {
             acts.push(Act::ToggleHeadings);
@@ -675,12 +680,12 @@ impl Selector {
     }
 
     fn text_page(&mut self, ui: &mut Ui, view: &View<'_>, seen: &mut Seen, acts: &mut Vec<Act>) {
-        heading(ui, view.t, "How is the text file laid out?");
+        heading(ui, view.t, tl!("How is the text file laid out?"));
         let shown = self.delimiter_shown();
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("Delimiter:").font(theme::font(size::LABEL)).color(view.t.text));
+            ui.label(RichText::new(tl!("Delimiter:")).font(theme::font(size::LABEL)).color(view.t.text));
             for (delimiter, word, label) in DELIMITERS {
-                let radio = ui.radio(shown == delimiter, RichText::new(label).font(theme::font(size::LABEL)));
+                let radio = ui.radio(shown == delimiter, RichText::new(text(label)).font(theme::font(size::LABEL)));
                 seen.push((format!("data.selector.delimiter.{word}"), radio.rect, true));
                 if radio.clicked() && shown != delimiter {
                     acts.push(Act::Delimiter(delimiter));
@@ -690,7 +695,7 @@ impl Selector {
                 shown == Delimiter::Other,
                 TextEdit::singleline(&mut self.options.other).desired_width(24.0).char_limit(1).font(theme::font(size::LABEL)),
             );
-            crate::window::widgets::name_text_box(&typed, shown == Delimiter::Other, "Other delimiter");
+            crate::window::widgets::name_text_box(&typed, shown == Delimiter::Other, tl!("Other delimiter"));
             seen.push(("data.selector.otherDelimiter".to_owned(), typed.rect, shown == Delimiter::Other));
             if typed.changed() {
                 acts.push(Act::OtherTyped);
@@ -709,7 +714,7 @@ impl Selector {
         let read = self.options.encoding.or(preview.encoding.as_deref()).unwrap_or_default();
         ui.horizontal_wrapped(|ui| {
             let label = preview.encoding_label.as_deref().unwrap_or("UTF-8");
-            ui.label(RichText::new(format!("Encoding: {label}")).font(theme::font(size::LABEL)).color(view.t.text));
+            ui.label(RichText::new(tl!("Encoding: {label}").replace("{label}", label)).font(theme::font(size::LABEL)).color(view.t.text));
             let list = ComboBox::from_id_salt("data_encoding").width(130.0).selected_text(
                 RichText::new(ENCODINGS.iter().find(|(word, _)| *word == read).map_or("UTF-8", |&(_, name)| name)).font(theme::font(size::LABEL)),
             );
@@ -720,34 +725,34 @@ impl Selector {
                     }
                 }
             });
-            shown.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Encoding"));
+            shown.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!("Encoding")));
             seen.push(("data.selector.encoding".to_owned(), shown.response.rect, true));
         });
     }
 
     fn choose_page(&self, ui: &mut Ui, view: &View<'_>, seen: &mut Seen, acts: &mut Vec<Act>) {
-        heading(ui, view.t, "Which columns and rows do you want to import?");
+        heading(ui, view.t, tl!("Which columns and rows do you want to import?"));
         let Some(preview) = &self.preview else { return };
         let (columns, rows) = (preview.headings.len(), preview.row_count);
         let (columns_kept, rows_kept) =
             (columns.saturating_sub(self.picks.skipped_columns.len()), rows.saturating_sub(self.picks.skipped_rows.len()));
-        let words = format!("{columns_kept} of {columns} columns and {rows_kept} of {rows} rows are imported.");
+        let words = imported_words(columns_kept, columns, rows_kept, rows);
         ui.label(RichText::new(words).font(theme::font(size::LABEL)).color(view.t.text));
         ui.add_space(6.0);
-        if button(ui, seen, "Select Columns...", "data.selector.selectColumns", true) {
+        if button(ui, seen, tl!("Select Columns..."), "data.selector.selectColumns", true) {
             acts.push(Act::SelectColumns);
         }
         ui.add_space(4.0);
-        if button(ui, seen, "Select Rows...", "data.selector.selectRows", true) {
+        if button(ui, seen, tl!("Select Rows..."), "data.selector.selectRows", true) {
             acts.push(Act::SelectRows);
         }
     }
 
     fn key_page(&self, ui: &mut Ui, view: &View<'_>, seen: &mut Seen, acts: &mut Vec<Act>) {
-        heading(ui, view.t, "Configure Refresh Unique Identifier");
+        heading(ui, view.t, tl!("Configure Refresh Unique Identifier"));
         let key = self.key_now();
         let by_columns = matches!(key, KeyPick::Columns(_));
-        let words = "Rows in my data are uniquely identified by the value(s) in the following column(s)";
+        let words = tl!("Rows in my data are uniquely identified by the value(s) in the following column(s)");
         let radio = ui.radio(by_columns, RichText::new(words).font(theme::font(size::LABEL)));
         seen.push(("data.selector.keyColumns".to_owned(), radio.rect, true));
         if radio.clicked() && !by_columns {
@@ -761,7 +766,7 @@ impl Selector {
             for (n, &column) in kept.iter().enumerate() {
                 let mut on = matches!(&key, KeyPick::Columns(columns) if columns.contains(&column));
                 let name = headings.get(column).map_or("", String::as_str);
-                let words = if suggested.contains(&column) { format!("{} (Recommended)", cut(name)) } else { cut(name) };
+                let words = if suggested.contains(&column) { tl!("{name} (Recommended)").replace("{name}", &cut(name)) } else { cut(name) };
                 let box_ = ui.add_enabled(by_columns, egui::Checkbox::new(&mut on, RichText::new(words).font(theme::font(size::LABEL))));
                 seen.push((format!("data.selector.key.{n}"), box_.rect, by_columns));
                 if box_.changed() {
@@ -769,7 +774,7 @@ impl Selector {
                 }
             }
         });
-        let words = "Rows in my data do not have a unique identifier. Use the order of the rows to identify changes";
+        let words = tl!("Rows in my data do not have a unique identifier. Use the order of the rows to identify changes");
         let radio = ui.radio(!by_columns, RichText::new(words).font(theme::font(size::LABEL)));
         seen.push(("data.selector.keyOrder".to_owned(), radio.rect, true));
         if radio.clicked() && by_columns {
@@ -841,12 +846,12 @@ impl DiacraftApp {
             return;
         }
         let recent = self.ui.data.recent.offered(selector.wanted());
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 60.0).clamp(300.0, 500.0);
         let list_h = (screen.height() - 340.0).clamp(80.0, 220.0);
         let mut seen: Seen = Vec::new();
         let mut acts = Vec::new();
-        let modal = egui::Modal::new(Id::unique("data_selector_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("data_selector_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
             selector.draw(ui, &View { t: &t, recent: &recent, list_h }, &mut seen, &mut acts);
         });
@@ -855,7 +860,7 @@ impl DiacraftApp {
         for (name, rect, enabled) in seen {
             self.note(name, rect, enabled);
         }
-        acts.extend(selector.keys(ctx));
+        acts.extend(selector.keys(ctx, self.ui.menu_was_open));
         for act in acts {
             if selector.act(self, ctx, act) {
                 return;
@@ -940,10 +945,10 @@ fn columns_box(ui: &mut Ui, view: &View<'_>, ticked: &mut [bool], table: Option<
 /// Select Rows: a check list of the rows, drawn only where it is seen.
 fn rows_box(ui: &mut Ui, view: &View<'_>, ticked: &mut [bool], listed: &[String], seen: &mut Seen, acts: &mut Vec<Act>) {
     ui.horizontal(|ui| {
-        if button(ui, seen, "Select All", "data.rows.selectAll", true) {
+        if button(ui, seen, tl!("Select All"), "data.rows.selectAll", true) {
             acts.push(Act::TickAll(true));
         }
-        if button(ui, seen, "Clear All", "data.rows.clearAll", true) {
+        if button(ui, seen, tl!("Clear All"), "data.rows.clearAll", true) {
             acts.push(Act::TickAll(false));
         }
     });
@@ -962,7 +967,8 @@ fn rows_box(ui: &mut Ui, view: &View<'_>, ticked: &mut [bool], listed: &[String]
         },
     );
     if count < ticked.len() {
-        let words = format!("The list shows the first {count} of {} rows. The others are imported.", ticked.len());
+        let listed = [("count", &*count.to_string()), ("total", &ticked.len().to_string())];
+        let words = filled(tl!("The list shows the first {count} of {total} rows. The others are imported."), &listed);
         ui.label(RichText::new(words).font(theme::font(size::LABEL)).color(view.t.text_dim));
     }
 }
@@ -970,7 +976,7 @@ fn rows_box(ui: &mut Ui, view: &View<'_>, ticked: &mut [bool], listed: &[String]
 /// Select Custom Range: the range field over a read-only grid of the sheet, where dragging over cells fills the field.
 fn range_box(ui: &mut Ui, view: &View<'_>, range: &mut RangeBox, seen: &mut Seen) {
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Range").font(theme::font(size::LABEL)).color(view.t.text));
+        ui.label(RichText::new(tl!("Range")).font(theme::font(size::LABEL)).color(view.t.text));
         let field = ui.add(
             TextEdit::singleline(&mut range.text)
                 .hint_text("A1:D20")
@@ -978,14 +984,13 @@ fn range_box(ui: &mut Ui, view: &View<'_>, range: &mut RangeBox, seen: &mut Seen
                 .font(theme::font(size::LABEL))
                 .char_limit(512),
         );
-        crate::window::widgets::name_text_box(&field, true, "Range");
+        crate::window::widgets::name_text_box(&field, true, tl!("Range"));
         seen.push(("data.range.field".to_owned(), field.rect, true));
     });
     ui.add_space(4.0);
     range_grid(ui, view, range, seen);
-    ui.label(
-        RichText::new(format!("Drag over the cells of {}, headings included.", range.sheet)).font(theme::font(size::LABEL)).color(view.t.text_dim),
-    );
+    let words = tl!("Drag over the cells of {sheet}, headings included.").replace("{sheet}", &range.sheet);
+    ui.label(RichText::new(words).font(theme::font(size::LABEL)).color(view.t.text_dim));
 }
 
 /// The cell of the grid at `at`, as (row, column) from 0, the grid's first cell being under and beside the headers at `origin`.
@@ -1107,18 +1112,6 @@ fn quoted(sheet: &str) -> String {
 fn range_text(sheet: &str, a: (usize, usize), b: (usize, usize)) -> String {
     let corner = |row: usize, column: usize| format!("{}{}", letters(column), row.saturating_add(1));
     format!("{}!{}:{}", quoted(sheet), corner(a.0.min(b.0), a.1.min(b.1)), corner(a.0.max(b.0), a.1.max(b.1)))
-}
-
-/// What the status bar says after an import: how many rows came, and the notes of the engine.
-pub(crate) fn said_of_import(answer: &Value, path: &str) -> String {
-    let rows = answer["sets"][0]["rows"].as_u64().unwrap_or(0);
-    let mut said = format!("Imported {rows} {} from {}.", if rows == 1 { "row" } else { "rows" }, data_file::name_of(path));
-    for note in answer["notes"].as_array().into_iter().flatten().filter_map(Value::as_str) {
-        said.push(' ');
-        said.push_str(note);
-        said.push('.');
-    }
-    said
 }
 
 #[cfg(test)]

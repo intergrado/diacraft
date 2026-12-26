@@ -3,8 +3,8 @@
 //! The face is built in code (`quill`: every letter 0.6 of an em wide), so the width of a line is known to the thousandth and no machine
 //! font enters. At 0.2 inch a line of `AAAA` is 0.48 inch wide and its line box, at `SpLine` -1.2, is 0.24 inch tall.
 
-use diacraft_doc::RowKey;
-use diacraft_render::Renderer;
+use diacraft_doc::{Owner, RowKey, ShapeRef};
+use diacraft_render::{Renderer, with_text_measurer};
 use diacraft_testkit::build::ShapeBuilder;
 
 use crate::support::*;
@@ -182,4 +182,22 @@ fn a_margin_is_on_paper_and_a_block_is_in_drawing_units_on_a_scaled_page() {
     for (x, y) in [(1.74, 1.5), (2.26, 1.5), (2.0, 1.36), (2.0, 1.64)] {
         assert!(pic.is_white(x, y), "({x}, {y}): {:?}", pic.at(x, y));
     }
+}
+
+/// A command that fits words to their blocks asks whether a line ends inside a word. One cut at a soft hyphen does only where the hyphen had no room and is not drawn.
+#[test]
+fn a_word_cut_at_a_soft_hyphen_is_broken_only_without_its_mark() {
+    let mut db = diacraft_fonts::FontDb::bundled();
+    db.add_font_data(diacraft_fonts::synth::SynthFont::new("quill").ascii(600).build());
+    // A letter is 0.12 inch wide, so the four before the soft hyphen are 0.48 and the hyphen ends at 0.6.
+    let fit = |text: &str, width: &str| {
+        let shape = labelled(1, text, "0").cell("TxtWidth", width).cell("LeftMargin", "0").cell("RightMargin", "0");
+        let doc = one_page(vec![shape]);
+        let fit = with_text_measurer(&doc, &db, |measurer| measurer.fit(&ShapeRef::top(Owner::Page(1), 0), &[], 1.0)).expect("the shape shows text");
+        (fit.overflow, fit.broken_word)
+    };
+    assert_eq!(fit("aaaa\u{AD}bb", "0.65"), (false, false), "the hyphen is drawn");
+    assert_eq!(fit("aaaa\u{AD}bb", "0.5"), (false, true), "the letters alone fit");
+    assert_eq!(fit("aaaabb", "0.5"), (false, true), "as a word with no soft hyphen");
+    assert_eq!(fit("aaaa\u{AD} bb", "0.5"), (false, false), "the line ends at the space");
 }

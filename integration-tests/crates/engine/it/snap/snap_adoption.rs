@@ -2163,12 +2163,12 @@ fn measure_what_the_page_budget_pays_for() {
 // ---------------------------------------------------------------------------------------------------------------- row 10, a dropped master lands by its own connection points
 
 #[test]
-fn a_dropped_master_lands_with_its_own_connection_point_on_another_shapes_and_not_by_its_box() {
-    // V16 with the stock masters: the Database (25 by 15 mm) has a connection point 0.075 of its width outside its right side, at half its height: not one of the box's
-    // nine places. T is a stock rectangle at (5, 5) with a point at the middle of its left side; the master is dropped to the left of it with that point 0.03 inch short of T's and
-    // 0.02 inch above it, and its box's own right middle 0.104 inch short of T's point, out of the 0.0625 inch reach.
+fn a_dropped_master_lands_with_its_own_connection_point_on_another_shapes_handle_and_not_by_its_box() {
+    // V16 with the stock masters: the Database (1 by 0.75 inch on this US page) has a connection point 0.075 of its width outside its right side, at half its height: not one of the box's
+    // nine places. T is a stock rectangle at (5, 5) with a handle at the middle of its left side; the master is dropped to the left of it with that point 0.03 inch short of T's and
+    // 0.02 inch above it, and its box's own right middle 0.105 inch short of T's point, out of the 0.0625 inch reach.
     // The point is this far right of the pin.
-    let out = 0.575 * (25.0 / 25.4);
+    let out = 0.575;
     let mut doc = page_of(&[]);
     let t = drop_shape(&mut doc, 1, find_master("rectangle").unwrap(), 5.0, 5.0).unwrap();
     let t_left = connection_points(&doc, 1, t.id)
@@ -2179,22 +2179,20 @@ fn a_dropped_master_lands_with_its_own_connection_point_on_another_shapes_and_no
     run(
         &mut s,
         "snap.set",
-        json!({"snap_connection_points": true, "dynamic_grid": false, "alignment_box": false, "snap_geometry": false, "snap_vertices": false, "snap_handles": false, "intersections": false, "guides": false}),
+        json!({"snap_connection_points": true, "dynamic_grid": false, "alignment_box": false, "snap_geometry": false, "snap_vertices": false, "snap_handles": true, "intersections": false, "guides": false}),
     );
     let (cx, cy) = (t_left.x - 0.03 - out, t_left.y + 0.02);
     let r = run(&mut s, "shape.drop", json!({"master": "database", "page": 1, "x": cx, "y": cy, "snap": {"zoom": 96.0}}));
     let id = u32::try_from(r["id"].as_u64().unwrap()).unwrap();
     let right = connection_points(s.document().unwrap(), 1, id).into_iter().find(|p| p.index == 3).expect("the master's right point");
     assert!((right.x - t_left.x).abs() < 1e-9 && (right.y - t_left.y).abs() < 1e-9, "the point is on T's: {right:?} against {t_left:?} ({r})");
-    // The hit is a connection point, and the same drop with the option off stays where it was put: nothing else is in reach.
-    assert!(r["snap"]["hits"].as_array().is_some_and(|h| h.iter().any(|h| h["target"] == json!("connection_point"))), "{r}");
-    // Its place mark says whose point it met and which: T's left middle, the number of its row.
+    // The hit is a handle, and the same drop with the option off stays where it was put: nothing else is in reach, and T's connection point there pulls no shape.
+    assert!(r["snap"]["hits"].as_array().is_some_and(|h| h.iter().any(|h| h["target"] == json!("handle"))), "{r}");
+    // Its place mark says whose handle it met.
     assert!(
-        r["snap"]["marks"].as_array().is_some_and(|m| m.iter().any(|m| m["mark"] == json!("place")
-            && m["target"] == json!("connection_point")
-            && m["shape"] == json!(t.id)
-            && m["point"] == json!(t_left.index)
-            && m["hit"] == json!(true))),
+        r["snap"]["marks"].as_array().is_some_and(|m| m
+            .iter()
+            .any(|m| m["mark"] == json!("place") && m["target"] == json!("handle") && m["shape"] == json!(t.id) && m["hit"] == json!(true))),
         "{r}"
     );
     let mut plain = session_of({
@@ -2205,7 +2203,7 @@ fn a_dropped_master_lands_with_its_own_connection_point_on_another_shapes_and_no
     run(
         &mut plain,
         "snap.set",
-        json!({"snap_connection_points": false, "dynamic_grid": false, "alignment_box": false, "snap_geometry": false, "snap_vertices": false, "snap_handles": false, "intersections": false, "guides": false}),
+        json!({"snap_connection_points": true, "dynamic_grid": false, "alignment_box": false, "snap_geometry": false, "snap_vertices": false, "snap_handles": false, "intersections": false, "guides": false}),
     );
     let r = run(&mut plain, "shape.drop", json!({"master": "database", "page": 1, "x": cx, "y": cy, "snap": {"zoom": 96.0}}));
     let id = u32::try_from(r["id"].as_u64().unwrap()).unwrap();

@@ -3,6 +3,7 @@
 //! A formula writes `{c}` for the middle line (`Height*0.5`), and `{1x}`, `{1y}` for `Controls.Row_1.X` and `Controls.Row_1.Y` (2 to 11 alike). A 1-D arrow has no height on drop, so every distance
 //! across it is a handle's distance from the middle line.
 
+pub(super) use super::arrow_drawings::{CIRCULAR, FLEXIBLE, QUAD_BLOCK};
 use super::controls::Outline as Rows;
 use super::controls::Row::{A, L, M};
 
@@ -62,56 +63,6 @@ pub(super) static MODERN: [Rows; 1] = [filled(&[
     L("0", "{c}-({2y}-{c})*0.5"),
     L("0", "{c}+({2y}-{c})*0.5"),
 ])];
-
-/// Flexible Arrow: one gentle curve to the head; `User.ArrowType` 1 has a swallow tail (the drop's, Single Headed with Tail), 2 a square tail (without tail), 3 a head at each end.
-pub(super) static FLEXIBLE: [Rows; 3] = [
-    when(
-        true,
-        "User.ArrowType<>2",
-        &[
-            M("0", "{c}+({2y}-{c})"),
-            A("Width-{1x}", "{c}+({2y}-{c})", "Width*0.5", "{c}+({2y}-{c})*3"),
-            L("Width-{1x}", "{c}+({1y}-{c})"),
-            L("Width", "{c}"),
-            L("Width-{1x}", "{c}-({1y}-{c})"),
-            L("Width-{1x}", "{c}-({2y}-{c})"),
-            A("0", "{c}-({2y}-{c})", "Width*0.5", "{c}+({2y}-{c})"),
-            L("0", "{c}+({2y}-{c})"),
-        ],
-    ),
-    when(
-        true,
-        "User.ArrowType<>1",
-        &[
-            M("0", "{c}+({3y}-{c})"),
-            A("Width-{1x}", "{c}+({2y}-{c})", "Width*0.5", "{c}+({2y}-{c})*3"),
-            L("Width-{1x}", "{c}+({1y}-{c})"),
-            L("Width", "{c}"),
-            L("Width-{1x}", "{c}-({1y}-{c})"),
-            L("Width-{1x}", "{c}-({2y}-{c})"),
-            A("0", "{c}-({3y}-{c})", "Width*0.5", "{c}+({2y}-{c})"),
-            L("{3x}-{3x0}+{2x}", "{c}"),
-            L("0", "{c}+({3y}-{c})"),
-        ],
-    ),
-    when(
-        true,
-        "User.ArrowType<>3",
-        &[
-            M("0", "{c}"),
-            L("{1x}", "{c}+({1y}-{c})"),
-            L("{1x}", "{c}+({2y}-{c})"),
-            A("Width-{1x}", "{c}+({2y}-{c})", "Width*0.5", "{c}+({2y}-{c})*3"),
-            L("Width-{1x}", "{c}+({1y}-{c})"),
-            L("Width", "{c}"),
-            L("Width-{1x}", "{c}-({1y}-{c})"),
-            L("Width-{1x}", "{c}-({2y}-{c})"),
-            A("{1x}", "{c}-({2y}-{c})", "Width*0.5", "{c}+({2y}-{c})"),
-            L("{1x}", "{c}-({1y}-{c})"),
-            L("0", "{c}"),
-        ],
-    ),
-];
 
 /// Notched Arrow: a V cut into the tail. Handle 3 moves the notch.
 pub(super) static NOTCHED: [Rows; 1] = [filled(&[
@@ -237,82 +188,35 @@ pub(super) static BLOCK: [Rows; 1] = [filled(&[
     L("0", "Height*0.75"),
 ])];
 
-/// Quad Arrow: four arms from the middle, each with a head. Handle 1 a head's half width (x) and its base (y); handle 2 an arm's half width (x).
+/// Quad Arrow: four arms from the middle, each with a head, in one outline from the upper tip clockwise. Handle 1 a head's half width (x, from the middle) and its length (y, from
+/// the top); handle 2 an arm's half width (x). The heads at the sides have the same width and length.
 pub(super) static QUAD: [Rows; 1] = [filled(&[
-    M("{1x}", "{1y}"),
-    L("{2x}", "{1y}"),
-    L("{2x}", "Height-{2x}"),
-    L("Width-{1y}", "Height-{2x}"),
-    L("Width-{1y}", "Height-{1x}"),
+    M("Width*0.5", "Height"),
+    L("Width-{1x}", "{1y}"),
+    L("Width-{2x}", "{1y}"),
+    L("Width-{2x}", "{c}+Width*0.5-{2x}"),
+    L("Width-Height+{1y}", "{c}+Width*0.5-{2x}"),
+    L("Width-Height+{1y}", "{c}+Width*0.5-{1x}"),
     L("Width", "{c}"),
-    L("Width-{1y}", "{1x}"),
-    L("Width-{1y}", "{2x}"),
-    L("Width-{2x}", "{2x}"),
+    L("Width-Height+{1y}", "{c}-Width*0.5+{1x}"),
+    L("Width-Height+{1y}", "{c}-Width*0.5+{2x}"),
+    L("Width-{2x}", "{c}-Width*0.5+{2x}"),
     L("Width-{2x}", "Height-{1y}"),
     L("Width-{1x}", "Height-{1y}"),
     L("Width*0.5", "0"),
     L("{1x}", "Height-{1y}"),
     L("{2x}", "Height-{1y}"),
-    L("{2x}", "{2x}"),
-    L("{1y}", "{2x}"),
-    L("{1y}", "{1x}"),
+    L("{2x}", "{c}-Width*0.5+{2x}"),
+    L("Height-{1y}", "{c}-Width*0.5+{2x}"),
+    L("Height-{1y}", "{c}-Width*0.5+{1x}"),
     L("0", "{c}"),
-    L("{1y}", "Height-{1x}"),
-    L("{1y}", "Height-{2x}"),
-    L("{2x}", "Height-{2x}"),
+    L("Height-{1y}", "{c}+Width*0.5-{1x}"),
+    L("Height-{1y}", "{c}+Width*0.5-{2x}"),
+    L("{2x}", "{c}+Width*0.5-{2x}"),
     L("{2x}", "{1y}"),
     L("{1x}", "{1y}"),
     L("Width*0.5", "Height"),
-    L("Width-{1x}", "{1y}"),
-    L("Width-{2x}", "{1y}"),
-    L("Width-{2x}", "Height-{2x}"),
-    L("{1x}", "{1y}"),
 ])];
-
-/// Quad Arrow Block: a square in the middle and a block arrow on each side. Handle 1 the head's half width and base, 2 the arm's half width, 3 the square's half side.
-pub(super) static QUAD_BLOCK: [Rows; 5] = [
-    filled(&[M("{3x}", "{3y}"), L("Width-{3x}", "{3y}"), L("Width-{3x}", "Height-{3y}"), L("{3x}", "Height-{3y}"), L("{3x}", "{3y}")]),
-    filled(&[
-        M("{2x}", "{3y}"),
-        L("Width-{2x}", "{3y}"),
-        L("Width-{2x}", "Height-{1y}"),
-        L("Width-{1x}", "Height-{1y}"),
-        L("Width*0.5", "Height"),
-        L("{1x}", "Height-{1y}"),
-        L("{2x}", "Height-{1y}"),
-        L("{2x}", "{3y}"),
-    ]),
-    filled(&[
-        M("{2x}", "Height-{3y}"),
-        L("Width-{2x}", "Height-{3y}"),
-        L("Width-{2x}", "{1y}"),
-        L("Width-{1x}", "{1y}"),
-        L("Width*0.5", "0"),
-        L("{1x}", "{1y}"),
-        L("{2x}", "{1y}"),
-        L("{2x}", "Height-{3y}"),
-    ]),
-    filled(&[
-        M("Width-{3x}", "{2x}"),
-        L("Width-{1y}", "{2x}"),
-        L("Width-{1y}", "{1x}"),
-        L("Width", "{c}"),
-        L("Width-{1y}", "Height-{1x}"),
-        L("Width-{1y}", "Height-{2x}"),
-        L("Width-{3x}", "Height-{2x}"),
-        L("Width-{3x}", "{2x}"),
-    ]),
-    filled(&[
-        M("{3x}", "{2x}"),
-        L("{1y}", "{2x}"),
-        L("{1y}", "{1x}"),
-        L("0", "{c}"),
-        L("{1y}", "Height-{1x}"),
-        L("{1y}", "Height-{2x}"),
-        L("{3x}", "Height-{2x}"),
-        L("{3x}", "{2x}"),
-    ]),
-];
 
 /// Left-Right Arrow Block: a square in the middle with an arrow to the left and one to the right. Handle 1 the head's base and width, 2 the arm's half height, 3 the square's side.
 pub(super) static LEFT_RIGHT_BLOCK: [Rows; 1] = [filled(&[
@@ -463,21 +367,6 @@ pub(super) static CURVED_LEFT: [Rows; 2] = [
         A("Width", "Height*0.5", "Width*0.82", "Height*0.1"),
     ]),
 ];
-
-/// Circular Arrow: a band round a circle with a head at one end. Handle 1 where the head sits, 2 where the band starts, 3 its width.
-pub(super) static CIRCULAR: [Rows; 1] = [filled(&[
-    M("{2x}", "{2y}"),
-    A("Width*0.5", "Height", "Width*0.2", "Height*0.86"),
-    A("Width", "Height*0.5", "Width*0.86", "Height*0.86"),
-    A("{3x}+Width*0.05", "{1y}", "Width*0.96", "Height*0.34"),
-    L("Width*0.9", "Height*0.28"),
-    L("{1x}", "{1y}-Height*0.12"),
-    L("Width*0.62", "{1y}+Height*0.06"),
-    L("{3x}-Width*0.05", "{1y}"),
-    A("Width*0.5", "Height*0.8", "Width*0.74", "Height*0.74"),
-    A("{2x}+Width*0.2", "{2y}", "Width*0.28", "Height*0.72"),
-    L("{2x}", "{2y}"),
-])];
 
 /// A closed figure through `points`.
 const fn filled(points: &'static [super::controls::Row]) -> Rows {

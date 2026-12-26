@@ -3,8 +3,6 @@
 //! An angle is radians inside, and a number with no angle unit is radians in all but `RAD`. Nothing is snapped:
 //! the cosine of 90 degrees is the very small number a double gives.
 
-use std::f64::consts::PI;
-
 use diacraft_units::{Measure, Quantity, Unit};
 
 use crate::eval::calls::registry::{FnDef, Slots, eager};
@@ -135,7 +133,7 @@ fn deg(ev: &mut Evaluator<'_, '_>, site: &Site<'_>, slots: Slots<'_>) -> Value {
 fn rad(ev: &mut Evaluator<'_, '_>, site: &Site<'_>, slots: Slots<'_>) -> Value {
     match ev.arg_double(site, slots, 0) {
         Ok(q) if q.unit.measure() == Measure::Angle => Value::Number(Quantity::new(q.stored, Unit::Radian)),
-        Ok(q) => Value::Number(Quantity::new(q.stored * PI / 180.0, Unit::Radian)),
+        Ok(q) => Value::Number(Quantity::new(Unit::Degree.to_internal(q.stored), Unit::Radian)),
         Err(e) => e,
     }
 }

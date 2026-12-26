@@ -17,14 +17,17 @@ use crate::{BIN, TempDir, s, text};
 const SHELLS: [&str; 5] = ["bash", "zsh", "fish", "powershell", "elvish"];
 
 /// Every command of the program, and the options each takes (the options every command takes are in [`EVERY_COMMAND`]).
-const COMMANDS: [&str; 11] = ["mcp", "run", "commands", "oracle", "export", "report", "convert", "roundtrip", "compare", "completions", "man"];
+const COMMANDS: [&str; 13] =
+    ["mcp", "run", "commands", "oracle", "export", "stencil-sheet", "report", "simulate", "convert", "roundtrip", "compare", "completions", "man"];
 
 const OPTIONS: &[(&str, &[&str])] = &[
     ("mcp", &["--headless", "--connect", "--bundled-fonts"]),
     ("run", &["--cmd", "--params", "--commands", "--bundled-fonts"]),
     ("oracle", &["--json", "--source", "--aggregate", "--cap"]),
     ("export", &["--out", "--page", "--dpi", "--text", "--transparent", "--bundled-fonts"]),
+    ("stencil-sheet", &["--out", "--columns", "--tile", "--scale", "--units", "--no-names", "--transparent", "--bundled-fonts"]),
     ("report", &["--list", "--report", "--out", "--all-pages", "--page", "--separator"]),
+    ("simulate", &["--list", "--scenario", "--level", "--page", "--table", "--out"]),
     ("convert", &["--out", "--drop-macros", "--drop-objects", "--page", "--dpi", "--text", "--transparent", "--bundled-fonts"]),
     ("roundtrip", &["--out", "--move", "--via", "--edit", "--bundled-fonts"]),
     ("compare", &["--content"]),
@@ -37,6 +40,9 @@ const EVERY_COMMAND: [&str; 3] = ["--color", "--help", "--version"];
 /// The shells whose scripts carry the values an option takes and the command ids: clap_complete writes none of them into Elvish's, and PowerShell's gets them from a block added after.
 const SHELLS_WITH_VALUES: [&str; 4] = ["bash", "zsh", "fish", "powershell"];
 
+/// What ends each answer in what [`powershell_completes`] has PowerShell print.
+const ANSWERED: &str = "--- answered ---";
+
 /// Runs the program with `args` and `env` set, on a pipe, with the variables that decide the colour taken out of the environment first.
 fn run(args: &[&str], env: &[(&str, &str)]) -> Output {
     run_with(args, env, None)
@@ -46,7 +52,7 @@ fn run_with(args: &[&str], env: &[(&str, &str)], stdin: Option<&[u8]>) -> Output
     let mut command = Command::new(BIN);
     command.args(args).env_remove("RUST_LOG").stdout(Stdio::piped()).stderr(Stdio::piped());
     // A test never reads or writes the person's settings: `run` and `mcp` open them unless this is set.
-    command.env("DIACRAFT_NO_PREFS", "1");
+    command.env("DIACRAFT_NO_PREFS", "1").env("DIACRAFT_LANG", "en");
     for variable in ["NO_COLOR", "CLICOLOR", "CLICOLOR_FORCE", "TERM", "COLUMNS"] {
         command.env_remove(variable);
     }
@@ -356,42 +362,62 @@ fn bash_completes_files_by_their_types_and_always_the_folders() {
     assert_eq!(found, ["B.ODG", "a.vsdx", "notes.txt", "p.svg", "q.png", "steps.jsonl", "sub"], "{found:?}");
 }
 
-/// Asks PowerShell what it would complete after `line` with the script loaded; `None` when there is no PowerShell that starts here.
-fn powershell_completes(script_path: &Path, line: &str) -> Option<Vec<String>> {
+/// Asks PowerShell what it would complete after each of `lines` with the script loaded, all in one PowerShell, as starting one takes seconds; `None` when there is no PowerShell that
+/// starts here.
+fn powershell_completes(script_path: &Path, lines: &[&str]) -> Option<Vec<Vec<String>>> {
     let quote = |text: &str| text.replace('\'', "''");
-    let command = format!(
-        "$ErrorActionPreference = 'Stop'; . ([scriptblock]::Create((Get-Content -Raw -LiteralPath '{}'))); $r = [System.Management.Automation.CommandCompletion]::CompleteInput('{}', {}, $null); $r.CompletionMatches | ForEach-Object {{ $_.CompletionText }}",
-        quote(&script_path.display().to_string()),
-        quote(line),
-        line.len()
+    let mut command = format!(
+        "$ErrorActionPreference = 'Stop'; . ([scriptblock]::Create((Get-Content -Raw -LiteralPath '{}')))",
+        quote(&script_path.display().to_string())
     );
+    for line in lines {
+        command.push_str(&format!(
+            "; $r = [System.Management.Automation.CommandCompletion]::CompleteInput('{}', {}, $null); $r.CompletionMatches | ForEach-Object {{ $_.CompletionText }}; '{ANSWERED}'",
+            quote(line),
+            line.len()
+        ));
+    }
     let out = pwsh(&command)?;
     assert!(out.status.success(), "powershell: {}", text(&out.stderr));
-    let mut found: Vec<String> = text(&out.stdout).lines().map(|l| l.trim_end_matches('\r').to_owned()).filter(|l| !l.is_empty()).collect();
-    found.sort();
-    Some(found)
+    let (mut answers, mut found) = (Vec::new(), Vec::new());
+    for line in text(&out.stdout).lines().map(|l| l.trim_end_matches('\r')).filter(|l| !l.is_empty()) {
+        if line == ANSWERED {
+            found.sort();
+            answers.push(std::mem::take(&mut found));
+        } else {
+            found.push(line.to_owned());
+        }
+    }
+    assert_eq!(answers.len(), lines.len(), "an answer for each line: {}", text(&out.stdout));
+    Some(answers)
 }
 
 #[test]
 fn powershell_completes_the_commands_the_options_the_values_and_the_ids() {
     let kept = TempDir::new("completions-powershell");
     let path = kept.write("script.ps1", script("powershell").as_bytes());
-    let Some(all) = powershell_completes(&path, "diacraft-cli ") else { return };
+    // The lines whose whole answer is told here, and the answer.
+    let whole: [(&str, &[&str]); 9] = [
+        ("diacraft-cli export f.vsdx --text ", &["outlines", "text"]),
+        ("diacraft-cli export f.vsdx --text o", &["outlines"]),
+        ("diacraft-cli convert f.vsdx --color ", &["always", "auto", "never"]),
+        ("diacraft-cli roundtrip f.vsdx --via ", &["diacraft"]),
+        ("diacraft-cli roundtrip f.vsdx --edit r", &["retext"]),
+        ("diacraft-cli completions ", &["bash", "elvish", "fish", "powershell", "zsh"]),
+        ("diacraft-cli completions --program ", &["diacraft", "diacraft-cli"]),
+        ("diacraft-cli run --cmd file.n", &["file.new"]),
+        ("diacraft-cli man diacraft-cli-r", &["diacraft-cli-report", "diacraft-cli-roundtrip", "diacraft-cli-run"]),
+    ];
+    let lines: Vec<&str> = ["diacraft-cli ", "diacraft-cli export --"].into_iter().chain(whole.iter().map(|(line, _)| *line)).collect();
+    let Some(answers) = powershell_completes(&path, &lines) else { return };
+    let (all, export) = (&answers[0], &answers[1]);
     for command in COMMANDS {
         assert!(all.iter().any(|c| c == command), "`{command}` among {all:?}");
     }
-    let export = powershell_completes(&path, "diacraft-cli export --").unwrap();
     assert!(export.iter().any(|c| c == "--out") && export.iter().any(|c| c == "--dpi") && !export.iter().any(|c| c == "--cmd"), "{export:?}");
-    assert_eq!(powershell_completes(&path, "diacraft-cli export f.vsdx --text ").unwrap(), ["outlines", "text"]);
-    assert_eq!(powershell_completes(&path, "diacraft-cli export f.vsdx --text o").unwrap(), ["outlines"]);
-    assert_eq!(powershell_completes(&path, "diacraft-cli convert f.vsdx --color ").unwrap(), ["always", "auto", "never"]);
-    assert_eq!(powershell_completes(&path, "diacraft-cli roundtrip f.vsdx --via ").unwrap(), ["diacraft"]);
-    assert_eq!(powershell_completes(&path, "diacraft-cli roundtrip f.vsdx --edit r").unwrap(), ["retext"]);
-    assert_eq!(powershell_completes(&path, "diacraft-cli completions ").unwrap(), ["bash", "elvish", "fish", "powershell", "zsh"]);
-    assert_eq!(powershell_completes(&path, "diacraft-cli completions --program ").unwrap(), ["diacraft", "diacraft-cli"]);
-    assert_eq!(powershell_completes(&path, "diacraft-cli run --cmd file.n").unwrap(), ["file.new"]);
-    let pages = powershell_completes(&path, "diacraft-cli man diacraft-cli-r").unwrap();
-    assert_eq!(pages, ["diacraft-cli-report", "diacraft-cli-roundtrip", "diacraft-cli-run"]);
+    for ((line, wanted), answer) in whole.iter().zip(&answers[2..]) {
+        assert_eq!(answer, wanted, "{line}");
+    }
 }
 
 /// Asks fish what it would complete after `line`, in `dir`, with the script loaded; `None` when fish is not here.
@@ -432,14 +458,16 @@ fn fish_completes_the_commands_the_values_and_the_files_by_their_types() {
 #[test]
 fn zsh_and_the_other_scripts_hold_the_file_types_too() {
     // zsh is read for what it must hold, as no test here can ask it to complete: where a drawing is read its action lists the types (`_files -g PATTERN`, in which the case of a
-    // letter is any), and where a picture or a web page is written (`export`) the pictures, `.pptx`, the scenes, `.html` and `.htm`.
+    // letter is any), and where a picture or a web page is written (`export`) the pictures, `.pptx`, the scenes, the Mermaid flowcharts, `.html`, `.htm` and `.bpmn`.
     let zsh = script("zsh");
     assert!(zsh.contains("'*::file -- the drawing to read:_files -g \"*.([dD][iI][aA][cC][rR][aA][fF][tT]|"), "{zsh}");
     assert!(zsh.contains("[vV][sS][dD][xX]") && zsh.contains("[oO][dD][gG]"), "{zsh}");
-    assert!(zsh.contains("'--out=[where to write (replaced if it is there; never the drawing itself)]:PATH:_files -g \"*.([pP][nN][gG]|[sS][vV][gG]|[pP][dD][fF]|[pP][pP][tT][xX]|[eE][xX][cC][aA][lL][iI][dD][rR][aA][wW]|[eE][xX][cC][aA][lL][iI][dD][rR][aA][wW].[pP][nN][gG]|[eE][xX][cC][aA][lL][iI][dD][rR][aA][wW].[sS][vV][gG]|[hH][tT][mM][lL]|[hH][tT][mM])\"'"), "{zsh}");
+    assert!(zsh.contains("'--out=[where to write (replaced if it is there; never the drawing itself)]:PATH:_files -g \"*.([pP][nN][gG]|[sS][vV][gG]|[sS][vV][gG][zZ]|[pP][dD][fF]|[jJ][pP][gG]|[jJ][pP][eE][gG]|[gG][iI][fF]|[tT][iI][fF]|[tT][iI][fF][fF]|[bB][mM][pP]|[eE][mM][fF]|[eE][mM][zZ]|[wW][mM][fF]|[wW][mM][zZ]|[pP][pP][tT][xX]|[eE][xX][cC][aA][lL][iI][dD][rR][aA][wW]|[eE][xX][cC][aA][lL][iI][dD][rR][aA][wW].[pP][nN][gG]|[eE][xX][cC][aA][lL][iI][dD][rR][aA][wW].[sS][vV][gG]|[mM][mM][dD]|[mM][eE][rR][mM][aA][iI][dD]|[hH][tT][mM][lL]|[hH][tT][mM]|[bB][pP][mM][nN])\"'"), "{zsh}");
     // Where any file will do (the steps of `run`) it is `_files` alone.
     assert!(zsh.contains(":SRC:_files' \\"), "{zsh}");
-    assert!(script("fish").contains("(__fish_diacraft_cli_by_type png svg pdf pptx excalidraw excalidraw.png excalidraw.svg html htm)"));
+    assert!(
+        script("fish").contains("(__fish_diacraft_cli_by_type png svg svgz pdf jpg jpeg gif tif tiff bmp emf emz wmf wmz pptx excalidraw excalidraw.png excalidraw.svg mmd mermaid html htm bpmn)")
+    );
 }
 
 // ------------------------------------------------------------------------------------------------------------------------ colour

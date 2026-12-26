@@ -2,6 +2,7 @@
 //! and the keys are given to egui as a person's would be; what is checked is the drawing the commands changed, what the dialog holds and what the window drew.
 
 mod look_at_edit_item;
+mod operand_field;
 mod readings;
 
 use diacraft_engine::formatting::Rgb;
@@ -326,8 +327,7 @@ fn a_new_color_by_value_item_lists_its_rows_in_alphabetical_order_of_their_value
     assert_eq!(held, names.map(|n| json!(n)));
 }
 
-/// A window with one rectangle for each of `values`, in that order, each holding it in its field `label` (a number field where `numeric`), the first selected, and a data graphic called Graphic
-/// with no item.
+/// A rectangle for each of `values`, in order, holding it in `label` (a number field where `numeric`), the first selected, and an empty Graphic.
 fn window_with_labeled(label: &str, values: &[&str], numeric: bool) -> Window {
     let mut w = edit_window(SIZE);
     let ids: Vec<u32> = values
@@ -1298,8 +1298,7 @@ fn a_rule_has_one_value_or_two_for_between_and_takes_a_value_an_expression_anoth
     key(&mut w, Key::Enter, Modifiers::NONE);
     assert_eq!(dialog(&w)["item"]["rules"][1]["operands"][0], json!({"kind": "expression", "value": "Prop.Value"}));
 
-    choose(&mut w, "dgitem.rule.0.value1", "dgitem.rule.0.value1.more_fields");
-    choose(&mut w, "dgitem.rule.0.value1", "dgitem.rule.0.value1.field.1");
+    operand_field::choose_value_field(&mut w, "dgitem.rule.0.value1", "Value");
     assert_eq!(dialog(&w)["item"]["rules"][0]["operands"][0], json!({"kind": "field", "value": "{Value}"}));
 
     choose(&mut w, "dgitem.rule.0.value2", "dgitem.rule.0.value2.enter_date");

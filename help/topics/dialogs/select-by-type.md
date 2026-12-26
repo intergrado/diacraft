@@ -16,7 +16,7 @@ Select by Type selects many shapes at once by what they are, so that you can mov
   - **Layer**: the layers of the page. When the page has none, the list says so.
 3. Choose **OK**.
 
-**OK** is greyed until you tick something. **Cancel** or [Esc](key:Escape) selects nothing. [Enter](key:Enter) is OK while nothing in the dialog has the keyboard.
+**OK** is grayed until you tick something. **Cancel** or [Esc](key:Escape) selects nothing. [Enter](key:Enter) is OK while nothing in the dialog has the keyboard.
 
 The selection is all the dialog changes: nothing in the drawing is edited, and the undo list is not touched.
 

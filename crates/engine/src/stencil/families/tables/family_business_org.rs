@@ -11,6 +11,8 @@
 mod actions;
 mod build;
 mod data;
+mod face;
+mod inks;
 mod look;
 mod spec;
 mod tables;
@@ -84,6 +86,14 @@ fn org_of(spec: &MasterSpec) -> Option<&'static spec::Org> {
 pub(in crate::stencil) fn position_sheet(spec: &MasterSpec, sheet: &mut diacraft_doc::Sheet) -> Option<Text> {
     let org = org_of(spec).filter(|o| o.kind.is_position())?;
     Some(build::position_sheet(spec, org, sheet))
+}
+
+/// The face of a position's words and the colours of its band and its edge, which the page's theme gives ([`face`], [`inks`]). The build calls it last, after the values to work out again are forgotten: a build has no theme to work a face out from.
+pub(in crate::stencil) fn ask_the_theme(spec: &MasterSpec, shape: &mut diacraft_doc::Shape) {
+    if let Some(org) = org_of(spec) {
+        face::ask_the_theme(org, shape);
+        inks::ask_the_theme(spec, org, shape);
+    }
 }
 
 /// The finisher of the family: what a master's shape holds besides the generic build. Any other family's master is left as it is.

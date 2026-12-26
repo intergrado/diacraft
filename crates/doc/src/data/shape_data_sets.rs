@@ -19,6 +19,7 @@ pub use set_cell::SetCell;
 pub use set_field::{SET_CELLS, SetField};
 pub use shape_data_set::ShapeDataSet;
 
+use std::mem::size_of;
 use std::sync::Arc;
 
 use crate::parts::package::Kept;
@@ -203,6 +204,13 @@ impl ShapeDataSets {
         }
         Ok(())
     }
+
+    /// What `self` holds that `other`, a later version of the same drawing, does not share: what a step of the history that keeps `self` costs. A rough count of bytes.
+    pub fn unshared_bytes(&self, other: &ShapeDataSets) -> u64 {
+        self.sets.iter().fold(0_u64, |sum, set| {
+            if other.sets.iter().any(|next| Arc::ptr_eq(set, next)) { sum } else { sum.saturating_add(set_unshared_bytes(set)) }
+        })
+    }
 }
 
 impl ShapeDataSets {
@@ -269,6 +277,37 @@ impl ShapeDataSets {
         let version: &[(&str, &str)] = version.as_ref().map_or(&[], |v| &v[..]);
         element(&qualified(prefix, SHAPE_DATA_SETS_ELEMENT), attrs_with(version, &self.kept.raw), typed, &self.kept.kept)
     }
+}
+
+/// What a shape data set holds: itself, its fields and cells, and their names, values and kept markup. A rough count of bytes.
+fn set_unshared_bytes(set: &ShapeDataSet) -> u64 {
+    let cells = |field: &SetField| -> u64 {
+        field.cells.iter().fold(0_u64, |sum, cell| {
+            sum.saturating_add(size_of::<SetCell>() as u64)
+                .saturating_add(cell.name.len() as u64)
+                .saturating_add(cell.prefix.as_ref().map_or(0, |p| p.len() as u64))
+                .saturating_add(cell.result.as_ref().map_or(0, |r| r.len() as u64))
+                .saturating_add(kept_bytes(&cell.kept))
+        })
+    };
+    set.fields.iter().fold(
+        (size_of::<ShapeDataSet>() as u64).saturating_add(set.name.len() as u64).saturating_add(kept_bytes(&set.kept)),
+        |sum, field| {
+            sum.saturating_add(size_of::<SetField>() as u64)
+                .saturating_add(field.row.len() as u64)
+                .saturating_add(kept_bytes(&field.kept))
+                .saturating_add(cells(field))
+        },
+    )
+}
+
+/// What a kept element's attributes and nodes hold, a rough count of bytes.
+fn kept_bytes(kept: &Kept) -> u64 {
+    let attrs = kept.raw.iter().fold(0_u64, |sum, (name, value)| {
+        sum.saturating_add(size_of::<(Arc<str>, Arc<str>)>() as u64).saturating_add(name.len() as u64).saturating_add(value.len() as u64)
+    });
+    let nodes = (kept.kept.len() as u64).saturating_mul(size_of::<crate::Placed>() as u64);
+    attrs.saturating_add(nodes)
 }
 
 // ----------------------------------------------------------------------------------------------------------------------------------------------- the XML element

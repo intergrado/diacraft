@@ -13,8 +13,8 @@ const KEY: &[Name] = &[Name { ns: "", local: "n" }];
 
 const RULES: Rules = Rules {
     keyed: &[
-        Keyed { child: Name { ns: "", local: "c" }, key: KEY, fold: KeyFold::Exact },
-        Keyed { child: Name { ns: "urn:p", local: "x" }, key: KEY, fold: KeyFold::Exact },
+        Keyed { child: Name { ns: "", local: "c" }, key: KEY, fold: KeyFold::Exact, ordered: false },
+        Keyed { child: Name { ns: "urn:p", local: "x" }, key: KEY, fold: KeyFold::Exact, ordered: false },
     ],
     numbers: &[Name { ns: "", local: "len" }],
     lengths: &[],

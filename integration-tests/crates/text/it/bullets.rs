@@ -1,8 +1,8 @@
 //! Bullets.
 
-use diacraft_fonts::FontDb;
 use diacraft_fonts::synth::SynthFont;
-use diacraft_text::{BlockFormat, CharFormat, Laid, ParaFormat, Rgba, lay_out, work};
+use diacraft_fonts::{FontDb, FontStyle, HANDWRITING_FAMILY};
+use diacraft_text::{BlockFormat, CharFormat, Laid, Note, ParaFormat, Rgba, lay_out, work};
 
 use crate::{cf, close, db, pt, run};
 
@@ -202,4 +202,84 @@ fn the_search_for_the_mark_of_a_bullet_is_one_of_the_searches_of_the_block() {
     let laid = lay(&db, &[run("a", &tenth(), &bullet_para(1))]);
     assert_eq!(glyph_in(&laid, 0).1, "Marks");
     assert_eq!(work::face_searches(), 1);
+}
+
+#[test]
+fn a_bullet_string_in_a_named_face_that_lacks_the_sign_is_drawn_in_dejavu_sans() {
+    let db = FontDb::bundled();
+    let dejavu = db.pick("DejaVu Sans", FontStyle::default());
+    let text = CharFormat { size: 0.1, ..cf("DejaVu Sans", 0.0) };
+    for sign in ['\u{25CF}', '\u{25A0}', '\u{25B6}', '\u{2713}'] {
+        let glyph = dejavu.glyph_for(sign);
+        assert_ne!(glyph, 0, "DejaVu Sans has {sign}");
+        for named in ["StarSymbol", "OpenSymbol", "No Such Face"] {
+            let p = ParaFormat { bullet: 1, bullet_string: sign.to_string(), bullet_font: named.into(), halign: 0, ..ParaFormat::default() };
+            let laid = lay(&db, &[run("a", &text, &p)]);
+            let b = laid.lines[0].bullet.as_ref().expect("the string is a bullet");
+            assert_eq!((b.face.family(), b.glyphs[0].gid), ("DejaVu Sans", glyph), "{sign} in {named}");
+            assert!(!laid.notes.iter().any(|n| matches!(n, Note::MissingGlyphs { .. })), "{sign} in {named}: {:?}", laid.notes);
+        }
+    }
+}
+
+#[test]
+fn a_bullet_string_that_the_named_face_draws_keeps_that_face() {
+    let db = FontDb::bundled();
+    let hack = db.pick("Hack", FontStyle::default());
+    let p = ParaFormat { bullet: 1, bullet_string: "ab".into(), bullet_font: "Hack".into(), halign: 0, ..ParaFormat::default() };
+    let text = CharFormat { size: 0.1, ..cf("DejaVu Sans", 0.0) };
+    let laid = lay(&db, &[run("a", &text, &p)]);
+    let b = laid.lines[0].bullet.as_ref().expect("bullet");
+    assert_eq!(b.face.family(), "Hack");
+    assert_eq!(b.glyphs.iter().map(|g| g.gid).collect::<Vec<_>>(), vec![hack.glyph_for('a'), hack.glyph_for('b')]);
+    assert!(!laid.notes.iter().any(|n| matches!(n, Note::MissingGlyphs { .. })));
+}
+
+#[test]
+fn a_bullet_string_that_no_built_in_face_draws_is_one_missing_sign() {
+    let db = FontDb::bundled();
+    let p = ParaFormat { bullet: 1, bullet_string: "\u{E000}".into(), bullet_font: "StarSymbol".into(), halign: 0, ..ParaFormat::default() };
+    let text = CharFormat { size: 0.1, ..cf("DejaVu Sans", 0.0) };
+    let laid = lay(&db, &[run("a", &text, &p)]);
+    let b = laid.lines[0].bullet.as_ref().expect("bullet");
+    assert_eq!(b.glyphs[0].gid, 0);
+    assert_eq!(laid.notes.iter().filter(|n| matches!(n, Note::MissingGlyphs { .. })).count(), 1);
+    assert!(laid.notes.contains(&Note::MissingGlyphs { clusters: 1 }));
+}
+
+#[test]
+fn a_bullet_string_with_no_named_face_is_drawn_from_a_face_that_has_the_sign() {
+    let db = FontDb::bundled();
+    let text = CharFormat { size: 0.1, ..cf("Ubuntu Light", 0.0) };
+    for sign in ['\u{25CF}', '\u{25A0}', '\u{25B6}', '\u{2713}'] {
+        let p = ParaFormat { bullet: 1, bullet_string: sign.to_string(), halign: 0, ..ParaFormat::default() };
+        let laid = lay(&db, &[run("a", &text, &p)]);
+        let b = laid.lines[0].bullet.as_ref().expect("bullet");
+        assert_ne!(b.face.family(), "Ubuntu Light", "{sign}");
+        assert_ne!(b.glyphs[0].gid, 0, "{sign}");
+        assert_eq!(b.glyphs[0].gid, b.face.glyph_for(sign), "{sign}");
+        assert!(!laid.notes.iter().any(|n| matches!(n, Note::MissingGlyphs { .. })), "{sign}: {:?}", laid.notes);
+    }
+}
+
+#[test]
+fn a_handwritten_bullet_string_keeps_its_face_where_it_has_the_sign_and_takes_another_where_it_lacks_it() {
+    let db = FontDb::bundled();
+    let dejavu = db.pick("DejaVu Sans", FontStyle::default());
+    let text = CharFormat { size: 0.1, ..cf("DejaVu Sans", 0.0) };
+    let lay_hand = |string: &str| {
+        let p = ParaFormat { bullet: 1, bullet_string: string.into(), halign: 0, ..ParaFormat::default() };
+        let block = BlockFormat { vertical_align: 0, height: Some(2.0), handwritten: true, ..BlockFormat::default() };
+        lay_out(&[run("a", &text, &p)], &block, Some(5.0), &db)
+    };
+    let kept = lay_hand("*");
+    let b = kept.lines[0].bullet.as_ref().expect("bullet");
+    assert_eq!(b.face.family(), HANDWRITING_FAMILY);
+    assert!(b.by_hand);
+    let moved = lay_hand("\u{2192}");
+    let b = moved.lines[0].bullet.as_ref().expect("bullet");
+    assert_eq!(b.face.family(), "DejaVu Sans");
+    assert_eq!(b.glyphs[0].gid, dejavu.glyph_for('\u{2192}'));
+    assert!(!b.by_hand);
+    assert!(!moved.notes.iter().any(|n| matches!(n, Note::MissingGlyphs { .. })));
 }

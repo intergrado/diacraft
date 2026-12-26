@@ -321,6 +321,28 @@ fn programs_of_two_kinds_are_not_one_download() {
 }
 
 #[test]
+fn the_bytes_of_a_program_are_read_with_the_systems_own_od_whatever_comes_first_in_path() {
+    let dir = TempDir::new("package-od");
+    write_script(&dir, "odd/od", "#!/bin/sh\necho \"unknown option: $1\" >&2\nexit 1\n");
+    let file = dir.path().join("program");
+    std::fs::write(&file, elf(0x3e)).unwrap();
+    let path = format!("{}:/usr/bin:/bin", dir.path().join("odd").display());
+    let out = Command::new("bash")
+        .env("PATH", path)
+        .args([
+            "-c",
+            "script=test; source \"$1\"; hex_bytes \"$2\" 0 4",
+            "bash",
+            xtask::root().join("packaging/common.sh").to_str().unwrap(),
+            file.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", say(&out));
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "7f454c46", "{}", say(&out));
+}
+
+#[test]
 fn a_file_that_is_not_a_program_of_the_platform_is_refused_by_name() {
     let dir = TempDir::new("package-not-programs");
     // A Windows program in a Linux download, a Linux program in a Windows one, a 32-bit ELF, an ELF of another machine, a PE of another machine, and a text file.

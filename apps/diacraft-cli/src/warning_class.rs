@@ -22,7 +22,7 @@ const OTHER_WORDS: &str = "a warning this command line has no class for; the win
 const MOST_WORDS: usize = 800;
 
 /// Where a producer's sentences are cut by a name (`{n} parts ...`), the phrases are the fixed text between.
-const ROWS: [Row; 64] = [
+const ROWS: [Row; 67] = [
     // ---- the sentences that name a page or a master (`crates/vsdx/src/write/foreign`), first because a name may spell the phrases of another row
     (
         &[" saved without ", ": more than one object fits "],
@@ -119,11 +119,11 @@ const ROWS: [Row; 64] = [
     // ---- the `.odg` writer's notes (`diacraft_odg::SaveNote`, one row for each variant): words and numbers, never a name from the file
     (&["was sheared or scaled by its transform"], "shear_dropped", Words::Own),
     (&["the route of connector", "could not be written"], "route_not_written", Words::Own),
-    (&["has no place for a connector's path"], "route_dropped_for_version", Words::Own),
+    (&["of an early version of the format, which holds the two ends alone"], "route_dropped_for_version", Words::Own),
     (&["does not draw one line, so the file has no path for it"], "path_not_written", Words::Own),
-    (&["meta part could not be changed"], "meta_not_updated", Words::Own),
-    (&["the document holds", "that this save does not write"], "document_data_unwritten", Words::Own),
-    (&["new shape", " held ", "that this save does not write"], "new_shape_unwritten", Words::Own),
+    (&["title, author and dates could not be changed"], "meta_not_updated", Words::Own),
+    (&["the file it came from held", "that this file does not hold"], "document_data_unwritten", Words::Own),
+    (&["had settings of another program"], "new_shape_unwritten", Words::Own),
     (&["has an outline that is written as a rectangle"], "outline_approximated", Words::Own),
     (&["is written as a custom shape in place of its own element"], "object_stand_in", Words::Own),
     (&["may draw this turned 3-D scene stretched"], "scene_turn_approximate", Words::Own),
@@ -131,20 +131,24 @@ const ROWS: [Row; 64] = [
     (&["the places of the parts of grouped shapes were not recorded"], "member_places_not_recorded", Words::Own),
     (&["has a line drawn with a pattern from a stencil"], "line_pattern_solid", Words::Own),
     (&["a DiaCraft id that an earlier shape holds"], "duplicate_ids", Words::Own),
-    (&["so the save wrote them as plain text, and the field's element is not in the file"], "field_written", Words::Own),
+    (&["shows other words now, so it was saved as plain text"], "field_written", Words::Own),
     (&["the save did not find the words"], "text_links_left_out", Words::Own),
     (&["is not kept: it is not the box of the group's members"], "group_frame_not_kept", Words::Own),
+    (&["left out: a flat file cannot hold"], "empty_groups_left_out", Words::Own),
+    (&["were not saved: a flat .fodg file has no place for them"], "not_in_a_flat_file", Words::Own),
     (&["other programs show what", "reads them from its own data in the file"], "line_groups", Words::Own),
     (&["the words on the embedded object of shape"], "object_words", Words::Own),
     (&["the ID of another shape of the page and"], "shape_ids_given", Words::Own),
     (&["other programs show each shape where it is and do not hold it there"], "glue_by_data", Words::Own),
     (&["each shape is where it was, and nothing holds it there when the file is opened again"], "glue_left_out", Words::Own),
-    (&["no element in an .odg that is read back as a field"], "field_as_text", Words::Own),
+    (&["because a flat file cannot name the"], "comments_on_groups", Words::Own),
+    (&["plain text for other programs. DiaCraft still reads"], "field_as_text", Words::Own),
     (&["a format that an .odg cannot say"], "text_shown_plain", Words::Own),
     (&["is longer than DiaCraft's data in the file holds"], "long_text", Words::Own),
-    (&["round runs of the text of shape"], "text_elements_not_written", Words::Own),
-    (&["a namespace prefix that nothing binds where"], "text_markup_unbound", Words::Own),
-    (&["of the formatting of the text styles of the drawing could not be written"], "style_attributes_not_written", Words::Own),
+    // (The words of the unbound markup are those of the elements that were not written and more, so it comes first.)
+    (&["in the text of shape", ", made by another program,"], "text_markup_unbound", Words::Own),
+    (&["in the text of shape", "not saved. The words were saved"], "text_elements_not_written", Words::Own),
+    (&["of the text styles, made by another program,"], "style_attributes_not_written", Words::Own),
     (&["the macro project of the other format was left out of the file at your choice"], "macro_project_left_out", Words::Own),
     (&["has data an OpenDocument drawing has no place for"], "carried", Words::Own),
     (&["the drawing is signed and was changed"], "signature_stale", Words::Own),

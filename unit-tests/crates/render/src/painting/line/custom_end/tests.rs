@@ -61,7 +61,7 @@ pub(super) fn doc_with(flags: u32, shape: ShapeBuilder) -> Document {
 pub(super) fn form_of(doc: &Document) -> Result<Form, Refusal> {
     let mut ctx = eval_ctx();
     let cx = Cx::new(doc, &mut ctx);
-    let master = master_named(doc, "Filled Diamond").ok_or(Refusal::NotAnEnd)?;
+    let master = cx.master_by_use("Filled Diamond").ok_or(Refusal::NotAnEnd)?;
     let counted = survey(&cx, master)?;
     build(&cx, &counted, usize::MAX)
 }
@@ -85,7 +85,7 @@ fn ended(from: (f64, f64), to: (f64, f64), weight_pt: f64, end: &CustomEnd, at_b
     path.line_to(Point::new(to.0 * POINT, to.1 * POINT));
     let (begin_custom, end_custom) = if at_begin { (Some(end.clone()), None) } else { (None, Some(end.clone())) };
     let request = Request { begin: 0, end: 0, begin_size: 2, end_size: 2, weight: weight_pt * POINT, see_through: false, begin_custom, end_custom };
-    ends::plan(&path, &request).ends.expect("an end is drawn")
+    ends::plan(&path, &request, false).ends.expect("an end is drawn")
 }
 
 /// The diamond sized for a line of `weight_pt` points at size class 2 on a page of 1:1.
@@ -141,7 +141,7 @@ fn a_master_is_counted_by_its_sections_and_rows_and_refused_before_anything_is_b
     let mut ctx = eval_ctx();
     let doc = doc_with(2, master_shape(H, H, (H, H / 2.0), &diamond_points()));
     let cx = Cx::new(&doc, &mut ctx);
-    let counted = survey(&cx, master_named(&doc, "Filled Diamond").unwrap()).unwrap();
+    let counted = survey(&cx, cx.master_by_use("Filled Diamond").unwrap()).unwrap();
     // One shape and one section of the five rows of the diamond, closed.
     assert_eq!((counted.shapes, counted.rows, counted.flags, counted.master), (1, 5, 2, 1));
     // A reading that keeps answers charges its cache when it ends (`Drop`), so each is let go of before the context is lent again.
@@ -150,23 +150,23 @@ fn a_master_is_counted_by_its_sections_and_rows_and_refused_before_anything_is_b
     for flags in [0, 1, 65, 4100] {
         let doc = doc_with(flags, master_shape(H, H, (H, H / 2.0), &diamond_points()));
         let cx = Cx::new(&doc, &mut ctx);
-        assert_eq!(survey(&cx, master_named(&doc, "Filled Diamond").unwrap()), Err(Refusal::NotAnEnd), "flags {flags}");
+        assert_eq!(survey(&cx, cx.master_by_use("Filled Diamond").unwrap()), Err(Refusal::NotAnEnd), "flags {flags}");
         drop(cx);
     }
     // No section at all, past the sections, past the rows.
     let none = doc_with(2, ShapeBuilder::new(5).cell("Width", "0.1").cell("Height", "0.1"));
     let cx = Cx::new(&none, &mut ctx);
-    assert_eq!(survey(&cx, master_named(&none, "Filled Diamond").unwrap()), Err(Refusal::NoGeometry));
+    assert_eq!(survey(&cx, cx.master_by_use("Filled Diamond").unwrap()), Err(Refusal::NoGeometry));
     drop(cx);
     let long: Vec<(f64, f64)> = (0..MAX_END_ROWS + 1).map(|i| (i as f64 * 1.0e-3, (i % 2) as f64 * 1.0e-3)).collect();
     let past = doc_with(2, master_shape(H, H, (H, H / 2.0), &long));
     let cx = Cx::new(&past, &mut ctx);
-    assert_eq!(survey(&cx, master_named(&past, "Filled Diamond").unwrap()), Err(Refusal::PastCaps));
+    assert_eq!(survey(&cx, cx.master_by_use("Filled Diamond").unwrap()), Err(Refusal::PastCaps));
     drop(cx);
     let edge: Vec<(f64, f64)> = (0..MAX_END_ROWS - 1).map(|i| (i as f64 * 1.0e-3, (i % 2) as f64 * 1.0e-3)).collect();
     let at_cap = doc_with(2, master_shape(H, H, (H, H / 2.0), &edge));
     let cx = Cx::new(&at_cap, &mut ctx);
-    assert_eq!(survey(&cx, master_named(&at_cap, "Filled Diamond").unwrap()).map(|s| s.rows), Ok(MAX_END_ROWS));
+    assert_eq!(survey(&cx, cx.master_by_use("Filled Diamond").unwrap()).map(|s| s.rows), Ok(MAX_END_ROWS));
 }
 
 #[test]
@@ -175,9 +175,12 @@ fn a_master_is_found_by_its_name_or_its_unique_id_and_a_use_names_one_or_none() 
     if let Some(master) = doc.masters.get_mut(0) {
         Arc::make_mut(master).unique_id = Some(Arc::from("{AAAAAAAA-0000-4000-8000-000000000001}"));
     }
-    assert_eq!(master_named(&doc, "Filled Diamond").map(|m| m.id), Some(1));
-    assert_eq!(master_named(&doc, "{AAAAAAAA-0000-4000-8000-000000000001}").map(|m| m.id), Some(1));
-    assert!(master_named(&doc, "filled diamond").is_none() && master_named(&doc, "").is_none(), "the name is the master's NameU as it is written");
+    let mut ctx = eval_ctx();
+    let cx = Cx::new(&doc, &mut ctx);
+    assert_eq!(cx.master_by_use("Filled Diamond").map(|m| m.id), Some(1));
+    assert_eq!(cx.master_by_use("{AAAAAAAA-0000-4000-8000-000000000001}").map(|m| m.id), Some(1));
+    assert_eq!(cx.master_by_use("filled diamond").map(|m| m.id), Some(1), "the name in any letter case");
+    assert!(cx.master_by_use("").is_none());
     // The name a cell's `USE` holds: a string and a GUID, found through the cell's own formula; a formula that is not a `USE` holds none.
     let line = |formula: &str| {
         let d =

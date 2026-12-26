@@ -8,7 +8,7 @@ use crate::read::geom::Pt;
 /// The cells of one page, repaired into a tree.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Graph {
-    /// Every cell, in document order.
+    /// Every cell of the file, in document order, then the layers the reader made for shapes directly below the root.
     pub cells: Vec<Cell>,
     /// The page's root cell, if it has one.
     pub root: Option<CellId>,

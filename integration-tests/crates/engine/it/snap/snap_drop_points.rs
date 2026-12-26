@@ -317,6 +317,7 @@ sweep_per_stencil! {
     // Icons for Kubernetes.
     sweep_kubernetes => "kubernetes",
     sweep_residential_equipment => "residential-equipment",
+    sweep_dwv_fittings => "dwv-fittings",
     // The org chart family stencils.
     sweep_orgchart_compact => "orgchart-compact",
     sweep_orgchart_raised => "orgchart-raised",
@@ -528,8 +529,8 @@ fn the_places_a_file_master_is_said_to_bring_are_the_places_its_drop_makes() {
     }
 }
 
-/// A file master dropped near a target's connection point lands where the preview the window makes puts it: its box at the master's size, its own place from the accessor, and
-/// the snap's pull; the point that pulls is the one off every place of the master's box, which a preview with no accessor would not have pulled.
+/// A file master dropped near a guide lands where the preview the window makes puts it: its box at the master's size, its own place from the accessor, and the snap's pull; the
+/// point that pulls is the one off every place of the master's box, which a preview with no accessor would not have pulled. (A box takes no pull from another shape's points.
 #[test]
 fn a_file_master_previews_where_it_drops_by_a_point_off_the_places_of_its_box() {
     use crate::stencil::store::stencil_open::Dir;
@@ -545,11 +546,9 @@ fn a_file_master_previews_where_it_drops_by_a_point_off_the_places_of_its_box() 
         let id = run(&mut s, "stencil.open", json!({"path": path}))["id"].as_str().unwrap().to_owned();
         let stencil = s.stencils().get(&id).unwrap().clone();
         let page = s.document().unwrap().pages.get(0).unwrap().id;
-        // The target: a stock rectangle, whose leftmost connection point is the middle of its left side.
-        let t = run(&mut s, "shape.drop", json!({"master": "legacy.rectangle", "page": page, "x": 8.0, "y": 4.0}));
-        let tid = u32::try_from(t["id"].as_u64().unwrap()).unwrap();
-        let target_point =
-            own_points(s.document().unwrap(), page, &[tid], (0.0, 0.0)).into_iter().fold((f64::INFINITY, 0.0), |a, p| if p.0 < a.0 { p } else { a });
+        // The target: an upright guide, which the master's own point can reach and no place of its box can.
+        let target_point = (7.25_f64, 4.0_f64);
+        run(&mut s, "guide.add", json!({"page": page, "orientation": "vertical", "at": target_point.0}));
         // The master's point is 0.6 right of and 0.9 above its lower left corner (drawing inches), and its box's middle is 1.0 and 0.5 from that corner.
         let (w, h) = (2.0 / k, 1.0 / k);
         let off = ((0.6 - 1.0) / k, (0.9 - 0.5) / k);
@@ -565,8 +564,8 @@ fn a_file_master_previews_where_it_drops_by_a_point_off_the_places_of_its_box() 
         let query = Query { own_points: &[], ..query };
         let without = snap_ext(doc, &read, &SnapSettings::of(doc), &query, Extras { view, ..Extras::default() });
         assert!(
-            (with.dx.hypot(with.dy) - 0.036).abs() < 0.01,
-            "scale {k}: the point is pulled to the target's, by about the 0.036 it is off: {:?} {:?}",
+            (with.dx + 0.03).abs() < 1e-5 && with.dy.abs() < 1e-9,
+            "scale {k}: the point is pulled onto the guide, by the 0.03 it is off: {:?} {:?}",
             (with.dx, with.dy),
             with.hits
         );

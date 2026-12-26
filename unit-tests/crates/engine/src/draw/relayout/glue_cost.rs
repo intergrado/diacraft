@@ -1,4 +1,4 @@
-//! The cost of gluing the connectors of a layout again (`connectors::reglue_all`): counted, not timed. The points of a shape are read once for all the connectors glued to it, and
+//! The cost of gluing the connectors of an org chart again (`connectors::reglue_all`): counted, not timed. The points of a shape are read once for all the connectors glued to it, and
 //! the held points are kept by shape and by connector, so a shape with ten thousand points and ten thousand connectors glued to it is not a hundred million rows; a page of a hundred thousand
 //! connectors is refused in words before any of it is read.
 
@@ -79,7 +79,6 @@ pub(super) fn request() -> Request {
         routing: Routing::Keep,
         resize_page: None,
         org: false,
-        keep_glue: false,
         straight_bends: false,
     }
 }
@@ -122,8 +121,8 @@ fn ten_thousand_connectors_on_a_shape_of_ten_thousand_points_read_its_points_onc
 
 #[test]
 fn a_relayout_of_ten_thousand_connectors_on_a_hub_costs_a_few_reads_of_its_points() {
-    // The whole relayout against the same page with a hub of four points: the extra rows merged are a few reads of the hub's ten thousand (the glue's placing, the routing and this
-    // pass each read it once), and never one for each connector.
+    // The whole relayout against the same page with a hub of four points: the extra rows merged are a few reads of the hub's ten thousand (the placing and the routing each read it
+    // once), and never one for each connector.
     let merged_for = |points: u32| {
         let (mut doc, _) = hub_page(10_000, points);
         rows_merged_by(|| {

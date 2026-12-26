@@ -5,7 +5,7 @@ use std::sync::Arc;
 use serde_json::{Map, Value, json};
 
 use crate::data_refresh::Matched;
-use crate::draw::data_linking::{Decorated, guarded_note};
+use crate::draw::data_linking::{Decorated, GraphicRoom, guarded_note};
 use crate::draw::data_refresh as drawn;
 
 use super::not_completed;
@@ -13,9 +13,9 @@ use super::read_files::Outcome;
 
 /// The results of the sets, as they are applied.
 pub(super) struct Applying {
-    /// The page to autolink on, and the `ID` new data graphics are above.
+    /// The page to autolink on, and where the new data graphics may be put.
     pub(super) page: Option<u32>,
-    pub(super) above: u32,
+    pub(super) room: GraphicRoom,
     pub(super) results: Vec<Map<String, Value>>,
     pub(super) done: Vec<u32>,
 }
@@ -27,17 +27,18 @@ impl Applying {
         let mut trial = doc.clone();
         let outcome = drawn::apply(&mut trial, id, matched, time).and_then(|done| {
             let Some(page) = self.page else { return Ok((done, None)) };
-            let linked = drawn::autolink(&mut trial, id, page, &done.added, self.above)?;
+            let linked = drawn::autolink(&mut trial, id, page, &done.added, self.room)?;
             Ok((done, Some(linked)))
         });
         match outcome {
             Ok((done, linked)) => {
                 let mut said = said;
                 said.extend(guarded_note(done.left));
+                said.extend(done.triggers.notes());
                 let mut result = completed(&done, said, rows);
                 if let Some(drawn::Autolinked { linked, decorated }) = linked {
                     let Decorated { highest, notes, .. } = decorated;
-                    self.above = self.above.max(highest);
+                    self.room.above = self.room.above.max(highest);
                     if trial.data_sets.get(id).is_some_and(|set| set.link_rules().is_empty()) {
                         result.insert("needs_rules".to_owned(), json!(true));
                     }

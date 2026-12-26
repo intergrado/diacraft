@@ -358,7 +358,7 @@ fn no_command_of_either_registry_lets_a_program_open_links() {
         .iter()
         .map(|c| (c["id"].as_str().unwrap().to_owned(), c["params"].as_str().unwrap_or_default().to_owned()))
         .collect();
-    named.extend(diacraft_ui_egui::commands::UI_COMMANDS.iter().map(|c| (c.id.to_owned(), c.params.to_owned())));
+    named.extend(diacraft_ui_egui::commands::ui_commands().map(|c| (c.id.to_owned(), c.params.to_owned())));
     assert!(named.len() > 400, "both registries are listed: {}", named.len());
     for (id, params) in named {
         let keys = diacraft_engine::param_keys(&params).unwrap_or_else(|e| panic!("{id}: {e}"));

@@ -29,15 +29,15 @@ impl Role {
         })
     }
 
-    pub(super) fn is_timeline(self) -> bool {
+    pub(in crate::solutions::schedule) fn is_timeline(self) -> bool {
         matches!(self, Role::Timeline | Role::Expanded)
     }
 
-    pub(super) fn is_milestone(self) -> bool {
+    pub(in crate::solutions::schedule) fn is_milestone(self) -> bool {
         matches!(self, Role::Milestone | Role::SyncMilestone)
     }
 
-    pub(super) fn is_interval(self) -> bool {
+    pub(in crate::solutions::schedule) fn is_interval(self) -> bool {
         matches!(self, Role::Interval | Role::SyncInterval)
     }
 }

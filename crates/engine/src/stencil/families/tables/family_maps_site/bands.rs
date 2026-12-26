@@ -1,5 +1,5 @@
 //! **The site and map masters whose own line is off** (`LinePattern` 0) but whose figure is drawn by lines: the lines are bands ([`crate::stencil::bands`]). A
-//! sign's pictogram is cut out of its painted plate, a metro curve is a quarter ring, and a station and a chain-link gate are groups that hold their lines in the
+//! sign's pictogram is cut out of its painted plate, a metro curve is a quarter ring, and a station and the newer chain-link gate are groups that hold their lines in the
 //! member "Figure", filled with the colour of their line.
 
 use std::sync::Arc;
@@ -28,7 +28,7 @@ fn shown(id: &str) -> Option<(Shown, f64, Ends)> {
         ("recreation-shapes", _) | (_, "accessible-sign") => Some((Shown::CutFromThePlate, 0.06, Ends::Round)),
         ("metro-shapes", "metro-curve-1" | "metro-curve-2") => Some((Shown::InItsSections, 0.08, Ends::Flat)),
         ("metro-shapes", "station") => Some((Shown::InAMember, 0.1, Ends::Round)),
-        (_, "chain-link-gate") => Some((Shown::InAMember, 0.05, Ends::Round)),
+        ("garden-accessories", "chain-link-gate") => Some((Shown::InAMember, 0.05, Ends::Round)),
         _ => None,
     }
 }

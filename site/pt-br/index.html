@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="pt-BR" dir="ltr" data-translated="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Programa para fazer diagramas Visio e draw.io · DiaCraft</title>
+  <meta name="description" content="Programa gratuito e de código aberto para fazer fluxogramas e diagramas. Edite e converta Visio, draw.io, Excalidraw e OpenDocument no Linux, Mac e Windows." />
+  <link rel="canonical" href="https://diacraft.dev/pt-br/" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/" data-generated="i18n" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="DiaCraft" />
+  <meta property="og:title" content="Programa para fazer diagramas Visio e draw.io · DiaCraft" />
+  <meta property="og:description" content="Programa gratuito e de código aberto para fazer fluxogramas e diagramas. Edite e converta Visio, draw.io, Excalidraw e OpenDocument no Linux, Mac e Windows." />
+  <meta property="og:url" content="https://diacraft.dev/pt-br/" />
+  <meta property="og:image" content="https://diacraft.dev/assets/social.jpg" />
+  <meta property="og:image:alt" content="O programa de diagramas DiaCraft, ilustrado com um polvo que liga formas." />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="pt_BR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Programa para fazer diagramas Visio e draw.io · DiaCraft" />
+  <meta name="twitter:description" content="Programa gratuito e de código aberto para fazer fluxogramas e diagramas. Edite e converta Visio, draw.io, Excalidraw e OpenDocument no Linux, Mac e Windows." />
+  <meta name="twitter:image" content="https://diacraft.dev/assets/social.jpg" />
+  <meta name="twitter:image:alt" content="O programa de diagramas DiaCraft, ilustrado com um polvo que liga formas." />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#efe9dc" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0b0c" />
+  <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="/assets/icon-180.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script defer="defer" src="/download.js"></script>
+  <script type="application/ld+json" data-generated="">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "applicationCategory": "DesignApplication",
+      "description": "Programa gratuito e de código aberto para fazer fluxogramas e diagramas. Edite e converta Visio, draw.io, Excalidraw e OpenDocument no Linux, Mac e Windows.",
+      "downloadUrl": "https://github.com/intergrado/diacraft/releases/tag/v0.3.1",
+      "image": "https://diacraft.dev/assets/social.jpg",
+      "license": [
+        "https://github.com/intergrado/diacraft/blob/HEAD/LICENSE-MIT",
+        "https://github.com/intergrado/diacraft/blob/HEAD/LICENSE-APACHE"
+      ],
+      "name": "DiaCraft",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      "operatingSystem": "Windows, macOS, Linux, Web browser",
+      "sameAs": [
+        "https://github.com/intergrado/diacraft"
+      ],
+      "softwareVersion": "0.3.1",
+      "url": "https://diacraft.dev/pt-br/"
+    }
+  </script>
+  <script type="application/ld+json" data-generated="">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "DiaCraft",
+      "url": "https://diacraft.dev/"
+    }
+  </script>
+  <script type="application/ld+json" data-generated="">
+    {
+      "@context": "https://schema.org",
+      "@type": "VideoObject",
+      "description": "Uma apresentação do DiaCraft 0.2.6: modelos e estênceis, organogramas e gráficos de Gantt, UML, BPMN e C4, e arquivos do draw.io. Ela mostra também como copiar e colar com outros programas, escalas de desenho, operações com formas, texto alternativo, a versão web, a linha de comando e agentes de IA.",
+      "duration": "PT4M52S",
+      "embedUrl": "https://www.youtube.com/embed/OIVUibWJjSk",
+      "name": "Apresentação do DiaCraft 0.2.6: 95 modelos, UML, arquivos do draw.io, escalas de desenho e mais",
+      "thumbnailUrl": "https://diacraft.dev/assets/hashed/overview.cd1ef67a1bd9.webp",
+      "uploadDate": "2026-12-09",
+      "url": "https://youtu.be/OIVUibWJjSk"
+    }
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">Ir para o conteúdo</a>
+  <header class="mast mast-ruled">
+    <div class="wrap mast-inner">
+      <a class="brand" href="/pt-br/" aria-label="Página inicial do DiaCraft"><img src="/assets/icon-64.png" alt="" width="64" height="64" />DiaCraft</a>
+      <nav class="links" aria-label="Navegação principal">
+        <a href="/pt-br/features.html">Recursos</a>
+        <a href="/pt-br/guides/">Guias</a>
+        <a href="/pt-br/changelog.html">Notas da versão</a>
+        <a class="nav-download" href="/pt-br/#download">Downloads <span class="arrow arrow-down" aria-hidden="true"></span></a>
+        <a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin" class="nav-github" aria-label="DiaCraft no GitHub"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M 6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C 13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg></a>
+      </nav>
+    </div>
+    <div class="ruler" aria-hidden="true"><div class="wrap"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span></div></div>
+  </header>
+  <main id="main">
+    <section class="hero" aria-labelledby="promise">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="label label-wire">Programa para fazer diagramas, gratuito e de código aberto</p>
+          <h1 id="promise">Abra, edite e converta <em>desenhos do Visio, draw.io, Excalidraw e OpenDocument.</em></h1>
+          <p class="lede">Desenhe <a href="/pt-br/flowcharts.html">fluxogramas</a>, <a href="/pt-br/flowcharts.html#bpmn">processos BPMN</a>, <a href="/pt-br/org-charts.html">organogramas</a> e <a href="/pt-br/architecture-diagrams.html">diagramas de arquitetura</a>, ou traga os arquivos que você já tem. Abra desenhos do Visio, do draw.io, do Excalidraw, do LibreOffice Draw e do DiaCraft. Converta-os e salve arquivos editáveis, que você pode usar no Visio, no draw.io, no LibreOffice Draw e no DiaCraft. OpenDocument é o formato do LibreOffice Draw e do OpenOffice.</p>
+          <div class="actions"><a class="btn" href="/pt-br/#download">Baixe o DiaCraft <span class="arrow arrow-down" aria-hidden="true"></span></a><a data-app="" href="https://diacraft.app/?lang=pt-br" class="btn btn-ghost">Abra o DiaCraft no navegador <span class="arrow" aria-hidden="true"></span></a></div>
+          <p class="hero-note"><span>Linux · Windows · macOS · Navegador</span><a class="text-link" href="/pt-br/#tour">Veja a apresentação <span class="arrow arrow-down" aria-hidden="true"></span></a><a class="text-link" href="/pt-br/guides/getting-started.html">Primeiros passos <span class="arrow" aria-hidden="true"></span></a></p>
+        </div>
+        <figure class="flow">
+          <ul class="flow-in" aria-label="O DiaCraft abre">
+            <li><span class="node"><code>.vsdx</code></span></li>
+            <li><span class="node"><code>.drawio</code></span></li>
+            <li><span class="node"><code>.excalidraw</code></span></li>
+            <li><span class="node"><code>.odg</code></span></li>
+            <li><span class="node"><code>.diacraft</code></span></li>
+          </ul>
+          <div class="wire wire-in" aria-hidden="true"><i></i></div>
+          <div class="window">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="/assets/hashed/data-in-a-drawing-dark.0651a37044b1.webp" />
+              <img src="/assets/hashed/data-in-a-drawing-light.11275df9d468.webp" alt="O editor de diagramas DiaCraft com três desenhos abertos em abas: parcel-line.diacraft, review.vsdx e um diagrama do draw.io. Na frente, um desenho de seis etapas de uma linha de encomendas cuja cor de preenchimento, barra de carga e marca de alerta vêm das linhas de uma tabela importada, mostrada na janela de dados externos abaixo da página." width="1656" height="1035" fetchpriority="high" />
+            </picture>
+          </div>
+          <div class="wire wire-out" aria-hidden="true"><i></i><i></i></div>
+          <ul class="flow-out" aria-label="O DiaCraft grava">
+            <li><span class="node"><span class="label">Salvar como</span><code>.diacraft</code><code>.vsdx</code><code>.drawio</code><code>.odg</code><code>.excalidraw</code></span></li>
+            <li><span class="node"><span class="label">Exportar uma página</span><code>PNG</code><code>SVG</code><code>PDF</code></span></li>
+          </ul>
+          <figcaption class="visually-hidden">Desenhos do Visio, do draw.io, do Excalidraw, do LibreOffice Draw e do DiaCraft entram no editor. Ele salva um desenho como arquivo do DiaCraft, do Visio, do draw.io, OpenDocument ou do Excalidraw, ou o exporta como PDF, ou uma página como imagem.</figcaption>
+        </figure>
+      </div>
+    </section>
+    <section class="band tour" id="tour" aria-labelledby="tour-title">
+      <div class="wrap tour-grid">
+        <div class="tour-copy">
+          <p class="label label-wire">Vídeo</p>
+          <h2 id="tour-title">Veja o DiaCraft <em>em cinco minutos.</em></h2>
+          <p id="tour-about">Uma apresentação do DiaCraft 0.2.6: modelos e estênceis, organogramas e gráficos de Gantt, UML, BPMN e C4, e arquivos do draw.io. Ela mostra também como copiar e colar com outros programas, escalas de desenho, operações com formas, texto alternativo, a versão web, a linha de comando e agentes de IA.</p>
+          <p>Há mais vídeos no <a href="https://www.youtube.com/@DiaCraft-app">canal do DiaCraft no YouTube</a>: um clipe curto para cada um desses recursos e vídeos aprofundados sobre UML, BPMN e C4.</p>
+          <div class="actions"><a class="btn" href="https://youtu.be/OIVUibWJjSk">Veja a apresentação no YouTube <span class="arrow arrow-out" aria-hidden="true"></span></a></div>
+          <p class="tour-more"><a class="text-link" href="https://www.youtube.com/shorts/lcnmzfaxEDA">Veja o Short de 55 segundos <span class="arrow arrow-out" aria-hidden="true"></span></a><a class="text-link" href="https://www.youtube.com/@DiaCraft-app?sub_confirmation=1">Inscreva-se no YouTube <span class="arrow arrow-out" aria-hidden="true"></span></a></p>
+        </div>
+        <a class="tour-video" data-video="" href="https://youtu.be/OIVUibWJjSk" aria-labelledby="tour-name" aria-describedby="tour-about">
+          <span class="tour-shot">
+            <img src="/assets/hashed/overview.cd1ef67a1bd9.webp" alt="A imagem de abertura da apresentação: DiaCraft 0.2.6, novidades, ao lado de um diagrama de nuvem, da planta de um escritório e de um diagrama de contexto C4 desenhados no DiaCraft." width="1280" height="720" loading="lazy" />
+            <span class="tour-play" aria-hidden="true"></span>
+            <time class="tour-length" datetime="PT4M52S">4:52</time>
+          </span>
+          <cite class="tour-name" id="tour-name">Apresentação do DiaCraft 0.2.6: 95 modelos, UML, arquivos do draw.io, escalas de desenho e mais</cite>
+          <span class="tour-when">No YouTube desde <time datetime="2026-12-09">9 de dezembro de 2026</time></span>
+        </a>
+      </div>
+    </section>
+    <section class="band formats" id="formats" aria-labelledby="formats-title">
+      <div class="wrap">
+        <div class="section-head head-split">
+          <div>
+            <p class="label label-wire">Formatos</p>
+            <h2 id="formats-title">Um desenho, <em>quatro tipos de arquivo.</em></h2>
+          </div>
+          <p>Salvar mantém um arquivo do Visio, do draw.io, OpenDocument ou do DiaCraft no próprio formato. Salvar como grava um desenho em outro tipo, e <code>diacraft-cli convert</code> faz o mesmo em um terminal.</p>
+        </div>
+        <div class="convert">
+          <figure class="triptych">
+            <ol class="sheets">
+              <li class="sheet">
+                <p class="sheet-head"><code class="sheet-tab">review.diacraft</code><span class="sheet-via" aria-hidden="true"><span>Salvar como</span></span></p>
+                <img class="sheet-paper" src="/assets/hashed/sheet-diacraft.85ac3761c53c.webp" alt="A coluna Draft de um fluxograma interfuncional com o título From draft to release, do arquivo .diacraft: as raias Author, Reviewer e Publisher e uma forma Start." width="528" height="1083" loading="lazy" />
+              </li>
+              <li class="sheet">
+                <p class="sheet-head"><code class="sheet-tab">review.vsdx</code><span class="sheet-via" aria-hidden="true"><span>convert</span></span></p>
+                <img class="sheet-paper" src="/assets/hashed/sheet-vsdx.199485dc1a7d.webp" alt="A coluna Review, do arquivo .vsdx: Draw the flow, a decisão Clear? e Export a PDF, ligados por conectores que continuam os da primeira folha." width="480" height="1083" loading="lazy" />
+              </li>
+              <li class="sheet">
+                <p class="sheet-head"><code class="sheet-tab">review.odg</code></p>
+                <img class="sheet-paper" src="/assets/hashed/sheet-odg.59a27d7c888d.webp" alt="A coluna Release, do arquivo .odg: Mark changes e Share, com os conectores que chegam a eles da segunda folha." width="528" height="1083" loading="lazy" />
+              </li>
+            </ol>
+            <figcaption>Um só desenho com raias: Salvar como gravou o arquivo <code>.vsdx</code> a partir do arquivo <code>.diacraft</code>, e <code>diacraft-cli convert</code> fez o <code>.odg</code> a partir dele. O DiaCraft desenha a mesma imagem a partir de cada um, então cada folha aqui foi recortada de um arquivo diferente.</figcaption>
+          </figure>
+          <div class="ledger">
+            <dl class="format-list">
+              <div><dt>Abrir e salvar</dt><dd>Desenhos, estênceis e modelos do Visio (<code>.vsdx</code>, <code>.vsdm</code>, <code>.vssx</code>, <code>.vssm</code>, <code>.vstx</code>, <code>.vstm</code>), OpenDocument (<code>.odg</code>, <code>.otg</code>), diagramas do draw.io e arquivos nativos <code>.diacraft</code>. Um arquivo <code>.drawio</code> pode estar compactado ou dentro de uma imagem <code>.drawio.svg</code> ou <code>.drawio.png</code>.</dd></div>
+              <div><dt>Importar</dt><dd>Diagramas do draw.io salvos como <code>.dio</code>, desenhos do Excalidraw, desenhos XML mais antigos (<code>.vdx</code>) e arquivos Graphviz DOT, GraphML, BPMN 2.0, XPDL e Mermaid. Eles abrem como desenhos novos, que você pode editar e salvar nos tipos acima. Um processo BPMN pode ser salvo de novo como <code>.bpmn</code>.</dd></div>
+              <div><dt>Converter</dt><dd>Salve um desenho de uma família como um tipo de outra. Quando o novo tipo não comporta uma parte do desenho, o DiaCraft explica, ao salvar, que parte é essa.</dd></div>
+              <div><dt>Exportar</dt><dd>Uma página, ou as formas que você selecionar, como PNG, JPG, GIF, TIFF, BMP, SVG, EMF ou WMF. Todas as páginas ou algumas como PDF, todas as páginas como uma única página web ou como slides, e uma página como fluxograma Mermaid.</dd></div>
+              <div><dt>Imprimir</dt><dd>Veja a prévia das folhas, escolha as páginas, adicione cabeçalhos e rodapés e imprima.</dd></div>
+            </dl>
+            <p class="format-note">O tipo de desenho binário mais antigo (<code>.vsd</code>) não abre. <a href="/pt-br/vsdx-editor.html">O que funciona hoje com arquivos do Visio</a></p>
+            <a class="text-link" href="/pt-br/guides/file-formats.html">Guia de formatos de arquivo <span class="arrow" aria-hidden="true"></span></a>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="band editor" id="features" aria-labelledby="features-title">
+      <div class="wrap">
+        <div class="section-head head-split">
+          <div>
+            <p class="label label-wire">O editor</p>
+            <h2 id="features-title">Por dentro <em>do editor</em></h2>
+          </div>
+          <p>Um fluxograma em uma folha cuja moldura e cujo carimbo pertencem a uma página de fundo. Os números marcam o que as notas abaixo descrevem.</p>
+        </div>
+        <figure class="plate">
+          <div class="plate-scroll" tabindex="0" role="group" aria-label="Captura de tela do editor, com marcas numeradas">
+            <div class="plate-stage">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="/assets/hashed/review-process-dark.902bd34d22d4.webp" />
+                <img src="/assets/hashed/review-process-light.6545c4a9c76c.webp" alt="Um fluxograma de processo no editor de diagramas DiaCraft, com a aba Design aberta: oito formas em uma folha com moldura e carimbo, um conector selecionado e o estêncil Basic Flowchart na janela Formas." width="1656" height="1035" loading="lazy" />
+              </picture>
+              <span class="pin pin-1" aria-hidden="true">1</span>
+              <span class="pin pin-2" aria-hidden="true">2</span>
+              <span class="pin pin-3" aria-hidden="true">3</span>
+              <span class="pin pin-4" aria-hidden="true">4</span>
+            </div>
+          </div>
+          <figcaption class="plate-hint">Role a imagem para o lado para ver a janela inteira.</figcaption>
+        </figure>
+        <ol class="legend">
+          <li class="feature"><h3><span class="pin" aria-hidden="true">1</span>Começar por um estêncil</h3><p>Arraste formas de 276 estênceis integrados, entre eles Basic Flowchart, UML, BPMN, o modelo C4, notações de banco de dados, diagramas de rede e de nuvem, plantas baixas, instalações hidráulicas, desenhos elétricos e uma horta em canteiros elevados. Abra um arquivo de estêncil para adicionar os que você escolher.</p></li>
+          <li class="feature"><h3><span class="pin" aria-hidden="true">2</span>Definir a rota de um conector</h3><p>Use a Conexão automática para ligar uma forma à vizinha. Em um conector em ângulo reto, arraste uma alça para que um trecho contorne um rótulo.</p></li>
+          <li class="feature"><h3><span class="pin" aria-hidden="true">3</span>Mudar o esquema de cores</h3><p>Escolha um tema na aba Design e experimente as variantes dele para mudar as cores de toda a página.</p></li>
+          <li class="feature"><h3><span class="pin" aria-hidden="true">4</span>Reaproveitar um fundo</h3><p>Dê um carimbo ou uma moldura a uma página de fundo. Atribua essa página às que precisam dela e edite tudo em um só lugar.</p></li>
+        </ol>
+        <ul class="extras">
+          <li class="extra">
+            <div class="doodle" aria-hidden="true"><i></i><i></i><i></i></div>
+            <div><h3>Desenhar uma forma própria</h3><p>Desenhe retângulos, elipses e arcos, ou esboce um traçado livre e feche-o para fazer uma forma preenchida.</p></div>
+          </li>
+          <li class="extra">
+            <div class="doodle doodle-tab" aria-hidden="true"><i></i><i></i></div>
+            <div><h3>Funciona no navegador</h3><p>Nada para instalar: um navegador atual de computador roda o editor em uma aba, abre seus arquivos <code>.vsdx</code>, <code>.drawio</code> e <code>.odg</code> e mantém o desenho no seu computador.</p><a class="text-link" href="/pt-br/browser.html">Do que a versão web precisa e o que ela <span class="nowrap">guarda <span class="arrow" aria-hidden="true"></span></span></a></div>
+          </li>
+          <li class="extra">
+            <div class="doodle doodle-points" aria-hidden="true"><i></i><i></i><i></i></div>
+            <div><h3>Dobrar os pontos de conexão</h3><p>Pressione Ctrl+Alt+K (Command+Option+K em um Mac), ou escolha Dobrar pontos de conexão, para adicionar um ponto no meio de cada espaço ao longo das bordas de uma forma. Os conectores presos ficam onde estão, e Reduzir pontos de conexão à metade (Ctrl+Alt+Shift+K) retira os pontos novos.</p></div>
+          </li>
+        </ul>
+      </div>
+    </section>
+    <section class="band automate" id="automate" aria-labelledby="automate-title">
+      <div class="wrap">
+        <div class="section-head head-split">
+          <div>
+            <p class="label label-wire">Automação</p>
+            <h2 id="automate-title">Automatize <em>tarefas de desenho.</em></h2>
+          </div>
+          <p>Converta arquivos pela linha de comando ou conecte um agente de IA pelo servidor MCP para examinar e editar um desenho.</p>
+        </div>
+        <div class="consoles">
+          <div class="console-col">
+            <figure class="console">
+              <figcaption class="console-bar">Terminal</figcaption>
+              <pre class="term"><code><i>$ </i><b>diacraft-cli</b> convert review.vsdx <span class="nowrap">--out</span> review.diacraft
+<span class="out">{"bytes":28003,"carried":{"classes":[], …</span>
+<i>$ </i><b>diacraft-cli</b> export review.diacraft <span class="nowrap">--out</span> review.png <span class="nowrap">--dpi</span> 144
+<span class="out">{"bytes":61379,"format":"png","height":1224,"out":"review.png","page":{"id":1,"name":"Page-1"},"skipped":[],"width":1584}</span><span class="more">
+<i>$ </i><b>diacraft-cli</b> export review.diacraft <span class="nowrap">--out</span> review.svg <span class="nowrap">--page</span> 1
+<span class="out">{"bytes":13833,"format":"svg","height":816,"out":"review.svg","page":{"id":1,"name":"Page-1"},"skipped":[],"width":1056}</span></span></code></pre>
+            </figure>
+            <h3>Na linha de comando</h3>
+            <p>Grave um desenho editável com <code>convert</code>, ou uma imagem de uma página com <code>export</code>. Os dois funcionam sem abrir uma janela, e cada um escreve uma linha de JSON que diz o que gravou.</p>
+            <a class="text-link" href="/pt-br/guides/command-line.html">Guia da linha de comando <span class="arrow" aria-hidden="true"></span></a>
+          </div>
+          <div class="console-col">
+            <figure class="console">
+              <figcaption class="console-bar">Configurações do cliente MCP</figcaption>
+              <pre class="term term-keep"><code>{
+  <b>"mcpServers"</b>: {
+    <b>"diacraft"</b>: {
+      <b>"command"</b>: "diacraft-cli",
+      <b>"args"</b>: ["mcp", "--headless"]
+    }
+  }
+}</code></pre>
+            </figure>
+            <h3>Com um agente de IA</h3>
+            <p>Um agente pode criar um diagrama em uma sessão própria ou editar o desenho que você vê na tela. Ele encontra os comandos de desenho com <code>command_list</code>, executa-os com <code>command_run</code> e olha uma página com <code>page_picture</code>.</p>
+            <a class="text-link" href="/pt-br/guides/agents.html">Guia dos agentes de IA <span class="arrow" aria-hidden="true"></span></a>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="band slab" id="privacy" aria-labelledby="privacy-title">
+      <div class="wrap">
+        <div class="slab-top">
+          <div>
+            <p class="label label-wire">Privacidade</p>
+            <h2 id="privacy-title">Seus desenhos ficam <em>com você.</em></h2>
+          </div>
+          <ul class="slab-facts">
+            <li><b>Sem</b> conta</li>
+            <li><b>Sem</b> telemetria</li>
+            <li><b>Offline</b> para desenhar, salvar e exportar</li>
+          </ul>
+        </div>
+        <div class="slab-text">
+          <p>Desenhe, salve e exporte offline, sem conta e sem telemetria. Um arquivo danificado é recusado com uma explicação, e o desenho aberto continua como estava.</p>
+          <p>A porta de controle, que é opcional, escuta no seu próprio computador, e um cliente MCP usa só a conexão que você dá a ele. As impressões vão para o seu próprio serviço de impressão.</p>
+          <a class="text-link" href="/pt-br/privacy.html">Detalhes de privacidade <span class="arrow" aria-hidden="true"></span></a>
+        </div>
+      </div>
+    </section>
+    <section class="band get" id="download" aria-labelledby="download-title">
+      <div class="wrap">
+        <div class="get-sheet">
+          <div class="get-head">
+            <img class="app-icon" src="/assets/icon-192.png" alt="" width="192" height="192" loading="lazy" />
+            <div class="get-title">
+              <p class="label label-wire">Downloads</p>
+              <h2 id="download-title">Baixar o DiaCraft</h2>
+            </div>
+            <div class="get-note">
+              <p>Cada download traz o aplicativo e a ferramenta de linha de comando. A página de versões lista todas elas, com um arquivo SHA256SUMS.txt para conferi-las.</p>
+              <!-- HOLD: the day of the release. -->
+              <p class="release-state" data-release-version="">0.3.1, lançada em @DATE@</p>
+              <p>Nesta versão, uma janela comporta vários desenhos. Processos BPMN podem ser verificados, simulados e salvos como arquivos <code>.bpmn</code>. As conexões hidráulicas e a correção automática são novas. <a href="/pt-br/changelog.html">O que mudou na 0.3.1</a></p>
+              <p>Experimente os <a href="/downloads/0.2.6/garden-panel-examples.zip" download="">desenhos de exemplo e estênceis iniciais (ZIP)</a> da horta e do quadro elétrico residencial, ou baixe as <a href="/downloads/0.2.6/garden-panel-collections.zip" download="">coleções completas de estênceis de culturas e de elétrica (ZIP)</a>.</p>
+            </div>
+          </div>
+          <div class="platforms">
+            <div class="platform">
+              <h3>Linux</h3>
+              <dl class="spec">
+                <div><dt>Requer</dt><dd>Um Linux de 64 bits com ambiente gráfico e glibc 2.35 ou mais recente, em Intel/AMD ou ARM64.</dd></div>
+                <div><dt>Arquivo</dt><dd><code>.AppImage</code>, <code>.deb</code>, <code>.rpm</code> ou <code>.tar.gz</code></dd></div>
+                <div><dt>Instalar</dt><dd>Torne o AppImage executável e execute-o, instale o .deb no Debian e no Ubuntu, ou instale o .rpm no Fedora. O arquivo compactado tem um install.sh que adiciona o DiaCraft ao menu de aplicativos.</dd></div>
+              </dl>
+              <div class="get-main">
+                <a data-repo="/releases/download" href="https://github.com/intergrado/diacraft/releases/download/v0.3.1/diacraft-0.3.1-linux-x86_64.AppImage" data-download="linux-x86_64-appimage" data-asset="diacraft-{version}-linux-x86_64.AppImage" class="btn" aria-label="Baixe o DiaCraft para Linux, Intel/AMD (x64), como AppImage">Baixe o .AppImage <span class="arrow arrow-out" aria-hidden="true"></span></a>
+              </div>
+              <dl class="cpus" aria-label="Todos os downloads para Linux">
+                <div><dt>Intel/AMD (x64)</dt><dd><a data-repo="/releases/download" href="https://github.com/intergrado/diacraft/releases/download/v0.3.1/diacraft-0.3.1-linux-x86_64.AppImage" data-download="linux-x86_64-appimage" data-asset="diacraft-{version}-linux-x86_64.AppImage" aria-label="Baixe o DiaCraft para Linux, Intel/AMD (x64), como AppImage">.AppImage</a> <a data-repo="/releases/download" href="https://github.com/intergrado/diacraft/releases/download/v0.3.1/diacraft-0.3.1-linux-x86_64.deb" data-download="linux-x86_64-deb" data-asset="diacraft-{version}-linux-x86_64.deb" aria-label="Baixe o DiaCraft para Linux, Intel/AMD (x64), como pacote .deb">.deb</a> <a data-repo="/releases/download" href="https://github.com/intergrado/diacraft/releases/download/v0.3.1/diacraft-0.3.1-linux-x86_64.rpm" data-download="linux-x86_64-rpm" data-asset="diacraft-{version}-linux-x86_64.rpm" aria-label="Baixe o DiaCraft para Linux, Intel/AMD (x64), como pacote .rpm">.rpm</a> <a data-repo="/releases/download" href="https://github.com/intergrado/diacraft/releases/download/v0.3.1/diacraft-0.3.1-linux-x86_64.tar.gz" data-download="linux-x86_64-targz" data-asset="diacraft-{version}-linux-x86_64.tar.gz" aria-label="Baixe o DiaCraft para Linux, Intel/AMD (x64), como arquivo .tar.gz">.tar.gz</a></dd></div>
+                <div><dt>ARM64</dt><dd><a data-repo="/releases/download" href="https://github.com/intergrado/diacraft/releases/download/v0.3.1/diacraft-0.3.1-linux-aarch64.AppImage" data-download="linux-arm64-appimage" data-asset="diacraft-{version}-linux-aarch64.AppImage" aria-label="Baixe o DiaCraft para Linux, ARM64, como AppImage">.AppImage</a> <a data-repo="/releases/download" href="https://github.com/intergrado/diacraft/releases/download/v0.3.1/diacraft-0.3.1-linux-aarch64.deb" data-download="linux-arm64-deb" data-asset="diacraft-{version}-linux-aarch64.deb" aria-label="Baixe o DiaCraft para Linux, ARM64, como pacote .deb">.deb</a> <a data-repo="/releases/download" href="https://github.com/intergrado/diacraft/releases/download/v0.3.1/diacraft-0.3.1-linux-aarch64.rpm" data-download="linux-arm64-rpm" data-asset="diacraft-{version}-linux-aarch64.rpm" aria-label="Baixe o DiaCraft para Linux, ARM64, como pacote .rpm">.rpm</a> <a data-repo="/releases/download" href="https://github.com/intergrado/diacraft/releases/download/v0.3.1/diacraft-0.3.1-linux-aarch64.tar.gz" data-download="linux-arm64-targz" data-asset="diacraft-{version}-linux-aarch64.tar.gz" aria-label="Baixe o DiaCraft para Linux, ARM64, como arquivo .tar.gz">.tar.gz</a></dd></div>
+              </dl>
+            </div>
+            <div class="platform">
+              <h3>Windows</h3>
+              <dl class="spec">
+                <div><dt>Requer</dt><dd>Windows 10 ou 11, em Intel/AMD (x64) ou ARM64.</dd></div>
+                <div><dt>Arquivo</dt><dd>Instalador <code>.msi</code>, ou <code>.zip</code></dd></div>
+                <div><dt>Instalar</dt><dd>Execute o instalador. Ele instala só para você e não precisa de direitos de administrador. O download não é assinado, então o Windows pode pedir uma confirmação na primeira vez. Ou descompacte o zip e dê um clique duplo em diacraft.exe.</dd></div>
+              </dl>
+              <div class="get-main">
+                <a data-repo="/releases/download" href="https://github.com/intergrado/diacraft/releases/download/v0.3.1/diacraft-0.3.1-windows-x64.msi" data-download="windows-x86_64-msi" data-asset="diacraft-{version}-windows-x64.msi" class="btn" aria-label="Baixe o DiaCraft para Windows, Intel/AMD (x64), como instalador">Baixe o .msi <span class="arrow arrow-out" aria-hidden="true"></span></a>
+              </div>
+              <dl class="cpus" aria-label="Todos os downloads para Windows">
+                <div><dt>Intel/AMD (x64)</dt><dd><a data-repo="/releases/download" href="https://github.com/intergrado/diacraft/releases/download/v0.3.1/diacraft-0.3.1-windows-x64.msi" data-download="windows-x86_64-msi" data-asset="diacraft-{version}-windows-x64.msi" aria-label="Baixe o DiaCraft para Windows, Intel/AMD (x64), como instalador">.msi</a> <a data-repo="/releases/download" href="https://github.com/intergrado/diacraft/releases/download/v0.3.1/diacraft-0.3.1-windows-x64-portable.zip" data-download="windows-x86_64-zip" data-asset="diacraft-{version}-windows-x64-portable.zip" aria-label="Baixe o DiaCraft para Windows, Intel/AMD (x64), como arquivo .zip">.zip</a></dd></div>
+                <div><dt>ARM64</dt><dd><a data-repo="/releases/download" href="https://github.com/intergrado/diacraft/releases/download/v0.3.1/diacraft-0.3.1-windows-arm64.msi" data-download="windows-arm64-msi" data-asset="diacraft-{version}-windows-arm64.msi" aria-label="Baixe o DiaCraft para Windows, ARM64, como instalador">.msi</a> <a data-repo="/releases/download" href="https://github.com/intergrado/diacraft/releases/download/v0.3.1/diacraft-0.3.1-windows-arm64-portable.zip" data-download="windows-arm64-zip" data-asset="diacraft-{version}-windows-arm64-portable.zip" aria-label="Baixe o DiaCraft para Windows, ARM64, como arquivo .zip">.zip</a></dd></div>
+              </dl>
+            </div>
+            <div class="platform">
+              <h3>macOS</h3>
+              <dl class="spec">
+                <div><dt>Requer</dt><dd>macOS 11 ou mais recente, em um Mac com Apple silicon ou Intel. O botão é para Macs com Apple silicon; Macs com Intel usam a linha Intel abaixo.</dd></div>
+                <div><dt>Arquivo</dt><dd>Imagem de disco <code>.dmg</code>, ou <code>.zip</code></dd></div>
+                <div><dt>Instalar</dt><dd>Abra a imagem de disco e arraste DiaCraft.app para Aplicativos. O download não é assinado, então o macOS o bloqueia na primeira vez: abra Ajustes do Sistema &gt; Privacidade e Segurança e escolha “Abrir Mesmo Assim”.</dd></div>
+              </dl>
+              <div class="get-main">
+                <a data-repo="/releases/download" href="https://github.com/intergrado/diacraft/releases/download/v0.3.1/diacraft-0.3.1-macos-arm64.dmg" data-download="macos-arm64-dmg" data-asset="diacraft-{version}-macos-arm64.dmg" class="btn" aria-label="Baixe o DiaCraft para macOS, Apple silicon (ARM64), como imagem de disco">Baixe o .dmg <span class="arrow arrow-out" aria-hidden="true"></span></a>
+              </div>
+              <dl class="cpus" aria-label="Todos os downloads para macOS">
+                <div><dt>Apple silicon (ARM64)</dt><dd><a data-repo="/releases/download" href="https://github.com/intergrado/diacraft/releases/download/v0.3.1/diacraft-0.3.1-macos-arm64.dmg" data-download="macos-arm64-dmg" data-asset="diacraft-{version}-macos-arm64.dmg" aria-label="Baixe o DiaCraft para macOS, Apple silicon (ARM64), como imagem de disco">.dmg</a> <a data-repo="/releases/download" href="https://github.com/intergrado/diacraft/releases/download/v0.3.1/diacraft-0.3.1-macos-arm64.zip" data-download="macos-arm64-zip" data-asset="diacraft-{version}-macos-arm64.zip" aria-label="Baixe o DiaCraft para macOS, Apple silicon (ARM64), como arquivo .zip">.zip</a></dd></div>
+                <div><dt>Intel (x64)</dt><dd><a data-repo="/releases/download" href="https://github.com/intergrado/diacraft/releases/download/v0.3.1/diacraft-0.3.1-macos-x86_64.dmg" data-download="macos-x86_64-dmg" data-asset="diacraft-{version}-macos-x86_64.dmg" aria-label="Baixe o DiaCraft para macOS, Intel (x64), como imagem de disco">.dmg</a> <a data-repo="/releases/download" href="https://github.com/intergrado/diacraft/releases/download/v0.3.1/diacraft-0.3.1-macos-x86_64.zip" data-download="macos-x86_64-zip" data-asset="diacraft-{version}-macos-x86_64.zip" aria-label="Baixe o DiaCraft para macOS, Intel (x64), como arquivo .zip">.zip</a></dd></div>
+              </dl>
+            </div>
+          </div>
+          <div class="platform-browser">
+            <div><h3>No navegador</h3><p>Nada para instalar. Um navegador atual de computador roda o editor em uma aba e mantém o desenho no seu computador. Ele abre, salva e exporta seus arquivos, com alguns limites que a versão para computador não tem.</p></div>
+            <a data-app="" href="https://diacraft.app/?lang=pt-br" class="btn btn-ghost" aria-label="Abra o DiaCraft no navegador">Abra o DiaCraft no navegador <span class="arrow" aria-hidden="true"></span></a>
+          </div>
+          <div class="platform-browser">
+            <div><h3>Aplicativo web para o seu próprio servidor (.zip)</h3><p>Descompacte-o em qualquer pasta de um servidor web; ele roda no navegador e não envia nenhum desenho nem dado de uso a lugar nenhum.</p></div>
+            <a data-repo="/releases/download" href="https://github.com/intergrado/diacraft/releases/download/v0.3.1/diacraft-0.3.1-web.zip" data-download="web-zip" data-asset="diacraft-{version}-web.zip" class="btn btn-ghost" aria-label="Baixe o aplicativo web para o seu próprio servidor, como arquivo .zip">Baixe o .zip <span class="arrow arrow-out" aria-hidden="true"></span></a>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="band guides" id="guides" aria-labelledby="guides-title">
+      <div class="wrap">
+        <div class="section-head head-split">
+          <div>
+            <p class="label label-wire">Aprender</p>
+            <h2 id="guides-title">Cinco guias, <em>um só caminho.</em></h2>
+          </div>
+          <p>Do seu primeiro fluxograma a uma conversão que você pode repetir em um terminal.</p>
+        </div>
+        <nav class="route" aria-label="Guias de desenho">
+          <a class="stop" href="/pt-br/guides/getting-started.html"><span class="stop-name">Desenhar o primeiro diagrama</span><span class="stop-text">Faça um processo de revisão com duas etapas: dê um rótulo a cada etapa, ligue as duas e mova uma para ver como o conector a acompanha.</span><span class="stop-go">Comece aqui <span class="arrow" aria-hidden="true"></span></span></a>
+          <a class="stop" href="/pt-br/guides/file-formats.html"><span class="stop-name">Abrir e salvar arquivos de desenho</span><span class="stop-text">Abra arquivos VSDX, draw.io e OpenDocument e escolha um formato para o seu desenho.</span><span class="stop-go">Ler <span class="arrow" aria-hidden="true"></span></span></a>
+          <a class="stop" href="/pt-br/guides/native-format.html"><span class="stop-name">Trabalhar com arquivos .diacraft</span><span class="stop-text">Um desenho novo é salvo como .diacraft por padrão na primeira vez. Abra-o de novo para editar as páginas, as formas, os rótulos e as conexões.</span><span class="stop-go">Ler <span class="arrow" aria-hidden="true"></span></span></a>
+          <a class="stop" href="/pt-br/guides/command-line.html"><span class="stop-name">Converter desenhos na linha de comando</span><span class="stop-text">Grave um desenho editável, ou faça uma imagem de uma página, sem abrir uma janela.</span><span class="stop-go">Ler <span class="arrow" aria-hidden="true"></span></span></a>
+          <a class="stop" href="/pt-br/guides/agents.html"><span class="stop-name">Desenhar com um agente de IA</span><span class="stop-text">Conecte um cliente MCP, e um agente pode criar um diagrama ou editar o desenho que você vê na tela.</span><span class="stop-go">Ler <span class="arrow" aria-hidden="true"></span></span></a>
+        </nav>
+      </div>
+    </section>
+    <div class="band last">
+      <div class="wrap duo">
+        <section class="faq" id="faq" aria-labelledby="faq-title">
+          <div class="section-head">
+            <p class="label label-wire">FAQ</p>
+            <h2 id="faq-title">Perguntas frequentes</h2>
+          </div>
+          <details open="open"><summary>Em que formato devo salvar um desenho novo?</summary><p>Use o formato padrão, <code>.diacraft</code>, para manter um desenho editável. Quando você abre um arquivo <code>.vsdx</code>, <code>.drawio</code> ou <code>.odg</code> que já existe, Salvar grava nesse mesmo formato. <a href="/pt-br/guides/native-format.html">Conheça o formato nativo</a>.</p></details>
+          <details><summary>O DiaCraft é uma alternativa gratuita ao Visio?</summary><p>Ele é gratuito e de código aberto, e abre, edita e salva arquivos <code>.vsdx</code> no Linux, no macOS, no Windows e em um navegador. É uma versão inicial: muitos controles da janela estão esmaecidos, e os arquivos binários mais antigos, <code>.vsd</code>, não abrem. <a href="/pt-br/vsdx-editor.html">O que funciona hoje com arquivos do Visio</a></p></details>
+          <details><summary>Posso exportar só uma página?</summary><p>Sim. Exporte uma página pela janela, ou escolha-a pelo número com <code>diacraft-cli export</code>. <a href="/pt-br/guides/command-line.html">Veja exemplos da linha de comando</a>.</p></details>
+          <details><summary>Posso experimentar o DiaCraft sem instalar?</summary><p>Sim. <a data-app="" href="https://diacraft.app/?lang=pt-br">Abra o DiaCraft no navegador</a> para desenhar em uma aba. Ele abre arquivos <code>.vsdx</code>, <code>.drawio</code>, <code>.odg</code>, <code>.excalidraw</code> e <code>.diacraft</code>, salva desenhos editáveis e exporta PNG, SVG e PDF. Seus desenhos ficam no seu próprio computador. Desenhos muito grandes, suas próprias fontes e a impressão pedem a versão para computador. <a href="/pt-br/browser.html">Do que a versão web precisa e o que ela guarda</a></p></details>
+          <details><summary>O DiaCraft executa as macros de um desenho?</summary><p>Não. Um pacote habilitado para macros pode levar o projeto de macros quando é salvo em um tipo habilitado para macros. O DiaCraft nunca executa esse projeto.</p></details>
+          <details><summary>Como o DiaCraft é feito?</summary><p>Agentes de programação de IA escrevem a maior parte do código e da documentação, e uma pessoa, que mantém o projeto, decide o que é feito, em que ordem e o que é lançado. Os agentes trabalham só com documentação pública e arquivos de exemplo públicos, nunca desmontando o Visio.</p><p>As regras deles pedem código sem <code>unsafe</code> e leitores de arquivos testados por fuzzing. <a data-repo="/blob/HEAD/docs/proofs.md" href="https://github.com/intergrado/diacraft/blob/HEAD/docs/proofs.md" referrerpolicy="strict-origin">Mais de 800 provas com o Kani</a> e mais de 39.000 testes passam antes de qualquer envio ao repositório. Os arquivos que o DiaCraft grava estão sendo testados com a abertura deles no Visio, no draw.io e no LibreOffice Draw. <a data-repo="/blob/HEAD/AGENTS.md" href="https://github.com/intergrado/diacraft/blob/HEAD/AGENTS.md" referrerpolicy="strict-origin">Leia as regras que os agentes seguem</a></p></details>
+        </section>
+        <section class="community" id="contribute" aria-labelledby="community-title">
+          <p class="label label-wire">Código aberto</p>
+          <h2 id="community-title">Ajude a dar forma ao DiaCraft.</h2>
+          <p>Se um conector faz uma curva inesperada, ou se um desenho abre de um jeito diferente do que você esperava, <a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">relate o problema</a>. Informe o tipo de arquivo, a sua plataforma e os passos que levaram ao resultado.</p>
+          <p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">Explore o código-fonte</a> para contribuir com uma correção. O código está disponível, à sua escolha, sob a licença <a data-repo="/blob/HEAD/LICENSE-MIT" href="https://github.com/intergrado/diacraft/blob/HEAD/LICENSE-MIT" referrerpolicy="strict-origin">MIT</a> ou <a data-repo="/blob/HEAD/LICENSE-APACHE" href="https://github.com/intergrado/diacraft/blob/HEAD/LICENSE-APACHE" referrerpolicy="strict-origin">Apache 2.0</a>. Os créditos estão em <a data-repo="/blob/HEAD/NOTICE" href="https://github.com/intergrado/diacraft/blob/HEAD/NOTICE" referrerpolicy="strict-origin">NOTICE</a>, e as licenças das bibliotecas de que o DiaCraft é feito estão em <a data-repo="/blob/HEAD/THIRD-PARTY-LICENSES.txt" href="https://github.com/intergrado/diacraft/blob/HEAD/THIRD-PARTY-LICENSES.txt" referrerpolicy="strict-origin">THIRD-PARTY-LICENSES.txt</a>, que também vem em cada download.</p>
+        </section>
+      </div>
+    </div>
+    <section class="closing" aria-labelledby="closing-title">
+      <div class="wrap closing-inner">
+        <div class="closing-copy">
+          <h2 id="closing-title">Desenhe seu <em>primeiro fluxograma.</em></h2>
+          <div class="actions"><a class="btn" href="/pt-br/#download">Baixe o DiaCraft <span class="arrow arrow-down" aria-hidden="true"></span></a><a class="btn btn-ghost" href="/pt-br/guides/getting-started.html">Siga o guia <span class="arrow" aria-hidden="true"></span></a></div>
+          <p class="closing-note">Linux · Windows · macOS · Navegador</p>
+        </div>
+        <img class="closing-art" src="/assets/hashed/octopus.79b55756b738.webp" alt="Gravura de um polvo que segura um retângulo de processo e um losango de decisão, ligados por um conector." width="720" height="720" loading="lazy" />
+      </div>
+    </section>
+  </main>
+  <footer class="mast">
+    <div class="ruler" aria-hidden="true"><div class="wrap"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span></div></div>
+    <div class="wrap foot-inner foot-block">
+      <div class="foot-brand">
+        <a class="brand" href="/pt-br/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
+        <p>Programa de diagramas gratuito para Linux, Windows, macOS e o navegador. Código aberto, sob a licença MIT ou Apache 2.0.</p>
+      </div>
+      <nav aria-label="Rodapé">
+        <div><p class="label">Produto</p><a href="/pt-br/features.html">Recursos</a><a href="/pt-br/feature-comparison.html">Comparação de recursos</a><a href="/pt-br/vsdx-editor.html">Alternativa ao Visio</a><a href="/pt-br/#download">Downloads</a><a href="/pt-br/browser.html">No navegador</a><a href="/pt-br/changelog.html">Notas da versão</a></div>
+        <div><p class="label">Diagramas</p><a href="/pt-br/flowcharts.html">Fluxogramas</a><a href="/pt-br/org-charts.html">Organogramas</a><a href="/pt-br/architecture-diagrams.html">Arquitetura</a></div>
+        <div><p class="label">Guias</p><a href="/pt-br/guides/">Todos os guias</a><a href="/pt-br/guides/getting-started.html">Primeiro diagrama</a><a href="/pt-br/guides/file-formats.html">Formatos de arquivo</a><a href="/pt-br/guides/native-format.html">Formato nativo</a><a href="/pt-br/guides/command-line.html">Linha de comando</a><a href="/pt-br/guides/agents.html">Agentes de IA</a></div>
+        <div><p class="label">Projeto</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Relatos</a><a href="/pt-br/privacy.html">Privacidade</a></div>
+      </nav>
+    <nav class="languages" aria-label="Idiomas" data-generated="i18n"><a href="/" hreflang="en" lang="en">English</a> <a href="/de/" hreflang="de" lang="de">Deutsch</a> <a href="/es/" hreflang="es" lang="es">Español</a> <a href="/fr/" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/" hreflang="pt-BR" lang="pt-BR" aria-current="page">Português (Brasil)</a></nav>
+    <p class="translated-by" data-generated="i18n"><a href="https://github.com/intergrado/diacraft/blob/HEAD/docs/translating.md">Traduzido com IA; correções são bem-vindas</a></p>
+      <p class="legal" lang="en">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
+    </div>
+  </footer>
+</body>
+</html>

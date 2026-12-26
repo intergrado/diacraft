@@ -10,7 +10,8 @@
 //! by its elements.
 
 use diacraft_container::xml::El;
-use diacraft_doc::{Document, Shape, TextPart};
+use diacraft_doc::{Document, Shape};
+use diacraft_engine::draw::shown_text_view;
 use serde_json::{Value as Json, json};
 
 use crate::io::check::save_check_misses::{all, parse};
@@ -59,25 +60,20 @@ fn shapes_in_markup(bytes: &[u8]) -> Vec<(String, Option<f64>)> {
         .collect()
 }
 
-/// Every text of the page's shapes, at every depth, as plain characters.
+/// The words of the page's shapes, at every depth, as an editor shows them: a shape's own, or those of its master.
 fn texts(d: &Document) -> Vec<String> {
-    fn walk(shape: &Shape, out: &mut Vec<String>) {
-        if let Some(text) = &shape.text {
-            let mut chars = String::new();
-            for part in &text.parts {
-                if let TextPart::Chars(c) = part {
-                    chars.push_str(c);
-                }
-            }
-            out.push(chars);
+    fn walk(d: &Document, page: u32, shape: &Shape, out: &mut Vec<String>) {
+        if let Some(view) = shown_text_view(d, page, shape.id) {
+            out.push(view.chars);
         }
         for member in &shape.children {
-            walk(member, out);
+            walk(d, page, member, out);
         }
     }
     let mut out = Vec::new();
-    for shape in &d.pages.get(0).expect("a page").shapes {
-        walk(shape, &mut out);
+    let page = d.pages.get(0).expect("a page");
+    for shape in &page.shapes {
+        walk(d, page.id, shape, &mut out);
     }
     out
 }

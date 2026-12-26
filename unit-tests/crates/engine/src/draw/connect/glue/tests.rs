@@ -1,3 +1,7 @@
+mod no_direction;
+mod off_outline;
+mod on_outline;
+
 use super::*;
 
 /// A frame of 2 by 1 with its lower left corner at the origin, and the same turned by 30 degrees about it.

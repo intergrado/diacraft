@@ -23,7 +23,12 @@ use crate::draw::{MAX_COORD, Problem, checked, require_shape};
 fn glued_words(id: u32, which: Which) -> String {
     let end = if which == Which::Begin { "begin" } else { "end" };
     format!(
-        "the {end} of shape {id} is glued to a shape and follows it: move the shape, or take the glue off with connector.reconnect to a place first"
+        crate::said!(
+            // i18n: end = begin | end
+            "the {end} of shape {id} is glued to a shape and follows it: move the shape, or take the glue off with connector.reconnect to a place first"
+        ),
+        end = end,
+        id = id
     )
 }
 

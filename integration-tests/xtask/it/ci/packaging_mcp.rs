@@ -14,7 +14,7 @@ use crate::ci::packaging::{STAND_IN_RUN, elf, index_of, names, pe, say, stencil_
 
 const LICENCES: [&str; 5] = ["LICENSE-MIT", "LICENSE-APACHE", "NOTICE", "ATTRIBUTION.md", "THIRD-PARTY-LICENSES.txt"];
 
-const SIX: [&str; 6] = ["command_list", "command_run", "command_batch", "doc_inspect", "ui_inspect", "ui_screenshot"];
+const SEVEN: [&str; 7] = ["command_list", "command_run", "command_batch", "doc_inspect", "page_picture", "ui_inspect", "ui_screenshot"];
 
 const INITIALIZE: &str = "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{\"listChanged\":false}},\"instructions\":\"i\",\"protocolVersion\":\"2024-11-05\",\"serverInfo\":{\"name\":\"diacraft\",\"version\":\"0.0.0\"}}}";
 
@@ -343,9 +343,9 @@ fn the_template_has_only_keys_the_format_names_and_the_keys_it_requires() {
     assert!(manifest["description"].as_str().unwrap().len() < 200 && manifest["keywords"].as_array().unwrap().iter().all(Value::is_string));
 }
 
-/// The tools the manifest declares are the tools the server has (`tools_generated` is false: the list is whole), and the page about the server lists the same six.
+/// The tools the manifest declares are the tools the server has (`tools_generated` is false: the list is whole), and the page about the server lists the same seven.
 #[test]
-fn the_template_declares_the_six_tools_of_the_server_the_page_about_it_lists() {
+fn the_template_declares_the_seven_tools_of_the_server_the_page_about_it_lists() {
     let manifest = template();
     assert_eq!(manifest["tools_generated"], false);
     let declared: Vec<&str> = manifest["tools"].as_array().unwrap().iter().map(|tool| tool["name"].as_str().unwrap()).collect();
@@ -353,7 +353,7 @@ fn the_template_declares_the_six_tools_of_the_server_the_page_about_it_lists() {
     let section = page.split("\n## The tools\n").nth(1).unwrap().split("\n## ").next().unwrap();
     let listed: Vec<&str> = section.lines().filter_map(|line| line.strip_prefix("| `")).filter_map(|rest| rest.split('`').next()).collect();
     assert_eq!(declared, listed, "the manifest's tools and the tools docs/mcp.md lists");
-    assert_eq!(declared, ["command_list", "command_run", "command_batch", "doc_inspect", "ui_inspect", "ui_screenshot"]);
+    assert_eq!(declared, SEVEN);
     // The shell reads a tool's name from the line that declares it: one tool to a line, the name first.
     for line in std::fs::read_to_string(xtask::root().join("packaging/mcp/manifest.json"))
         .unwrap()
@@ -378,7 +378,7 @@ fn the_script_fills_every_word_the_template_has() {
 
 // -------------------------------------------------------------------------------------------------------------------------- the check
 
-/// The server's answers to `initialize` and `tools/list`, as the real server words them (keys in alphabetical order), with the six tools.
+/// The server's answers to `initialize` and `tools/list`, as the real server words them (keys in alphabetical order), with the seven tools.
 fn tools_reply(names: &[&str]) -> String {
     let tools: Vec<String> = names.iter().map(|name| format!("{{\"annotations\":{{}},\"description\":\"d\",\"inputSchema\":{{\"properties\":{{}},\"type\":\"object\"}},\"name\":\"{name}\",\"title\":\"t\"}}")).collect();
     format!("{{\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{{\"tools\":[{}]}}}}", tools.join(","))
@@ -436,13 +436,19 @@ fn a_bundle_that_answers_as_the_server_does_passes_the_check() {
     }
     let version = workspace_version();
     let dir = TempDir::new("mcp-check-ok");
-    let bundle = bundle_with(&dir, &stand_in(&version, INITIALIZE, &tools_reply(&SIX)), &[]);
+    let bundle = bundle_with(&dir, &stand_in(&version, INITIALIZE, &tools_reply(&SEVEN)), &[]);
     let out = check(&[], &bundle, None, &[]);
     assert!(out.status.success(), "{}", say(&out));
     assert!(say(&out).contains("mcp-bundle-check: ok"), "{}", say(&out));
     // With the tag it is a bundle of: the version of the manifest and the program's own are the tag's.
     let tagged = check(&[], &bundle, Some(&format!("v{version}")), &[]);
     assert!(tagged.status.success(), "{}", say(&tagged));
+    // Another program named `od` first in PATH does not read the icon: the check uses the system's own.
+    dir.write("odd/od", "#!/bin/sh\necho \"unknown option: $1\" >&2\nexit 1\n");
+    std::fs::set_permissions(dir.path().join("odd/od"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let odd = format!("{}:/usr/bin:/bin", dir.path().join("odd").display());
+    let out = check(&["--no-run"], &bundle, None, &[("PATH", &odd)]);
+    assert!(out.status.success() && say(&out).contains("mcp-bundle-check: ok"), "{}", say(&out));
     // With no run: the files are looked at and nothing is started (an Intel program on a Mac that has no Rosetta).
     let dir = TempDir::new("mcp-check-norun");
     let bundle = bundle_with(&dir, "#!/bin/sh\nexit 1\n", &[]);
@@ -457,15 +463,15 @@ fn the_check_refuses_a_bundle_that_is_not_what_the_manifest_says_it_is() {
         return;
     }
     let version = workspace_version();
-    let good = stand_in(&version, INITIALIZE, &tools_reply(&SIX));
-    let five = tools_reply(&SIX[..5]);
+    let good = stand_in(&version, INITIALIZE, &tools_reply(&SEVEN));
+    let six = tools_reply(&SEVEN[..6]);
     let (gone, changed) = (format!("server/stencils/{}", stencil_files()[1].0), format!("server/stencils/{}", stencil_files()[0].0));
-    let seven = tools_reply(&[&SIX[..], &["file_open"]].concat());
+    let eight = tools_reply(&[&SEVEN[..], &["file_open"]].concat());
     for (what, program, changes, said) in [
-        ("a program that says another version", stand_in("0.0.1", INITIALIZE, &tools_reply(&SIX)), vec![], "the program says"),
-        ("no answer to initialize", stand_in(&version, "", &tools_reply(&SIX)), vec![], "did not answer initialize"),
-        ("a tool the manifest declares and the server lacks", stand_in(&version, INITIALIZE, &five), vec![], "tools differ"),
-        ("a tool the server has and the manifest does not declare", stand_in(&version, INITIALIZE, &seven), vec![], "tools differ"),
+        ("a program that says another version", stand_in("0.0.1", INITIALIZE, &tools_reply(&SEVEN)), vec![], "the program says"),
+        ("no answer to initialize", stand_in(&version, "", &tools_reply(&SEVEN)), vec![], "did not answer initialize"),
+        ("a tool the manifest declares and the server lacks", stand_in(&version, INITIALIZE, &six), vec![], "tools differ"),
+        ("a tool the server has and the manifest does not declare", stand_in(&version, INITIALIZE, &eight), vec![], "tools differ"),
         ("no licence file", good.clone(), vec![("NOTICE", None)], "NOTICE"),
         ("an empty licence file", good.clone(), vec![("LICENSE-MIT", Some(""))], "LICENSE-MIT"),
         ("no icon", good.clone(), vec![("icon.png", None)], "icon.png"),
@@ -511,7 +517,7 @@ fn the_check_runs_the_program_with_the_prefix_it_is_given() {
     // An Intel program on an Apple silicon Mac is run as `arch -x86_64 <program>`: the prefix is whatever the workflow says. Here a stand-in prefix that writes down that it ran.
     let version = workspace_version();
     let dir = TempDir::new("mcp-check-prefix");
-    let bundle = bundle_with(&dir, &stand_in(&version, INITIALIZE, &tools_reply(&SIX)), &[]);
+    let bundle = bundle_with(&dir, &stand_in(&version, INITIALIZE, &tools_reply(&SEVEN)), &[]);
     dir.write("prefix.sh", "#!/bin/sh\necho \"$*\" >>\"$(dirname \"$0\")/prefix.log\"\nexec \"$@\"\n");
     std::fs::set_permissions(dir.path().join("prefix.sh"), std::fs::Permissions::from_mode(0o755)).unwrap();
     let prefix = dir.path().join("prefix.sh");

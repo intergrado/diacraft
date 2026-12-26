@@ -11,6 +11,7 @@ use frame::Frame;
 use gesture::Gesture;
 pub(super) use preview::Preview;
 
+use diacraft_engine::undo_label;
 use egui::{Context, CursorIcon, Id, Rect, Response, Stroke, StrokeKind, Ui, pos2, vec2};
 use serde_json::json;
 
@@ -86,7 +87,7 @@ impl DiacraftApp {
                 {"command": "page.auto_size", "params": {"page": page, "on": false}},
                 {"command": "page.size", "params": {"page": page, "width": width, "height": height, "origin_x": origin_x, "origin_y": origin_y}}
             ],
-            "label": "Resize page",
+            "label": undo_label::CHANGE_PAGE_DIMENSIONS,
         });
         match self.execute("command.batch", &params) {
             Ok(_) => {
@@ -97,7 +98,7 @@ impl DiacraftApp {
                 true
             }
             Err(why) => {
-                self.set_notice(&diacraft_engine::shown(&why.to_string(), 300));
+                self.say_failure(&why);
                 false
             }
         }
@@ -111,6 +112,7 @@ impl DiacraftApp {
             && !frame.mods.alt
             && !frame.lost_focus
             && !self.is_modal_open()
+            && !self.is_drawing_locked()
             && !self.ui.edit.dragging()
             && self.tool() == Tool::Pointer
             && response.hovered();

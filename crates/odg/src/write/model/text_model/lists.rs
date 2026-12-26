@@ -1,10 +1,10 @@
 //! The lists round the paragraphs of a text as they are opened, continued and closed, and what stood in them beside the paragraphs.
 
 use diacraft_container::xml::escape::minimal_text;
-use diacraft_doc::{OdfListLevel, RawElement, RawNode, count_read_here};
+use diacraft_doc::{RawElement, RawNode, count_read_here};
 
 use super::list_element::ListElement;
-use super::{MAX_LIST_LEVELS, WORDS_LIST_DEPTH, WORDS_LIST_LEVELS, bare, refuse};
+use super::{bare, refuse};
 use crate::write::WriteError;
 use crate::write::elements::frame::Editor;
 use crate::write::elements::shapes::{MOST_KEPT_PER_SHAPE, WORDS_KEPT_BIG};
@@ -35,26 +35,8 @@ impl Level {
 }
 
 impl Editor<'_, '_> {
-    /// The lists a held paragraph was in, as they are written.
-    pub(super) fn held_levels(&mut self, levels: &[OdfListLevel], page: &ScanPage, pfx: &Pfx, limit: usize) -> Result<Vec<Want>, WriteError> {
-        if levels.len() > MAX_LIST_LEVELS {
-            return refuse(WORDS_LIST_LEVELS);
-        }
-        if levels.len() > limit {
-            return refuse(WORDS_LIST_DEPTH);
-        }
-        self.work.charge_steps(levels.len().saturating_mul(2))?;
-        let mut out: Vec<Want> = Vec::with_capacity(levels.len());
-        for level in levels {
-            let list = level.list.as_deref().map(|shell| self.list_element(shell, "list", page, pfx)).transpose()?;
-            let item = level.item.as_deref().map(|shell| self.list_element(shell, "list-item", page, pfx)).transpose()?;
-            out.push(Want { list, item });
-        }
-        Ok(out)
-    }
-
     /// The held element `shell` of a list or an item (`local`), and what it holds beside its paragraphs. A child of a namespace that is not known here is said.
-    fn list_element(&mut self, shell: &RawElement, local: &str, page: &ScanPage, pfx: &Pfx) -> Result<ListElement, WriteError> {
+    pub(super) fn list_element(&mut self, shell: &RawElement, local: &str, page: &ScanPage, pfx: &Pfx) -> Result<ListElement, WriteError> {
         let tags = self.shell_tags(shell, None, page, pfx)?.unwrap_or_else(|| bare(&pfx.text, local));
         let mut made = ListElement::of(tags);
         if shell.children.is_empty() {
@@ -161,8 +143,7 @@ fn close_down(out: &mut String, stack: &mut Vec<Level>, to: usize) {
     }
 }
 
-/// How many children the lists `levels` of a held paragraph hold beside the paragraphs: what a paragraph written without them leaves out.
-pub(super) fn beside_paragraphs(levels: &[OdfListLevel]) -> usize {
-    let shells = levels.iter().flat_map(|level| [level.list.as_deref(), level.item.as_deref()]).flatten();
-    shells.map(|shell| shell.children.iter().filter(|node| count_read_here(node).is_none()).count()).sum()
+/// How many children the held list or item `shell` has beside those that hold its paragraphs.
+pub(super) fn count_beside(shell: &RawElement) -> usize {
+    shell.children.iter().filter(|node| count_read_here(node).is_none()).count()
 }

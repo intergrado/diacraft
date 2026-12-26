@@ -411,3 +411,14 @@ fn the_templates_of_these_stencils_are_listed_and_open_them() {
 fn ids_of_open(listed: &Value) -> Vec<String> {
     ids(&listed["stencils"])
 }
+
+#[test]
+fn the_outline_of_a_main_object_is_three_times_as_heavy_as_that_of_a_web_page() {
+    let mut s = blank("metric");
+    let main = drop(&mut s, "conceptual-web-site", "conceptual-web-site.main-object", 3.0, 3.0);
+    let web = drop(&mut s, "conceptual-web-site", "conceptual-web-site.web-page", 6.0, 3.0);
+    let p = page(&s);
+    let doc = s.document().unwrap();
+    let weight = |id| cell(doc, p, id, "LineWeight").unwrap_or_else(|| panic!("{id} has no line weight"));
+    assert!((weight(main) - 3.0 * weight(web)).abs() < 1e-9, "{} is not three times {}", weight(main), weight(web));
+}

@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="fr" dir="ltr" data-generated="help">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Convertir .vsdx et .drawio en PDF, SVG ou .odg · DiaCraft</title>
+  <meta name="description" content="Avec diacraft-cli, convertissez un dessin .vsdx, .drawio ou .odg en un autre type, ou exportez une page en image ou en PDF, sans fenêtre, avec résultat JSON." />
+  <link rel="canonical" href="https://diacraft.dev/fr/guides/command-line" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/guides/command-line" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/guides/command-line" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/guides/command-line" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/guides/command-line" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/guides/command-line" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/guides/command-line" data-generated="i18n" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="DiaCraft" />
+  <meta property="og:title" content="Convertir .vsdx et .drawio en PDF, SVG ou .odg · DiaCraft" />
+  <meta property="og:description" content="Avec diacraft-cli, convertissez un dessin .vsdx, .drawio ou .odg en un autre type, ou exportez une page en image ou en PDF, sans fenêtre, avec résultat JSON." />
+  <meta property="og:url" content="https://diacraft.dev/fr/guides/command-line" />
+  <meta property="og:image" content="https://diacraft.dev/assets/social.jpg" />
+  <meta property="og:image:alt" content="DiaCraft, logiciel de diagrammes, illustré par une pieuvre qui relie des formes." />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Convertir .vsdx et .drawio en PDF, SVG ou .odg · DiaCraft" />
+  <meta name="twitter:description" content="Avec diacraft-cli, convertissez un dessin .vsdx, .drawio ou .odg en un autre type, ou exportez une page en image ou en PDF, sans fenêtre, avec résultat JSON." />
+  <meta name="twitter:image" content="https://diacraft.dev/assets/social.jpg" />
+  <meta name="twitter:image:alt" content="DiaCraft, logiciel de diagrammes, illustré par une pieuvre qui relie des formes." />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#efe9dc" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0b0c" />
+  <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="/assets/icon-180.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script type="application/ld+json" data-generated="">
+    {
+      "@context": "https://schema.org",
+      "@type": "TechArticle",
+      "description": "Avec diacraft-cli, convertissez un dessin .vsdx, .drawio ou .odg en un autre type, ou exportez une page en image ou en PDF, sans fenêtre, avec résultat JSON.",
+      "headline": "Convertir .vsdx et .drawio en PDF, SVG ou .odg",
+      "image": "https://diacraft.dev/assets/social.jpg",
+      "inLanguage": "fr",
+      "isPartOf": {
+        "@type": "WebSite",
+        "name": "DiaCraft",
+        "url": "https://diacraft.dev/"
+      },
+      "url": "https://diacraft.dev/fr/guides/command-line"
+    }
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">Aller au contenu</a>
+  <header class="mast mast-ruled">
+    <div class="wrap mast-inner">
+      <a class="brand" href="/fr/" aria-label="Accueil de DiaCraft"><img src="/assets/icon-64.png" alt="" width="64" height="64" />DiaCraft</a>
+      <nav class="links" aria-label="Navigation principale">
+        <a href="/fr/features.html">Fonctions</a>
+        <a href="/fr/guides/">Guides</a>
+        <a href="/fr/changelog.html">Versions</a>
+        <a class="nav-download" href="/fr/#download">Téléchargements <span class="arrow arrow-down" aria-hidden="true"></span></a>
+        <a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin" class="nav-github" aria-label="DiaCraft sur GitHub"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M 6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C 13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg></a>
+      </nav>
+    </div>
+    <div class="ruler" aria-hidden="true"><div class="wrap"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span></div></div>
+  </header>
+  <main id="main">
+    <header class="page-head">
+      <div class="wrap page-head-inner">
+        <div class="page-title">
+          <p class="label label-wire crumb"><a href="/fr/guides/">Guides</a><i aria-hidden="true">/</i><span>4 sur 5</span></p>
+          <h1>Convertir des dessins en ligne de commande</h1>
+          <p class="lead">Utilisez <code>diacraft-cli convert</code> pour écrire un dessin modifiable, ou <code>diacraft-cli export</code> pour faire une image d’une page. Les deux commandes fonctionnent sans ouvrir de fenêtre.</p>
+        </div>
+        <nav class="head-route" aria-label="Guides de dessin">
+          <ol>
+            <li><a href="/fr/guides/getting-started.html"><span>Dessiner votre premier diagramme</span></a></li>
+            <li><a href="/fr/guides/file-formats.html"><span>Ouvrir et enregistrer des fichiers de dessin</span></a></li>
+            <li><a href="/fr/guides/native-format.html"><span>Travailler avec des fichiers .diacraft</span></a></li>
+            <li><a href="/fr/guides/command-line.html" aria-current="page"><span>Convertir des dessins en ligne de commande</span></a></li>
+            <li><a href="/fr/guides/agents.html"><span>Dessiner avec un agent d’IA</span></a></li>
+          </ol>
+        </nav>
+      </div>
+    </header>
+    <div class="wrap doc">
+      <article class="prose">
+        <section id="editable-copy">
+          <h2>Faire une copie modifiable</h2>
+          <p>Quand <code>diacraft-cli</code> se trouve dans votre chemin de recherche, ouvrez un terminal dans le dossier qui contient votre dessin. Ces exemples utilisent un fichier nommé <code>review.vsdx</code>. L’extension du fichier de destination détermine le format, et le chemin de sortie doit être différent du chemin d’entrée.</p>
+          <figure class="console">
+            <figcaption class="console-bar">Terminal</figcaption>
+            <pre class="term"><code><i>$ </i><b>diacraft-cli</b> convert review.vsdx <span class="nowrap">--out</span> review.diacraft
+<i>$ </i><b>diacraft-cli</b> convert review.diacraft <span class="nowrap">--out</span> handoff.odg</code></pre>
+          </figure>
+          <p>La première commande crée une copie de travail au format natif. La seconde lit cette copie et écrit un dessin OpenDocument. Vérifiez le résultat après chaque commande. La conversion d’un dessin suit les mêmes règles de format que la commande Enregistrer sous de la fenêtre.</p>
+        </section>
+        <section id="export-a-page">
+          <h2>Exporter une page à partager</h2>
+          <figure class="console">
+            <figcaption class="console-bar">Terminal</figcaption>
+            <pre class="term"><code><i>$ </i><b>diacraft-cli</b> export review.diacraft <span class="nowrap">--out</span> review.png <span class="nowrap">--dpi</span> 144
+<span class="out">{"bytes":61379,<wbr />"format":"png",<wbr />"height":1224,<wbr />"out":"review.png",<wbr />"page":{"id":1,<wbr />"name":"Page-1"},<wbr />"skipped":[],<wbr />"width":1584}</span>
+<i>$ </i><b>diacraft-cli</b> export review.diacraft <span class="nowrap">--out</span> review.svg <span class="nowrap">--page</span> 1
+<span class="out">{"bytes":13833,<wbr />"format":"svg",<wbr />"height":816,<wbr />"out":"review.svg",<wbr />"page":{"id":1,<wbr />"name":"Page-1"},<wbr />"skipped":[],<wbr />"width":1056}</span></code></pre>
+          </figure>
+          <p>La numérotation des pages commence à 1. Par défaut, la page exportée est la première qui n’est pas une page d’arrière-plan. Utilisez <code>--dpi</code> pour régler la taille d’une image PNG, JPG, GIF, TIFF ou BMP. Choisissez un nom de sortie qui se termine par <code>.svg</code>, <code>.pdf</code>, <code>.emf</code> ou <code>.wmf</code> pour une image vectorielle.</p>
+          <p>Un nom qui se termine par <code>.html</code> écrit en une seule page web toutes les pages qui ne sont pas des pages d’arrière-plan ; avec <code>--page</code>, il n’écrit que la page indiquée. <code>--dpi</code> et <code>--transparent</code> ne s’appliquent pas à une page web. Un nom qui se termine par <code>.pptx</code> écrit les mêmes pages sous la forme des diapositives d’une présentation, et accepte <code>--page</code> de la même façon.</p>
+        </section>
+        <section id="read-the-result">
+          <h2>Lire le résultat</h2>
+          <p>Une commande qui réussit affiche un objet JSON. Pour une conversion, regardez <code>warning_count</code> et <code>warnings</code>, dont chaque élément donne une catégorie et ce qu’elle signifie. Pour une exportation, <code>skipped</code> donne la liste de ce qui a été omis ou rendu de façon approchée. Voici ce que les deux conversions ci-dessus ont affiché pour le dessin de la page d’accueil du site web de DiaCraft.</p>
+          <figure class="console">
+            <figcaption class="console-bar">Terminal</figcaption>
+            <pre class="term"><code><i>$ </i><b>diacraft-cli</b> convert review.vsdx <span class="nowrap">--out</span> review.diacraft
+<span class="out">{"bytes":28003,<wbr />"carried":{"classes":[],<wbr />"document_level":false,<wbr />"macros":false,<wbr />"objects":false,<wbr />"signatures_stale":0},<wbr />"checked":{"as_values":false,<wbr />"classes":[],<wbr />"done":true,<wbr />"reason":null},<wbr />"copied":0,<wbr />"format":"diacraft",<wbr />"in":"vsdx",<wbr />"macros_dropped":0,<wbr />"out":"review.diacraft",<wbr />"parts":null,<wbr />"variant":"diacraft",<wbr />"warning_count":0,<wbr />"warnings":[]}</span>
+<i>$ </i><b>diacraft-cli</b> convert review.diacraft <span class="nowrap">--out</span> handoff.odg
+<span class="out">{"bytes":21944,<wbr />"carried":{"classes":["window settings",<wbr />"shape data",<wbr />"page data",<wbr />"document data"],<wbr />"document_level":true,<wbr />"macros":false,<wbr />"objects":false,<wbr />"signatures_stale":0},<wbr />"checked":{"as_values":true,<wbr />"classes":[],<wbr />"done":true,<wbr />"reason":null},<wbr />"copied":null,<wbr />"format":"odg",<wbr />"in":"diacraft",<wbr />"macros_dropped":0,<wbr />"out":"handoff.odg",<wbr />"parts":null,<wbr />"variant":"odg",<wbr />"warning_count":1,<wbr />"warnings":[{"class":"style_links_not_written",<wbr />"words":"15 shapes of the drawing follow the style sheets of the drawing: the .odg holds their own values and not the links, so they follow no style sheet when the file is opened again (the drawing keeps them; save it as .diacraft to keep them in a file)"}]}</span></code></pre>
+          </figure>
+          <p>Le code de sortie <code>1</code> signifie que l’opération a échoué. Le code <code>2</code> signifie que la ligne de commande est à corriger. Lisez la raison sur la sortie d’erreur standard.</p>
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Codes de sortie">
+            <table>
+              <thead>
+                <tr><th scope="col">Code</th><th scope="col">Ce qu’il signifie</th><th scope="col">Sortie d’erreur standard, par exemple</th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row"><code>0</code></th><td>La commande a fait ce qui était demandé et a affiché son objet JSON.</td><td>Rien</td></tr>
+                <tr><th scope="row"><code>1</code></th><td>L’opération a échoué.</td><td><code class="code-long">cannot read the drawing: there is no such file</code></td></tr>
+                <tr><th scope="row"><code>2</code></th><td>La ligne de commande est à corriger. Rien n’a été exécuté.</td><td><code>nowhere to write: give --out PATH</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+        <section id="completions">
+          <h2>Compléter les commandes dans votre shell</h2>
+          <p>Appuyez sur Tab pour compléter une commande, une option, une valeur ou le nom d’un dessin. Le <code>.deb</code> et le <code>.rpm</code> installent pour vous la complétion de bash, zsh et fish ainsi que les pages de manuel. Dans les autres cas, demandez à <code>diacraft-cli</code> d’écrire le script de votre shell et chargez-le, comme ici pour bash.</p>
+          <figure class="console">
+            <figcaption class="console-bar">Terminal</figcaption>
+            <pre class="term"><code><i>$ </i><b>diacraft-cli</b> completions bash &gt; ~/.local/share/bash-completion/completions/diacraft-cli
+<i>$ </i><b>diacraft-cli</b> man diacraft-cli-export | man -l -</code></pre>
+          </figure>
+          <p>Les shells sont <code>bash</code>, <code>zsh</code>, <code>fish</code>, <code>powershell</code> et <code>elvish</code>, et <code>--program diacraft</code> écrit le script des options de l’application elle-même. Dans un terminal, <code>diacraft-cli --help</code> s’affiche en couleur ; ajoutez <code>--color never</code>, ou définissez <code>NO_COLOR</code>, pour obtenir du texte simple.</p>
+        </section>
+      </article>
+      <aside class="rail">
+        <nav class="toc" aria-label="Sur cette page">
+          <p class="label">Sur cette page</p>
+          <ol>
+            <li><a href="#editable-copy"><span>Faire une copie modifiable</span></a></li>
+            <li><a href="#export-a-page"><span>Exporter une page à partager</span></a></li>
+            <li><a href="#read-the-result"><span>Lire le résultat</span></a></li>
+            <li><a href="#completions"><span>Compléter les commandes dans votre shell</span></a></li>
+          </ol>
+        </nav>
+      </aside>
+    </div>
+    <nav class="pager" aria-label="Autres guides">
+      <div class="wrap">
+        <a href="/fr/guides/agents.html"><span class="label">Guide suivant · 5 sur 5</span><b>Dessiner avec un agent <span class="nowrap">d’IA <span class="arrow" aria-hidden="true"></span></span></b></a>
+        <a href="/fr/guides/"><span class="label">Vue d’ensemble</span><b>Tous les <span class="nowrap">guides <span class="arrow" aria-hidden="true"></span></span></b></a>
+      </div>
+    </nav>
+    <section class="closing closing-slim" aria-labelledby="closing-title">
+      <div class="wrap closing-inner">
+        <div class="closing-copy">
+          <h2 id="closing-title">Obtenir <em>DiaCraft.</em></h2>
+          <div class="actions"><a class="btn" href="/fr/#download">Télécharger DiaCraft <span class="arrow arrow-down" aria-hidden="true"></span></a><a data-app="" href="https://diacraft.app/" class="btn btn-ghost">Ouvrir dans le navigateur <span class="arrow" aria-hidden="true"></span></a></div>
+          <p class="closing-note">Linux · Windows · macOS · Navigateur</p>
+        </div>
+        <img class="closing-art" src="/assets/hashed/octopus.79b55756b738.webp" alt="Une pieuvre gravée tient un rectangle de processus et un losange de décision, reliés par un connecteur." width="720" height="720" loading="lazy" />
+      </div>
+    </section>
+  </main>
+  <footer class="mast">
+    <div class="ruler" aria-hidden="true"><div class="wrap"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span></div></div>
+    <div class="wrap foot-inner foot-block">
+      <div class="foot-brand">
+        <a class="brand" href="/fr/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
+        <p>Logiciel de diagrammes gratuit pour Linux, Windows, macOS et le navigateur. Logiciel libre, sous licence MIT ou Apache 2.0.</p>
+      </div>
+      <nav aria-label="Pied de page">
+        <div><p class="label">Produit</p><a href="/fr/features.html">Fonctions</a><a href="/fr/feature-comparison.html">Comparaison des fonctions</a><a href="/fr/vsdx-editor.html">Alternative à Visio</a><a href="/fr/#download">Téléchargements</a><a href="/fr/browser.html">Dans votre navigateur</a><a href="/fr/changelog.html">Versions</a></div>
+        <div><p class="label">Diagrammes</p><a href="/fr/flowcharts.html">Logigrammes</a><a href="/fr/org-charts.html">Organigrammes</a><a href="/fr/architecture-diagrams.html">Architecture</a></div>
+        <div><p class="label">Guides</p><a href="/fr/guides/">Tous les guides</a><a href="/fr/guides/getting-started.html">Premier diagramme</a><a href="/fr/guides/file-formats.html">Formats de fichier</a><a href="/fr/guides/native-format.html">Format natif</a><a href="/fr/guides/command-line.html">Ligne de commande</a><a href="/fr/guides/agents.html">Agents d’IA</a></div>
+        <div><p class="label">Projet</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Tickets</a><a href="/fr/privacy.html">Confidentialité</a></div>
+      </nav>
+    <nav class="languages" aria-label="Langues" data-generated="i18n"><a href="/guides/command-line.html" hreflang="en" lang="en">English</a> <a href="/de/guides/command-line.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/guides/command-line.html" hreflang="es" lang="es">Español</a> <a href="/fr/guides/command-line.html" hreflang="fr" lang="fr" aria-current="page">Français</a> <a href="/pt-br/guides/command-line.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
+    <p class="translated-by" data-generated="i18n"><a href="https://github.com/intergrado/diacraft/blob/HEAD/docs/translating.md">Traduit par IA ; les corrections sont les bienvenues</a></p>
+      <p class="legal" lang="en">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
+    </div>
+  </footer>
+</body>
+</html>

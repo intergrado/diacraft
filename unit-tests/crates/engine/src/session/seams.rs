@@ -4,6 +4,7 @@ use diacraft_doc::Document;
 
 use super::Session;
 use crate::error::Result;
+use crate::test_support::RouteCap;
 use crate::test_support::follow::FollowDouble;
 
 impl Session {
@@ -28,6 +29,11 @@ impl Session {
         Ok(session)
     }
 
+    /// Lowers one cap of what the routing scene of each page reads, for the tests of what a page past a cap says, without a page of 10,000 shapes.
+    pub fn lower_route_cap(&mut self, cap: RouteCap, to: usize) {
+        self.route_scenes.lower_cap(cap, to);
+    }
+
     /// Makes the follow rules also do what `double` does, after the program's own rules: for the tests of what the session does with them.
     pub fn set_follow_double(&mut self, double: Option<FollowDouble>) {
         self.follow_hook.double = double;
@@ -37,6 +43,12 @@ impl Session {
     #[cfg(test)]
     pub(super) fn set_follow_put_back(&mut self, put_back: bool) {
         self.follow_hook.put_back = put_back;
+    }
+
+    /// Lowers what the session may hold of the model, for the tests of an edit of a drawing that is past it.
+    #[cfg(test)]
+    pub(crate) fn lower_model_most(&mut self, to: u64) {
+        self.model_most = to;
     }
 
     /// Gives an Update of a master window caps of its own, lower than the design's, for the tests of what a refusal says.
@@ -53,15 +65,6 @@ impl Session {
             Session::credit_history_cut(state, self.group.as_ref().map(|g| &g.start), &self.shadow, cut, false);
         }
         self.publish_held();
-    }
-
-    /// Publish the current work. A builder that can finish early may offer a Stop button
-    /// for the duration of that phase. Headless commands have no window to update.
-    #[cfg(test)]
-    pub(crate) fn report_wizard_progress(&self, message: &str, can_stop: bool) {
-        if let Some(progress) = &self.wizard_progress {
-            progress.report(message, can_stop);
-        }
     }
 
     /// What the session has told the process that it holds: [`Session::model_held`] as it was after the last edit, undo, redo, group, failed command, open or save, `0` with no

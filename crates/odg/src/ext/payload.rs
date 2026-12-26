@@ -9,19 +9,25 @@
 //! **Costs.** A fragment is charged by its bytes before it is parsed, parsed within the container's caps for a tree, read by a sheet reader whose
 //! budgets are the document's own, and never kept longer than the shape that holds it.
 mod bare;
+mod blank_ends;
 mod glue;
+mod let_go;
+mod pose_lists;
 mod read_state;
 mod riding;
+mod sheet_overlay;
 mod tier2;
 
 pub use riding::text_rides;
 use std::sync::Arc;
 
 use diacraft_container::xml::{El, Node};
-use diacraft_doc::{CellName, Cells, RawNode, Section, ShapeType, Sheet, Text, TextPart};
+use diacraft_doc::{Cells, RawNode, Section, ShapeType, Sheet, Text, TextPart};
 use diacraft_sheetxml::passthrough::{canonical_u32, raw_element};
-use diacraft_sheetxml::{Cx, Scope};
+use diacraft_sheetxml::{Cx, Scope, price};
 
+use super::as_master;
+use super::frame_as_master;
 use super::names::{self, Gone};
 use super::units::{Of, Units};
 use crate::error::OdgError;
@@ -29,15 +35,17 @@ use crate::ext::fingerprint::DIGITS;
 use crate::read::{ITEM_BYTES, Reader};
 pub(crate) use bare::Bare;
 pub(crate) use glue::Glue;
+pub(crate) use pose_lists::pose_lists;
 pub(crate) use read_state::ReadState;
 pub(crate) use riding::{Riding, of_new_shape};
+pub(crate) use sheet_overlay::overlay;
 pub(crate) use tier2::Tier2;
 
 /// The most one attribute of the extension may hold, in bytes: the writer refuses a section past it (the reader reads up to the container's cap, a megabyte).
 pub(crate) const MOST_ITEM_BYTES: usize = 512 * 1024;
 
 /// The most attributes of the extension one style is read with: a section each, a fingerprint for each section (tier 3 fingerprints the `Geometry` sections, a
-/// subset of them), and the fixed names (sixteen, and the text's, the names', the master link's and the eleven cells' fingerprints).
+/// subset of them), and the fixed names (seventeen, and the fingerprints of the text, the names, the master's link and geometry and the eleven cells).
 pub(crate) const MOST_ATTRIBUTES: usize = 2 * diacraft_doc::MAX_SECTIONS_PER_SHEET + 32;
 
 /// The most glue a segment has: one for each end.
@@ -75,13 +83,14 @@ pub(crate) fn text_fragment(text: &Text) -> Option<String> {
     let mut children: Vec<Node> = Vec::with_capacity(text.parts.len());
     for part in &text.parts {
         children.push(match part {
-            TextPart::Chars(c) => Node::Text(c.to_string()),
+            TextPart::Chars(c) => blank_ends::node_of(c),
             TextPart::OdfRaw(_) | TextPart::NativeRaw(_) => continue, // Not written into a tier-2 text yet
             TextPart::Raw(raw) => diacraft_sheetxml::passthrough::node_to_tree(raw),
             TextPart::Cp(ix) => Node::El(marker("cp", *ix, Vec::new())),
             TextPart::Pp(ix) => Node::El(marker("pp", *ix, Vec::new())),
             TextPart::Tp(ix) => Node::El(marker("tp", *ix, Vec::new())),
             TextPart::Fld { ix, text } => Node::El(marker("fld", *ix, vec![Node::Text(text.to_string())])),
+            TextPart::Hidden(words) => Node::El(marker("hidden", 0, vec![Node::Text(words.to_string())])),
         });
     }
     text_of(&El { name: "Text".to_owned(), attrs: Vec::new(), children })
@@ -91,7 +100,7 @@ fn marker(name: &str, ix: u32, children: Vec<Node>) -> El {
     El { name: name.to_owned(), attrs: vec![("IX".to_owned(), ix.to_string())], children }
 }
 
-/// The attributes of the extension that carry `t`, in the order written (`id`, `name`, `name-u`, `master`, `master-shape`, `type`, `cells`, the sections, `text`, `vsdx`, `foreign`, `markup`,
+/// The attributes of the extension that carry `t`, in the order written (`id`, `name`, `name-u`, `master`, `master-shape`, `as-master`, `frame-as-master`, `type`, `cells`, the sections, `text`, `vsdx`, `foreign`, `markup`,
 /// `gone`, `units`, the fingerprints), each as its local name and its value, with no `version`. `None` when something in it cannot be written as text (a character XML cannot hold),
 /// and `Err` with the name of an attribute whose value is past [`MOST_ITEM_BYTES`]. A list of units past it is left out: a unit refuses no save.
 pub(crate) fn encode(t: &Tier2) -> Result<Option<Vec<(String, String)>>, &'static str> {
@@ -112,11 +121,8 @@ pub(crate) fn encode(t: &Tier2) -> Result<Option<Vec<(String, String)>>, &'stati
     if let Some(v) = &t.name_u {
         put(names::NAME_U.to_owned(), v.clone())?;
     }
-    if let Some(v) = t.master {
-        put(names::MASTER.to_owned(), v.to_string())?;
-    }
-    if let Some(v) = t.master_shape {
-        put(names::MASTER_SHAPE.to_owned(), v.to_string())?;
+    for (name, value) in t.of_the_master() {
+        put(name.to_owned(), value)?;
     }
     if let Some(kind) = &t.kind {
         put(names::TYPE.to_owned(), kind.text().unwrap_or_default().to_owned())?;
@@ -129,6 +135,8 @@ pub(crate) fn encode(t: &Tier2) -> Result<Option<Vec<(String, String)>>, &'stati
     }
     if t.image_words {
         put(names::WORDS.to_owned(), names::WORDS_IMAGE.to_owned())?;
+    } else if t.master_words {
+        put(names::WORDS.to_owned(), names::WORDS_MASTER.to_owned())?;
     }
     if t.text_end {
         put(names::TEXT_END.to_owned(), names::TEXT_END_LF.to_owned())?;
@@ -174,6 +182,7 @@ pub(crate) fn encode(t: &Tier2) -> Result<Option<Vec<(String, String)>>, &'stati
     for (local, value) in &t.fps {
         put(local.clone(), value.clone())?;
     }
+    t.say_whose_block(&mut out);
     Ok(Some(out))
 }
 
@@ -184,35 +193,52 @@ fn parse_fragment(r: &mut Reader<'_>, text: &str) -> Result<Option<El>, OdgError
     r.take_bytes(text.len())?;
     let mut limits = r.limits.container.xml.clone();
     limits.max_nodes = limits.max_nodes.min(r.limits.max_read_xml_nodes);
-    let mut work = diacraft_container::Work::default();
-    let parsed = diacraft_container::xml::parse_counted(text.as_bytes(), &limits, &mut work);
-    r.report.work.package.xml_events = r.report.work.package.xml_events.saturating_add(work.xml_events);
-    Ok(parsed.ok())
+    Ok(r.data_tree(text, &limits)?.ok())
 }
 
-/// Reads a `Sheet` fragment through the document's sheet reader and charges the reader's totals for what it spent: its cells, its items, and **the bytes it priced the
-/// model it made at** beyond what the fragment's text paid. The text alone was the charge before, and a cell's formula is not its text: counted, a cell of a
-/// formula of 5,000 arguments kept 280 KB for the 10 KB of its text, and was charged a ninth of what the law of the memory tests asks
-/// (`integration-tests/crates/odg/it/read/memory_counted.rs`). The sheet reader prices what it makes as the VSDX reader does (the strings, the nodes of a formula's tree, with its margin).
-fn read_sheet_fragment(r: &mut Reader<'_>, text: &str) -> Result<Option<Sheet>, OdgError> {
+/// Reads a `Sheet` fragment through the document's sheet reader and charges the reader's totals for what it spent: its cells against the cap of cells, and **the larger of the steps it took and of the
+/// bytes it priced the model it made at**, beyond what the fragment's text paid. Gives the items that pay for the nodes of the map of the sheet's own cells beside it. The steps take no memory, and the bytes hold every cell already, with its place in its map, its value and its
+/// formula's tree: a cell of a formula of 5,000 arguments keeps 280 KB for the 10 KB of its text. The sheet reader prices what it makes as the VSDX reader does, with its margin, and
+/// `integration-tests/crates/odg/it/read/memory_counted.rs` holds the charge to what the model takes.
+fn read_sheet_fragment(r: &mut Reader<'_>, text: &str) -> Result<Option<(Sheet, usize)>, OdgError> {
     let Some(el) = parse_fragment(r, text)? else { return Ok(None) };
     if el.name != "Sheet" {
         return Ok(None);
     }
-    let before = r.ext.sheets.stats();
+    let (before, known) = (r.ext.sheets.stats(), r.ext.sheets.known_formula_bytes());
     let sc = Scope::<Bare>::empty().enter(&el);
     let read = {
         let state = &mut r.ext;
         let mut cx = Cx::new(&mut state.notes, "the extension");
         state.sheets.read_sheet_only(&mut cx, &el, &sc)
     };
-    let sheet = read.map_err(sheet_limit)?;
+    let mut sheet = read.map_err(sheet_limit)?;
     let after = r.ext.sheets.stats();
-    r.take_cells(after.cells.saturating_sub(before.cells))?;
-    r.take_items(after.items.saturating_sub(before.items))?;
+    r.count_cells(after.cells.saturating_sub(before.cells))?;
+    let steps = after.items.saturating_sub(before.items);
     let made = usize::try_from(after.bytes.saturating_sub(before.bytes)).unwrap_or(usize::MAX);
-    r.take_model_bytes(made.saturating_sub(crate::read::cost::text(text.len())))?;
-    Ok(Some(sheet))
+    let items = |made: usize| steps.max(made.saturating_sub(crate::read::cost::text(text.len())).div_ceil(ITEM_BYTES));
+    r.take_items(items(made))?;
+    let made = made.saturating_sub(share_rows(r, &mut sheet, made, items));
+    let nodes = usize::try_from(price::with_margin(price::cells_map_bytes(sheet.cells.len()))).unwrap_or(usize::MAX);
+    let nodes = items(made).saturating_sub(items(made.saturating_sub(nodes)));
+    // The formulas that the sheet reader holds from here on are shared by the shapes after this one.
+    let kept = r.ext.sheets.known_formula_bytes().saturating_sub(known);
+    r.holds_for_later(usize::try_from(kept).unwrap_or(usize::MAX).div_ceil(ITEM_BYTES));
+    Ok(Some((sheet, nodes)))
+}
+
+/// Gives `sheet`, just read, the rows that shapes before it said alike, and gives back what paid for those it lets go of: `items` says the items that so many bytes `made` are charged. Gives the bytes let go of.
+fn share_rows(r: &mut Reader<'_>, sheet: &mut Sheet, made: usize, items: impl Fn(usize) -> usize) -> usize {
+    let held = r.ext.rows.held();
+    let let_go = usize::try_from(r.ext.rows.share_sections(&mut sheet.sections, price::row_at_least)).unwrap_or(0);
+    let left = items(made.saturating_sub(let_go));
+    r.give_back(items(made).saturating_sub(left));
+    if r.ext.rows.held() > held {
+        // The rows that are new are held for the shapes after this one, and are a part of what is left.
+        r.holds_for_later(left);
+    }
+    let_go
 }
 
 /// Reads a shape's shell from its fragment through the codec, within the room the reader has left (it spends the reader's items and bytes), and **its depth the codec's own** (a kept element a
@@ -221,10 +247,7 @@ fn read_shell_fragment(r: &mut Reader<'_>, text: &str, what: &str) -> Result<Opt
     r.take_bytes(text.len())?;
     let mut limits = super::docfile::parse_limits(r.limits);
     limits.max_nodes = limits.max_nodes.min(r.limits.max_read_xml_nodes);
-    let mut work = diacraft_container::Work::default();
-    let parsed = diacraft_container::xml::parse_counted(text.as_bytes(), &limits, &mut work);
-    r.report.work.package.xml_events = r.report.work.package.xml_events.saturating_add(work.xml_events);
-    let Ok(el) = parsed else {
+    let Ok(el) = r.data_tree(text, &limits)? else {
         r.warn("diacraft_tier2_unreadable", || format!("a shape's DiaCraft {what} does not read, and is left out"));
         return Ok(None);
     };
@@ -239,7 +262,7 @@ fn sheet_limit(e: diacraft_sheetxml::LimitError) -> OdgError {
 }
 
 /// A `Text` fragment as a text: characters, comments, instructions and unknown elements kept, the four markers read.
-fn read_text_fragment(r: &mut Reader<'_>, text: &str) -> Result<Option<Text>, OdgError> {
+pub(crate) fn read_text_fragment(r: &mut Reader<'_>, text: &str) -> Result<Option<Text>, OdgError> {
     let Some(el) = parse_fragment(r, text)? else { return Ok(None) };
     if el.name != "Text" {
         return Ok(None);
@@ -260,6 +283,9 @@ fn read_text_fragment(r: &mut Reader<'_>, text: &str) -> Result<Option<Text>, Od
             },
         });
     }
+    let read = parts.len();
+    let parts = blank_ends::drawn(parts, &el.children);
+    r.take_items(parts.len().saturating_sub(read))?;
     Ok(Some(Text { parts, ..Default::default() }))
 }
 
@@ -274,6 +300,7 @@ fn marker_of(el: &El) -> Option<TextPart> {
         "pp" if el.children.is_empty() => Some(TextPart::Pp(ix)),
         "tp" if el.children.is_empty() => Some(TextPart::Tp(ix)),
         "fld" if plain => Some(TextPart::Fld { ix, text: Arc::from(el.text()) }),
+        "hidden" if plain && ix == 0 => Some(TextPart::Hidden(Arc::from(el.text()))),
         _ => None,
     }
 }
@@ -329,46 +356,40 @@ fn charged_tokens<'v>(r: &mut Reader<'_>, value: &'v str, most: usize) -> Result
     Ok(tokens)
 }
 
-/// The lists of `pairs` that say a flip, `FlipX` or `FlipY` as a cell or as gone, copied for a decode of those alone. Every element that asks walks each list for the
-/// word and copies the ones that hold it, so both are charged first.
-pub(crate) fn flip_lists(r: &mut Reader<'_>, pairs: &[(String, String)]) -> Result<Vec<(String, String)>, OdgError> {
-    let lists = || pairs.iter().filter(|(local, _)| local == names::CELLS || local == names::GONE);
-    r.take_model_bytes(lists().map(|(_, value)| value.len()).sum())?;
-    let says = || lists().filter(|(_, value)| value.contains("Flip"));
-    r.take_bytes(says().map(|(local, value)| local.len() + value.len()).sum())?;
-    Ok(says().cloned().collect())
-}
-
 /// What a style's attributes of the extension say, read: the pairs are the local names and values of the owned attributes ([`names::owned`]). A value that
 /// does not read is a warning and is left out, never an error (a file edited by hand, or by a newer DiaCraft, is read as far as it can be): only a cap passed is one.
 pub(crate) fn decode(r: &mut Reader<'_>, pairs: &[(String, String)]) -> Result<Tier2, OdgError> {
+    // The formulas parsed before are paid for first: what an attribute is charged is its own then.
+    r.take_items(0)?;
     let mut state = Decode { r, t: Tier2::default() };
     for (local, value) in pairs {
-        if identity(&mut state, local, value)? {
-            continue;
+        let before = state.r.report.work.items;
+        attribute(&mut state, local, value)?;
+        if let_go::is_let_go(local) {
+            let items = state.r.report.work.items.saturating_sub(before);
+            state.t.said_items = state.t.said_items.saturating_add(usize::try_from(items).unwrap_or(0));
         }
-        if fragments(&mut state, local, value)? {
-            continue;
-        }
-        if glue_and_gone(&mut state, local, value)? {
-            continue;
-        }
-        if local == crate::ext::units::ATTR {
-            state.t.units = read_units(state.r, value)?;
-            continue;
-        }
-        if fingerprints(&mut state, local, value)? {
-            continue;
-        }
-        if sections(&mut state, local, value)? {
-            continue;
-        }
-        state.r.keep("diacraft_attribute");
     }
+    state.t.said_items = state.t.said_items.saturating_add(let_go::tokens_let_go(&state.t.units));
     Ok(state.t)
 }
 
-/// Identity and the shape's own fields: `id`, `name`, `name-u`, `master`, `master-shape`, `type`, the member positions, the place of a line in a group, the place of the words, the line break that ends them and the inherited extrusion.
+/// One attribute of the extension.
+fn attribute(state: &mut Decode<'_, '_>, local: &str, value: &str) -> Result<(), OdgError> {
+    if local == crate::ext::units::ATTR {
+        state.t.units = read_units(state.r, value)?;
+    } else if !(identity(state, local, value)?
+        || fragments(state, local, value)?
+        || glue_and_gone(state, local, value)?
+        || fingerprints(state, local, value)?
+        || sections(state, local, value)?)
+    {
+        state.r.keep("diacraft_attribute");
+    }
+    Ok(())
+}
+
+/// Identity and the shape's own fields: `id`, `name`, `name-u`, `master`, `master-shape`, `as-master`, `frame-as-master`, `type`, the member positions, the place of a line in a group, the place of the words, the line break that ends them and the inherited extrusion.
 fn identity(state: &mut Decode<'_, '_>, local: &str, value: &str) -> Result<bool, OdgError> {
     let Decode { r, t } = state;
     match local {
@@ -377,6 +398,8 @@ fn identity(state: &mut Decode<'_, '_>, local: &str, value: &str) -> Result<bool
         names::NAME_U => t.name_u = Some(charged_copy(r, value)?),
         names::MASTER => t.master = canonical_u32(value),
         names::MASTER_SHAPE => t.master_shape = canonical_u32(value),
+        names::AS_MASTER => t.as_master = as_master::read(r, value)?,
+        names::FRAME_AS_MASTER => t.frame_as_master = frame_as_master::read(r, value)?,
         // Only a guide is carried: any other kind is a kind the reader gives from the markup, and is left out with a warning.
         names::TYPE => match value {
             "Guide" => t.kind = Some(ShapeType::Guide),
@@ -390,8 +413,7 @@ fn identity(state: &mut Decode<'_, '_>, local: &str, value: &str) -> Result<bool
         }
         // A record of another version, or none at all, is left out: the ends say the place then.
         super::line_place::ATTR => t.line_place = super::line_place::LinePlace::parse(value),
-        names::WORDS => t.image_words = value == names::WORDS_IMAGE,
-        names::TEXT_END => t.text_end = value == names::TEXT_END_LF,
+        names::WORDS | names::TEXT_END | names::TEXT_BLOCK => t.take_word(local, value),
         // Read as it is, and judged by the reader of the shape (`read::elements::extrude`).
         names::INHERITED_EXTRUSION => t.inherited_extrusion = read_record(r, value)?,
         _ => return Ok(false),
@@ -404,7 +426,8 @@ fn fragments(state: &mut Decode<'_, '_>, local: &str, value: &str) -> Result<boo
     let Decode { r, t } = state;
     match local {
         names::CELLS => match read_sheet_fragment(r, value)? {
-            Some(sheet) => {
+            Some((sheet, nodes)) => {
+                t.map_nodes = nodes;
                 for (name, cell) in sheet.cells {
                     t.cells.entry(name).or_insert(cell);
                 }
@@ -490,7 +513,7 @@ fn sections(state: &mut Decode<'_, '_>, local: &str, value: &str) -> Result<bool
     charge_name(r, local)?;
     let Some(key) = names::section_of_attr(local) else { return Ok(false) };
     match read_sheet_fragment(r, value)? {
-        Some(sheet) => {
+        Some((sheet, _)) => {
             let before = t.sections.len();
             t.sections.extend(sheet.sections.into_iter().filter(|s| s.name == key.name && s.ix == key.ix));
             if t.sections.len() == before {
@@ -515,44 +538,14 @@ pub(crate) fn decode_free(limits: &crate::limits::Limits, room: u64, pairs: &[(S
     Ok((tier2, r.report.work.items))
 }
 
-/// Puts cells, sections and removals over a sheet: the removals first, then the cells, then the sections (those of a key replace the sections of the key, or are put
-/// last: [`super::section_twins::put_over`]). `Err` for more sections than a sheet may hold.
-///
-/// The work is linear in the sections of the sheet and of what is put over it: the sections that are gone are taken out in one pass over a set of their keys, and
-/// the sections put are found by an index of the keys that follows the list as it grows, so that none is searched for among the others. **A walk of the sheet's
-/// sections is what the caller charges** (`docfile::charge_overlay`: one item for each section of each pass), so each is made cheap: the keys are hashed, and a
-/// section's name is a shared one that a key holds by a count and does not copy (the index of owned strings cost several times what a
-/// pass over a list of sections does).
-pub(crate) fn overlay(sheet: &mut Sheet, cells: Cells, sections: Vec<Arc<Section>>, gone: &[Gone]) -> Result<(), OdgError> {
-    use std::collections::HashSet;
-    let mut gone_sections: HashSet<(&str, Option<u32>)> = HashSet::new();
-    for g in gone {
-        match g {
-            Gone::Cell(name) => {
-                sheet.cells.remove(&CellName::new(name));
-            }
-            Gone::Section(key) => {
-                gone_sections.insert((key.name.as_str(), key.ix));
-            }
-            Gone::Name | Gone::NameU | Gone::Text => {}
-        }
-    }
-    if !gone_sections.is_empty() {
-        sheet.sections.retain(|s| !gone_sections.contains(&(s.name.as_str(), s.ix)));
-    }
-    for (name, cell) in cells {
-        sheet.cells.insert(name, cell);
-    }
-    super::section_twins::put_over(&mut sheet.sections, sections);
-    if sheet.sections.len() > diacraft_doc::MAX_SECTIONS_PER_SHEET {
-        return Err(OdgError::TooComplex { what: "sections in one sheet", max: diacraft_doc::MAX_SECTIONS_PER_SHEET as u64 });
-    }
-    Ok(())
-}
-
 /// Puts a tier 2 over what the reader rebuilt: the units of the rebuilt lengths first (what is carried keeps its own), then removals, cells, sections, names, master links and text.
-pub(crate) fn apply(t: Tier2, shape: &mut diacraft_doc::Shape, sheet: &mut Sheet) -> Result<(), OdgError> {
-    t.units.apply(sheet, Of::Shape);
+pub(crate) fn apply(mut t: Tier2, shape: &mut diacraft_doc::Shape, sheet: &mut Sheet) -> Result<(), OdgError> {
+    if t.as_master.is_some() {
+        t.units.apply_beside_the_masters(sheet);
+    } else {
+        t.units.apply(sheet, Of::Shape);
+    }
+    frame_as_master::settle(&mut t, sheet);
     for gone in &t.gone {
         match gone {
             Gone::Name => shape.name = None,
@@ -561,6 +554,7 @@ pub(crate) fn apply(t: Tier2, shape: &mut diacraft_doc::Shape, sheet: &mut Sheet
             Gone::Cell(_) | Gone::Section(_) => {}
         }
     }
+    super::said_cap::take_out(&t, sheet);
     overlay(sheet, t.cells, t.sections, &t.gone)?;
     if let Some(v) = t.name {
         shape.name = Some(Arc::from(v));

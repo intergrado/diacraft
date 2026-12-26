@@ -28,8 +28,8 @@ fn with_fonts_shares_one_set_of_faces_with_everything_that_sets_text_and_does_no
     assert!(!fonts.is_ready(), "`with_fonts` did not wait for the scan");
     assert_eq!(
         fonts.holders(),
-        9,
-        "the test, the engine's commits, the pictures, the theme preview's pictures, the Print view's preview, the print, the Font box, the window's watch and the interface-font worker hold the faces"
+        10,
+        "the test, the engine's commits, the pictures, the theme preview's pictures, the Pan & Zoom pane's pictures, the Print view's preview, the print, the Font box, the window's watch and the interface-font worker hold the faces"
     );
     assert!(matches!(&app.ui.print.fonts, crate::print::PrintFonts::Shared(held) if held.same_as(&fonts)));
     release.send(()).unwrap();
@@ -82,4 +82,16 @@ fn interface_font_preparation_never_blocks_frames_after_metadata_is_ready() {
     assert!(window.state().interface_fonts.is_none(), "the completed answer was consumed once");
     window.step();
     window.ctx.fonts(|fonts| assert!(fonts.definitions().font_data.contains_key("Inter-UI-Regular")));
+}
+
+/// A panic while a drawing behind was worked on: the guard that catches it puts the one in front back at once, before the rest of the frame is drawn.
+#[test]
+fn the_guard_puts_the_drawing_in_front_back_after_a_panic_in_another() {
+    let mut app = DiacraftApp::new(diacraft_testkit::fixtures::blank_session(), None);
+    let first = app.drawings.front().unwrap();
+    let second = app.add_drawing(diacraft_testkit::fixtures::blank_session()).unwrap();
+    let generation = app.ui.generation;
+    let done = app.guarded(&egui::Context::default(), "test", |app| app.in_drawing::<()>(first, |_| panic!("a test's own panic")));
+    assert!(done.is_none() && app.ui_panics == 1);
+    assert_eq!((app.drawings.held(), app.ui.generation), (Some(second), generation));
 }

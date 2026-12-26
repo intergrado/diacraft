@@ -24,8 +24,8 @@ A client that starts servers from a configuration lists it as a command:
 
 | Backend | What it is | The `ui_*` tools |
 |---|---|---|
-| headless | A session in the server's process. It starts with no document: `command_run` `file.new` makes one. It is gone when the server ends. | Answer `isError`: they need the app. |
-| the app | The window started with `diacraft --control 7997`, reached through its control channel. What the agent does is what the person sees, and the person's document is the one it changes. | Work. |
+| headless | A session in the server's process, with one drawing. It starts with no document: `command_run` `file.new` makes one. It is gone when the server ends. | Answer `isError`: they need the app. |
+| the app | The window started with `diacraft --control 7997`, reached through its control channel. The agent changes the person's own drawings, and the person sees what it does in the one in front. The window can have several open. | Work. |
 
 **The server only drives DiaCraft.** Port 7997 is not reserved, and another program may listen there. On every connection
 it opens, the server first asks `ui.inspect` and goes on only if the answer says `"app": "diacraft"`. With `--connect` a
@@ -51,8 +51,8 @@ mistake in the command line (status 2), and the server does not start.
 
 | Flag | What it grants |
 |---|---|
-| `--automation-read-root DIR` | Every file a command reads: `file.open`, a template file, a stencil, a picture, a data source, the other drawing of `drawing.compare`, a dictionary and the listing of a My Shapes folder. |
-| `--automation-write-root DIR` | Every file a command writes: `file.save`, `file.save_as`, `file.export`, `file.print`, `file.check_compatibility`, `report.export`, a stencil, the results of `drawing.compare`, a master added to My Shapes and an installed dictionary. |
+| `--automation-read-root DIR` | Every file a command reads: `file.open`, a template file, a stencil, a picture, a data source, the other drawing of `drawing.compare`, a dictionary, the listing of a My Shapes folder and the pictures of a folder (`orgchart.pictures_from_folder`). |
+| `--automation-write-root DIR` | Every file a command writes: `file.save`, `file.save_as`, `file.export`, `file.print`, `file.check_compatibility`, `report.export`, `process.document`, `orgchart.export`, `simulation.export`, a stencil, the results of `drawing.compare`, a master added to My Shapes and an installed dictionary. |
 
 `DIACRAFT_AUTOMATION_READ_ROOT` and `DIACRAFT_AUTOMATION_WRITE_ROOT` give the folders of a kind that has no flag, as a
 list written as `PATH` is. They serve a client that takes an environment and no arguments, such as a bundle's `env`.
@@ -62,11 +62,17 @@ part: `/work2` is not inside `/work`. A read checks the handle it opened, and a 
 is made. A network share or a device path is refused by its text unless a root lies on that share, because asking about
 one offers the share your sign-in.
 
+**The picture of a page needs no folder.** `page_picture` reads the drawing in memory and writes no file, so it needs no
+folder granted and works with none. It opens no file or address, even one that the drawing links to. The picture goes to
+the agent that asked, which may hand it to the service it runs on; DiaCraft sends it nowhere else and keeps no copy.
+
 **What the text of a path does not show.**
 
 - A link, a junction or a mapped drive that leads to a share reads as a local path, so the rule for shares does not catch
   it. To compare such a path with the roots, the server follows it, and that asks the share. With no root given, the command
   opens it as it opens any other path.
+- A share that is mounted in a folder reads as a local path too. Below a granted folder it is part of that folder, so a
+  command reaches it. Mind this when you grant your home folder.
 - Where Windows redirects the Documents folder to a share, a My Shapes folder in it is on that share too. An agent's commands
   cannot use it unless a root lies on that share.
 
@@ -82,11 +88,12 @@ changes nothing. `initialize`'s `instructions` and the server's first line on st
 - **`--connect` with a root flag is an error** (status 2): the app keeps to the roots it was started with
   ([Control protocol](control-protocol.md)), and `ui_inspect` shows them. The default mode with a root flag or variable
   **stops** (status 1) if the app answers: give `--headless`. So does `--connect` with a variable and no flag.
-- **A session kept to folders saves no settings.** A change to the editing languages, the proofing options or the custom
-  dictionaries stays in memory, and the server says so when it starts.
+- **A session kept to folders saves no settings.** A change to the editing languages, the proofing options, the
+  AutoCorrect settings or the custom dictionaries stays in memory, and the server says so when it starts.
 - The folders are the flags' and the variables' alone: the server ignores the roots a client announces (`roots/list`).
 - With neither a flag nor a variable, only a network share or a device path is refused.
-- `diacraft-cli run`, `export`, `convert` and `roundtrip` have no roots: they read and write the paths their person types.
+- The other commands of `diacraft-cli`, such as `run`, `export`, `convert` and `document`, have no roots: they read and write
+  the paths their person types.
 
 **A link's web or mail address opens only by a person's click.** `window.followLink` answers `opened: false` and opens
 nothing, unless the app was started with `diacraft --control 7997 --automation-open-links`
@@ -145,6 +152,9 @@ Everything on the input is untrusted.
 | Nesting of JSON | 128 levels (`serde_json`'s limit) | One `-32700` error (`recursion limit exceeded`); the server goes on. |
 | A batch | 64 messages | One `-32600` error for the whole batch; none of its messages runs. An empty batch is the same. |
 | `command_batch` | 256 steps | A tool error that names the limit, given before any step is looked at; none runs. |
+| `page_picture`'s `max_side` | 32 to 4,096 pixels | A tool error. |
+| A picture | 4 MiB (4,194,304 bytes) of PNG | A tool error that asks for a smaller `max_side`. No part of the picture is sent. |
+| Drawing a page | 20 seconds, 10 of them for text | A tool error. No part of the picture is sent. |
 
 Batches (a JSON array of messages) are accepted for clients older than `2025-06-18`, which removed them. The reply is an
 array of the replies there are.
@@ -177,14 +187,21 @@ A key is refused, never ignored, so that a client that misspells `arguments` is 
 of `tools/call`'s `params` and of a tool's `arguments`. The `params` a tool hands on to a command are the command's to
 check: a key it does not take is an `isError` result that names the nearest key it knows.
 
-Text a client sent that an error repeats is escaped first and cut at 64 characters: a control character, a line separator
-or a right-to-left override reaches the reply as `\u{1b}`, not as itself.
+Text a client sent that an error repeats is escaped first and cut at 64 characters: a control character, a line separator,
+a right-to-left override or a character that shows nothing reaches the reply as `\u{1b}`, not as itself.
 
 ### Tool errors are results
 
 An error in a tool's own work is the **result** of the call, with `isError: true`, so that the model reads it and corrects
 itself. That covers a command that fails or is not enabled, a parameter the command refuses, an argument of the wrong
 type, and a bug the server caught in the tool (`internal error in …`). A failed command changes nothing.
+
+An error of this kind is one text block. **A flow that BPMN forbids** has more for the agent: `structuredContent` holds `reason`,
+`kind`, `from` and `to` ([a flow that BPMN forbids](commands/connectors.md#a-flow-that-bpmn-forbids)). A second text block holds
+the same object as JSON, for a client that reads text alone.
+
+A refusal of `page_picture` is one text block with `isError`, with no image block. An app older than the server does not
+know `page.picture`, and its words are passed on.
 
 A protocol error is a JSON-RPC error. Replies hold no raw U+2028 or U+2029, which some line readers split a line at.
 
@@ -209,14 +226,39 @@ nothing ran).
 
 A tool's text is compact JSON.
 
+A name in a file can hold characters that no screen shows, and tag characters can spell a hidden sentence. A tool's text
+writes each such character as JSON's own escape, such as `\u200b`; a tag character takes two, as `\udb40\udc41`. The
+escape reads back as the same character, so a name can be sent back.
+
+The characters are the direction marks, the interlinear annotation characters and every code point that Unicode ignores by
+default. Among the last are:
+
+- the soft hyphen, the zero width space, the word joiner, the invisible operators and the byte order mark;
+- the combining grapheme joiner, the Khmer inherent vowels and the Hangul fillers;
+- the shorthand and musical format characters;
+- the tag characters and the code points reserved for more of them.
+
+Some characters stay as they are:
+
+- one variation selector, a Mongolian one too, directly after a character that shows. Every further one, and one that follows
+  nothing, a space or a joiner, is written as an escape;
+- the joiners U+200C and U+200D;
+- the flags of England, Scotland and Wales.
+
 | Tool | Arguments | Result |
 |---|---|---|
 | `command_list` | `filter` (text in a command's id or label, any case), `enabled_only`, `brief` (leave out the parameter docs) | An array of `{id, label, menu, shortcut, params, enabled, disabled_reason?}`. |
-| `command_run` | `id`, `params` (object) | The command's own result. |
-| `command_batch` | `steps`: `[{id, params?}]`, at most 256; `label` (the undo step's name) | `{results: […]}`, in order. |
-| `doc_inspect` | none | `{title, version, pages: [{id, name, background}], history: {undo, redo}}`, or `isError` when no document is open. `pages` holds the foreground pages first, then the background pages, so page N is the N-th entry. |
+| `command_run` | `id`, `params` (object), `drawing` | The command's own result. |
+| `command_batch` | `steps`: `[{id, params?}]`, at most 256; `label` (the undo step's name); `drawing` | `{results: […]}`, in order. |
+| `doc_inspect` | `drawing` | `{title, version, pages: [{id, name, background}], history: {undo, redo}}`, or `isError` when no document is open. `pages` holds the foreground pages first, then the background pages, so page N is the N-th entry. |
+| `page_picture` | `page` (a page id), `max_side` (32 to 4,096, 1,024 when left out), `drawing` | Two blocks: `{page: {id, name}, width, height, bytes, skipped}` as text, then the PNG as an image. See [below](#the-picture-of-a-page). |
 | `ui_inspect` | none | The window's state (`ui.inspect`). Needs the app. |
 | `ui_screenshot` | `path`: absolute, ending in `.png`, in a folder that exists | `{path, width, height}` once the next frame is written there. Needs the app. |
+
+`drawing` is the number of an open drawing of the window, which `ui_inspect` lists in `ui.drawings`. Left out, the tool works on
+the drawing in front. Another drawing is worked on where it is and does not come to the front, and a batch is of one drawing.
+[The drawings of the window](control-protocol.md#the-drawings-of-the-window) gives the rules. A headless session refuses the
+argument: `` `drawing` needs the app: a headless session has one drawing. ``
 
 `command_batch` is the engine's `command.batch`: the steps are one undo step, all or nothing, and a batch that leaves the
 drawing as it was is no step. A step that fails undoes the rest, with the settings and the clipboard an earlier step
@@ -227,6 +269,23 @@ A batch needs a document. It cannot hold another batch, `edit.undo`, `edit.redo`
 writes a file, or `file.check_compatibility`. Nor can it hold a command that changes the person's dictionaries or proofing
 settings, or one that switches to another document. `file.check_compatibility` writes nothing, but it makes the file in
 memory by the steps of a save, and a batch refuses those.
+
+A batch refuses `page.picture` too: the pictures of several steps would add up in one reply.
+
+### The picture of a page
+
+`page_picture` shows an agent what it drew: a page as `file.export` draws it in a PNG, on white paper, not the window. It
+works with the app and without it, and it changes nothing. `ui_screenshot` is the tool for the window.
+
+The result holds two blocks: the command's answer less `png` as text, then the picture as an image. An example, with the
+base64 cut short:
+
+```json
+{"content":[{"text":"{\"bytes\":3512,\"height\":1024,\"page\":{\"id\":1,\"name\":\"Page-1\"},\"skipped\":[],\"width\":792}","type":"text"},{"data":"iVBORw0KGgo...","mimeType":"image/png","type":"image"}],"isError":false}
+```
+
+The longer side is `max_side` pixels, and the page keeps its proportions. `page` and `max_side` are judged by the command
+`page.picture`, as [A picture of a page for a program](commands/page.md#a-picture-of-a-page-for-a-program) says.
 
 A command's parameters are described in prose, in the `params` of its listing; the registry does not give a schema. The
 [command reference](commands/README.md) lists every command by group, and the page of each group says what each one
@@ -269,9 +328,10 @@ A save to another of these types writes the file from the drawing: what the targ
 `carried` says what. `drop_macros` and `drop_objects` leave the macro project and the objects out, but a `.diacraft` file
 keeps the objects. A drawing made by `file.new` is a `.diacraft` drawing. `file.status` answers `{dirty, has_file, format, variant, kind}`.
 
-A change a writer cannot write is a refused save: an `isError` result in the writer's words, nothing written, and the
-drawing in the session as it was. The words say the way out, mostly "Undo the change (edit.undo) to save". A macro
-project is refused for a VSDX type that allows none, in words that name `.vsdm`.
+A change a writer cannot write is a refused save: an `isError` result, nothing written, and the drawing in the session as
+it was. The words say the way out, mostly "Undo the change (edit.undo) to save". An `.odg` refusal says in words of its
+own what was done, and the log has the exact cause. A macro project is refused for a VSDX type that allows none, in words
+that name `.vsdm`.
 
 **What a save checked.** A save written from the drawing, or spliced into its own file, reads the file back and lists
 in `checked` each class that differs, with its count. `file.check_compatibility {path, drop_macros, drop_objects, force}`
@@ -287,6 +347,9 @@ in the first format. The command line's `compare --content` judges the trip, and
 approximated or left out. A file the reader cannot take is an `isError` result that names a class and no path, and the
 open drawing stays as it was.
 
+A Mermaid, DOT, GraphML, BPMN or XPDL file that is not taken also has `refusal`: `refused` for a whole file, `damaged` for a
+broken one.
+
 ```json
 {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"command_run","arguments":{"id":"file.open","params":{"path":"/work/flow.drawio"}}}}
 ```
@@ -299,11 +362,19 @@ Then `command_run` of `file.save_as {path: "/work/flow.diacraft"}` converts it. 
 | Graphviz DOT | `.dot`, `.gv` | `dot` | `text` |
 | GraphML, a page for each graph | `.graphml` | `graphml` | `text` |
 | BPMN 2.0 | `.bpmn` | `bpmn` | `xml` |
-| Mermaid flowchart | `.mmd`, `.mermaid` | `mermaid` | `text` |
+| XPDL | `.xpdl`, and `.xml` with an XPDL root | `xpdl` | `xml` |
+| Mermaid flowchart, sequence diagram or class diagram | `.mmd`, `.mermaid` | `mermaid` | `text` |
 
-No tool writes DOT, GraphML, BPMN or Mermaid. `file.save_as` or `file.export` with an `.excalidraw` name writes one page
-as a scene, and `edit.copy_excalidraw {ids}` answers a scene as clipboard text in `text`
-([Scene JSON import](scene-json-import.md)). A `command_batch` cannot open a drawing, because opening replaces the session.
+No tool writes DOT, GraphML or XPDL. These names write a file of another type:
+
+- **`.mmd` or `.mermaid`**: `file.export` writes one page as a Mermaid flowchart
+  ([Export as Mermaid](commands/file.md#export-as-mermaid)). `file.save_as` with such a name is refused.
+- **`.bpmn`**: `file.save_as` or `file.export` writes a BPMN 2.0 process model. It refuses to replace a fuller file of the same
+  model, with the list of what the save would remove, unless `drop_unread` is true.
+- **`.excalidraw`**: `file.save_as` or `file.export` writes one page as a scene. `edit.copy_excalidraw {ids}` answers a scene as
+  clipboard text in `text` ([Scene JSON import](scene-json-import.md)).
+
+A `command_batch` cannot open a drawing, because opening replaces the session.
 
 ## When the app does not answer
 

@@ -30,7 +30,7 @@ use diacraft_sort::SharedSort as _;
 use super::leaf_below;
 use super::look::{Reader, eval_ctx, row_addr, text_of};
 use super::runs::paragraph_rows;
-use crate::draw::{Problem, shown_parts_with};
+use crate::draw::{Problem, stored_parts};
 
 /// The most stops a `Tabs` row holds (`j` is at most 59).
 pub const MAX_TAB_STOPS: usize = 60;
@@ -313,7 +313,7 @@ pub(crate) fn own_tabs(r: &Reader<'_, '_>, at: &ShapeRef, start: Option<usize>) 
 /// The `Character`, `Paragraph` and `Tabs` rows in force at the character `start` of the text of the shape at `at`, else at its first.
 fn rows_of(r: &Reader<'_, '_>, at: &ShapeRef, start: Option<usize>) -> (u32, u32, u32) {
     match start {
-        Some(start) => rows_at(&shown_parts_with(&r.res, at), start),
+        Some(start) => rows_at(stored_parts(&r.res, at), start),
         None => {
             let text = text_of(&r.res, at);
             rows_at(text.as_deref().map(|t| t.parts.as_slice()).unwrap_or(&[]), 0)

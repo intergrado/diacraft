@@ -1,0 +1,47 @@
+# DiaCraft's Help in Spanish: the topic `windows-of-a-drawing`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the Spanish style note of docs/translating.md
+# and by i18n/app/locales/es/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Open a drawing in several windows	Abrir un dibujo en varias ventanas
+summary	Open the same drawing in more than one window, switch between the windows with tabs, a menu or keys, and close a window.	Abra el mismo dibujo en más de una ventana, pase de una ventana a otra con pestañas, un menú o las teclas, y cierre una ventana.
+keywords	new window, windows, switch windows, next window, previous window, close window, tabs, several windows, second window, same drawing, view tabs, ctrl+tab, ctrl+f6, f6	nueva ventana, ventanas, cambiar de ventana, ventana siguiente, ventana anterior, cerrar ventana, pestañas, varias ventanas, segunda ventana, mismo dibujo, pestañas de ventana, ctrl+tab, ctrl+f6, f6
+para	A drawing can be open in several windows at once. Each window has a page, a zoom and a selection of its own. Every window shows every change you make in any of them. Use a second window to work on one page while you look at another.	Un dibujo puede estar abierto en varias ventanas a la vez. Cada ventana tiene su propia página, su propio zoom y su propia selección. Todas las ventanas muestran todos los cambios que hace en cualquiera de ellas. Use una segunda ventana para trabajar en una página mientras mira otra.
+heading	Open a window	Abrir una ventana
+para	Choose [New Window](ctl:WindowNew). The new window opens on the page you are looking at, at the same zoom, with nothing selected, and comes to the front. It needs an open drawing. A drawing has at most eight windows.	Elija [Nueva ventana](ctl:WindowNew). La ventana nueva se abre en la página que está viendo, con el mismo zoom y sin nada seleccionado, y pasa al frente. Necesita un dibujo abierto. Un dibujo tiene como máximo ocho ventanas.
+para	With one window, the drawing is named as it always was. With several, each window is the name, a colon and a number: `plan.vsdx:2`. A new window takes the lowest number that no window of the drawing has, and keeps it until it closes.	Con una sola ventana, el dibujo se llama como siempre. Con varias, cada ventana es el nombre, dos puntos y un número: `plan.vsdx:2`. Una ventana nueva toma el número más bajo que no tenga ninguna otra ventana del dibujo, y lo conserva hasta que se cierre.
+heading	The row of tabs	La fila de pestañas
+para	With two or more windows, a row of tabs shows above the drawing, one tab for each window. The windows of one drawing stand together, in the order they were opened, and other drawings have their tabs in the same row. Choose a tab to show its window. The tab in front is marked.	Con dos ventanas o más, aparece encima del dibujo una fila de pestañas, una para cada ventana. Las ventanas de un mismo dibujo están juntas, en el orden en que se abrieron, y los demás dibujos tienen sus pestañas en la misma fila. Elija una pestaña para mostrar su ventana. La pestaña del frente está marcada.
+para	A name that is too long for its tab is cut before its number, so the number always shows. The row scrolls when the tabs do not fit. The page tabs below the drawing belong to the window in front.	Un nombre demasiado largo para su pestaña se corta antes del número, así que el número se ve siempre. La fila se desplaza cuando las pestañas no caben. Las pestañas de página, debajo del dibujo, pertenecen a la ventana del frente.
+heading	What each window keeps	Qué conserva cada ventana
+cell	Each window keeps	Cada ventana conserva
+cell	Every window shares	Todas las ventanas comparten
+cell	The page on view	La página que se ve
+cell	The shapes, and the undo and redo list	Las formas y la lista de deshacer y rehacer
+cell	The zoom and the middle of each page	El zoom y el centro de cada página
+cell	The mark that the drawing has unsaved changes	La marca que indica que el dibujo tiene cambios sin guardar
+cell	The selected shapes and the open text box	Las formas seleccionadas y el cuadro de texto abierto
+cell	The View tab's boxes: Ruler, Grid, Page Breaks, Guides and Connection Points	Las casillas de la pestaña Vista: Regla, Cuadrícula, Saltos de página, Guías y Puntos de conexión
+cell	A drag that is under way	Lo que se está arrastrando
+cell	The tool, the Format Painter, the panes and the dialogs	La herramienta, el Pincel de formato, los paneles y los cuadros de diálogo
+para	Undo and Redo work on the drawing, whichever window you use. When you change the page or the shapes in one window, the others show the result when you switch to them.	Deshacer y Rehacer actúan sobre el dibujo, sea cual sea la ventana que use. Cuando cambia la página o las formas en una ventana, las demás muestran el resultado cuando pasa a ellas.
+heading	Switch windows	Cambiar de ventana
+para	[Switch Windows](ctl:WindowSwitchWindowsMenuWord) lists the windows of every open drawing in the order of the tabs, with a tick on the one in front. Choose a name to show that window. The Switch Windows button at the right of the status bar opens the same list.	[Cambiar de ventana](ctl:WindowSwitchWindowsMenuWord) enumera las ventanas de todos los dibujos abiertos en el orden de las pestañas, con una marca en la del frente. Elija un nombre para mostrar esa ventana. El botón Cambiar de ventana, a la derecha de la barra de estado, abre la misma lista.
+para	In the ribbon's list, KeyTips number the first nine windows: press Alt, W, W, then a number from 1 to 9.	En la lista de la cinta, las letras de acceso numeran las nueve primeras ventanas: presione Alt, W, W y después un número del 1 al 9.
+cell	To show	Para mostrar
+cell	Windows and Linux	Windows y Linux
+cell	A Mac	Un Mac
+cell	The browser version	La versión para navegador
+cell	The next window	La ventana siguiente
+cell	[Ctrl+F6](key:Cmd+F6) or [Ctrl+Tab](key:Ctrl+Tab)	[Ctrl+F6](key:Cmd+F6) o [Ctrl+Tab](key:Ctrl+Tab)
+cell	[Command+F6](key:Cmd+F6)	[Command+F6](key:Cmd+F6)
+cell	[Ctrl+F6](key:Cmd+F6)	[Ctrl+F6](key:Cmd+F6)
+cell	The window before	La ventana anterior
+cell	[Ctrl+Shift+F6](key:Cmd+Shift+F6) or [Ctrl+Shift+Tab](key:Ctrl+Shift+Tab)	[Ctrl+Shift+F6](key:Cmd+Shift+F6) o [Ctrl+Shift+Tab](key:Ctrl+Shift+Tab)
+cell	[Shift+Command+F6](key:Cmd+Shift+F6)	[Shift+Command+F6](key:Cmd+Shift+F6)
+cell	[Ctrl+Shift+F6](key:Cmd+Shift+F6)	[Ctrl+Shift+F6](key:Cmd+Shift+F6)
+para	The keys go round: after the last window comes the first. They work while you type in a shape, and send the text first. A browser keeps Ctrl+Tab for its own tabs. A Mac keeps Control+Tab and Control+F6 for itself, so those keys are not in the last two columns.	Las teclas dan la vuelta: después de la última ventana viene la primera. Funcionan mientras escribe en una forma, y antes envían el texto. Un navegador reserva Ctrl+Tab para sus propias pestañas. Un Mac reserva Control+Tab y Control+F6 para sí mismo, así que esas teclas no están en las dos últimas columnas.
+heading	Close a window	Cerrar una ventana
+para	Choose the cross on a tab, or the last row of the Switch Windows list, **Close Window**. You can also press [Ctrl+F4](key:Ctrl+F4) or [Ctrl+W](key:Cmd+W) on Windows and Linux, and [Command+W](key:Cmd+W) on a Mac. A browser keeps Ctrl+W for its own tabs: choose the cross there. In a [window of its own](topic:files-in-the-browser#own-window), DiaCraft gets the key.	Elija la cruz de una pestaña, o la última fila de la lista Cambiar de ventana, **Cerrar ventana**. También puede presionar [Ctrl+F4](key:Ctrl+F4) o [Ctrl+W](key:Cmd+W) en Windows y Linux, y [Command+W](key:Cmd+W) en un Mac. Un navegador se queda con Ctrl+W para sus propias pestañas: elija allí la cruz. En una [ventana propia](topic:files-in-the-browser#own-window), DiaCraft recibe la tecla.
+para	While the drawing has other windows, only this one closes. Nothing is asked, because no change is lost.	Mientras el dibujo tenga otras ventanas, solo se cierra esta. No se pregunta nada, porque no se pierde ningún cambio.
+para	The last window of a drawing closes the drawing. If it has changes that are not saved, DiaCraft asks about them first: see [Close a drawing](topic:save-a-drawing#close).	La última ventana de un dibujo cierra el dibujo. Si tiene cambios sin guardar, DiaCraft pregunta antes por ellos: vea [Cerrar un dibujo](topic:save-a-drawing#close).
+para	Opening another drawing, with New or Open, closes no window. The drawing comes in a tab of its own: see [Work with several drawings at once](topic:several-drawings).	Abrir otro dibujo, con Nuevo o Abrir, no cierra ninguna ventana. El dibujo llega en su propia pestaña: vea [Trabajar con varios dibujos a la vez](topic:several-drawings).

@@ -172,6 +172,17 @@ fn an_update_changes_the_master_and_its_instances_in_one_undo_step_named_edit_ma
     assert_eq!(check_session(&s), Ok(()));
 }
 
+/// A cell the master gets for the first time in its window reaches the instance that kept the old value as inherited.
+#[test]
+fn an_update_gives_a_cell_the_master_did_not_have_to_an_instance_that_kept_the_old_value() {
+    let page = PageBuilder::new().shape(box_instance(10, "3").inh("LineWeight", Some("0.01")));
+    let mut s = session_of(DocBuilder::new().master(1, box_master()).page(1, page).build());
+    run(&mut s, "master.edit", json!({"master": "Box"}));
+    set_in_window(&mut s, 1, "LineWeight", "3 pt");
+    run(&mut s, "master.close", json!({"update": true}));
+    assert_eq!(page_num(doc(&s), 1, 10, "LineWeight"), 3.0 / 72.0, "the instance reads the new weight");
+}
+
 /// `master.close {update: false}` closes the window and changes nothing of the drawing: not the master, not an instance, not the history. Catches a close that puts the window's changes
 /// back whatever `update` says, and one that makes an undo step for nothing.
 #[test]

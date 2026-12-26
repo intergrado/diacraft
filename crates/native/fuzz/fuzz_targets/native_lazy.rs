@@ -29,6 +29,11 @@ fn seed() -> Vec<u8> {
         master(2, vec![Arc::new(Shape::new(1)), Arc::new(Shape::new(2))]),
         master(3, vec![shows(4)]),
     ]);
+    // The first master's picture has a PNG that a file held beside it.
+    let beside = Media { part: Arc::from("media/b.png"), content_type: Arc::from("image/png"), bytes: Arc::clone(&picture) };
+    if let Some(shown) = doc.masters.get(0).and_then(|m| m.shapes.get(0)).and_then(|s| s.foreign.as_ref()?.picture.clone()) {
+        doc.stand_ins.insert(shown, Arc::new(beside), true);
+    }
     let options = WriteOptions { kind: Kind::Stencil, ..WriteOptions::default() };
     write(&doc, &State::default(), None, &options).expect("the seed is written").bytes
 }
@@ -78,8 +83,8 @@ fuzz_target!(|data: &[u8]| {
         Ok(package) => {
             // Each master in order, then the first again: from the cache or read once more.
             for position in (0..package.master_count().min(64)).chain([0, package.master_count()]) {
-                match package.master(position) {
-                    Ok(master) => {
+                match package.master_beside(position) {
+                    Ok((master, _)) => {
                         if let Some(doc) = &whole {
                             assert!(doc.masters.get(position) == Some(&master), "a master read alone is the whole read's");
                         }

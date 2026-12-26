@@ -7,14 +7,16 @@
 //!   never copied (each spec's E1): such a master shows no words.
 //! * **Look** (M13): the line weight, the line pattern and the fill pattern the tester read are the master's own cells; the colours are the theme's and DiaCraft's palette.
 //! * **Hidden rows** (M10): a Shape Data row the spec marks hidden holds `Invisible` 1.
-//! * **Menu rows** (M11): a row the spec shows in a submenu holds `FlyoutChild` 1, and one with a separator above it `BeginGroup` 1.
+//! * **Menu rows** (M11): a row the spec shows in a submenu holds `FlyoutChild` 1, and one with a separator above it `BeginGroup` 1. A row that turns on what a drop leaves off holds `Checked` 0, so that
+//!   its tick follows.
 
 use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellAddr, RowKey, SectionKey, Shape, ShapeType, Text, TextPart, Value};
 
-use super::Draw;
 use super::spec::{Extra, Words};
+use super::{Draw, masters};
+use crate::draw::actions::Behaviour;
 use crate::stencil::build::put_shape_cell as put;
 use crate::stencil::family_general::figure::{self, Facts, Member, Path, Pen};
 use crate::stencil::{MASTER_SHAPE_ID, MasterSpec, Outline, Units, number_text};
@@ -32,6 +34,12 @@ pub(super) struct Figure {
     pub fill_pattern: Option<u8>,
     /// The drawing writes the line ends itself (a timeline's arrowheads follow its menu).
     pub own_arrows: bool,
+    /// The horizontal and the vertical alignment of the words, formulas, where they follow the drawing.
+    pub alignment: Option<[String; 2]>,
+    /// The `User` rows that the drawing reads besides those of the catalogue, each with its number or its formula.
+    pub rows: Vec<(&'static str, String)>,
+    /// The place of the member that shows the dates, where they have a block of their own.
+    pub dates: Option<usize>,
 }
 
 impl Figure {
@@ -45,6 +53,11 @@ impl Figure {
 /// A cell holding a number with no unit.
 pub(super) fn number(n: f64) -> Cell {
     Cell::constant(Value::from_text(&number_text(n)))
+}
+
+/// A cell holding the number that `text` says, or the formula that it is.
+fn number_or_formula(text: &str) -> Cell {
+    text.parse().map_or_else(|_| Cell::with_formula(text, None), number)
 }
 
 /// A length in inches shown in points (a line weight, a text size).
@@ -93,8 +106,20 @@ pub(super) fn finish(spec: &MasterSpec, facts: &'static Facts, extra: &'static E
     let mut line = None;
     let mut fill = None;
     let mut own_arrows = false;
+    let mut alignment = None;
+    let mut dates = None;
     if !routed {
-        let mut fig = Figure { pen: Pen::new(facts), text_member: None, text_colour: None, line: None, fill_pattern: None, own_arrows: false };
+        let mut fig = Figure {
+            pen: Pen::new(facts),
+            text_member: None,
+            text_colour: None,
+            line: None,
+            fill_pattern: None,
+            own_arrows: false,
+            alignment: None,
+            rows: Vec::new(),
+            dates: None,
+        };
         draw(facts, extra, &mut fig);
         if fig.pen.members.is_empty() {
             if let Some(words) = words_of(extra.words) {
@@ -110,7 +135,12 @@ pub(super) fn finish(spec: &MasterSpec, facts: &'static Facts, extra: &'static E
         line = fig.line;
         fill = fig.fill_pattern;
         own_arrows = fig.own_arrows;
+        alignment = fig.alignment;
+        dates = fig.dates;
         figure::apply(fig.pen, shape);
+        for (row, value) in fig.rows {
+            put(shape, &CellAddr::in_row("User", None, RowKey::name(row), "Value"), number_or_formula(&value));
+        }
         figure::frame(facts, units, shape);
     }
     style(extra, routed, own_arrows, line, fill, shape);
@@ -118,11 +148,13 @@ pub(super) fn finish(spec: &MasterSpec, facts: &'static Facts, extra: &'static E
     if group {
         put(shape, &CellAddr::direct("IsTextEditTarget"), number(0.0));
         let last = shape.children.len() - 1;
-        if let Some(member) = shape.children.get_mut(last) {
-            text_format(extra, colour, Arc::make_mut(member));
+        for place in dates.into_iter().chain([last]) {
+            if let Some(member) = shape.children.get_mut(place) {
+                text_format(extra, colour, alignment.as_ref(), Arc::make_mut(member));
+            }
         }
     } else {
-        text_format(extra, colour, shape);
+        text_format(extra, colour, alignment.as_ref(), shape);
     }
     if routed {
         // A routed connector is the connector's build: its locks are written here (M9).
@@ -141,6 +173,7 @@ pub(super) fn finish(spec: &MasterSpec, facts: &'static Facts, extra: &'static E
     }
     hide_data(extra, shape);
     menu_flags(extra, shape);
+    unticked(spec, shape);
     debug_assert_eq!(shape.id, MASTER_SHAPE_ID);
 }
 
@@ -156,9 +189,9 @@ fn style(extra: &Extra, routed: bool, own_arrows: bool, own: Option<(f64, u8)>, 
             put(shape, &CellAddr::direct("EndArrow"), number(f64::from(style.end_arrow)));
         }
     }
-    // A one-dimensional master paints no fill of its own (`connector_default_fill`): its bands are drawn by its members' lines.
+    // A one-dimensional master paints no fill of its own (`connector_default_fill`), but for one whose drawing says it fills: a timeline's bar.
     let one_d = shape.sheet.cell("BeginX").is_some();
-    let pattern = if one_d && !routed { 0 } else { fill.unwrap_or(style.fill_pattern) };
+    let pattern = fill.unwrap_or(if one_d && !routed { 0 } else { style.fill_pattern });
     put(shape, &CellAddr::direct("FillPattern"), number(f64::from(pattern)));
     if style.rounding_mm > 0.0 {
         // The radius of a corner follows the drop factor.
@@ -167,14 +200,18 @@ fn style(extra: &Extra, routed: bool, own_arrows: bool, own: Option<(f64, u8)>, 
     }
 }
 
-/// The text size and the alignment M6 records, on the shape that holds the words.
-fn text_format(extra: &Extra, colour: Option<&str>, shape: &mut Shape) {
+/// The text size and the alignment M6 records, or the `alignment` of the drawing's own, on the shape that holds the words.
+fn text_format(extra: &Extra, colour: Option<&str>, alignment: Option<&[String; 2]>, shape: &mut Shape) {
     put(shape, &CellAddr::in_row("Character", None, RowKey::Ix(0), "Size"), points(extra.text_pt));
     if let Some(colour) = colour {
         put(shape, &CellAddr::in_row("Character", None, RowKey::Ix(0), "Color"), Cell::with_formula(colour, None));
     }
-    put(shape, &CellAddr::in_row("Paragraph", None, RowKey::Ix(0), "HorzAlign"), number(f64::from(extra.align.0)));
-    put(shape, &CellAddr::direct("VerticalAlign"), number(f64::from(extra.align.1)));
+    let [across, down] = match alignment {
+        Some([across, down]) => [number_or_formula(across), number_or_formula(down)],
+        None => [number(f64::from(extra.align.0)), number(f64::from(extra.align.1))],
+    };
+    put(shape, &CellAddr::in_row("Paragraph", None, RowKey::Ix(0), "HorzAlign"), across);
+    put(shape, &CellAddr::direct("VerticalAlign"), down);
     if let Some(margins) = extra.margins {
         for (cell, pt) in ["LeftMargin", "RightMargin", "TopMargin", "BottomMargin"].into_iter().zip(margins) {
             put(shape, &CellAddr::direct(cell), points(pt));
@@ -204,5 +241,13 @@ fn menu_flags(extra: &Extra, shape: &mut Shape) {
                 put(shape, &CellAddr::in_row("Actions", None, RowKey::name(row), cell), Cell::constant(Value::from_text("1")).with_unit("BOOL"));
             }
         }
+    }
+}
+
+/// `Checked` 0 on the menu rows that turn a value on and that a drop leaves off: a tick follows a choice in the cell that its row holds.
+fn unticked(spec: &MasterSpec, shape: &mut Shape) {
+    let Some((_, catalog)) = masters::CATALOG.iter().find(|(identity, _)| *identity == spec.identity) else { return };
+    for row in catalog.actions.iter().filter(|row| !row.checked && matches!(row.does, Some(Behaviour::Toggle { .. }))) {
+        put(shape, &CellAddr::in_row("Actions", None, RowKey::name(row.row), "Checked"), Cell::constant(Value::from_text("0")).with_unit("BOOL"));
     }
 }

@@ -9,9 +9,11 @@
 mod add;
 mod boundaries;
 mod build_input;
+mod compose;
 mod composites;
 mod coverage;
 mod dejavu;
+mod han;
 mod handwriting;
 mod hostile;
 mod last_resort;
@@ -22,6 +24,7 @@ mod resolve;
 mod script;
 mod search;
 mod shape;
+mod style;
 mod synth_font;
 mod system;
 

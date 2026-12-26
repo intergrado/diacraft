@@ -1,0 +1,50 @@
+# DiaCraft's Help in Spanish: the topic `the-file-view`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the Spanish style note of docs/translating.md
+# and by i18n/app/locales/es/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	The File view	La vista Archivo
+summary	The File view's rail and pages, from Home, New and Open to Export, Close and Options, and how to go back to the drawing.	La barra lateral y las páginas de la vista Archivo, desde Inicio, Nuevo y Abrir hasta Exportar, Cerrar y Opciones, y cómo volver al dibujo.
+keywords	file view, file, file menu, backstage, home, new, open, info, properties, save, save as, print, export, close, account, about, feedback, options, back, rail, recent, blank drawing, templates	vista archivo, archivo, menú archivo, inicio, nuevo, abrir, información, propiedades, guardar, guardar como, imprimir, exportar, cerrar, cuenta, acerca de, opiniones, opciones, atrás, volver, barra lateral, recientes, dibujo en blanco, plantillas
+description	The File view of DiaCraft: start, open, save, print and export drawings from its rail and pages, see About, Feedback and Options, and go back to your drawing.	La vista Archivo de DiaCraft: empiece, abra, guarde, imprima y exporte dibujos desde su barra lateral y sus páginas, abra Opciones y vuelva después al dibujo.
+para	**File**, at the left end of the ribbon's tab row, opens the File view. It takes the whole window, with a rail of entries at the left and the page of the entry you chose at the right. It is where you start, open, save, print and export drawings.	**Archivo**, en el extremo izquierdo de la fila de pestañas de la cinta, abre la vista Archivo. Ocupa toda la ventana, con una barra lateral de entradas a la izquierda y la página de la entrada que eligió a la derecha. Es el lugar donde se empiezan, abren, guardan, imprimen y exportan los dibujos.
+heading	Go back to the drawing	Volver al dibujo
+para	Choose **Back**, the round arrow at the top of the rail, or press [Esc](key:Escape). When a list of the page is open, Esc closes that list first.	Elija **Atrás**, la flecha redonda que está arriba en la barra lateral, o presione [Esc](key:Escape). Cuando hay una lista de la página abierta, Esc cierra primero esa lista.
+heading	The rail	La barra lateral
+para	From the top:	De arriba abajo:
+cell	Entry	Entrada
+cell	What it does	Qué hace
+cell	Home	Inicio
+cell	Opens the Home page, described below	Abre la página Inicio, que se describe más abajo
+cell	New	Nuevo
+cell	Opens the New page: the templates, by category, and the units to start in. See [Start a drawing from a template](topic:start-from-template)	Abre la página Nuevo: las plantillas, por categoría, y las unidades con las que empezar. Vea [Empezar un dibujo desde una plantilla](topic:start-from-template)
+cell	Open	Abrir
+cell	Opens the Open page: your recent drawings, This PC and Browse. See [Open a recent drawing](topic:reopen-drawings#open-page)	Abre la página Abrir: sus dibujos recientes, Este equipo y Explorar. Vea [Abrir un dibujo reciente](topic:reopen-drawings#open-page)
+cell	Info	Información
+cell	Opens the Info page, where you edit the drawing's title, author and other summary fields, and its custom properties. See [Edit the drawing's properties](topic:reopen-drawings#properties)	Abre la página Información, donde puede editar el título, el autor y los demás campos del resumen del dibujo, y sus propiedades personalizadas. Vea [Editar las propiedades del dibujo](topic:reopen-drawings#properties)
+cell	Save	Guardar
+cell	Saves the drawing to its file, or asks for a name and a type when it has none	Guarda el dibujo en su archivo, o pide un nombre y un tipo cuando no tiene archivo
+cell	Save As	Guardar como
+cell	Saves the drawing under a new name, or in another format	Guarda el dibujo con un nombre nuevo o en otro formato
+cell	Print	Imprimir
+cell	Opens the Print page: what to print, the printer and the copies. See [Print a drawing](topic:print-a-drawing)	Abre la página Imprimir: qué se imprime, la impresora y las copias. Vea [Imprimir un dibujo](topic:print-a-drawing)
+cell	Export	Exportar
+cell	Saves a copy as a picture, a PDF, a web page, slides or a diagram file. See [Export a drawing](topic:export-a-drawing)	Guarda una copia como imagen, PDF, página web, diapositivas o archivo de diagrama. Vea [Exportar un dibujo](topic:export-a-drawing)
+cell	Close	Cerrar
+cell	Closes the drawing with all its windows, and asks first about changes that are not saved. DiaCraft stays open. See [Close a drawing](topic:save-a-drawing#close)	Cierra el dibujo con todas sus ventanas, y antes pregunta por los cambios sin guardar. DiaCraft sigue abierto. Vea [Cerrar un dibujo](topic:save-a-drawing#close)
+para	At the foot of the rail:	Al pie de la barra lateral:
+item	**Account**, which is grayed.	**Cuenta**, que está atenuada.
+item	**About**, which shows DiaCraft's version: see [About DiaCraft and its licenses](topic:about-diacraft).	**Acerca de**, que muestra la versión de DiaCraft: vea [Acerca de DiaCraft y sus licencias](topic:about-diacraft).
+item	**Feedback**, which opens a new issue of DiaCraft's public repository in your browser, with the version, your system and the language written in: see [Get help](topic:get-help#report).	**Opiniones**, que abre en su navegador un problema nuevo del repositorio público de DiaCraft, con la versión, su sistema y el idioma ya escritos: vea [Obtener ayuda](topic:get-help#report).
+item	**Options**, which opens the Options dialog and closes the File view: see [Set DiaCraft's options](topic:options).	**Opciones**, que abre el cuadro de diálogo Opciones y cierra la vista Archivo: vea [Configurar las opciones de DiaCraft](topic:options).
+para	Each entry but Feedback has a KeyTip: show the ribbon's KeyTips, press **F** for File, then the entry's letter, such as **S** for Save or **I** for Info. While the File view is open, the key that shows KeyTips shows them there at once.	Todas las entradas menos Opiniones tienen una letra de acceso: muestre las letras de acceso de la cinta, presione **F** para Archivo y después la letra de la entrada, como **S** para Guardar o **I** para Información. Mientras la vista Archivo está abierta, la tecla que muestra las letras de acceso las muestra allí directamente.
+para	The letters **N**, **O** and **P** open New, Open and Print, whose own tiles, places and settings then have letters too. Press Esc to go back to the left column's. See [The ribbon and its tabs](topic:the-ribbon#keytips).	Las letras **N**, **O** y **P** abren Nuevo, Abrir e Imprimir, y entonces sus recuadros, lugares y opciones también tienen letras. Presione Esc para volver a las de la columna izquierda. Vea [La cinta y sus pestañas](topic:the-ribbon#keytips).
+heading	Home	Inicio
+para	The Home page has two parts:	La página Inicio tiene dos partes:
+item	DiaCraft's cover picture, then **Start a drawing**, with the **Blank drawing** tile, which starts a new drawing and leaves the File view.	La imagen de portada de DiaCraft y después **Empezar un dibujo**, con el recuadro **Dibujo en blanco**, que empieza un dibujo nuevo y sale de la vista Archivo.
+item	**Open**, with two tabs, **Recent** and **Favorites**, of your drawings, and **More drawings**, which goes to the Open page. Choose a drawing to open it. See [Open a recent drawing](topic:reopen-drawings#home).	**Abrir**, con dos pestañas de dibujos, **Recientes** y **Favoritos**, y **Más dibujos**, que va a la página Abrir. Elija un dibujo para abrirlo. Vea [Abrir un dibujo reciente](topic:reopen-drawings#home).
+para	With **Show New screen on launch** ticked in Options, DiaCraft starts on this page: see [Start a drawing from a template](topic:start-from-template#at-start).	Con **Mostrar la pantalla Nuevo al iniciar** marcada en Opciones, DiaCraft se inicia en esta página: vea [Empezar un dibujo desde una plantilla](topic:start-from-template#at-start).
+heading	In the browser version	En la versión para navegador
+para	The browser version has no Open page: its rail's **Open** asks you for a file to open.	La versión para navegador no tiene la página Abrir: **Abrir**, en su barra lateral, pide un archivo que abrir.
+para	Its Home page also has **In a window of its own**. A browser tab keeps some keys for itself, such as the one that starts a new drawing. **Open in its own window** gives DiaCraft a window where it takes them.	Su página Inicio tiene también **En una ventana propia**. Una pestaña del navegador se queda con algunas teclas, como la que empieza un dibujo nuevo. **Abrir en su propia ventana** da a DiaCraft una ventana en la que esas teclas son suyas.
+heading	From a program	Desde un programa
+para	A program opens the File view on a page with [File View](cmd:window.backstage), shows the About panel with [About DiaCraft](cmd:app.about), saves with [Save](cmd:file.save), and closes a drawing with [Close](cmd:window.closeDrawing).	Un programa abre la vista Archivo en una página con [Vista Archivo](cmd:window.backstage), muestra el panel Acerca de con [Acerca de DiaCraft](cmd:app.about), guarda con [Guardar](cmd:file.save) y cierra un dibujo con [Cerrar](cmd:window.closeDrawing).

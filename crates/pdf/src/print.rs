@@ -59,13 +59,14 @@ impl Default for PrintOptions {
 }
 
 /// A size in bytes as a person reads it: megabytes from a million, else kilobytes.
-fn size_in_words(bytes: u64) -> String {
+pub(crate) fn size_in_words(bytes: u64) -> String {
     if bytes >= 1_000_000 { format!("{} megabytes", bytes / 1_000_000) } else { format!("{} kilobytes", bytes / 1_000) }
 }
 
 /// Writes `sheets` of `doc` as a PDF with a page for each, drawn with `renderer` (which holds the fonts the text is laid out in), in the
 /// colours [`PrintOptions::color`] says. The renderer's limits, paper, mode and print colour are put back as they were. Never panics: a bug in
 /// drawing is an [`ExportError::Bug`], a panic in the writer is an [`ExportError::Encode`], and nothing is written.
+#[expect(clippy::cast_possible_truncation, reason = "a sheet is at most 1,384 points, or a size Size::from_wh refuses when it does not fit f32")]
 pub fn export_sheets(renderer: &mut Renderer, doc: &Document, sheets: &[Sheet], options: &PrintOptions) -> Result<Printed, ExportError> {
     if sheets.is_empty() {
         return Err(ExportError::Encode("there are no sheets to print".to_owned()));

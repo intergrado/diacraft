@@ -1,0 +1,32 @@
+master	reason
+hvac-controls-equipment.humidifier	on purpose: a narrow duct part, its point at the end of a stem half its height below it
+hvac-controls.air-quality	on purpose: the point stands at the end of the stem that the sensor draws under its box
+hvac-controls.current	on purpose: the point stands at the end of the stem that the sensor draws under its box
+hvac-controls.enthalpy	on purpose: the point stands at the end of the stem that the sensor draws under its box
+hvac-controls.flow	on purpose: the point stands at the end of the stem that the sensor draws under its box
+hvac-controls.general	on purpose: the point stands at the end of the stem that the sensor draws under its box
+hvac-controls.humidity	on purpose: the point stands at the end of the stem that the sensor draws under its box
+hvac-controls.level	on purpose: the point stands at the end of the stem that the sensor draws under its box
+hvac-controls.light	on purpose: the point stands at the end of the stem that the sensor draws under its box
+hvac-controls.power	on purpose: the point stands at the end of the stem that the sensor draws under its box
+hvac-controls.pressure	on purpose: the point stands at the end of the stem that the sensor draws under its box
+hvac-controls.rotation	on purpose: the point stands at the end of the stem that the sensor draws under its box
+hvac-controls.smoke	on purpose: the point stands at the end of the stem that the sensor draws under its box
+hvac-controls.temperature	on purpose: the point stands at the end of the stem that the sensor draws under its box
+hvac-controls.timer	on purpose: the point stands at the end of the stem that the sensor draws under its box
+hvac-controls.velocity	on purpose: the point stands at the end of the stem that the sensor draws under its box
+hvac-controls.vibration	on purpose: the point stands at the end of the stem that the sensor draws under its box
+hvac-controls.voltage	on purpose: the point stands at the end of the stem that the sensor draws under its box
+timeline.2-triangle-milestone	on purpose: the points stand at the words of the marker, over its leader
+timeline.circle-milestone	on purpose: the points stand at the words of the marker, over its leader
+timeline.cylindrical-milestone	on purpose: the points stand at the words of the marker, over its leader
+timeline.diamond-milestone	on purpose: the points stand at the words of the marker, over its leader
+timeline.line-milestone	on purpose: the points stand at the words of the marker, over its leader
+timeline.pin-milestone	on purpose: the points stand at the words of the marker, over its leader
+timeline.square-milestone	on purpose: the points stand at the words of the marker, over its leader
+timeline.synchronized-milestone	on purpose: the points stand at the words of the marker, over its leader
+timeline.today-marker	on purpose: the point stands at the end of the marker's leader
+timeline.triangle-milestone	on purpose: the points stand at the words of the marker, over its leader
+timeline.x-milestone	on purpose: the points stand at the words of the marker, over its leader
+uml-sequence.actor-lifeline	on purpose: the points stand along the stem that the lifeline draws below its head
+uml-sequence.lifeline	on purpose: the points stand along the stem that the lifeline draws below its head

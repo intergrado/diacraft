@@ -2,7 +2,7 @@
 //! and of `Controls` (`{1x}` for `Controls.Row_1.X`), written by the family's finisher; the others are shares of the box.
 
 use super::controls::Outline as Rows;
-use super::controls::Row::{A, L, M};
+use super::controls::Row::{A, E, L, M};
 use super::draw::{BOX, OVAL, line, on, poly, solid, to};
 use crate::stencil::PathSpec;
 
@@ -19,6 +19,32 @@ macro_rules! third {
             L(concat!("Width*", $from), "Height*0.5-Width*0.03"),
             L(concat!("Width*", $from), "Height*0.5+Width*0.03"),
         ])
+    };
+}
+
+/// The radii of the bend's outer and inner quarters: the second handle widens the arm both ways and thickens the top with it.
+macro_rules! outer_x {
+    () => {
+        "(Width*0.3089+({2x}-{2x0}))"
+    };
+}
+
+macro_rules! inner_x {
+    () => {
+        "MAX(Width*0.02,Width*0.167-({2x}-{2x0}))"
+    };
+}
+
+macro_rules! inner_y {
+    () => {
+        "MAX(Height*0.02,Height*0.209-({2x}-{2x0}))"
+    };
+}
+
+/// The base of the head, which the first handle moves along y.
+macro_rules! base {
+    () => {
+        "Height*0.51+({1y}-{1y0})"
     };
 }
 
@@ -79,18 +105,33 @@ pub(super) static PROCESS_ARROW: [Rows; 1] = [filled(&[
     L("{3x}-{3x0}+Height*0.25", "Height*0.5"),
 ])];
 
-/// A block arrow that runs right and turns down, its head at the bottom. Handle 1 the head's shape, 2 the body's width, 3 the corner.
+/// Bending Arrow, as its drawing has it: along from the tail, down in one quarter turn and into a head that points down. Handle 1 the head's half width (x) and length
+/// (y), 2 the body's width, 3 the tail's place.
 pub(super) static BENDING_ARROW: [Rows; 1] = [filled(&[
-    M("0", "Height"),
-    L("{1x}", "Height"),
-    A("Width-{2y}*0.5", "{1y}", "{1x}+(Width-{2y}*0.5-{1x})*0.7", "Height-(Height-{1y})*0.3"),
-    L("Width", "{1y}"),
-    L("{1x}+{2x}*0.5", "0"),
-    L("{3x}", "{1y}"),
-    L("{3x}+{2x}*0.3", "{1y}"),
-    A("{1x}", "Height-{2y}", "{1x}", "Height-{2y}*1.4"),
-    L("0", "Height-{2y}"),
-    L("0", "Height"),
+    M("Width*0.004+({3x}-{3x0})", "Height*0.995"),
+    L("Width*0.4919", "Height*0.995"),
+    E(
+        concat!("Width*0.4919+", outer_x!()),
+        "Height*0.61",
+        concat!("Width*0.4919+", outer_x!(), "*0.7071"),
+        "Height*0.61+Height*0.385*0.7071",
+        concat!(outer_x!(), "/(Height*0.385)"),
+    ),
+    L(concat!("Width*0.4919+", outer_x!()), base!()),
+    L("Width*0.992-({1x}-{1x0})", base!()),
+    L("Width*0.7298", "Height*0.008"),
+    L("Width*0.4677+({1x}-{1x0})", base!()),
+    L(concat!("Width*0.4919+", inner_x!()), base!()),
+    L(concat!("Width*0.4919+", inner_x!()), "Height*0.61"),
+    E(
+        "Width*0.4919",
+        concat!("Height*0.61+", inner_y!()),
+        concat!("Width*0.4919+", inner_x!(), "*0.7071"),
+        concat!("Height*0.61+", inner_y!(), "*0.7071"),
+        concat!(inner_x!(), "/", inner_y!()),
+    ),
+    L("Width*0.004+({3x}-{3x0})", concat!("Height*0.61+", inner_y!())),
+    L("Width*0.004+({3x}-{3x0})", "Height*0.995"),
 ])];
 
 /// A half-ring band that ends in an arrowhead; handles 1 and 2 how much of the circle it covers.

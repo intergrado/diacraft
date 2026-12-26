@@ -95,7 +95,9 @@ pub(super) fn draw(facts: &'static Facts, _extra: &'static Extra, fig: &mut Figu
                 ("Present markets", (0.07, 0.425, 0.15, 0.85), "Present"),
                 ("New markets", (0.07, 0.0, 0.15, 0.425), "New"),
             ] {
-                fig.pen.member(words(part(name, frame, vec![kit::unpainted()]), text, 9.0));
+                let label = words(part(name, frame, vec![kit::unpainted()]), text, 9.0);
+                // The markets' two stand upright in their narrow column, as the column's name does.
+                fig.pen.member(if name.ends_with("markets") { kit::upright(label) } else { label });
             }
         }
         "matrix.boston-matrix" => {

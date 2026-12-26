@@ -6,14 +6,15 @@
 | `guide.add` | Add Guide | View > Visual Aids |  | page: whole number, the id of the page; orientation: text, optional, vertical or horizontal, with at, for a line guide; at: number, optional, with orientation. It is inches from the page's left edge for a vertical guide, from its bottom edge for a horizontal one; x: number, optional, with y and neither orientation nor at, for a guide point. It is inches from the page's left edge; y: number, optional, with x, inches from the page's bottom edge | edit |
 | `guide.delete` | Delete Guide | View > Visual Aids |  | id: whole number, optional, the guide, with no ids; ids: array of whole numbers, optional. Several guides of one page, points and lines, deleted together in one undo step named Delete (all or none), with no id; page: whole number, optional. The id of the page (default: the first page with the guide or guides) | edit |
 | `guide.list` | List Guides |  |  | page: whole number, optional, the id of the page (default: the first page that is not a background) | query |
-| `guide.move` | Move Guide | View > Visual Aids |  | id: whole number, the guide; at: number, optional, the place a line guide goes to, in inches; x: number, optional, with y. It is the place a guide point goes to, in inches from the page's left edge; y: number, optional, with x, inches from the bottom edge; ids: array of whole numbers, optional. Several guides of one page moved together by dx and dy in one undo step named Move Objects, with none of id, at, x and y. A guide point moves by both, and a line guide across its own direction only; dx: number, optional, with ids. Inches to the right (a vertical line guide moves by it); dy: number, optional, with ids, inches up (a level line guide moves by it); page: whole number, optional. The id of the page (default: the first page with the guide) | edit |
+| `guide.move` | Move Guide | View > Visual Aids |  | id: whole number, the guide; at: number, optional, the place a line guide goes to, in inches; x: number, optional, with y. It is the place a guide point goes to, in inches from the page's left edge; y: number, optional, with x, inches from the bottom edge; pin: object, optional, {x, y} in inches with either left out, the pin of a line guide as the Size & Position window types it (one undo step named Size & Position). The axis across the guide moves it and the shapes held to it follow, and the other moves nothing on the page; orientation: text, optional, horizontal, vertical or rotated, turns a line guide about its pin to lie level or upright (one step named Size & Position). The shapes held to a guide that turns are let go where they stand, and rotated changes nothing and is a step all the same; ids: array of whole numbers, optional. Several guides of one page moved together by dx and dy in one undo step named Move Objects, with none of id, at, x, y, pin and orientation. A guide point moves by both, and a line guide across its own direction only; dx: number, optional, with ids. Inches to the right (a vertical line guide moves by it); dy: number, optional, with ids, inches up (a level line guide moves by it); keys: true or false, optional. The arrow keys say true, which names the step Move Objects; page: whole number, optional. The id of the page (default: the first page with the guide). A guide's own move lock holds its axis: the answer lists under locked the guides held, with says, the words why, and a move held whole is refused | edit |
 | `layer.add` | New Layer | Home > Editing > Layers |  | name: text, the layer's name. It is not empty, at most 255 characters, no control character, not another layer's of the page and not one of the five names the OpenDocument format reserves (layout, background, backgroundobjects, controls, measurelines); page: whole number, optional. The id of the page (default: the first page that is not a background); visible: true or false, optional (default true); print: true or false, optional (default true); active: true or false, optional (default false). A locked layer cannot be active; lock: true or false, optional (default false); snap: true or false, optional (default true); glue: true or false, optional (default true); color: text, optional. The layer's colour as #rrggbb, or none (default none), laid over the shapes that are on this layer alone; transparency: number, optional, from 0 (opaque, the default) to 1 (clear) | edit |
+| `layer.apply` | Apply Layer Changes | Home > Editing > Layers |  | page: whole number, optional, the id of the page (default: the first page that is not a background); delete: array, optional, at most 4096, each the parameters of `layer.delete` without `page`; set: array, optional, at most 4096, each the parameters of `layer.set` without `page`; add: array, optional, at most 4096, each the parameters of `layer.add` without `page`; unreferenced: true or false, optional (default false), then remove every layer no shape is on; label: text, optional, the name of the one undo step (default "Layer Properties") | edit |
 | `layer.assign` | Assign to Layer | Home > Editing > Layers |  | ids: array of whole numbers, the shapes; layers: array of layers. Each is a whole number (the layer's number) or text (its name), empty for none; mode: text, optional, replace (the default: the shape is on these layers and no others), add or remove; preserve_members: true or false, optional (default true). False puts a group's layers on its members too, at any depth; page: whole number, optional, the id of the page (default: the first page holding all the shapes) | edit |
 | `layer.delete` | Remove Layer | Home > Editing > Layers |  | layer: a whole number (the layer's number) or text (its name), the layer to remove; unreferenced: true to remove every layer no shape is on, instead of one; shapes: text, optional. It is keep (the default: the shapes that were on the layer stay, on no layer if it was their only one) or delete (the shapes that are on none but the removed layers are deleted); page: whole number, optional. The id of the page (default: the first page that is not a background). The layers after a removed one move up, and the shapes' layer numbers follow | edit |
 | `layer.list` | Layers | Home > Editing > Layers |  | page: whole number, optional, the id of the page (default: the first page that is not a background) | query |
 | `layer.set` | Layer Properties | Home > Editing > Layers |  | layer: a whole number (the layer's number) or text (its name), the layer to change; page: whole number, optional, the id of the page (default: the first page that is not a background); name: text, optional. The name the layer takes (the shapes stay on the layer); visible: true or false, optional, show or hide the layer; print: true or false, optional; active: true or false, optional. Shapes made after it join the layer (refused for a locked layer); lock: true or false, optional; snap: true or false, optional; glue: true or false, optional; color: text, optional. It is #rrggbb or none; transparency: number, optional, from 0 to 1. Locking an active layer makes it inactive, and the answer says so | edit |
-| `page.add` | Add Page | Page |  | name: text, the name of the page added (optional, at most 31 characters, not "page" and digits in any case, and not the name of another page, compared without regard to case). Without it the page is called "Page-N" for its id N, or for the next N no page is called by, and a background page "VBackground-N" for the first N no page is called by); like: whole number, optional. The id of a page whose setup (size, orientation, scale, units, shadow, ruler and grid) the page added copies. When that page is a foreground page, the page added also takes its background page; after: whole number, optional. The id of a page that is not a background, which the page added is put right after (default: after the last page that is not a background). A background page has no place among them, so `after` with `background` is refused; background: true or false, optional (default false). With true the page added is a background page, kept with the background pages before the pages that are not backgrounds, and the pages that are not backgrounds name it in Page Setup | edit |
-| `page.auto_size` | Auto Size | Design > Page Setup |  | on: true or false, whether the page grows by whole sheets of its printer paper (each the paper less its two margins) when a shape is put or moved past its edge; page: whole number, optional. The id of the page (default: the first page that is not a background) | edit |
+| `page.add` | Add Page | Page |  | name: text, the name of the page added (optional, at most 31 characters, not "page" and digits in any case, and not the name of another page, compared without regard to case). Without it the page is called "Page-N" for its id N, or for the next N no page is called by, and a background page "VBackground-N" for the first N no page is called by); like: whole number, optional. The id of a page whose setup (size, orientation, scale, units, shadow, ruler and grid) the page added copies. When that page is a foreground page, the page added also takes its background page. Without it the page added takes the units, size, orientation, drawing scale and family of the scale of the first page that is not a background, and its printer paper with the way the paper is held. The size is fixed and Auto Size is off: the page added neither fits its size to its shapes nor grows by itself. Nothing else of that page is taken. A drawing with no such page gets a US Letter page held in landscape; after: whole number, optional. The id of a page that is not a background, which the page added is put right after (default: after the last page that is not a background). A background page has no place among them, so `after` with `background` is refused; background: true or false, optional (default false). With true the page added is a background page, kept with the background pages before the pages that are not backgrounds, and the pages that are not backgrounds name it in Page Setup | edit |
+| `page.auto_size` | Auto Size | Design > Page Setup |  | on: true or false, whether the page grows by whole sheets of its printer paper (each the paper less its two margins) when a shape is put or moved past its edge or a connector is routed past it, and loses the whole sheets at its edges that hold nothing any more. Turned on, it loses those it has at once; page: whole number, optional. The id of the page (default: the first page that is not a background) | edit |
 | `page.background` | Page Background | Design > Page Setup |  | background: whole number, the id of a background page the page is shown over, or null or the text none for no background. A page names at most one, never itself and never a page that names it back, and a background page may have one of its own; page: whole number, optional. The id of the page (default: the first page that is not a background) | edit |
 | `page.delete` | Delete Page | Page |  | id: whole number, the id of the page to delete, with its shapes (a drawing keeps one page that is not a background, and the pages that named a background page deleted name none) | edit |
 | `page.duplicate` | Duplicate Page | Page |  | id: whole number, optional, the id of the page to copy (default: the first page that is not a background): the copy has its shapes, connections, layers and page cells, and is a background page when the source is. A copy of a page that is not a background is named as an added page is ("Page-N") and put right after it. A copy of a background page is named "Background-N" (the number of background pages plus one, or the next no page is called by) and put after the last background page | edit |
@@ -21,17 +22,18 @@
 | `page.move` | Reorder Pages | Page |  | id: whole number, the id of the page to move (not a background page); to: whole number, the place it takes among the pages that are not backgrounds, counted from 0; renumber: true or false, optional. It names the pages with a default name (Page-1, Page-2, ...) for the places they come to, and is refused when a name it would give is another page's (default false) | edit |
 | `page.orientation` | Page Orientation | Design > Page Setup |  | orientation: text, portrait or landscape: the page and the printer paper are turned to it; page: whole number, optional, the id of the page (default: the first page that is not a background) | edit |
 | `page.paper` | Printer Paper | Design > Page Setup |  | preset: text, optional, the id of a size in page.presets that is a paper; kind: whole number, optional. A paper kind from page.presets (give a preset or a kind, or neither); orientation: text, optional, portrait or landscape, the way the paper is held; page: whole number, optional. The id of the page (default: the first page that is not a background) | edit |
+| `page.picture` | Page Picture |  |  | page: whole number, optional, the id of a page of the active document, as document.inspect lists it, a background page too (default: the first page that is not a background); max_side: whole number from 32 to 4096, optional (default 1024), the length in pixels of the longer side of the picture. The answer holds the PNG in base64, and a program over MCP uses the tool page_picture, which hands over the picture itself | query |
 | `page.presets` | Page Presets | Design > Page Setup |  | none | query |
 | `page.rename` | Rename Page | Page |  | id: whole number, the id of the page to rename; name: text, the name it takes, at most 31 characters, not "page" and digits in any case, and not the name of another page, compared without regard to case | edit |
-| `page.ruler_grid` | Ruler & Grid | View > Show |  | grid_x: text, optional, fine, normal, coarse or fixed, the horizontal Grid spacing (XGridDensity 8, 4, 2 or 0). With fine, normal and coarse the lines change with the zoom, and fixed keeps them the Minimum spacing apart at every zoom; grid_y: text, optional, the vertical Grid spacing (YGridDensity); min_spacing_x: number, optional, paper inches, 0 or more. It is the horizontal Minimum spacing (XGridSpacing), the least gap between the lines along x, and for a fixed grid the gap, which must then be more than 0; min_spacing_y: number, optional. The vertical Minimum spacing (YGridSpacing); grid_origin_x: number, optional, paper inches from the page's left edge. It is the horizontal Grid origin (XGridOrigin), where the grid starts along x; grid_origin_y: number, optional, paper inches up from the page's bottom edge, the vertical Grid origin (YGridOrigin); subdivisions_x: text, optional, fine, normal or coarse. It sets the ticks of the top ruler (XRulerDensity 32, 16 or 8); subdivisions_y: text, optional, the ticks of the left ruler (YRulerDensity); ruler_zero_x: number, optional, paper inches from the page's left edge. It is where the top ruler reads 0 (XRulerOrigin); ruler_zero_y: number, optional, paper inches up from the page's bottom edge, where the left ruler reads 0 (YRulerOrigin); page: whole number, optional. The id of the page (default: the first page that is not a background). Give at least one value. A cell that holds the value given already is left as it is, and the others are written as one undo step | edit |
+| `page.ruler_grid` | Ruler & Grid | View > Show |  | grid_x: text, optional, fine, normal, coarse or fixed, the horizontal Grid spacing (XGridDensity 8, 4, 2 or 0). With fine, normal and coarse the lines change with the zoom, and fixed keeps them the Minimum spacing apart at every zoom; grid_y: text, optional, the vertical Grid spacing (YGridDensity); min_spacing_x: number, optional, paper inches, 0 or more. It is the horizontal Minimum spacing (XGridSpacing), the least gap between the lines along x, and for a fixed grid the gap, which must then be more than 0; min_spacing_y: number, optional. The vertical Minimum spacing (YGridSpacing); grid_origin_x: number, optional, paper inches from the page's left edge. It is the horizontal Grid origin (XGridOrigin), where the grid starts along x; grid_origin_y: number, optional, paper inches up from the page's bottom edge, the vertical Grid origin (YGridOrigin); subdivisions_x: text, optional, fine, normal or coarse. It sets the ticks of the top ruler (XRulerDensity 32, 16 or 8); subdivisions_y: text, optional, the ticks of the left ruler (YRulerDensity); ruler_zero_x: number, optional, paper inches from the page's left edge. It is where the top ruler reads 0 (XRulerOrigin); ruler_zero_y: number, optional, paper inches up from the page's bottom edge, where the left ruler reads 0 (YRulerOrigin); grid_follows: boolean, optional, false when it is left out. With true, on an axis that gives ruler_zero and not grid_origin, the grid's origin takes the new zero when the two were equal before, and a call that gives only the zeros is the undo step Move Ruler Zero; page: whole number, optional. The id of the page (default: the first page that is not a background). Give at least one value. A cell that holds the value given already is left as it is, and the others are written as one undo step | edit |
 | `page.ruler_grid_settings` | Ruler & Grid Settings | View > Show |  | page: whole number, optional, the id of the page (default: the first page that is not a background) | query |
 | `page.scale` | Drawing Scale | Design > Page Setup |  | preset: text, optional, the id of a scale in page.presets (none, arch_1_4, metric_1_100, ...); paper: number, optional, with drawing a custom scale: a length on paper (give a preset, or paper and drawing); paper_unit: text, optional. The unit of paper: in, ft, yd, mi, mm, cm, m or km (default: the page's present unit); drawing: number, optional, the length in the drawing that paper stands for; drawing_unit: text, optional. The unit of drawing, as paper_unit (default: the page's present unit); page: whole number, optional, the id of the page (default: the first page that is not a background) | edit |
 | `page.setup` | Page Setup | Design > Page Setup |  | page: whole number, optional, the id of the page (default: the first page that is not a background) | query |
 | `page.size` | Page Size | Design > Page Setup |  | preset: text, optional, the id of a size in page.presets (letter, a4, ...). The page takes that size in the orientation it has, and when the size is a paper the printer paper follows; width: number, optional. With height it is a custom size in inches on paper (give a preset, or both width and height); height: number, optional, see width; origin_x: number, optional, with a custom size. It moves the origin horizontally in inches on paper, positive to the right, and carries the shapes by the opposite amount; origin_y: number, optional, with a custom size. It moves the origin up in inches on paper, and carries the shapes by the opposite amount; page: whole number, optional, the id of the page (default: the first page that is not a background) | edit |
 | `page.type` | Page Type | Design > Page Setup |  | type: text, foreground or background. The page is made a background page (put with the background pages, and the pages that are not backgrounds can name it) or a page that is not one. Made one that is not, the pages that named it name none, the answer says how many, and it goes after the other pages. A drawing keeps one page that is not a background; page: whole number, optional, the id of the page (default: the first page that is not a background) | edit |
 | `page.units` | Measurement Units | Design > Page Setup |  | units: text, the units the page measures in: one of the twenty of page.presets' units by its code or its name, in any case. They are IN_F Inches, F_I Feet and Inches, YD, MI_F Miles, IN Inches (decimal), FT, MI, MM, CM, M, KM, P Picas, PT Points, C Ciceros, D Didots, EW Weeks, ED Days, EH Hours, EM Minutes and ES Seconds. The rulers, Size & Position and the labels show lengths in them, and the drawing scale and every length are unchanged (DrawingScale keeps its number and takes the unit); page: whole number, optional. The id of the page (default: the first page that is not a background) | edit |
-| `snap.at` | Snap At |  |  | page: whole number, the id of the page; x: number, optional. A place in inches from the page's left edge (give x and y for a place, or left, bottom, right and top for a box); y: number, optional. Inches from the bottom edge; left: number, optional, a box's left edge; bottom: number, optional; right: number, optional; top: number, optional; ids: array of whole numbers, optional. The shapes that move (never a target, and with a box their connection points are pulled with it, where the box would put them), one shape with keep or rotate; connect: boolean, optional. The place is the end of a connector (glue targets as well), and goes with x and y alone: not with a box, edges, nudge, keep or rotate; zoom: number, optional. Screen points to an inch (default 96); scaling: number, optional, the screen's device pixels to a point (default 1 at 100% display scaling, 1.25 at 125%), which the grid's lines depend on; edges: array of text, optional, with a box. The sides of it that a resize moves, from left, bottom, right and top, and the answer's box is the one the resize comes to; keep: text, optional, proportions, with edges. The resize keeps the proportions of the one shape in ids and snaps inside them, the answer's landed being the box; lock: text, optional, x or y, with a place or a box. The move keeps to that page axis, the snap goes along it only, and the box is where the move keeps it; nudge: object, optional, with a box. It is {direction, tick}, one press of an arrow key, direction being right, left, up or down. The box goes to the next place it can snap to that way however far, or by tick inches (the ruler's tick at the zoom when it is left out) when nothing is ahead. The answer's dx and dy are then the press; view: array of four numbers, optional. [x0, y0, x1, y1], the visible part of the page in inches. A resize then stops at the width or height of a shape in it (every shape when it is left out); hovered: array of objects, optional, with a place. It is [{shape, x, y}], at most 3 places of shapes the pointer came near, the last one first, each with where it was over it. The place is pulled along their extension lines while snap_extensions and the ext_ options have them on; rotate: object, optional, with one id and no place or box. It is {angle, radius}, a turn by the rotation handle, angle being the pointer's in degrees counterclockwise and radius how far it is from the pin in inches. The answer's angle is where the turn comes to | query |
-| `snap.set` | Snap & Glue | View > Visual Aids |  | snap: boolean, optional, the Snap switch (SnapToggle); glue: boolean, optional, the Glue switch (GlueToggle); ruler: boolean, optional. Snap to the ruler's subdivisions (flag 1 of SnapSettings); grid: boolean, optional, snap to the grid (2); guides: boolean, optional, snap to guides (4); snap_handles: boolean, optional. A shape snaps to the corners and side middles of other shapes' boxes (8); snap_vertices: boolean, optional, a shape snaps to other shapes' vertices (16); snap_connection_points: boolean, optional. A shape snaps to other shapes' connection points (32); snap_geometry: boolean, optional, a shape snaps to other shapes' outlines (256); alignment_box: boolean, optional. Snap to the edges and middles of other shapes (512); snap_extensions: boolean, optional, a drawing tool's point snaps along the shape extension lines that the ext_ options turn on (1024); intersections: boolean, optional. Snap to where shape geometry crosses (65536); glue_guides: boolean, optional, a connector's end glues to guides (flag 1 of GlueSettings); glue_handles: boolean, optional. It glues to the corners and side middles of a shape's box (2); glue_vertices: boolean, optional, to a shape's vertices (4); glue_connection_points: boolean, optional, to connection points (8); glue_geometry: boolean, optional. It glues to a point on a shape's outline (32); ext_alignment_box: boolean, optional. The sides of a shape's alignment box, run on (flag 1 of SnapExtensions); ext_centre_axes: boolean, optional, the lines through the middle of the box (2); ext_tangents: boolean, optional. The tangent of a curve where the pointer was over it (4); ext_segment_ends: boolean, optional, the ends of a segment (8); ext_segment_midpoints: boolean, optional, its middle (16); ext_linear: boolean, optional. A line run on from its end (32); ext_curved: boolean, optional, a curve run on from its end (64); ext_perpendicular_end: boolean, optional. The line at right angles to a segment at its end (128); ext_perpendicular_mid: boolean, optional, at its middle (256); ext_horizontal_end: boolean, optional, the level line through an end (512); ext_vertical_end: boolean, optional. The upright one (1024); ext_ellipse_centres: boolean, optional, the centre of an ellipse or an arc (2048); ext_isometric: boolean, optional. The lines through an end at the isometric angles (4096); isometric_angles: array of numbers, optional, at most 10 angles in degrees from -360 to 360, counterclockwise from level (SnapAngles), in place of the ones the drawing lists; dynamic_grid: boolean, optional. The dynamic grid (DynamicGridEnabled: alignment with other shapes, the page margins, equal spacing); strength_ruler: whole number, optional, 0 to 999 screen pixels. It is how far the ruler's subdivisions pull a shape (4 at first, the Rulers slider of the Advanced tab); strength_grid: whole number, optional, 0 to 999 pixels. It is how far the grid's lines pull (5 at first, Grid); strength_guides: whole number, optional, 0 to 999 pixels. It is for guides (10 at first, Guides); strength_points: whole number, optional, 0 to 999 pixels, connection points, vertices and handles (10 at first, Points); strength_geometry: whole number, optional, 0 to 999 pixels. It is for shape outlines and where they cross (8 at first, Geometry); strength_extensions: whole number, optional, 0 to 999 pixels, the dynamic grid's alignment lines, margins and spacings (13 at first, Extensions) | edit |
+| `snap.at` | Snap At |  |  | page: whole number, the id of the page; x: number, optional. A place in inches from the page's left edge (give x and y for a place, or left, bottom, right and top for a box); y: number, optional. Inches from the bottom edge; left: number, optional, a box's left edge; bottom: number, optional; right: number, optional; top: number, optional; ids: array of whole numbers, optional. The shapes that move (never a target, and with a box their connection points are pulled with it to guides and handles, where the box would put them), one shape with keep or rotate; connect: boolean, optional. The place is the end of a connector (glue targets as well), and goes with x and y alone: not with a box, edges, nudge, keep or rotate; zoom: number, optional. Screen points to an inch (default 96); scaling: number, optional, the screen's device pixels to a point (default 1 at 100% display scaling, 1.25 at 125%), which the grid's lines depend on; edges: array of text, optional, with a box, which without them goes to a guide first, then to other shapes' handles and outlines, then to the other lines. The sides of it that a resize moves, from left, bottom, right and top, and the answer's box is the one the resize comes to; keep: text, optional, proportions, with edges. The resize keeps the proportions of the one shape in ids and snaps inside them, the answer's landed being the box; lock: text, optional, x or y, with a place or a box. The move keeps to that page axis, the snap goes along it only, and the box is where the move keeps it; nudge: object, optional, with a box. It is {direction, tick}, one press of an arrow key, direction being right, left, up or down. The box goes to the next place it can snap to that way however far, or by tick inches (the ruler's tick at the zoom when it is left out) when nothing is ahead. The answer's dx and dy are then the press; view: array of four numbers, optional. [x0, y0, x1, y1], the visible part of the page in inches. A resize then stops at the width or height of a shape in it (every shape when it is left out); hovered: array of objects, optional, with a place. It is [{shape, x, y}], at most 3 places of shapes the pointer came near, the last one first, each with where it was over it. The place is pulled along their extension lines while snap_extensions and the ext_ options have them on; rotate: object, optional, with one id and no place or box. It is {angle, radius}, a turn by the rotation handle, angle being the pointer's in degrees counterclockwise and radius how far it is from the pin in inches. The answer's angle is where the turn comes to | query |
+| `snap.set` | Snap & Glue | View > Visual Aids |  | snap: boolean, optional, the Snap switch (SnapToggle); glue: boolean, optional, the Glue switch (GlueToggle); ruler: boolean, optional. Snap to the ruler's subdivisions (flag 1 of SnapSettings); grid: boolean, optional, snap to the grid (2); guides: boolean, optional, snap to guides (4); snap_handles: boolean, optional. A shape snaps to the corners and side middles of other shapes' boxes (8); snap_vertices: boolean, optional. A line's end and a drawing tool's point snap to other shapes' vertices, and a dragged shape does not (16); snap_connection_points: boolean, optional. A line's end and a drawing tool's point snap to other shapes' connection points (32); snap_geometry: boolean, optional, a shape snaps to other shapes' outlines (256); alignment_box: boolean, optional. Snap to the edges and middles of other shapes (512); snap_extensions: boolean, optional, a drawing tool's point snaps along the shape extension lines that the ext_ options turn on (1024); intersections: boolean, optional. A line's end and a drawing tool's point snap to where shape geometry crosses (65536); glue_guides: boolean, optional, a connector's end glues to guides (flag 1 of GlueSettings); glue_handles: boolean, optional. It glues to the corners and side middles of a shape's box (2); glue_vertices: boolean, optional, to a shape's vertices (4); glue_connection_points: boolean, optional, to connection points (8); glue_geometry: boolean, optional. It glues to a point on a shape's outline (32); ext_alignment_box: boolean, optional. The sides of a shape's alignment box, run on (flag 1 of SnapExtensions); ext_centre_axes: boolean, optional, the lines through the middle of the box (2); ext_tangents: boolean, optional. The tangent of a curve where the pointer was over it (4); ext_segment_ends: boolean, optional, the ends of a segment (8); ext_segment_midpoints: boolean, optional, its middle (16); ext_linear: boolean, optional. A line run on from its end (32); ext_curved: boolean, optional, a curve run on from its end (64); ext_perpendicular_end: boolean, optional. The line at right angles to a segment at its end (128); ext_perpendicular_mid: boolean, optional, at its middle (256); ext_horizontal_end: boolean, optional, the level line through an end (512); ext_vertical_end: boolean, optional. The upright one (1024); ext_ellipse_centres: boolean, optional, the centre of an ellipse or an arc (2048); ext_isometric: boolean, optional. The lines through an end at the isometric angles (4096); isometric_angles: array of numbers, optional, at most 10 angles in degrees from -360 to 360, counterclockwise from level (SnapAngles), in place of the ones the drawing lists; dynamic_grid: boolean, optional. The dynamic grid (DynamicGridEnabled: alignment with other shapes, the page margins, equal spacing); strength_ruler: whole number, optional, 0 to 999 screen pixels. It is how far the ruler's subdivisions pull a shape (4 at first, the Rulers slider of the Advanced tab); strength_grid: whole number, optional, 0 to 999 pixels. It is how far the grid's lines pull (5 at first, Grid); strength_guides: whole number, optional, 0 to 999 pixels. It is for guides (10 at first, Guides); strength_points: whole number, optional, 0 to 999 pixels, connection points, vertices and handles (10 at first, Points); strength_geometry: whole number, optional, 0 to 999 pixels. It is for shape outlines and where they cross (8 at first, Geometry); strength_extensions: whole number, optional, 0 to 999 pixels, the dynamic grid's alignment lines, margins and spacings (13 at first, Extensions) | edit |
 | `snap.settings` | Snap & Glue Settings | View > Visual Aids |  | none | query |
 <!-- end generated -->
 
@@ -41,9 +43,10 @@
 | --- | --- |
 | `guide.add` | `{page, id, orientation, at}` for a line guide, `{page, id, x, y}` for a guide point; one undo step, `Add Guide` |
 | `guide.delete` | `{page, id}`, or `{page, ids}`; one undo step, `Delete`, that one Undo brings back whole |
-| `guide.list` | `{page, guides: [{id, orientation, at}], points: [{id, x, y}], left_out}`; `left_out` counts the guides that lie along no axis |
-| `guide.move` | `{page, id, at, moved}` for a line (step `Set Pin`), `{page, id, x, y, moved}` for a point, `{page, ids, dx, dy, moved}` for several (step `Move Objects`) |
+| `guide.list` | `{page, guides: [{id, orientation, at, pin}], points: [{id, x, y}], left_out}`; `pin` is the guide's `{x, y}`, and `left_out` counts the guides that lie along no axis |
+| `guide.move` | `{page, id, at, moved}` for a line (step `Set Pin`, or `Move Objects` with `keys`), `{page, id, x, y, moved}` for a point, `{page, ids, dx, dy, moved}` for several (step `Move Objects`). With `pin` it is each with `locked?` and `says?`, `{page, id, moved, locked?, says?}`. With `orientation` it is `{page, id, turned, released, notes?}`. Both are the step `Size & Position` |
 | `layer.add` | `{page, id, name}` |
+| `layer.apply` | `{page, added, set, removed, shapes_deleted}`: the ids of the layers added and how many were changed and removed, with `locked` and `says` when a lock kept a shape; one undo step, named by `label` |
 | `layer.assign` | `{page, shapes, layers, written}`; a call that changes no list is no undo step |
 | `layer.delete` | `{page, removed, shapes_deleted}`, with `locked` and `says` when a lock kept a shape |
 | `layer.list` | `{page, layers}`, each `{id, name, name_univ, visible, print, active, lock, snap, glue, color, transparency, shapes}`; `color` is `#rrggbb` or null, `shapes` counts group members too |
@@ -57,6 +60,7 @@
 | `page.move` | `{id, from, to, renamed}` |
 | `page.orientation` | the page's setup |
 | `page.paper` | the page's setup |
+| `page.picture` | `{page: {id, name}, width, height, bytes, skipped, png}`, a query, as [A picture of a page for a program](#a-picture-of-a-page-for-a-program) says |
 | `page.presets` | `{sizes, papers, scales, units}`: the Size gallery, the printer papers, the drawing scales and the twenty measurement units |
 | `page.rename` | `{id, name}` |
 | `page.ruler_grid` | what `page.ruler_grid_settings` gives, and `written`, the number of cells written |
@@ -132,7 +136,8 @@ was written are worked out again.
   10 : 1 to 50 : 1). **Mechanical Engineering** has 11 (1/32 : 1 to 10 : 1). A page at a ratio no entry holds, such as 1/16"
   = 1' 0", has no `scale.preset`, and the dialog shows its custom scale. A ratio of 1:1 given as a custom scale is
   `DrawingScaleType` 0.
-* `DrawingSizeType` and `DrawingScaleType` are written as the labels they are, and nothing draws by them.
+* `DrawingSizeType` and `DrawingScaleType` are written as the labels they are, and nothing draws by them. A drop and
+  a paste read `DrawingScaleType`: a page of type 0 has no scale to them.
   `DrawingSizeType` is 2 for a standard size, 5 metric, 6 ANSI engineering and 7 ANSI architectural; 3 for a custom size at 1:1
   and 4 on a scaled page. `DrawingScaleType` is the scale's family, 3 for custom. A page whose `DrawingResizeType` is 0 is first
   given the 1 or 2 its state comes to, so writing a label never turns Auto Size on or off.
@@ -178,8 +183,8 @@ was written are worked out again.
 * Auto Size is on when `DrawingResizeType` is 1, or is 0 and `DrawingSizeType` is 0 or absent. It is off
   when `DrawingResizeType` is 2 or any other number, and off on a page that has no `DrawingResizeType`, as a blank page has.
   `page.auto_size` writes 1 or 2.
-* With Auto Size on, a shape put or moved past the page's edge makes the page grow by whole sheets of its printer
-  paper. A sheet is the paper, held as `PrintPageOrientation` says, less its two margins, over the print scale.
+* With Auto Size on, a shape put or moved past the page's edge, or a connector routed past it, makes the page grow
+  by whole sheets of its printer paper. A sheet is the paper, held as `PrintPageOrientation` says, less its two margins, over the print scale.
   - On each side the shape's box passes, the page gains `ceil(overshoot / sheet)` sheets. A box that only touches the edge does
     not make it grow.
   - A page with no `PrintPageOrientation` holds its sheet the way the page is, and the first growth writes the cell. So a blank
@@ -189,10 +194,49 @@ was written are worked out again.
   - `page.setup`'s `sheets` and `paper` give where the page breaks fall.
 * A growth on the left or the bottom moves the page's origin, so every top-level shape is carried by it, as a paste
   carries shapes. No route is made again, a glued end follows its shape, and the shape that made the page grow ends inside it.
+  A shape whose pin is glued to a connection point of another, as the envelope on a message flow, stays glued and follows it.
+  A connector whose two ends stand at one place draws the loop it drew, carried with its shapes.
   A page of more than 20,000 top-level shapes is not carried: it grows on the right and the top only.
-* The growth looks at the shapes the command named or made, and no others. A shape that was past the edge
-  before is left, and turning Auto Size on grows nothing.
-* **Where it hooks.** The growth is part of the command's own undo step. These commands grow the page:
+  - A place that a formula takes from another shape, as a joined pipe fitting's, keeps the formula, for it goes where that shape
+    goes. A place that a formula takes from `PageWidth` or `PageHeight` keeps it too, and stands where the page then puts it.
+  - Any other place becomes the number of where the shape goes, as a drag writes it. That is so for a formula that would leave
+    the shape behind, such as `Width*3`.
+* The growth looks at the shapes the command named or made, and at the connectors it routed, and no others. A
+  shape or a connector that was past the edge before is left, and turning Auto Size on grows nothing.
+  - A connector counts by the box of its route as the command leaves it, line jumps included. Its text and its line ends do not
+    count, as a shape counts by its frame.
+  - A connector routed by the command is one it made, routed again or carried along as its shapes moved. A change of the
+    reroute setting routes nothing.
+  - The routed connectors are asked about once, after the last route of the edit, in the command's one undo step.
+  - A connector too costly to draw in full is measured by the corners of its route. One whose route has more than 1,024 rows
+    is measured by its frame, and so is each one past 102,400 such rows in one growth.
+* With Auto Size on, a page loses the whole sheets at its right, top, left and bottom that hold nothing,
+  when an edit takes something from a sheet. One sheet always stays.
+  - An edit takes something from a sheet when it moves, resizes, turns, deletes or cuts a shape, or routes a connector again, and
+    the shape or the connector then needs fewer sheets, counted from a side of the page. A drop and a move within a sheet take
+    nothing, and the page is not looked at. On a page that grew from less than a sheet, a sheet it grew by for a shape counts too.
+  - The box of any top-level shape and the route of any connector hold a sheet, measured as the growth measures them. A shape on
+    a hidden layer does too. What is off the page holds none of its sheets.
+  - A guide holds no sheet. Neither does a page-sized frame, which goes with the page.
+  - How the page became large does not matter. A size set by hand and one read from a file shrink like one that grew.
+  - Turning Auto Size on takes the sheets that hold nothing away at once, in that step. Typing into a shape changes no page size.
+  - Sheets that go at the left or the bottom move the origin back, and every top-level shape is carried as carries it.
+    Where that cannot be, on a page of more than 20,000 shapes or for a pin under `GUARD`, only the right and the top lose sheets.
+  - What is left is a count of whole sheets, or the old size less the sheets that went, where that is shorter and holds everything.
+    So a page 12 inches wide that grew by a sheet comes back to 12 inches when a shape still reaches past the first sheet.
+  - A width or a height under `GUARD` stays, and the other one changes.
+  - A background page loses sheets by its own Auto Size only. A page of a background or border design keeps the size of the
+    largest page that uses it.
+* The sheets go once, at the end of the undo step and after any growth in it. So a shape dragged from one
+  sheet to the next leaves the right page in one command.
+  - In a batch the sheets go after the last command. A place that a command of the batch names is where the page had it when the
+    batch began, moved by the growths after that.
+  - A command answers with the places it wrote. When the drawing was carried back after that, `page.setup` and the shape queries
+    say where things are.
+* A look at a page asks the session's index of the page, which keeps a box for each run of 64 shapes. The first
+  look reads every shape, and a later one only the runs an edit replaced.
+* **Where it hooks.** The growth is part of the command's own undo step. The loss of empty sheets follows every edit, whatever its
+  command. These commands grow the page:
   - `shape.drop`, a drop from a stencil file, and `data.create_shapes`, once, after the last shape it made;
   - `swimlane.create`, `swimlane.insert`, `swimlane.insert_phase`, `swimlane.resize`, `swimlane.orientation`,
     `swimlane.direction`, `swimlane.style` and the drops of the swimlane shapes, for the whole
@@ -204,14 +248,18 @@ was written are worked out again.
   - `shape.draw`, `shape.close`, `shape.vertex_move`, `shape.vertex_add`, `shape.vertex_delete`, `shape.segment_bend` and
     `shape.arc_eccentricity`;
   - `text.box`, `insert.picture`, `callout.insert`, `container.add`, `data_graphic.legend`, `garden.repeat`, `page.relayout`
-    and `shape.run_action` for Restore Default Size.
+    and `shape.run_action` for Restore Default Size;
+  - `connector.add`, `connector.reconnect`, `connector.reset`, `connector.style`, `connector.line_jumps` and
+    `connector.edit_path`.
 
-  `shape.delete`, `edit.cut`, `shape.group`, `shape.ungroup`, `shape.pin` and the other connector commands do not. The answer
-  does not say the page grew: read `page.setup`. A growth that cannot be made, for a size or a pin under `GUARD` or a number out
-  of range, is dropped, and the command goes on without it.
-* The window reads the drawing again after any command that may grow a page with Auto Size on. A view of
-  its own follows a drawing that carried, so the shapes stay where they were on the screen. A view that follows Fit
-  shows the whole page. With no shape carried, the view stays.
+  `shape.delete`, `edit.cut`, `shape.group`, `shape.ungroup`, `shape.pin`, `connector.reroute` and `connector.reverse_ends` do
+  not, also where one of them routes a connector again. The answer does not say the page grew or lost a sheet: read `page.setup`.
+  A change of the page that cannot be made, for a size or a pin under `GUARD` or a number out of range, is dropped, and the command
+  goes on without it.
+* A view of its own follows a drawing that Auto Size carried, out or back, so the shapes stay where they
+  were on the screen. The engine says how far each page was carried (`Session::carried`), and the window moves every view of the
+  page by as much after each command. A view that follows Fit shows the whole page. With no shape carried, the view stays, and so
+  it does at an undo.
 
 ### Fit to Drawing
 
@@ -219,7 +267,8 @@ was written are worked out again.
   and not on hidden layers only.
   - A shape counts by the box round the paths it draws, a group by its members'. It counts by its frame's corners when it
     draws no path or the page's path budget is spent.
-  - Line widths are in the box: each box grows by half the widest line the shape draws.
+  - Line widths are in the box: each box grows by half the widest line the shape draws. A member of a group that draws none
+    does not widen it: every outline `NoShow` or `NoLine`, or every layer of the member hidden.
   - Line ends, shadows, effects and text past the frame are not in the box.
 * The page on paper is the box plus the page's four print margins, a quarter of an inch where the page holds
   none. The print zoom is not applied to the margins.
@@ -281,7 +330,8 @@ was written are worked out again.
   in view. Size lists the gallery by `group`, and its last row, Fit to Drawing, sends `page.fit_to_drawing`. Auto Size sends
   `page.auto_size` with the state the page is not in, and is pressed while `auto_size` is true.
 * **Ctrl-drag of a page edge.** A Ctrl-drag of a page edge or corner with the Pointer Tool previews the paper size. On release
-  it sends one `command.batch` of `page.auto_size {on: false}` and `page.size {width, height, origin_x, origin_y}`.
+  it sends one `command.batch` of `page.auto_size {on: false}` and `page.size {width, height, origin_x, origin_y}`, as one
+  undo step named `Change Page Dimensions`.
   - Escape or the window losing focus cancels it.
   - A press the drawing takes keeps it: a shape, a handle of the selection, an AutoConnect arrow, an open text box or Format
     Painter. So a Ctrl-drag that starts on a shape copies the shape.
@@ -308,16 +358,17 @@ was written are worked out again.
   - **The VSDX writers.** A page whose `Name` or `NameU` is "page" and digits, or repeats another page's, is given `Page-N` for
     the lowest free N, the same in both. The save says so in its warnings, by the page's place and the name it is given.
   - Every formula that names such a page by its old name or number is rewritten to name it by the name it is given, in shapes, masters, styles and
-    sheets. Only the bytes between the brackets change, and the cell keeps its value. A Save As then works out `PAGENAME()` and
-    the fields that show a page's name; other fields keep the text the file held.
+    sheets. Only the bytes between the brackets change, but that a cell of the page's own sheet is named in full
+    (`Pages[Plan]!ThePage!PageWidth`). The cell keeps its value. A Save
+    As then works out `PAGENAME()` and the fields that show a page's name; other fields keep the text the file held.
   - A link that names such a page follows it too: a `SubAddress` with no `Address` that names the page as plain text, and an
     `.odg` page link `#<page>` the drawing carries. The save's warning counts the links that followed.
   - After such a save, the drawing in the session takes the names the file holds.
-  - **`page.rename` changes `Name` and leaves `NameU`.** A formula finds a page by either. One that names the page by its `NameU`
-    keeps the page. So does a link, which is written with the `NameU` and shows the name of the page
+  - **`page.rename` changes `Name` and leaves `NameU`.** A formula is kept with the `NameU` and shown with the `Name`,
+    so it keeps the page and shows the name of its tab. So does a link
     ([links](clipboard.md#links)).
-  - A formula that names the page by a `Name` that is gone reads `#REF!`. A page DiaCraft makes has its first
-    name as `NameU` too, so its first rename leaves no formula behind. A page of a file may have no `NameU`.
+  - A formula of a file that names the page by a `Name` that is gone reads `#REF!`. A page DiaCraft makes has its
+    first name as `NameU` too. A page of a file may have no `NameU`.
   - A plain save keeps a page row the file holds as it is. The first page of a name keeps it.
   - **The `.odg` and `.diacraft` writers** keep the names as they are, and readers keep the names a file holds. The `.odg`
     writer refuses in words two pages under one name.
@@ -351,6 +402,16 @@ was written are worked out again.
 * **`page.add`.** It takes `name`, `like`, `after` and `background`, all optional.
   - `like` names a page whose whole page sheet the added page copies: size, orientation, scale, units, shadow offset, ruler and
     grid. When that page has a background page, the added page takes it too, in the same undo step.
+  - Without `like` the added page takes the measure of the first page that is not a background. It takes nothing else of that
+    page: no shadow, ruler, grid, background page or shape. So a program that adds a page to a metric drawing gets a metric
+    page, and a shape dropped there is the size of the drawing's other shapes of its kind.
+    - The measure is the units, the size, the orientation and the drawing scale with its family (`DrawingScaleType`). It is also
+      the printer paper and the way the paper is held (`PaperKind`, `PrintPageOrientation`), as for a size chosen in Page Setup.
+    - The size is the one the first page has, and it is fixed, with Auto Size off. A page that fits its size to its shapes or
+      grows by itself gives a page that does neither. Where `DrawingSizeType` is 0 or 1, the added page takes that of the named size it is, else 3, or 4
+      on a scaled page.
+    - A drawing with no page that is not a background gives the default page: US Letter in landscape, one to one.
+    - The window names the page on view in `like`, except where the view shows no page.
   - `after` names a page that is not a background, which the added page stands right after. Without it the
     page stands after the last page that is not a background. A background page, a missing page, and `after` with `background`
     are refused.
@@ -384,7 +445,7 @@ was written are worked out again.
 * A command that changes the pages (`page.add`, `page.duplicate`, `page.rename`, `page.delete`, `page.move`,
   `page.type`, `page.background`) works out every cell whose formula names a page it gave another reading. That happens in the
   same undo step.
-  - The formula's text is not rewritten. A cell that named a page that is gone reads `#REF!` with its last good value, and reads
+  - The formula kept is not rewritten: the sheet shows it with the names of the tabs. A cell that named a page that is gone reads `#REF!` with its last good value, and reads
     the page again when a page has the name.
   - A cell that reads the list (`PAGENAME()`, `PAGENUMBER()`, `PAGECOUNT()`, `BKGPAGENAME()`) is worked out after any such
     change. A rename alone works out `PAGENAME()` and `BKGPAGENAME()` only.
@@ -398,8 +459,9 @@ was written are worked out again.
 
 * A page of Type Background is a page with `Background` on, and any page may name one background page of its
   own.
-  - `page.add {background: true}` names the page `VBackground-N`, copies the setup of `like`, and puts it before the first page
-    that is not a background. The tabs show the backgrounds after the other pages.
+  - `page.add {background: true}` names the page `VBackground-N` and puts it before the first page that is not a background.
+    It copies the setup of `like`, or without it takes the measure of the first page that is not a background. The tabs show
+    the backgrounds after the other pages.
   - A page names only a background page, never itself and never a page that names it back. `page.background` refuses each in
     words.
   - `page.type` makes a page a background page or not. A page made foreground goes after every other page, and the pages that
@@ -414,6 +476,8 @@ was written are worked out again.
   - A page names its background's master page when the two are one size. A page of another size names a copy made for its
     size, the lower-left corners meeting. The drawing reads back with one background page.
   - A page that differs from its background only in margins or print orientation names that master page too.
+  - The master page that a save makes for a background page names the drawing-page style of the master page the page was on, so the page keeps its fill.
+  - A master page with no shapes whose pages all move to the background page gives it its name, its style and its child elements. Its own layer set stays behind.
   - Other programs do not paint a background page's own background page. DiaCraft keeps the chain in its document file.
   - A page design's shapes keep their size formulas in DiaCraft's data.
   - A program that drops DiaCraft's document file shows each master page with shapes as a background page of its own.
@@ -422,6 +486,10 @@ was written are worked out again.
   - A `BackPage` that names no background page is left out, and the save tells it.
 
 ### Pages from the window
+
+* **A change of the page on view is an undo step, Go To Page** ([app.md](app.md)), whatever way a person
+  takes: a tab, the All Pages list, the Drawing Explorer or a link. The page tabs' plus, Shift+F11, Duplicate Page and Delete
+  Page stay one step each, which holds the page. A program's `page.select` makes no step.
 
 * **The page tabs.** The plus, named `Insert Page (Shift+F11)`, sends `page.add {like}` with the page on view, then
   `page.select` of the added page, in one undo step, `New Page`. The tab menu sends:
@@ -456,7 +524,9 @@ was written are worked out again.
   not made. The draft starts from the page on view's setup, with Type Background, Background None and the page on view's units.
   - Its name is `Background-N` for the first N no page is called by. The name offered stays whatever Type is switched to, and
     a typed name stays too.
-  - The box `Open page in new window` is quiet and clear: DiaCraft shows a drawing in one window.
+  - The box `Open page in new window` is clear. With it ticked, OK makes the page and then does `New Window` of the View tab. The
+    second window shows the added page, and the window the dialog was opened in keeps its own. With the most windows open the box is greyed, with the
+    reason `New Window` gives. `pageSetupDraft.newWindow` reports the box.
   - OK sends `page.add {name, like, background}`, then `page.background` and the other tabs' changes, as one command or one
     `command.batch` labelled `Add background page`. The page is shown.
   - If a program changed the page on view while the dialog was open, OK also sends the setup commands that give the page what
@@ -464,6 +534,38 @@ was written are worked out again.
   - A refusal is told in the dialog, and Cancel and Esc make nothing.
   - `page.add` from a script never opens a dialog, and keeps the name `VBackground-N`. `window.pageSetup {new: "foreground"}`
     opens the same draft for a foreground page, named `Page-N`.
+
+## A picture of a page for a program
+
+`page.picture {page?, max_side?}` answers a page as a PNG in base64, with its size. A program that draws can look at what it
+drew. No window is needed, and no file is written.
+
+| Param | Meaning |
+| --- | --- |
+| `page` | The id of a page of the active document, as `document.inspect` lists it, a background page too. Left out, it is the first page that is not a background. |
+| `max_side` | A whole number from 32 to 4,096, 1,024 when left out: the pixels of the picture's longer side. |
+
+- **What it draws** is what `file.export` draws in a PNG of the page, on white paper: the page and its background. No selection,
+  grid, ruler, guide, comment or window is in it, and a hidden layer is not drawn.
+- **Sizes.** The picture keeps the proportions of the page. Each side is rounded up to a whole pixel, at least 1, and neither
+  side is longer than `max_side`. A Letter portrait page at 1,024 is 792 by 1,024 pixels.
+- **The answer** is `{page: {id, name}, width, height, bytes, skipped, png}`. `bytes` is the size of the PNG, and `skipped` is
+  what was left out or drawn by a stand-in, as `file.export` lists it. `png` is standard base64 with padding and no line breaks.
+- **It changes nothing:** no undo step, no unsaved mark, no journal line and no file. The page on view and the selection stay.
+- **It reads the drawing in memory and the fonts.** It opens no file and no address, so it needs no folder granted. That holds
+  for an address the drawing links to.
+- **The picture goes to the program that asked** and nowhere else, and DiaCraft keeps no copy. What that program does with it is
+  outside DiaCraft.
+- **An MCP client** uses the tool `page_picture`, which hands over the picture itself
+  ([MCP server](../mcp.md#the-picture-of-a-page)).
+
+The limits:
+
+- A PNG of more than 4 MiB (4,194,304 bytes) is not sent. The refusal gives its size and asks for a smaller `max_side`.
+- The drawing of the page has 20 seconds, 10 of them for text. A page that needs more is refused in words, and no part of it is
+  sent. The counts that end a very full page early in an export are told in `skipped`, as there.
+- Refused in words, with nothing changed: no document open, an id that no page has, a page with no size, a value of the wrong
+  kind or out of range, and a call inside `command.batch`.
 
 ## Snapping
 
@@ -522,21 +624,23 @@ glue settings the document holds. Every length is in paper inches. The rules are
     outline it lands there and stays free.
   - Because of the three anchors, two masters of different sizes aimed at one height can land up to the grid strength apart.
     Alt turns the snap off for the drop.
-* A shape's places are pulled to the same places of other shapes, by the options of `SnapSettings` and the Snap
-  switch. A connector's end is pulled by `GlueSettings` and the Glue switch.
+* A shape that is dragged, dropped, moved or placed is pulled to guides, to the handles and outlines of other
+  shapes, and to lines, by the options of `SnapSettings` and the Snap switch.
   - A box has nine places: four corners, four middles and the centre. The connection points of the moving shapes are places
     too, at most 32.
-  - Its connection points go to theirs; its places go to their vertices and handles, to the nearest point of their outlines,
-    and to the crossings of two outlines.
-  - A place pulls both axes, wins over a line and glues nothing. A resize pulls its moved edges to lines only.
+  - All of them go to handles and guide points, the nine to the nearest point of an outline.
+  - A dragged shape passes the connection points, vertices and crossings of other shapes. A line's end, a drawing tool's point
+    and an arrow key still go to them.
+  - A place pulls both axes and glues nothing. A resize pulls its moved edges to lines only.
+  - A connector's end is pulled by `GlueSettings` and the Glue switch.
   - Only a shape's box, its connection points and the outlines its `Geometry` sections draw are places.
   - With the defaults, a placing reads the shapes near it.
 * With `alignment_box` or `dynamic_grid` on, the edges and middles of the shapes within 2 inches, the nearest
   64, are lines. `dynamic_grid` adds the page margins and equal spacing to a neighbour within 4 inches. Each hit says how far
   the aid reaches (`span`) and the gap.
 * A page with `InhibitSnap` 1 snaps to its ruler and grid only; a connection point still glues. `NoSnap` 1 on
-  a `Geometry` section leaves its path out of the vertices, outlines and intersections. The members of a group are not
-  targets.
+  a `Geometry` section leaves its path out of the vertices, outlines and intersections. The members of a group are targets,
+  unless Snap to member shapes is clear in the group's Behavior.
 
 ### Strength and order
 
@@ -548,10 +652,15 @@ glue settings the document holds. Every length is in paper inches. The rules are
 
   A target pulls only when its distance on the screen is within its strength, so 0 pulls only what lies on it. A turn's match
   of another shape's angle keeps its 6 pixels. Where several pull, the kind that stands first wins over a nearer one that stands
-  later: connection point, vertex or extension point, handle, intersection, guide, outline, alignment or extension line, grid,
-  ruler. A place pulls both axes; a line pulls one.
+  later. A place pulls both axes; a line pulls one.
+  - **A dragged shape:** guide point, guide, handle, outline, alignment line, grid, ruler. Where a guide takes one axis, a handle
+    in reach still gives the other its place, and without one the lines do. An outline gives nothing beside a guide.
+  - **A line's end and a drawing tool's point:** connection point, vertex or extension point, handle, intersection,
+    guide point, outline, guide, alignment or extension line, grid, ruler.
+  - The hit of a handle beside a guide has an `axis` and a `line`, and no `at`.
 * A strength is how far its kind reaches, never where it stands. A kind in reach wins over every kind after
-  it, and a kind out of reach is left. A guide 1.6 pixels off wins over an alignment line however far Extensions is moved.
+  it, and a kind out of reach is left. A guide 1.6 pixels off wins over an alignment line however far Extensions is moved, and a
+  guide 15 pixels off, with Guides at 30, over a handle 2 pixels off.
 
 ### The grid
 
@@ -649,8 +758,8 @@ glue settings the document holds. Every length is in paper inches. The rules are
   - A gather visits at most 4,096 bucket entries, from the middle outward, so the shapes farthest from the pointer are the ones
     left. A query makes at most three gathers.
   - At most 4,096 target points and 16,384 pieces of outline are weighed, from at most 16 outlines and 64 pairs of them.
-  - A `Connection` section of more than 256 rows, a `Geometry` section of more than 400 (at most 8 sections) and a guide's of more
-    than 8 are skipped. Rows are counted over the shape, its master and the styles before any merge.
+  - A `Connection` section of more than 256 rows, a `Geometry` section of more than 400 (at most 64 sections of a shape) and a
+    guide's of more than 8 are skipped. Rows are counted over the shape, its master and the styles before any merge.
   - A query's `Geometry` rows come out of its 4,096 points, and its `Connection` rows out of 1,024. A shape the budget cannot pay
     for is a target by its box only.
   - A shape with more than 64 `Geometry` sections (a guide: 16) is not listed.
@@ -692,7 +801,7 @@ glue settings the document holds. Every length is in paper inches. The rules are
   - **General** has the Snap switch over the list of what a shape snaps to, and the Glue switch over what a connector's end
     glues to. An end pulled to a handle, a vertex or an outline is left there unglued.
   - **Advanced** has the thirteen extension lines and the box **Isometric angles (deg)**. Then **Snap strength** has six rows,
-    each a slider from 0 to 30 pixels and a number box from 0 to 999.
+    each a slider from 0 to 30 pixels and a number box from 0 to 999. A box takes three digits, so 1000 typed is 100.
   - A box that is no whole number from 0 to 999 is outlined, and OK is refused in words that name the row. The dialog stays open
     and keeps what was typed.
   - Every box starts from `snap.settings`. OK sends one `snap.set` with what changed, and nothing when nothing did. Cancel and
@@ -719,12 +828,12 @@ glue settings the document holds. Every length is in paper inches. The rules are
   - The renderer leaves it out, and a page's extents do not count it. Routing does not take it for an obstacle.
   - A guide read from a file counts when its line lies along an axis, within a thousandth of a radian. Another is left out and
     `left_out` counts it.
-  - `guide.move` moves the pin by the difference. A guide's `Angle` is written to thirteen places.
+  - `guide.move` with `at` moves the pin by the difference. A guide's `Angle` is written to thirteen places.
 * A guide point is a guide shape with `PinX` and `PinY` at the point, `Width`, `Height`, `Angle`, `LocPinX` and
   `LocPinY` 0, and no `Geometry` section. A `Guide` shape read from a file is a point when it has no `Geometry` section and its
   `Width` is 0; any other is a line. VSDX, `.diacraft` and `.odg` saves keep points. The renderer and the exports leave them out.
 * A shape's centre, corners, side middles and moving connection points snap to a guide point on both axes,
-  under the Guides option and strength. A point snaps before a line.
+  under the Guides option and strength. A guide point goes before a line guide, and before other shapes' handles and outlines.
   - With glue to guides on, a box that rests with its centre, a corner or a side middle on the point is held to it on both
     axes. Its alignment cells are `INTERSECTX` and `INTERSECTY` of an upright and a level line through the point, with a
     `Connect` row for each.
@@ -732,6 +841,7 @@ glue settings the document holds. Every length is in paper inches. The rules are
 * With the Glue switch and `glue_guides` on, a box that the snap pulls to a guide on an axis is held to it.
   `shape.drop`, `shape.move`, `shape.resize` and `shape.place` hold; `snap.at` only tells.
   - A shape is held when its own edge or middle on that axis is on the guide, within a millionth of an inch.
+  - A connection point on the guide holds nothing.
   - It must be a top-level 2-D shape, not a guide, not turned or flipped, and with no `GUARD` on its pins or alignment cells.
   - A guide whose line misses its pin by more than a millionth of an inch holds nothing.
   - **What is written**, in the command's undo step: the glued alignment cell of the axis and part (`AlignLeft`, `AlignCenter`,
@@ -746,18 +856,22 @@ glue settings the document holds. Every length is in paper inches. The rules are
   - On Auto Size growth, the guides carry the shapes held to them.
   - **Read and kept, never written:** the share form, a shape with one guide cell and no row, and a line's end on a guide.
 * A shape dropped, moved or placed with `snap` is pulled to a line guide by each of its connection points,
-  under the Guides option and strength. A place that pulled outranks it, unless the Guides strength was moved above the
-  place's kind.
+  under the Guides option and strength.
   - A side or a middle wins over a point at one distance.
-  - With Glue to guides on, the axis's cell is the guide's `INTERSECTX(...)` or `INTERSECTY(...)` less the point's place,
-    `-Connections.X<n>`. So the shape follows the guide.
+  - **It snaps and is not held.** The shape lands with the point on the guide, `PinX` or `PinY` is a number, there is no `Connect`
+    row, and the shape stays when the guide moves. Only a side or the middle holds a shape.
+  - A file may hold a shape by a point: the glued cell is then the guide's `INTERSECTX(...)` or `INTERSECTY(...)` less the
+    point's place, `-Connections.X<n>`. The cell is kept as any formula, and the shape follows its guide. Any move of the shape
+    releases it where it stands. A page that grows or gets smaller on the left or the bottom carries the shape with its guide,
+    and it stays held.
   - A key press, a turned shape, a connector's end and a resize pull no point.
-  - At most 1,000 guides times 32 points are weighed.
+  - At most 1,000 guides times 32 points are weighed, once for each call.
 * A guide cell is an alignment cell whose formula names a shape with `Sheet.<id>!`. After any edit, a shape
   whose `PinX`, `PinY`, `Angle`, `FlipX` or `FlipY` the edit wrote is judged:
   - **released** when it is turned (not by a half turn) or flipped, or turned by a half turn with its pin off its box's middle;
   - **kept** while each pin still reads its axis's guide cell;
-  - **written again** where it is, when the axis that broke is a free axis or its edge is still on the guide's line;
+  - **written again** where it is, when the axis that broke is a free axis or its edge is still on the guide's line, and the
+    glued cell is the guide's function alone or holds the line's place;
   - else **released**.
 
   A released shape loses its rows, and each guide cell holds its value with no formula, so the shape does not move. So a move
@@ -768,20 +882,49 @@ glue settings the document holds. Every length is in paper inches. The rules are
   guide: the guide goes and the shapes stay where they are, released. One Undo brings the guides and the hold back. With `ids`
   the whole is refused if one is not a guide of the page.
 * **`guide.move` with `ids`.** It moves several guides of one page by `dx` and `dy`, at most 5,000. A point moves by both, a line
-  across its own direction only.
+  across its own direction only. The arrow keys send it with `keys: true`. A guide whose formula follows the others that move
+  keeps it. One that the recalculation leaves off its place is written the place as a number, and so stops following, unless its
+  lock holds the axis.
+* **A locked guide.** `guide.move` with `ids`, `at` or `x` and `y` does not write an axis that the guide's `LockMoveX` or
+  `LockMoveY` holds.
+  - A move that the locks hold to nothing fails in the words of `shape.move`, and changes nothing.
+  - Among several, the held guide stays, the others move, and the answer names it under `locked` with `says`.
+  - A held guide keeps its formula. It moves with the guides it follows when they all move.
+* **`guide.move` with `pin` or `orientation`.** Size & Position sends these to a line guide, each one step `Size & Position`.
+  - `pin` is `{x, y}` in inches, either left out, and writes plain numbers. Across the guide it moves it, and the shapes held to it
+    go with it. Along the guide it moves nothing on the page.
+  - An axis that `LockMoveX` or `LockMoveY` holds is not written, and the answer says so. A cell whose formula follows
+    other guides, as an inner guide of a distribution has, is refused.
+  - `orientation` `horizontal` or `vertical` writes `Angle` 0 or 90 degrees about the pin, and a guide that has it already is left.
+    `rotated` writes nothing and is a step all the same. `LockRotate` refuses a turn.
+  - Shapes held to a guide that turns are let go where they stand, because what holds them names the other axis. `released` counts them.
 * **Guides in the window.** They show while the View tab's **Guides** box (`view.guides`) is on, a setting of the drawing's
   window kept by a save. A hidden guide is not drawn or taken hold of, and still pulls.
   - A drag out of the top ruler adds a horizontal guide where it is let go, out of the left ruler a vertical one. A drag let go
     over the ruler or outside the drawing area makes nothing.
-  - A press on a guide where no shape is selects it, and its drag sends `guide.move` with the held shapes previewed.
+  - A press on a guide where no shape is selects it, and its drag sends `guide.move` with the held shapes previewed. A locked
+    guide stays where it is, and the status bar says why.
+  - With guides selected alone, an arrow key sends one `guide.move` with `ids`, one ruler tick at the zoom, and Shift with it one
+    screen point. A line moves across its own direction only. A guide is not snapped by a key.
+  - A key that moves nothing makes no step and says nothing. With shapes and guides selected together, the keys move the shapes.
   - Delete on a selected guide sends `guide.delete`, with no prompt.
   - A drag from the corner where the rulers meet adds a guide point, drawn as a small cross. A click on the cross selects
     nothing, and Tab does not reach it. Select by Type with Guides selects every guide of the page.
+  - A drag with Ctrl held (Command on a Mac) moves a ruler's zero and makes no guide: from the top ruler the zero along x,
+    from the left ruler the zero along y, from the corner both. Ctrl is read at the press. A dashed line in the guide's
+    colour crosses the drawing area where the zero will go, with a tag that reads the place from the old zero. The zero goes
+    where the pointer is let go: it is not snapped, as a guide is not. Let go over a ruler or outside the drawing area, or
+    pressing Escape, changes nothing, and so does a program that shows another page during the drag.
+  - A double-click on the corner puts both zeros back at the page's lower left.
+  - Each gesture is one `page.ruler_grid` with `grid_follows`, one undo step, Move Ruler Zero. A page that is there
+    already gets no step.
   - With several guides selected, a drag of one moves all by the same offset, one `guide.move` with `ids`. Shapes selected with
     them stay.
   - With shapes and guides selected together, the Format and Arrange commands act on the shapes. Delete is one `shape.delete`
     of all, one undo step.
-  - Size & Position and Shape Data say how many guides are selected, and the status bar `Guide point at ...` for a point.
+  - Size & Position shows one selected line guide: X and Y (its pin), Angle and Orientation, and no size. A typed Angle is taken as
+    0 or 90 only. A guide point shows X and Y, which move it. Several guides show quiet boxes.
+  - Shape Data says how many guides are selected, and the status bar `Guide point at ...` for a point.
 
 ## Ruler & Grid
 
@@ -799,10 +942,14 @@ inches.
   length out of range, a missing page and a call that names no value are refused in words.
 * Only a value that differs from what the page reads is written, within a billionth. A density is a plain
   number, and a length takes the page's drawing unit as its `U`. A call that asks for what the page reads is no undo step.
-  Writing a length moves no shape.
+  Writing a length moves no shape. With `grid_follows`, an axis whose zero the call moves and whose grid origin it does not
+  name takes the moved zero as origin too, if origin and zero were equal before (within a billionth). An origin that differs
+  from the zero stays. A call that moves only zeros with `grid_follows` is the step Move Ruler Zero, and any other is Ruler
+  & Grid.
 * The dialog opens on the page on view, with a Horizontal and a Vertical column. A length shows in the page's
   drawing unit, and a number typed with no unit is in it. OK sends one `page.ruler_grid` with the fields that changed and nothing
-  else. A bad length is refused in words with the dialog open. Changing the ruler zero does not move the grid origin.
+  else. A bad length is refused in words with the dialog open. A changed ruler zero sends `grid_follows`, so an origin left as
+  it is goes with it; an origin typed in the same dialog is what is written.
 
 ## Layers
 
@@ -817,15 +964,31 @@ and one that is refused changes nothing.
   `layout`, `background`, `backgroundobjects`, `controls` and `measurelines`. `NameUniv` follows a rename when it was the name.
 * `layer.set` refuses `active: true` on a locked layer, and locking an active layer makes it inactive,
   which the answer's `deactivated` says. A layer a file holds both locked and active is left until it is changed.
+* A shape that arrives on a page brings its layers: a paste on another page, a paste from another drawing, a
+  move or copy to a page's tab, and a drop of a master.
+  - Two layers are the same when their universal names (`NameUniv`) are equal, in any letter case. Where one says none, or a
+    table holds that universal name twice, the names decide. A page takes no two layers of one name, so the layer of the exact
+    name always stands for the arriving one.
+  - A layer the page lacks is made with the name, the universal name and every setting of the one it came from: visible, print,
+    active, lock, snap, glue, colour and transparency. A locked layer is not made active.
+  - A layer of the page that is locked takes no member. The shape is not on it, and the answer says so. A move or
+    copy to a tab is refused instead.
+  - A layer of the page that is hidden takes the shape, and the answer of a paste, a move or a copy says so: a shape on hidden
+    layers alone is not shown.
+  - A built-in master only names its layers, so a layer made for one takes the values that `layer.add` gives.
 * A drop of a built-in master that names layers puts the shape on the page's layers of those names, in any
   case, making a layer the page lacks. A drop from a stencil file or the Document Stencil does the same for the dropped shape and
-  for each member of a dropped group, with the layers that its master shape lists in the master's own layer table. The drop
+  for each member of a dropped group. Their layers are those that the master shape lists in the master's own layer table, by
+  The drop
   writes each list, because a shape takes no `LayerMember` from its master. A locked layer, an invalid name and a full table
   are passed over, with words in the drop's `notes`. A shape that joins a named layer joins no active layer; one with no named
   layer to join does. No member of a dropped group joins an active layer.
 * A shape added by `shape.drop`, `shape.draw`, `connector.add`, AutoConnect or `text.box` joins every active
   layer that is not locked. With none, it gets no `LayerMember` cell. A shape pasted, duplicated or made by a shape operation
-  keeps its layers.
+  keeps its layers; one that arrives on another page takes that page's.
+  - The shape AutoConnect makes joins them. Its connector, and one `connector.add` makes with a `context`, goes on the layer
+    **Connector** instead and joins no active layer, unless **Connector** is locked (of
+    [connectors](connectors.md)).
 * A list is a set, written in rising order. `replace` makes the list these layers, `add` adds them and
   `remove` takes them out.
   - A locked layer takes no shape, and a shape on a locked layer is refused in words: unlock the layer first.
@@ -837,6 +1000,10 @@ and one that is refused changes nothing.
   again. It costs one walk of the page and a binary search per number. A shape on that layer alone is on no layer, or is
   deleted with `shapes: delete`; the window asks first. `unreferenced: true` removes every layer no shape is on.
   A formula that names a layer by its number follows the renumbering, and one that names a removed layer reads `#REF!`.
+* `layer.apply` runs the removals (`delete`), then the changes (`set`), then the additions (`add`), then, with
+  `unreferenced: true`, the removal of the layers no shape is on. Each entry is run as its own command, with its checks, and an
+  entry names no page: the call's `page` is the one for all. All of it is one undo step, and a refusal undoes all of it; the words
+  name the entry. It takes up to 4,096 entries of each, a page's layers, while a batch holds 256 commands.
 * Every `LayerMember` text is read by one bounded reader under one budget:
   - a text longer than 16 KiB is read as on no layer;
   - a call reads at most 8 MiB of list text and 1,024 pieces of a list;
@@ -861,10 +1028,15 @@ and one that is refused changes nothing.
     swimlane structure, a theme removal, and the garden and panel rules that follow an edit. `edit.copy` is refused too.
   - Some commands pass over a locked shape and say so, as the rules below tell it. `data.refresh` writes its linked shapes
     wherever they are.
+  - `hyperlink.add` and `process.link_subprocess` pass over such a shape, change the others and list it in `skipped`. With every
+    shape named on a locked layer, the call is refused.
+  - `shapedata.set` with `ids` passes over such a shape too, writes the others and lists it in `locked`
+    ([several shapes](data.md#several-shapes-at-once)). With every shape named on a locked layer, and with `id`, the call is
+    refused.
   - Two things are outside this rule: two lists that rebuild themselves and a carry of the whole page.
   - Each shape goes by its own list, so a group on no locked layer moves though a member is on one.
-  - The opening a door makes in a wall is the wall's drawing following the door, and a lock of the wall's layer does not stop it. A
-    door is dropped on such a wall, moved off it and deleted as on any other. The door itself goes by its own layers.
+  - The opening a door makes in a wall or in a room is the wall's drawing following the door, and a lock of the wall's layer does
+    not stop it. A door is dropped on such a wall, moved off it and deleted as on any other. The door itself goes by its own layers.
 * A connector's end is glued anew to no shape whose layers all have `Glue` 0. `connector.add` and
   `connector.reconnect` refuse such an end in words that name the layer. A snapped end is not pulled to such a shape, and
   AutoConnect passes it over. Glue a drawing holds is kept when a layer's Glue box is turned off.
@@ -879,7 +1051,7 @@ and one that is refused changes nothing.
 * A shape on a locked layer does not go with the shape it follows. A move that would carry a container
   member or a tied callout on a locked layer is refused in words, and so is a delete or cut that would take one. A group, a Bring
   to Front and a Bring Forward of a container are refused for such a member too. A member with `LockDelete` that a delete leaves on
-  the page refuses nothing.
+  the page refuses nothing. Nor does a connector glued at both ends refuse a move, which writes no cell of it.
 * A group that holds a shape on a locked layer, at any depth, is not deleted, cut or ungrouped. A
   container that holds one is not disbanded. A copy of such a group is made, and the copy's member is on the same layer.
 * A container on a locked layer is left as it is: no shape joins or leaves it and it is not resized.
@@ -895,7 +1067,8 @@ and one that is refused changes nothing.
 * **The window.** A click, a rubber band, Select All and a click into a group pass over a shape on a locked layer or only on
   hidden layers. The connector tool passes over a shape that allows no glue, and such a shape shows no AutoConnect arrows.
   - `Home > Editing > Layers` holds **Assign to Layer** (`window.assignLayer`) and **Layer Properties**
-    (`window.layerProperties`). Each works on a draft and sends one `command.batch` on OK, and Layer Properties also on Apply.
+    (`window.layerProperties`). Each works on a draft. Its OK, and Apply of Layer Properties, make one undo step: Layer Properties
+    sends one `layer.apply`, and Assign to Layer the layers it adds (`layer.apply`) with the assignments (`layer.assign`).
   - Layer Properties has the columns Name, #, Visible, Print, Active, Lock, Snap, Glue and Color, the buttons `New...`, Remove
     and `Rename...`, a colour row, Transparency, and Remove unreferenced layers. Ticking Lock clears Active.
   - Assign to Layer ticks a layer every selected shape is on, clears one none is on, and shows a dash for a mixed one.

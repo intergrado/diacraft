@@ -4,6 +4,12 @@
 //! as one SVG arc from the same arithmetic (`circular_arc`, `elliptical_arc`), and the renderer's rounding of corners (`diacraft_render::round_corners`) on every run of straight lines.
 //! A run that ends where it began is closed, the last line back to the start being the close itself.
 
+mod figure;
+mod painted;
+
+pub(super) use figure::is_figure;
+pub(super) use painted::{paints_fill, paints_line};
+
 use std::cell::Cell;
 use std::f64::consts::PI;
 
@@ -470,7 +476,7 @@ fn keeps_axes(to_px: Affine) -> bool {
 
 /// A section's part of a stencil: its figure and paint, in the px of a box `to_px` makes. `None` for a part that draws nothing.
 pub(super) fn part(section: &Section, steps: &[Step], size: Size, to_px: Affine, fill: bool, line: bool) -> Option<Part> {
-    let paint = match (fill && !section.no_fill, line && !section.no_line) {
+    let paint = match (paints_fill(section, fill), paints_line(section, line)) {
         (true, true) => Paint::FillStroke,
         (true, false) => Paint::Fill,
         (false, true) => Paint::Stroke,

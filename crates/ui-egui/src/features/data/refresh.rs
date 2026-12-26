@@ -9,18 +9,24 @@
 //! Configure Refresh box is `configure_refresh.rs`, and the pane that lists the conflicts of a refresh is `refresh_conflicts.rs`.
 
 mod due;
+mod lines;
 mod order;
 mod pick;
+mod progress;
 mod reading;
 mod refresh_state;
 mod run;
+mod said;
 
 pub(crate) use refresh_state::RefreshState;
 
 use due::Due;
+use lines::{Kept, Line};
 use order::Order;
 use pick::Pick;
+use progress::Progress;
 use run::Run;
+use said::{path_shown, refreshed_words, when_shown};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::mpsc::TryRecvError;
@@ -28,6 +34,7 @@ use std::time::Duration;
 
 use diacraft_engine::file_access::ScopeHandle;
 use diacraft_engine::{Result, shown};
+use diacraft_i18n::{n_, reason, text, tl};
 use egui::{Align2, Context, Id, Key, Modifiers, Rect, RichText, Sense, Ui, vec2};
 use serde_json::{Map, Value, json};
 
@@ -35,7 +42,6 @@ use crate::answer::id_of;
 use crate::app::DiacraftApp;
 use crate::commands::{bad, flag as command_flag, optional_whole};
 use crate::dialogs::ask::Card;
-use crate::dialogs::shape_data::words;
 use crate::features::data::file::{FileKind, Seen, Wanted};
 use crate::features::data::reads::DataRead;
 use crate::window::theme::{self, Tokens, size};
@@ -57,12 +63,12 @@ const PATH_SHOWN: usize = 600;
 const MOST_FAILURES: usize = 64;
 
 // What the Progress column says.
-const READING: &str = "Reading";
-const COMPLETED: &str = "Completed";
-const UNABLE: &str = "Unable to connect";
-const CANCELED: &str = "Canceled";
-const SKIPPED: &str = "Skipped";
-const NEEDS_FILE: &str = "Needs the file";
+const READING: &str = n_!("Reading");
+const COMPLETED: &str = n_!("Completed");
+const UNABLE: &str = n_!("Unable to connect");
+const CANCELED: &str = n_!("Canceled");
+const SKIPPED: &str = n_!("Skipped");
+const NEEDS_FILE: &str = n_!("Needs the file");
 
 /// The most data sets the window lists.
 const MOST_SETS: usize = 64;
@@ -86,18 +92,8 @@ struct Status {
 struct Dialog {
     selected: BTreeSet<u32>,
     order: Order,
-    /// The rows of the list and the Show this dialog box on file open box as the last frame read them, for the window state.
-    lines: Vec<Line>,
-    on_open: bool,
-}
-
-/// One row of the list.
-#[derive(Clone, Debug)]
-struct Line {
-    set: u32,
-    name: String,
-    last: String,
-    progress: String,
+    /// The rows of the list and the Show this dialog box on file open box, kept until what they show changes.
+    kept: Kept,
 }
 
 /// A data set that could not be refreshed, for its box.
@@ -142,30 +138,6 @@ impl DiacraftApp {
         (sets, flag(&answer, "refresh_on_open"))
     }
 
-    /// The rows of the list, in the order the box has chosen, and whether the drawing shows the box when it opens.
-    fn refresh_lines(&mut self, order: Order) -> (Vec<Line>, bool) {
-        let (status, on_open) = self.refresh_status();
-        let mut lines: Vec<Line> = status
-            .into_iter()
-            .filter(|s| s.listed)
-            .map(|s| Line {
-                set: s.set,
-                last: when_shown(s.time.as_deref()),
-                progress: self.ui.refresh.progress.get(&s.set).copied().unwrap_or_default().to_owned(),
-                name: s.name,
-            })
-            .collect();
-        match order {
-            Order::Tabs => {}
-            Order::Name => lines.sort_by_key(|l| l.name.to_lowercase()),
-            Order::NameBackwards => {
-                lines.sort_by_key(|l| l.name.to_lowercase());
-                lines.reverse();
-            }
-        }
-        (lines, on_open)
-    }
-
     // ---------------------------------------------------------------------------------------------------------- the commands
 
     /// `window.refreshAll`: refreshes every data set the list holds, asking first about the files not yet trusted. The files are read before it answers.
@@ -177,7 +149,7 @@ impl DiacraftApp {
     /// Refresh All of the ribbon, pressed: as the command, but the window goes on while the files are read.
     pub(crate) fn press_refresh_all(&mut self) {
         if let Err(e) = self.sets_of_refresh_all().and_then(|sets| self.begin_refresh(sets, false)) {
-            self.set_notice(&words(&e));
+            self.say_failure(&e);
         }
     }
 
@@ -202,8 +174,9 @@ impl DiacraftApp {
         match self.ui.refresh.dialog.as_mut() {
             Some(open) => open.selected.extend(set),
             None => {
-                let (lines, on_open) = self.refresh_lines(Order::Tabs);
-                self.ui.refresh.dialog = Some(Dialog { selected: set.into_iter().collect(), order: Order::Tabs, lines, on_open });
+                let mut dialog = Dialog { selected: set.into_iter().collect(), ..Dialog::default() };
+                self.keep_refresh_lines(&mut dialog);
+                self.ui.refresh.dialog = Some(dialog);
             }
         }
         Ok(())
@@ -249,7 +222,7 @@ impl DiacraftApp {
                 if s.refreshes {
                     queue.push(s.set);
                 } else {
-                    self.ui.refresh.progress.insert(s.set, SKIPPED);
+                    self.ui.refresh.progress.say(s.set, SKIPPED);
                 }
             }
             if queue.is_empty() {
@@ -307,15 +280,15 @@ impl DiacraftApp {
                 Some(_) => SKIPPED,
                 None => continue,
             };
-            self.ui.refresh.progress.insert(set, word);
+            self.ui.refresh.progress.say(set, word);
             if flag(result, "needs_rules") && rules_for.is_none() {
                 rules_for = Some(set);
             }
         }
         if done > 0 {
-            let sets = if done == 1 { "data set" } else { "data sets" };
-            self.set_drawing_notice(&format!("Refreshed {done} {sets}."));
+            self.set_drawing_notice(&refreshed_words(done));
         }
+        self.drop_refresh_lines();
         self.show_conflicts_after_refresh();
         if let Some(set) = rules_for {
             // The wizard is for the person to finish the rules: a refusal (one is open already) leaves the refresh as it is, which is right.
@@ -341,12 +314,12 @@ impl DiacraftApp {
     fn refresh_cards(&mut self, ctx: &Context, t: Tokens) {
         self.skip_known_yes();
         if let Some((set, path)) = self.ui.refresh.run.as_ref().and_then(|run| run.asking.first().cloned()) {
-            let heading = format!("Refresh reads {}. Read it?", path_shown(&path));
+            let heading = tl!("Refresh reads {path}. Read it?").replace("{path}", &path_shown(&path));
             let card = Card {
                 id: "card_refresh_trust",
                 heading: &heading,
-                detail: "",
-                buttons: &[("Read", "refresh_trust.read", true), ("Cancel", "refresh_trust.cancel", true)],
+                detail: "", // i18n: The button that lets DiaCraft read the file: a verb.
+                buttons: &[(tl!("Read"), "refresh_trust.read", true), (tl!("Cancel"), "refresh_trust.cancel", true)],
                 cancel: 1,
             };
             match self.show_card(ctx, t, &card) {
@@ -357,16 +330,16 @@ impl DiacraftApp {
             return;
         }
         if let Some(failure) = self.ui.refresh.failures.first().cloned() {
-            let heading = format!("{} could not be refreshed.", shown(&failure.name, NAME_CHARS));
-            let detail = shown(&failure.reason, REASON_CHARS);
+            let heading = tl!("{name} could not be refreshed.").replace("{name}", &shown(&failure.name, NAME_CHARS));
+            let detail = shown(&reason(&failure.reason), REASON_CHARS);
             let card = Card {
                 id: "card_refresh_error",
                 heading: &heading,
                 detail: &detail,
                 buttons: &[
-                    ("Skip Refresh", "refresh_error.skip", true),
-                    ("Stop All", "refresh_error.stop", false),
-                    ("More Info", "refresh_error.more", false),
+                    (tl!("Skip Refresh"), "refresh_error.skip", true),
+                    (tl!("Stop All"), "refresh_error.stop", false),
+                    (tl!("More Info"), "refresh_error.more", false),
                 ],
                 cancel: 0,
             };
@@ -399,27 +372,27 @@ impl DiacraftApp {
         }
         // The data sets that read the file just said yes to are covered by it, and when nothing is left to ask the refresh runs.
         self.skip_known_yes();
+        self.drop_refresh_lines();
     }
 
     /// The Refresh Data box: the data sets with their last refresh and its progress, Refresh for the ones selected (Ctrl and a press select
     /// several), Refresh All, Stop (greyed unless files are being read), Configure..., Show this dialog box on file open, Close and Help.
     fn refresh_data_dialog(&mut self, ctx: &Context, t: Tokens) {
         let Some(mut d) = self.ui.refresh.dialog.take() else { return };
-        let (lines, on_open) = self.refresh_lines(d.order);
-        d.lines.clone_from(&lines);
-        d.on_open = on_open;
+        self.keep_refresh_lines(&mut d);
+        let (lines, on_open) = (Arc::clone(&d.kept.lines), d.kept.on_open);
         d.selected.retain(|set| lines.iter().any(|l| l.set == *set));
         let web = self.hosting.host.is_some();
         // A question, the box of a data set that could not be read, Configure Refresh and the wizards are drawn over this box and take the keys first.
         let (covered, reads) = (self.refresh_box_covered(), self.refreshing_now());
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 60.0).clamp(340.0, 580.0);
         let mut press = None;
         let mut seen = Seen::new();
         let mut show_on_open = on_open;
-        let modal = egui::Modal::new(Id::unique("refresh_data_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("refresh_data_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
-            ui.add(egui::Label::new(RichText::new("Refresh Data").font(theme::font(size::TAB + 1.0)).color(t.text)).wrap());
+            ui.add(egui::Label::new(RichText::new(tl!("Refresh Data")).font(theme::font(size::TAB + 1.0)).color(t.text)).wrap());
             ui.add_space(8.0);
             draw_list(ui, &t, &mut d, &lines, screen.height(), &mut press, &mut seen);
             ui.add_space(8.0);
@@ -469,7 +442,7 @@ impl DiacraftApp {
             Press::Close | Press::Order => Ok(()),
         };
         if let Err(e) = outcome {
-            self.set_notice(&words(&e));
+            self.say_failure(&e);
         }
     }
 
@@ -488,7 +461,7 @@ impl DiacraftApp {
     }
 
     /// The refresh by the clock: every [`CHECK_EVERY`] it refreshes the data sets that are due and whose files are trusted, one after another and one undo step each. It
-    /// begins nothing and changes nothing while a box or a question is up, a text is being edited or the person's own refresh runs.
+    /// begins nothing and changes nothing while a box or a question is up, a text is being edited, the person's own refresh runs or the simulation view keeps the drawing as it is.
     fn run_automatic_refresh(&mut self, ctx: &Context) {
         let counting = self.session.document().is_some_and(|doc| doc.data_sets.iter().any(|set| set.settings().interval > 0));
         if !counting {
@@ -503,7 +476,7 @@ impl DiacraftApp {
                 return;
             }
         }
-        if self.is_modal_open() || self.ui.edit.editing_text() || self.ui.refresh.run.is_some() {
+        if self.is_modal_open() || self.ui.edit.editing_text() || self.ui.refresh.run.is_some() || self.is_drawing_locked() {
             // Asked again in the next frame that is free.
             ctx.request_repaint_after(Duration::from_secs(1));
             return;
@@ -524,9 +497,10 @@ impl DiacraftApp {
         if self.hosting.host.is_some() {
             return;
         }
-        let (lines, on_open) = self.refresh_lines(Order::Tabs);
-        if on_open && !lines.is_empty() {
-            self.ui.refresh.dialog = Some(Dialog { lines, on_open, ..Dialog::default() });
+        let mut dialog = Dialog::default();
+        self.keep_refresh_lines(&mut dialog);
+        if dialog.kept.on_open && !dialog.kept.lines.is_empty() {
+            self.ui.refresh.dialog = Some(dialog);
         }
     }
 
@@ -545,7 +519,7 @@ impl DiacraftApp {
                     return;
                 }
                 Err(TryRecvError::Disconnected) | Ok(None) => {
-                    self.ui.refresh.progress.insert(pick.set, CANCELED);
+                    self.ui.refresh.progress.say(pick.set, CANCELED);
                 }
                 Ok(Some(path)) => web.reading = self.read_chosen(pick.set, &path, &host).map(|asked| (pick.set, asked)),
             }
@@ -578,19 +552,15 @@ impl DiacraftApp {
     pub(crate) fn refresh_state(&self) -> Value {
         let dialog = self.ui.refresh.dialog.as_ref().map_or(Value::Null, |d| {
             json!({
-                "sets": d.lines.iter().map(|l| json!({"set": l.set, "name": l.name, "lastRefreshed": l.last, "progress": l.progress})).collect::<Vec<_>>(),
+                "sets": d.kept.lines.iter().map(|l| json!({"set": l.set, "name": l.name, "lastRefreshed": l.last, "progress": l.progress})).collect::<Vec<_>>(),
                 "selected": d.selected.iter().copied().collect::<Vec<u32>>(),
                 "order": d.order.word(),
-                "showOnOpen": d.on_open,
+                "showOnOpen": d.kept.on_open,
             })
         });
-        let asking = self
-            .ui
-            .refresh
-            .run
-            .as_ref()
-            .and_then(|run| run.asking.first())
-            .map(|(set, path)| json!({"set": set, "path": path, "words": format!("Refresh reads {}. Read it?", path_shown(path))}));
+        let asking = self.ui.refresh.run.as_ref().and_then(|run| run.asking.first()).map(
+            |(set, path)| json!({"set": set, "path": path, "words": tl!("Refresh reads {path}. Read it?").replace("{path}", &path_shown(path))}),
+        );
         let failures: Vec<Value> = self.ui.refresh.failures.iter().map(|f| json!({"name": f.name, "reason": f.reason})).collect();
         json!({
             "dialog": dialog,
@@ -603,21 +573,6 @@ impl DiacraftApp {
             "conflicts": self.refresh_conflicts_state(),
         })
     }
-}
-
-/// A file's path as the question before it is read shows it: all of it up to [`PATH_SHOWN`] characters, and past them its beginning and its end with a cut between, so that the file's name
-/// is always there to be read. A control character or a mark that reorders text shows as an escape (`shown`), so the text on the screen is the path that is read.
-fn path_shown(path: &str) -> String {
-    // An escape is up to ten characters long.
-    let room = PATH_SHOWN.saturating_mul(10);
-    let count = path.chars().count();
-    if count <= PATH_SHOWN {
-        return shown(path, room);
-    }
-    let half = PATH_SHOWN / 2;
-    let head: String = path.chars().take(half).collect();
-    let tail: String = path.chars().skip(count.saturating_sub(half)).collect();
-    format!("{} ... {}", shown(&head, room), shown(&tail, room))
 }
 
 fn flag(v: &Value, key: &str) -> bool {
@@ -638,17 +593,6 @@ fn status_of(entry: &Value) -> Option<Status> {
     })
 }
 
-/// A time as a data set keeps it, `YYYY-MM-DDThh:mm:ss` in UTC, as the box shows it: the minute, in words that say the zone. A data set never read says Never.
-fn when_shown(time: Option<&str>) -> String {
-    match time {
-        Some(text) if !text.is_empty() => match text.get(..16) {
-            Some(minute) => format!("{} UTC", minute.replace('T', " ")),
-            None => shown(text, NAME_CHARS),
-        },
-        _ => "Never".to_owned(),
-    }
-}
-
 /// The heading and the rows of the list.
 fn draw_list(ui: &mut Ui, t: &Tokens, d: &mut Dialog, lines: &[Line], screen_height: f32, press: &mut Option<Press>, seen: &mut Seen) {
     let width = ui.available_width();
@@ -660,7 +604,9 @@ fn draw_list(ui: &mut Ui, t: &Tokens, d: &mut Dialog, lines: &[Line], screen_hei
         [source, last, progress]
     };
     let (head, _) = ui.allocate_exact_size(vec2(width, ROW_H), Sense::hover());
-    for ((cell, label), name) in columns(head).into_iter().zip(["Data Source", "Last Refreshed", "Progress"]).zip(["source", "last", "progress"]) {
+    for ((cell, label), name) in
+        columns(head).into_iter().zip([tl!("Data Source"), tl!("Last Refreshed"), tl!("Progress")]).zip(["source", "last", "progress"])
+    {
         let response = ui.interact(cell, ui.scope_id().with(("refresh_heading", name)), Sense::click());
         widgets::name_button(&response, true, label);
         paint_button_bg(ui, cell, &response, true, false, t, 3);
@@ -679,7 +625,7 @@ fn draw_list(ui: &mut Ui, t: &Tokens, d: &mut Dialog, lines: &[Line], screen_hei
             let on = d.selected.contains(&line.set);
             widgets::name_toggle(&response, true, on, &line.name);
             paint_button_bg(ui, rect, &response, true, on, t, 3);
-            for (cell, text) in columns(rect).into_iter().zip([line.name.as_str(), line.last.as_str(), line.progress.as_str()]) {
+            for (cell, text) in columns(rect).into_iter().zip([line.name.as_str(), line.last.as_str(), text(line.progress.as_str())]) {
                 let clip = ui.painter().with_clip_rect(cell.shrink2(vec2(4.0, 0.0)).intersect(ui.clip_rect()));
                 clip.text(egui::pos2(cell.left() + 6.0, cell.center().y), Align2::LEFT_CENTER, text, theme::font(size::LABEL), label_colour(t, true));
             }
@@ -710,27 +656,27 @@ fn button(ui: &mut Ui, seen: &mut Seen, label: &str, name: &str, enabled: bool) 
 /// `any`: the list has a data set; `reads`: files are being read; `web`: the window is in a browser.
 fn buttons(ui: &mut Ui, d: &Dialog, (any, reads, web): (bool, bool, bool), show_on_open: &mut bool, press: &mut Option<Press>, seen: &mut Seen) {
     ui.horizontal_wrapped(|ui| {
-        if button(ui, seen, "Refresh", "refreshdata.refresh", !d.selected.is_empty() && !reads) {
+        if button(ui, seen, tl!("Refresh"), "refreshdata.refresh", !d.selected.is_empty() && !reads) {
             *press = Some(Press::Refresh);
         }
-        if button(ui, seen, "Refresh All", "refreshdata.refresh_all", any && !reads) {
+        if button(ui, seen, tl!("Refresh All"), "refreshdata.refresh_all", any && !reads) {
             *press = Some(Press::RefreshAll);
         }
-        if button(ui, seen, "Stop", "refreshdata.stop", reads) {
+        if button(ui, seen, tl!("Stop"), "refreshdata.stop", reads) {
             *press = Some(Press::Stop);
         }
-        if button(ui, seen, "Configure...", "refreshdata.configure", !d.selected.is_empty()) {
+        if button(ui, seen, tl!("Configure..."), "refreshdata.configure", !d.selected.is_empty()) {
             *press = Some(Press::Configure);
         }
     });
     ui.add_space(6.0);
-    let tick =
-        ui.add_enabled(!web, egui::Checkbox::new(show_on_open, RichText::new("Show this dialog box on file open").font(theme::font(size::LABEL))));
+    let tick = ui
+        .add_enabled(!web, egui::Checkbox::new(show_on_open, RichText::new(tl!("Show this dialog box on file open")).font(theme::font(size::LABEL))));
     seen.push(("refreshdata.show_on_open".to_owned(), tick.rect, !web));
     ui.add_space(8.0);
     ui.horizontal(|ui| {
         widgets::dialog_help(ui, "refresh_data", None);
-        if button(ui, seen, "Close", "refreshdata.close", true) {
+        if button(ui, seen, tl!("Close"), "refreshdata.close", true) {
             *press = Some(Press::Close);
         }
     });

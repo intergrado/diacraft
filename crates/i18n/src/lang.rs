@@ -13,7 +13,7 @@ pub const DEFAULT_SETTING: &str = AUTO;
 pub const ENGLISH_CODE: &str = "en";
 
 /// English, which every list starts with.
-pub const ENGLISH: LangInfo = LangInfo { code: ENGLISH_CODE, name: "English", rtl: false, scripts: &["Latn"], ai: false };
+pub const ENGLISH: LangInfo = LangInfo { code: ENGLISH_CODE, name: "English", rtl: false, scripts: &["Latn"], ai: false, help: false };
 
 /// A language the window is offered in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,6 +28,8 @@ pub struct LangInfo {
     pub scripts: &'static [&'static str],
     /// Whether an AI model wrote the translation, which the page says in a line of its own.
     pub ai: bool,
+    /// Whether Help is translated into the language (`help = "translated"` in the list). English is the source of the Help, so it says false.
+    pub help: bool,
 }
 
 impl LangInfo {

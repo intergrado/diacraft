@@ -66,12 +66,18 @@ impl<'a> Parser<'a> {
         if id == "end" {
             return Err(Refusal::syntax(at, END_IS_NO_ID));
         }
+        // An `&` with white space before and after it parts two nodes, and is the id of none.
+        let before = self.cursor.between(0, at).chars().next_back();
+        if id == "&" && before.is_none_or(char::is_whitespace) && self.cursor.peek().is_none_or(char::is_whitespace) {
+            return Err(Refusal::syntax(at, wanted));
+        }
         let place = self.mention(id, at)?;
         if let Some((asked, label)) = outline::bracketed(&mut self.cursor)?
             && let Some(node) = self.draft.nodes.get_mut(place)
         {
             node.outline = asked.outline;
             node.stands_for = asked.stands_for.map(str::to_owned);
+            node.kept = asked.kept;
             node.label = Some(label);
         }
         loop {
@@ -127,6 +133,7 @@ impl<'a> Parser<'a> {
                     let asked = outline::named(&value);
                     node.outline = asked.outline;
                     node.stands_for = asked.stands_for.map(str::to_owned);
+                    node.kept = asked.kept;
                 }
                 "label" => node.label = Some(Written::unquoted(value)).filter(|label| !label.is_empty()),
                 "icon" | "img" => node.has_external = true,
@@ -136,6 +143,7 @@ impl<'a> Parser<'a> {
         if node.has_external {
             node.outline = Outline::Process;
             node.stands_for = None;
+            node.kept = None;
         }
     }
 }

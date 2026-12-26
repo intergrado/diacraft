@@ -4,6 +4,7 @@
 //! **A command DiaCraft does not have yet is drawn disabled, in its place** (and -21). The menus' items answer what the person
 //! chose, and the window does it after the menu is drawn.
 
+use diacraft_i18n::{context_text, reason, tc, tl};
 use egui::{CornerRadius, Painter, Pos2, Rect, Response, Sense, Stroke, Ui, pos2, vec2};
 
 use crate::app::DiacraftApp;
@@ -13,6 +14,7 @@ use crate::stencils::tree::{self, Folder, Offered};
 use crate::stencils::{AvailableStencil, Kind, StencilInfo};
 use crate::window::inner_window::Window;
 use crate::window::theme::{self, Tokens, size};
+use crate::window::widgets::menu_scroll::{self, Keys};
 use crate::window::widgets::{self, label_colour, paint_button_bg};
 
 /// The rounding of a row of the window's lists.
@@ -39,11 +41,11 @@ pub(super) enum MasterChoice {
 /// What a row of a menu shows besides its words.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Marks {
-    /// A check mark: the stencil is open.
-    pub checked: bool,
+    /// A place for a check mark, and whether it is there (the stencil is open, or on view): a row with one is a check box to a screen reader.
+    pub checked: Option<bool>,
     /// A chevron: the row opens a menu.
     pub opens: bool,
-    /// A dot where a check mark goes: a stencil in the folder, at any depth, is open.
+    /// A dot where a check mark goes: a stencil in the folder, at any depth, is open. The row's name says so.
     pub holds: bool,
 }
 
@@ -89,7 +91,7 @@ impl DiacraftApp {
     fn stencil_rows(&mut self, ui: &mut Ui, t: &Tokens, listed: &[Offered<'_>]) -> Option<MoreChoice> {
         let mut chosen = None;
         for s in listed {
-            let resp = kept_row(ui, t, s.name, Marks { checked: s.open, ..Marks::default() }, ("stencil", s.id));
+            let resp = kept_row(ui, t, s.name, Marks { checked: Some(s.open), ..Marks::default() }, ("stencil", s.id));
             let r = resp.rect;
             self.note(format!("shapes.more.{}", s.name), r, true);
             if s.open {
@@ -107,13 +109,20 @@ impl DiacraftApp {
     fn folder_rows(&mut self, ui: &mut Ui, t: &Tokens, folders: &[Folder<'_>], depth: usize) -> Option<MoreChoice> {
         let mut chosen = None;
         for folder in folders {
-            let resp = kept_row(ui, t, folder.name, Marks { opens: true, holds: folder.holds_open, ..Marks::default() }, ("folder", folder.id));
+            let resp = kept_row(
+                ui,
+                t,
+                context_text("template", folder.name),
+                Marks { opens: true, holds: folder.holds_open, ..Marks::default() },
+                ("folder", folder.id),
+            );
             self.note(format!("shapes.category.{}", folder.name), resp.rect, true);
             if folder.holds_open {
                 self.note(format!("shapes.holdsOpen.{}", folder.name), egui::Rect::from_center_size(mark_centre(resp.rect), vec2(12.0, 12.0)), true);
             }
             let inner = egui::containers::menu::SubMenu::new().show(ui, &resp, |ui| {
-                let list = menu_list(ui, |ui| {
+                let width = menu_width(ui);
+                let list = menu_scroll::tall_menu(ui, t, width, |ui| {
                     let inside = if depth < tree::MAX_DEPTH { self.folder_rows(ui, t, &folder.folders, depth + 1) } else { None };
                     self.stencil_rows(ui, t, &folder.stencils).or(inside)
                 });
@@ -131,14 +140,14 @@ impl DiacraftApp {
     pub(super) fn more_menu(&mut self, ui: &mut Ui, t: &Tokens, stencils: &[StencilInfo], available: &[AvailableStencil]) -> Option<MoreChoice> {
         let width = menu_width(ui);
         let mut chosen = None;
-        widgets::menu_scroll::tall_menu(ui, t, width, |ui| chosen = self.more_rows(ui, t, stencils, available));
+        menu_scroll::tall_menu(ui, t, width, |ui| chosen = self.more_rows(ui, t, stencils, available));
         chosen
     }
 
     /// The rows of More Shapes.
     fn more_rows(&mut self, ui: &mut Ui, t: &Tokens, stencils: &[StencilInfo], available: &[AvailableStencil]) -> Option<MoreChoice> {
         let mut chosen = None;
-        self.quiet_row(ui, t, "My Shapes", "shapes.moreMenu.myShapes", Marks { opens: true, ..Marks::default() });
+        self.quiet_row(ui, t, tl!("My Shapes"), "shapes.moreMenu.myShapes", Marks { opens: true, ..Marks::default() });
         // While the menu stays open after a choice, its rows keep the places they had when it opened: the order is taken then, and let go when it closes.
         let tree = tree::build_kept(stencils, available, self.ui.stencils.more_order.as_deref());
         if self.ui.stencils.more_order.is_none() {
@@ -147,26 +156,23 @@ impl DiacraftApp {
         // A list that names no folder (a list the app was given) shows its stencils here, in a list of its own.
         if !tree.unfiled.is_empty() {
             let most = (ui.ctx().content_rect().height() * 0.55).clamp(44.0, 440.0);
-            let list = egui::ScrollArea::vertical().id_salt("stencil_choices").min_scrolled_height(0.0).max_height(most).show(ui, |ui| {
-                let chosen = self.stencil_rows(ui, t, &tree.unfiled);
-                widgets::menu_scroll::follow_focus(ui);
-                chosen
-            });
+            let area = egui::ScrollArea::vertical().id_salt("stencil_choices").min_scrolled_height(0.0).max_height(most);
+            let list = menu_scroll::list(ui, "stencil_choices", Keys::Menu, area, |ui| self.stencil_rows(ui, t, &tree.unfiled));
             self.note("shapes.catalogue", list.inner_rect, true);
             chosen = list.inner;
         }
         chosen = self.folder_rows(ui, t, &tree.categories, 1).or(chosen);
         line(ui, t);
         let can = self.can_pick_stencil();
-        let open = row(ui, t, "Open Stencil", can, Marks::default());
+        let open = row(ui, t, tl!("Open Stencil"), can, Marks::default());
         self.note("shapes.more.open", open.rect, can);
         if can && open.clicked() {
             chosen = Some(MoreChoice::OpenFile);
         }
         for (label, name) in [
-            ("New Stencil (Metric)", "shapes.moreMenu.newMetric"),
-            ("New Stencil (US Units)", "shapes.moreMenu.newUs"),
-            ("Show Document Stencil", "shapes.moreMenu.documentStencil"),
+            (tc!("ribbon", "New Stencil (Metric)"), "shapes.moreMenu.newMetric"),
+            (tc!("ribbon", "New Stencil (US Units)"), "shapes.moreMenu.newUs"),
+            (tl!("Show Document Stencil"), "shapes.moreMenu.documentStencil"),
         ] {
             self.quiet_row(ui, t, label, name, Marks::default());
         }
@@ -178,7 +184,7 @@ impl DiacraftApp {
     pub(super) fn strip_menu(&mut self, ui: &mut Ui, t: &Tokens, stencils: &[StencilInfo], available: &[AvailableStencil]) -> Option<MoreChoice> {
         let width = menu_width(ui);
         let mut chosen = None;
-        widgets::menu_scroll::tall_menu(ui, t, width, |ui| {
+        menu_scroll::tall_menu(ui, t, width, |ui| {
             let current = self.current_stencil();
             let rows: Vec<&StencilInfo> = crate::stencils::stack::rows(stencils).collect();
             let ids: Vec<String> = rows.iter().map(|s| s.id.clone()).collect();
@@ -191,10 +197,10 @@ impl DiacraftApp {
                 list = list.max_height(kept).min_scrolled_height(kept).auto_shrink([true, false]);
             }
             let seen = self.ui.stencils.strip_list.as_ref().map(|kept| kept.rows.clone());
-            let shown = list.show(ui, |ui| {
+            let shown = menu_scroll::followed(ui, "strip_stencils", list, |ui| {
                 for s in rows {
                     let on = current.as_deref() == Some(s.id.as_str());
-                    let resp = row(ui, t, &s.name, true, Marks { checked: on, ..Marks::default() });
+                    let resp = row(ui, t, s.shown_name(), true, Marks { checked: Some(on), ..Marks::default() });
                     self.note(format!("shapes.stripMenu.{}", s.name), resp.rect, true);
                     if resp.clicked() {
                         chosen = Some(MoreChoice::Show(s.id.clone()));
@@ -204,7 +210,6 @@ impl DiacraftApp {
                         resp.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
                     }
                 }
-                widgets::menu_scroll::follow_focus(ui);
             });
             match &mut self.ui.stencils.strip_list {
                 Some(kept) => kept.rows = ids,
@@ -244,7 +249,7 @@ impl DiacraftApp {
             MoreChoice::OpenFile => self.execute("shapes.openStencil", &serde_json::json!({})),
         };
         if let Err(e) = result {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
         }
     }
 
@@ -254,22 +259,24 @@ impl DiacraftApp {
         ui.set_width(MENU_WIDTH);
         let mut chosen = None;
         for (label, name) in [
-            ("Edit Stencil", "shapes.titleMenu.edit"),
-            ("Save", "shapes.titleMenu.save"),
-            ("Save As...", "shapes.titleMenu.saveAs"),
-            ("Properties...", "shapes.titleMenu.properties"),
+            (tl!("Edit Stencil"), "shapes.titleMenu.edit"),
+            // i18n: the command that saves a stencil, a verb.
+            (tc!("shapes.menu", "Save"), "shapes.titleMenu.save"),
+            (tl!("Save As..."), "shapes.titleMenu.saveAs"),
+            (tl!("Properties..."), "shapes.titleMenu.properties"),
         ] {
             self.quiet_row(ui, t, label, name, Marks::default());
         }
         line(ui, t);
-        let order = row(ui, t, "Order", place.is_some(), Marks { opens: true, ..Marks::default() });
+        // i18n: the submenu of a stencil's title that moves it up or down the list of titles.
+        let order = row(ui, t, tl!("Order"), place.is_some(), Marks { opens: true, ..Marks::default() });
         self.note("shapes.titleMenu.order", order.rect, place.is_some());
         if let Some((at, count)) = place {
             let inner = egui::containers::menu::SubMenu::new().show(ui, &order, |ui| {
                 ui.set_width(MENU_WIDTH / 1.5);
                 let mut chosen = None;
                 for (label, name, enabled, by) in
-                    [("Move Up", "shapes.orderMenu.moveUp", at > 0, -1), ("Move Down", "shapes.orderMenu.moveDown", at + 1 < count, 1)]
+                    [(tl!("Move Up"), "shapes.orderMenu.moveUp", at > 0, -1), (tl!("Move Down"), "shapes.orderMenu.moveDown", at + 1 < count, 1)]
                 {
                     let resp = row(ui, t, label, enabled, Marks::default());
                     self.note(name, resp.rect, enabled);
@@ -283,9 +290,9 @@ impl DiacraftApp {
         }
         let real = stencil.kind == Kind::Normal;
         let rows = [
-            ("Reset Stencil", "shapes.titleMenu.reset", real && self.session.document().is_some(), TitleChoice::Reset),
-            ("Float Window", "shapes.titleMenu.float", !self.ui.panes.floats.is_floating(Window::Shapes), TitleChoice::Float),
-            ("Close", "shapes.titleMenu.close", real, TitleChoice::Close),
+            (tl!("Reset Stencil"), "shapes.titleMenu.reset", real && self.session.document().is_some(), TitleChoice::Reset),
+            (tl!("Float Window"), "shapes.titleMenu.float", !self.ui.panes.floats.is_floating(Window::Shapes), TitleChoice::Float),
+            (tl!("Close"), "shapes.titleMenu.close", real, TitleChoice::Close),
         ];
         for (label, name, enabled, choice) in rows {
             let resp = row(ui, t, label, enabled, Marks::default());
@@ -297,45 +304,54 @@ impl DiacraftApp {
         chosen
     }
 
+    /// The menu of the title row of a stencil file that is being read: **Close** stops waiting for it. → whether it was chosen.
+    pub(super) fn reading_menu(&mut self, ui: &mut Ui, t: &Tokens) -> bool {
+        ui.set_width(MENU_WIDTH);
+        let resp = row(ui, t, tl!("Close"), true, Marks::default());
+        self.note("shapes.titleMenu.close", resp.rect, true);
+        resp.clicked()
+    }
+
     /// The menu of a master's tile: `in_group` says whether it is one of the Quick Shapes of the stencil `stencil`. → what the person chose.
     pub(super) fn master_menu(&mut self, ui: &mut Ui, t: &Tokens, in_group: bool) -> Option<MasterChoice> {
         ui.set_width(MENU_WIDTH);
-        self.quiet_row(ui, t, "Cut", "shapes.tileMenu.cut", Marks::default());
+        self.quiet_row(ui, t, tc!("ribbon", "Cut"), "shapes.tileMenu.cut", Marks::default());
         let can_copy = self.command_enabled("stencil.copy");
-        let copy = row(ui, t, "Copy", can_copy.is_ok(), Marks::default());
+        let words = tc!("ribbon", "Copy");
+        let copy = row(ui, t, words, can_copy.is_ok(), Marks::default());
         self.note("shapes.tileMenu.copy", copy.rect, can_copy.is_ok());
         if let Err(why) = &can_copy {
-            copy.clone().menu_tip(format!("Copy ({why})"));
+            copy.clone().menu_tip(format!("{words} ({})", reason(why)));
         }
-        for (label, name) in [("Paste", "shapes.tileMenu.paste"), ("Paste Shortcut", "shapes.tileMenu.pasteShortcut")] {
+        for (label, name) in [(tc!("ribbon", "Paste"), "shapes.tileMenu.paste"), (tl!("Paste Shortcut"), "shapes.tileMenu.pasteShortcut")] {
             self.quiet_row(ui, t, label, name, Marks::default());
         }
         line(ui, t);
-        self.quiet_row(ui, t, "Add to My Shapes", "shapes.tileMenu.addToMyShapes", Marks { opens: true, ..Marks::default() });
+        self.quiet_row(ui, t, tl!("Add to My Shapes"), "shapes.tileMenu.addToMyShapes", Marks { opens: true, ..Marks::default() });
         let (label, name, command, add) = if in_group {
-            ("Remove from Quick Shapes", "shapes.tileMenu.remove", "stencil.remove_quick", false)
+            (tl!("Remove from Quick Shapes"), "shapes.tileMenu.remove", "stencil.remove_quick", false)
         } else {
-            ("Add to Quick Shapes", "shapes.tileMenu.add", "stencil.add_quick", true)
+            (tl!("Add to Quick Shapes"), "shapes.tileMenu.add", "stencil.add_quick", true)
         };
         let verdict = self.command_enabled(command);
         let resp = row(ui, t, label, verdict.is_ok(), Marks::default());
         self.note(name, resp.rect, verdict.is_ok());
         if let Err(why) = &verdict {
-            resp.clone().menu_tip(format!("{label} ({why})"));
+            resp.clone().menu_tip(format!("{label} ({})", reason(why)));
         }
         let quick = (verdict.is_ok() && resp.clicked()).then_some(MasterChoice::Quick(add));
         line(ui, t);
         for (label, name, opens) in [
-            ("New Master...", "shapes.tileMenu.newMaster", false),
-            ("Delete Master", "shapes.tileMenu.deleteMaster", false),
-            ("Rename Master", "shapes.tileMenu.renameMaster", false),
-            ("Edit Master", "shapes.tileMenu.editMaster", true),
+            (tl!("New Master..."), "shapes.tileMenu.newMaster", false),
+            (tl!("Delete Master"), "shapes.tileMenu.deleteMaster", false),
+            (tl!("Rename Master"), "shapes.tileMenu.renameMaster", false),
+            (tl!("Edit Master"), "shapes.tileMenu.editMaster", true),
         ] {
             self.quiet_row(ui, t, label, name, Marks { opens, ..Marks::default() });
         }
         line(ui, t);
         // The topic on stencils and masters in the Help pane.
-        let help = row(ui, t, "Help", true, Marks::default());
+        let help = row(ui, t, tc!("ribbon", "Help"), true, Marks::default());
         self.note("shapes.tileMenu.help", help.rect, true);
         let help = help.clicked().then_some(MasterChoice::Help);
         (can_copy.is_ok() && copy.clicked()).then_some(MasterChoice::Copy).or(quick).or(help)
@@ -347,7 +363,7 @@ impl DiacraftApp {
         let floating = self.ui.panes.floats.is_floating(Window::Shapes);
         let mut chosen = None;
         for (label, name, enabled, float) in
-            [("Float Window", "shapes.paneMenu.float", !floating, true), ("Dock Window", "shapes.paneMenu.dock", floating, false)]
+            [(tl!("Float Window"), "shapes.paneMenu.float", !floating, true), (tl!("Dock Window"), "shapes.paneMenu.dock", floating, false)]
         {
             let resp = row(ui, t, label, enabled, Marks::default());
             self.note(name, resp.rect, enabled);
@@ -370,7 +386,10 @@ fn mark_centre(row: Rect) -> Pos2 {
 /// A row of a menu, `label`, usable or not.
 pub(super) fn row(ui: &mut Ui, t: &Tokens, label: &str, enabled: bool, marks: Marks) -> Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), if enabled { Sense::click() } else { Sense::hover() });
-    paint_row(ui, t, label, enabled, marks, rect, &resp);
+    // A row that is cut says its words whole in a tip. A disabled row's tip says them already.
+    if paint_row(ui, t, label, enabled, marks, rect, &resp) && enabled {
+        resp.clone().menu_tip(label);
+    }
     resp
 }
 
@@ -383,40 +402,34 @@ fn kept_row(ui: &mut Ui, t: &Tokens, label: &str, marks: Marks, key: (&str, &str
     resp
 }
 
-/// A row's look and its name: the ring of the keyboard, the check mark, the words and the chevron.
-fn paint_row(ui: &Ui, t: &Tokens, label: &str, enabled: bool, marks: Marks, rect: Rect, resp: &Response) {
-    widgets::name_button(resp, enabled, label);
+/// A row's look and its name: the ring of the keyboard, the check mark, the words and the chevron. → whether the words were cut.
+fn paint_row(ui: &Ui, t: &Tokens, label: &str, enabled: bool, marks: Marks, rect: Rect, resp: &Response) -> bool {
+    match marks.checked {
+        Some(checked) => widgets::name_check(resp, enabled, checked, label),
+        None if marks.holds => widgets::name_button(resp, enabled, &tl!("{name}, has open stencils").replace("{name}", label)),
+        None => widgets::name_button(resp, enabled, label),
+    }
     paint_button_bg(ui, rect, resp, enabled, false, t, 3);
     let c = mark_centre(rect);
-    if marks.checked {
+    if marks.checked == Some(true) {
         widgets::paint_tick(ui.painter(), c, 1.0, Stroke::new(1.5, t.accent));
     } else if marks.holds {
         ui.painter().circle_filled(c, HOLDS_DOT, t.accent);
     }
     let text = rect.with_min_x(rect.left() + MARK).with_max_x(rect.right() - if marks.opens { 20.0 } else { 6.0 });
-    super::single_line(ui, text, label, theme::font(size::LABEL), label_colour(t, enabled));
+    let cut = super::single_line(ui, text, label, theme::font(size::LABEL), label_colour(t, enabled));
     if marks.opens {
         chevron_right(ui.painter(), pos2(rect.right() - 10.0, rect.center().y), 3.0, label_colour(t, enabled));
     }
     if !enabled {
-        resp.clone().menu_tip(widgets::tip(label, false));
+        resp.clone().menu_tip(tl!("{name} (not available yet)").replace("{name}", label));
     }
+    cut
 }
 
 /// How wide a menu is: [`MENU_WIDTH`], or what a narrow window leaves.
 fn menu_width(ui: &Ui) -> f32 {
     MENU_WIDTH.min((ui.ctx().content_rect().width() - 32.0).max(120.0))
-}
-
-/// The list of a submenu: as wide as a menu, no taller than a menu may be, scrolling past that and following the keyboard's focus.
-fn menu_list<R>(ui: &mut Ui, rows: impl FnOnce(&mut Ui) -> R) -> egui::scroll_area::ScrollAreaOutput<R> {
-    ui.set_width(menu_width(ui));
-    let most = crate::ribbon::controls::submenu_height(ui.ctx().content_rect().height());
-    egui::ScrollArea::vertical().max_height(most).show(ui, |ui| {
-        let out = rows(ui);
-        widgets::menu_scroll::follow_focus(ui);
-        out
-    })
 }
 
 /// A chevron pointing right with its middle at `c`, `s` points high on each side.

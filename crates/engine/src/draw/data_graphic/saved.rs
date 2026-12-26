@@ -10,7 +10,9 @@
 //! model, numbers are checked, and at most [`MAX_MEMBERS_READ`] members are read.
 
 mod numbers;
+mod page_sheet;
 mod plan;
+mod reference_text;
 mod write_phases;
 
 pub(super) use numbers::item_number;
@@ -20,30 +22,32 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use diacraft_doc::{
-    Cell, CellAddr, CellName, Document, FormulaSlot, MAX_NAME_CHARS, Master, Row, RowKey, Section, SectionKey, Shape, ShapeList, ShapeType, Sheet,
-    Value,
+    Cell, CellAddr, CellName, DocError, Document, FormulaSlot, MAX_NAME_CHARS, Master, Row, RowKey, Section, SectionKey, Shape, ShapeList, ShapeType,
+    Sheet, Value,
 };
 use diacraft_formula::Expr;
 
 use self::numbers::point;
+use self::page_sheet::write_page_sheet;
+use self::reference_text::reference_text;
 use super::colour_text;
 use super::definition::{
     Assignment, ColoringMethod, Definition, Horizontal, Item, ItemType, MAX_ASSIGNMENTS, MAX_DETAIL_NAME_CHARS, MAX_DETAILS, MAX_FIELD_CHARS,
     MAX_ITEMS, MAX_VALUE_CHARS, Matches, Operand, OperandKind, Position, RULES, Rule, Vertical,
 };
-use super::host::FieldKind;
+use super::host::field_kinds;
 use super::icon_rule::{self, Refer, Used, quoted};
 use super::settings::{self, Detail, Takes};
 use super::{page, place, style_master};
 use crate::draw::Problem;
+use crate::draw::counted_ids::counted_highest;
 use crate::draw::remap::sheet_refs;
-use crate::stencil::{MASTER_SHAPE_ID, number_text};
+use crate::stencil::{MASTER_SHAPE_ID, Units, number_text};
 
 // ---- the rows ------------------------------------------------------------------------------------------------------------------
 
 /// The row of the page sheet that says a master is a data graphic: the number the next item takes.
 const NEXT_ROW: &str = "visDGNextItemID";
-const USE_TYPE_ROW: &str = "visUSEType";
 const VISIBLE_ROW: &str = "visDGVisible";
 const SHOW_BORDER_ROW: &str = "visDGShowBorder";
 const HIDE_TEXT_ROW: &str = "visDGHideText";
@@ -70,13 +74,11 @@ pub(super) const VERSION_ROW: &str = "visVersion";
 const DETAIL_PREFIX: &str = "msvCalloutProp";
 pub(super) const SAMPLE_ROW: &str = "msvCalloutField";
 /// DiaCraft's own rows.
-const OWN_PREFIX: &str = "DiaCraft";
+pub(super) const OWN_PREFIX: &str = "DiaCraft";
 /// The rows a file holds for an own position: read where a member has them, where they win over its pins, and not written.
 const HORIZONTAL_ROW: &str = "DiaCraftHorizontal";
 const VERTICAL_ROW: &str = "DiaCraftVertical";
 const TAG_ROW: &str = "DiaCraftTag";
-/// The name of the layer the members are on.
-const LAYER: &str = "Data Graphic";
 /// The cell of a shape that lists its layers.
 const LAYER_MEMBER: &str = "LayerMember";
 
@@ -87,7 +89,7 @@ const TOP_SIZE: (f64, f64) = (4.0 / 3.0, 1.0);
 /// The highest item number read or given.
 pub(super) const MAX_NUMBER: u32 = 1_000_000_000;
 /// The most members of a top group that are looked at for items.
-const MAX_MEMBERS_READ: usize = 1_024;
+pub(super) const MAX_MEMBERS_READ: usize = 1_024;
 /// How near an edge of a member must be to a place to be at it, in inches.
 const NEAR: f64 = 0.001;
 
@@ -185,7 +187,7 @@ pub(super) fn is_definition(master: &Master) -> bool {
         && only_top(master).is_some_and(|top| top.kind == ShapeType::Group)
 }
 
-fn number_of(shape: &Shape, cell: &str) -> Option<f64> {
+pub(super) fn number_of(shape: &Shape, cell: &str) -> Option<f64> {
     shape.sheet.cell(cell).and_then(|c| c.value.as_ref()).and_then(|v| v.number()).filter(|n| n.is_finite())
 }
 
@@ -206,10 +208,10 @@ fn gap_up(v: Vertical, gap: f64) -> f64 {
     }
 }
 
-/// The two edges of a member along one direction, the lower first: from its pin, its local pin (the middle where it has none) and its size.
-fn edges(member: &Shape, pin: &str, local: &str, size: &str) -> Option<(f64, f64)> {
+/// The two edges of a member along one direction, the lower first: from its pin, its local pin (the middle where it has none or `local` names none) and its size.
+fn edges(member: &Shape, pin: &str, local: Option<&str>, size: &str) -> Option<(f64, f64)> {
     let length = number_of(member, size)?;
-    let low = number_of(member, pin)? - number_of(member, local).unwrap_or(length * 0.5);
+    let low = number_of(member, pin)? - local.and_then(|cell| number_of(member, cell)).unwrap_or(length * 0.5);
     Some((low, low + length))
 }
 
@@ -219,9 +221,9 @@ fn fitting<T: Copy>(all: [T; 7], middle: T, (low, high): (f64, f64), low_at: imp
     if fits(middle) { Some(middle) } else { all.into_iter().find(|value| fits(*value)) }
 }
 
-/// Where across the top group a member stands, if it stands at one of the places.
+/// Where across the top group a member stands, an offset that moves it from there taken out, if it stands at one of the places.
 fn across_of(member: &Shape, frame: Frame) -> Option<Horizontal> {
-    fitting(Horizontal::ALL, Horizontal::Center, edges(member, "PinX", "LocPinX", "Width")?, |h, width| {
+    fitting(Horizontal::ALL, Horizontal::Center, edges(member, "PinX", place::offset::local_pin(member), "Width")?, |h, width| {
         let (a, b) = place::across(h);
         frame.size.0 * a + width * b + gap_across(h, frame.gap) - width * 0.5
     })
@@ -229,7 +231,7 @@ fn across_of(member: &Shape, frame: Frame) -> Option<Horizontal> {
 
 /// Where up the top group a member stands, if it stands at one of the places.
 fn up_of(member: &Shape, frame: Frame) -> Option<Vertical> {
-    fitting(Vertical::ALL, Vertical::Middle, edges(member, "PinY", "LocPinY", "Height")?, |v, height| {
+    fitting(Vertical::ALL, Vertical::Middle, edges(member, "PinY", Some("LocPinY"), "Height")?, |v, height| {
         let (a, c) = place::up(v);
         frame.size.1 * a + height * c + gap_up(v, frame.gap) - height
     })
@@ -420,6 +422,12 @@ fn details_of(sheet: &Sheet) -> Vec<(String, String)> {
         })
         .take(MAX_DETAILS)
         .collect()
+}
+
+/// Makes a member's `visDGUseMaster` name the master called `name`.
+pub(super) fn set_used_master(member: &mut Shape, name: &str) -> Result<(), DocError> {
+    member.counted_sheet().set_cell(&user_addr(USE_MASTER_ROW), with_formula(&format!("USE({})", quoted(name)), "254"))?;
+    Ok(())
 }
 
 /// The master a member's `visDGUseMaster` names.
@@ -665,7 +673,7 @@ pub(super) fn string(value: &str) -> Cell {
     constant(value).with_unit("STR")
 }
 
-fn inches(value: f64) -> Cell {
+pub(super) fn inches(value: f64) -> Cell {
     constant(&number_text(value)).with_unit("IN")
 }
 
@@ -742,10 +750,10 @@ pub(super) fn detail_cells(detail: Option<&Detail>, caption: &str, value: &str, 
         _ => String::new(),
     };
     let editor = prompt.map_or_else(|| detail.map_or("String", |d| d.editor).to_owned(), str::to_owned);
-    let mut row_cells = vec![("Value", value_cell(detail, value)), ("Label", string(caption)), ("Prompt", string(&editor))];
+    let mut row_cells = vec![("Value", value_cell(detail, value)), ("Label", constant(caption)), ("Prompt", constant(&editor))];
     row_cells.push(("Type", constant(&takes.type_code().to_string())));
     if !format.is_empty() {
-        row_cells.push(("Format", string(&format)));
+        row_cells.push(("Format", constant(&format)));
     }
     row_cells.extend(hidden_row_cells());
     row_cells
@@ -760,97 +768,6 @@ pub(super) fn hidden_row_cells() -> [(&'static str, Cell); 5] {
         ("LangID", string("en-US")),
         ("Calendar", constant("0")),
     ]
-}
-
-/// A name as a formula holds it: in quotes, a quote doubled.
-/// The page sheet of a new definition master.
-fn new_page_cells(sheet: &mut Sheet) -> Result<(), Problem> {
-    for (name, value, unit) in [
-        ("PageWidth", "8.5", Some("IN")),
-        ("PageHeight", "11", Some("IN")),
-        ("PageScale", "1", Some("IN")),
-        ("DrawingScale", "1", Some("IN")),
-        ("DrawingSizeType", "0", None),
-        ("DrawingScaleType", "0", None),
-        ("DrawingResizeType", "1", None),
-        ("InhibitSnap", "0", Some("BOOL")),
-        ("PageLockReplace", "0", Some("BOOL")),
-        ("PageLockDuplicate", "0", Some("BOOL")),
-        ("UIVisibility", "0", None),
-        ("ShdwType", "0", None),
-        ("ShdwObliqueAngle", "0", None),
-        ("ShdwScaleFactor", "1", None),
-        ("ShdwOffsetX", "0.125", Some("IN")),
-        ("ShdwOffsetY", "-0.125", Some("IN")),
-    ] {
-        let cell = unit.map_or_else(|| constant(value), |u| constant(value).with_unit(u));
-        sheet.set_cell(&CellAddr::direct(name), cell)?;
-    }
-    Ok(())
-}
-
-/// Writes the settings into the page sheet of a definition master, adding what a master lacks and leaving what it holds beside them as read.
-fn write_page_sheet(master: &mut Master, definition: &Definition, next: u32, new: bool) -> Result<(), Problem> {
-    let sheet = Arc::make_mut(&mut master.sheet);
-    if new {
-        new_page_cells(sheet)?;
-    }
-    let held: HashMap<String, String> = {
-        let rows = Rows::of(sheet);
-        [USE_TYPE_ROW, VISIBLE_ROW, SHOW_BORDER_ROW, HIDE_TEXT_ROW, NEXT_ROW, GAP_ROW]
-            .into_iter()
-            .filter_map(|name| rows.value(name).map(|v| (name.to_owned(), v.to_owned())))
-            .collect()
-    };
-    let flag = |on: bool| if on { "1" } else { "0" }.to_owned();
-    let wanted = [
-        // Written as read, their meaning not documented.
-        (USE_TYPE_ROW, "1".to_owned(), false),
-        (VISIBLE_ROW, flag(!definition.hidden), true),
-        (SHOW_BORDER_ROW, flag(definition.show_border), true),
-        (HIDE_TEXT_ROW, flag(definition.hides_text), true),
-        (NEXT_ROW, next.to_string(), true),
-        (GAP_ROW, number_text(GAP), false),
-    ];
-    for (name, value, replace) in wanted {
-        let old = held.get(name);
-        if old.is_some() && (!replace || old == Some(&value)) {
-            continue;
-        }
-        sheet.set_cell(&user_addr(name), constant(&value))?;
-        if old.is_none() {
-            let prompt = if name == VISIBLE_ROW { "FALSE" } else { "" };
-            sheet.set_cell(&CellAddr::in_row("User", None, RowKey::name(name), "Prompt"), string(prompt))?;
-        }
-    }
-    add_layer(sheet)
-}
-
-/// Gives the master's page sheet the layer `Data Graphic` where it has none of that name.
-fn add_layer(sheet: &mut Sheet) -> Result<(), Problem> {
-    let key = SectionKey::new("Layer", None);
-    let rows = sheet.section(&key).map(|s| s.rows.iter().filter(|r| !r.del));
-    let named = |row: &Row| row.cells.get("Name").and_then(|c| c.value.as_ref()).is_some_and(|v| v.text().eq_ignore_ascii_case(LAYER));
-    if rows.is_some_and(|mut rows| rows.any(|r| named(r))) {
-        return Ok(());
-    }
-    let ix = sheet.section(&key).map_or(0, |s| s.rows.iter().filter_map(|r| r.ix).max().map_or(0, |ix| ix.saturating_add(1)));
-    for (name, value) in [
-        ("Name", string(LAYER)),
-        ("Color", constant("255")),
-        ("Status", constant("0")),
-        ("Visible", constant("1").with_unit("BOOL")),
-        ("Print", constant("1").with_unit("BOOL")),
-        ("Active", constant("0").with_unit("BOOL")),
-        ("Lock", constant("0").with_unit("BOOL")),
-        ("Snap", constant("1").with_unit("BOOL")),
-        ("Glue", constant("1").with_unit("BOOL")),
-        ("NameUniv", string(LAYER)),
-        ("ColorTrans", constant("0")),
-    ] {
-        sheet.set_cell(&CellAddr::in_row("Layer", None, RowKey::Ix(ix), name), value)?;
-    }
-    Ok(())
 }
 
 /// A group `id` of `size` that holds nothing, its pin at its middle.
@@ -869,12 +786,9 @@ pub(super) fn empty_group(id: u32, (width, height): (f64, f64)) -> Result<Shape,
     Ok(shape)
 }
 
-/// The highest `ID` of a shape and what is inside it.
-fn highest_id(shape: &Shape, depth: usize) -> u32 {
-    if depth >= diacraft_doc::MAX_SHAPE_DEPTH {
-        return shape.id;
-    }
-    shape.children.iter().map(|c| highest_id(c, depth + 1)).fold(shape.id, u32::max)
+/// The highest `ID` of a shape and what is inside it, as [`counted_highest`] answers it.
+fn highest_id(shape: &Shape) -> u32 {
+    counted_highest(std::iter::once(shape.id).chain(shape.children.walk().map(|(member, _)| member.id)))
 }
 
 /// The numbers of the `visDGField…` rows of a member.
@@ -1095,7 +1009,7 @@ fn new_member(
         set_user(&mut member, &field_name, string(&item.field))?;
         set_user(&mut member, CALLOUT_FIELD_ROW, with_formula(&format!("User.{field_name}"), &item.field).with_unit("STR"))?;
     }
-    set_user(&mut member, USE_MASTER_ROW, with_formula(&format!("USE({})", quoted(style_master_name)), "254"))?;
+    set_used_master(&mut member, style_master_name)?;
     if !item.tag.is_empty() {
         set_user(&mut member, TAG_ROW, string(&item.tag))?;
     }
@@ -1179,7 +1093,7 @@ fn is_border(member: &Shape) -> bool {
 }
 
 /// The pins of a member that stands where a number says: a number where the place needs no cell (Left Edge, Bottom Edge), else its formula.
-fn pin_cell((formula, value): place::Written) -> Cell {
+pub(super) fn pin_cell((formula, value): place::Written) -> Cell {
     if formula.is_empty() { inches(value) } else { with_formula(&formula, &number_text(value)).with_unit("IN") }
 }
 
@@ -1191,13 +1105,13 @@ fn in_our_form(member: &Shape, top: u32, position: Position) -> bool {
 
 /// The pins of the members, in the list order of their items, against the top group: as places an item against a shape, with the gap between the outside places and the shape, the items
 /// of one place standing one under another in list order, the first on top. A member of an item with its own position (`owns`) has the pins of the reference's form,
-/// each referring only to the cells its place needs, and an item alone at its place has the form up as well; the members `as_read` keep theirs.
+/// each referring only to the cells its place needs, and an item alone at its place has the form up as well; the members `as_read` keep theirs. No pin holds an offset.
 fn place_members(top: u32, frame: Frame, members: &mut [(Position, Shape)], owns: &[bool], as_read: &HashSet<u32>) -> Result<(), Problem> {
     let boxes: Vec<(Position, place::Boxed)> = members
         .iter()
         .map(|(position, shape)| {
             let size = (number_of(shape, "Width").unwrap_or(0.0), number_of(shape, "Height").unwrap_or(0.0));
-            (*position, place::Boxed { id: shape.id, width: size.0, height: size.1, offset: 0.0 })
+            (*position, place::Boxed { id: shape.id, width: size.0, height: size.1, offset: 0.0, lift: 0.0 })
         })
         .collect();
     let gap = place::Gap { length: frame.gap, per_inch: 1.0 };
@@ -1211,7 +1125,7 @@ fn place_members(top: u32, frame: Frame, members: &mut [(Position, Shape)], owns
         let Some((mut x, mut y)) = place::pins(top, frame.size, *position, &stack, index, &gap) else { continue };
         if *own {
             let size = (number_of(shape, "Width").unwrap_or(0.0), number_of(shape, "Height").unwrap_or(0.0));
-            x = place::own_across(&wide, (frame.size.0, size.0), position.horizontal, 0.0, &gap);
+            x = place::own_across(&wide, (frame.size.0, size.0), position.horizontal, &gap);
             if stack.len() == 1 {
                 y = place::own_up(&high, (frame.size.1, size.1), position.vertical, 0.0, &gap);
             }
@@ -1225,7 +1139,7 @@ fn place_members(top: u32, frame: Frame, members: &mut [(Position, Shape)], owns
 /// Writes a definition into `master`: a new master, or one it replaces, which keeps its identity, the rows DiaCraft does not read and the members of the items that stay as they were.
 pub(super) fn write(doc: &Document, master: &mut Master, plan: &Plan<'_>) -> Result<(), Problem> {
     let definition = plan.definition;
-    write_page_sheet(master, definition, plan.next, plan.old.is_none())?;
+    write_page_sheet(master, definition, plan.next, plan.old.is_none(), Units::of_drawing(Some(doc)))?;
     let gap = Rows::of(&master.sheet).value(GAP_ROW).and_then(diacraft_calc::parse_decimal).filter(|g| g.is_finite()).unwrap_or(GAP);
     let mut top = match plan.old {
         Some(old) => old.top.clone(),
@@ -1237,7 +1151,7 @@ pub(super) fn write(doc: &Document, master: &mut Master, plan: &Plan<'_>) -> Res
     let suffixes = write_phases::taken_suffixes(doc, master, plan, &old_members, &strays, &top);
     let mut used = suffixes.used;
     let dropped_colour_rows = suffixes.dropped_colour_rows;
-    let mut next_id = highest_id(&top, 0).checked_add(1).ok_or_else(|| Problem::failed("no shape ids are left in the data graphic"))?;
+    let mut next_id = highest_id(&top).checked_add(1).ok_or_else(|| Problem::failed("no shape ids are left in the data graphic"))?;
     let owns = write_phases::member_owns(definition);
     let built = write_phases::build_members(doc, plan, &old_members, frame, top.id, &mut used, &mut next_id)?;
     let mut members = built.members;
@@ -1268,20 +1182,6 @@ fn kept_character(plan: &Plan<'_>, i: usize, item: &Item) -> Option<char> {
     plan.old.and_then(|o| Rows::of(&o.top.sheet).value(name)).and_then(colour_text::parse).map(|read| read.character)
 }
 
-/// The text of the `visDGColorItem` row of a Color by Value item: the reference's form for either method on a text field or a number field, the character it kept where the
-/// item stays on its field and method. **The character is the field's kind** (`A` for a text field, `0` for a number field), in both methods; where no shape holds the field the method
-/// says (`A` for unique values, `0` for ranges). `None` for any other item (the range method on a field of another type, and one the text cannot hold), which DiaCraft's own rows hold.
-fn reference_text(doc: &Document, item: &Item, kept: Option<char>) -> Option<String> {
-    let character = match (kept, item.coloring, super::host::field_kind(doc, &item.field)) {
-        (Some(character), ..) => character,
-        (None, ColoringMethod::Range, FieldKind::Other) => return None,
-        (None, _, FieldKind::Number) => colour_text::NUMBER_FIELD,
-        (None, ColoringMethod::Unique, _) => colour_text::TEXT_FIELD,
-        (None, ColoringMethod::Range, _) => colour_text::NUMBER_FIELD,
-    };
-    colour_text::write(item, character)
-}
-
 /// Writes one table of an item's rows of DiaCraft's own: `{table}{k}From`, `To`, `Fill` and `Text`.
 fn write_own_rows(top: &mut Shape, number: u32, table: &str, rows: &[Assignment]) -> Result<(), Problem> {
     for (assignment, k) in rows.iter().zip(1_usize..) {
@@ -1304,7 +1204,8 @@ fn write_own_rows(top: &mut Shape, number: u32, table: &str, rows: &[Assignment]
 /// DiaCraft's own rows for any other. An item that stays as a `visDGColorItem` row of the reference's keeps it, with a row that says which item it is where its text does not.
 fn write_colour_rows(doc: &Document, top: &mut Shape, plan: &Plan<'_>, dropped: &HashSet<String>, used: &mut HashSet<u32>) -> Result<(), Problem> {
     remove_rows(top, "User", |n| colour_row_parts(n).is_some() || dropped.contains(n))?;
-    for (i, item) in plan.definition.items.iter().enumerate() {
+    let kinds = field_kinds(doc, &plan.definition.items);
+    for ((i, item), kind) in plan.definition.items.iter().enumerate().zip(kinds) {
         if item.kind != ItemType::ColorByValue {
             continue;
         }
@@ -1319,7 +1220,7 @@ fn write_colour_rows(doc: &Document, top: &mut Shape, plan: &Plan<'_>, dropped: 
             }
             continue;
         }
-        if let Some(text) = reference_text(doc, item, kept_character(plan, i, item)) {
+        if let Some(text) = reference_text(item, kept_character(plan, i, item), kind) {
             let row = format!("{COLOR_ITEM_PREFIX}{:X}", lowest_free(used));
             set_user(top, &row, string(&text))?;
             continue;

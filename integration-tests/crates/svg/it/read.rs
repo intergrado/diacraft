@@ -2,6 +2,17 @@
 //!
 //! Every input is written here by hand. A drawing of 4 by 3 inches with a `viewBox` of 400 by 300 has 100 user units to the inch.
 
+mod deep_groups;
+mod read_cr_clips;
+mod read_cr_text;
+mod read_cr_use;
+mod read_edges;
+mod read_export;
+mod read_features;
+mod read_fuzz;
+mod read_hostile;
+mod read_stretched;
+
 use diacraft_calc::{Budget, EvalOptions, OperandMode, recalc_all_with};
 use diacraft_doc::ShapeType;
 use serde_json::json;

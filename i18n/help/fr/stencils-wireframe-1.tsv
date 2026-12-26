@@ -1,0 +1,29 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the French note of docs/translating.md and by i18n/app/locales/fr/glossary.tsv.
+# No other program's translated help, window or documentation was read. The names of stencils and of the folders of More Shapes stay as the window shows them.
+title	Wireframe stencils: C to M	Gabarits Maquette filaire : C à M
+summary	Shapes for wireframes of web pages and phone apps: buttons, text boxes, menus, tab bars, cards, sliders, date pickers, media players, icons and gestures.	Des formes pour les maquettes filaires de pages web et d’applications mobiles : boutons, zones de texte, menus, onglets, cartes, curseurs, dates, lecteurs, icônes et gestes.
+keywords	wireframe, wireframes, mockup, mock-up, prototype, user interface, ui, web page, website, app, mobile, phone, screen, button, check box, text box, menu, tab bar, navigation, card, slider, date picker, search bar, video player, icon, cursor, gesture	maquette filaire, wireframe, maquette, prototype, interface utilisateur, ui, page web, site web, application, mobile, téléphone, écran, bouton, case à cocher, zone de texte, menu, barre d’onglets, navigation, carte, curseur, sélecteur de date, barre de recherche, lecteur vidéo, icône, pointeur, geste
+description	C to M: Every shape in DiaCraft's Wireframe stencils, for wireframes of screens and pages: a picture of each stencil and the names of all its shapes.	C à M : toutes les formes des gabarits Maquette filaire de DiaCraft, pour les maquettes d’écrans et de pages : une image par gabarit et le nom de ses formes.
+para	Sketch a web page or a phone screen before anybody builds it. Start with the template **Wireframe - Website** or **Wireframe - Mobile App** in File, New: each opens the stencils you need, such as [Web Controls](stencil:wireframe-web-controls). [Draw wireframes of windows, web pages and phone screens](topic:wireframes) explains how to set the state of a control.	Esquissez une page web ou un écran de téléphone avant sa construction. Commencez par le modèle **Maquette filaire - site web** ou **Maquette filaire - application mobile** dans Fichier, Nouveau : chacun ouvre les gabarits nécessaires, comme [Web Controls](stencil:wireframe-web-controls). La rubrique [Dessiner des maquettes d’écrans et de pages web](topic:wireframes) explique comment définir l’état d’un contrôle.
+heading	Common Icons	Common Icons
+para	79 shapes. [Open this stencil](stencil:wireframe-common-icons)	79 formes. [Ouvrir ce gabarit](stencil:wireframe-common-icons)
+alt	Shapes of Common Icons	Formes du gabarit Common Icons
+heading	Cursors and Gestures	Cursors and Gestures
+para	26 shapes. [Open this stencil](stencil:wireframe-cursors-gestures)	26 formes. [Ouvrir ce gabarit](stencil:wireframe-cursors-gestures)
+alt	Shapes of Cursors and Gestures	Formes du gabarit Cursors and Gestures
+heading	Mobile Cards and Containers	Mobile Cards and Containers
+para	22 shapes. [Open this stencil](stencil:wireframe-mobile-cards-and-containers)	22 formes. [Ouvrir ce gabarit](stencil:wireframe-mobile-cards-and-containers)
+alt	Shapes of Mobile Cards and Containers	Formes du gabarit Mobile Cards and Containers
+heading	Mobile Controls	Mobile Controls
+para	20 shapes. [Open this stencil](stencil:wireframe-mobile-controls)	20 formes. [Ouvrir ce gabarit](stencil:wireframe-mobile-controls)
+alt	Shapes of Mobile Controls	Formes du gabarit Mobile Controls
+heading	Mobile Media	Mobile Media
+para	13 shapes. [Open this stencil](stencil:wireframe-mobile-media)	13 formes. [Ouvrir ce gabarit](stencil:wireframe-mobile-media)
+alt	Shapes of Mobile Media	Formes du gabarit Mobile Media
+heading	Mobile Navigation	Mobile Navigation
+para	15 shapes. [Open this stencil](stencil:wireframe-mobile-navigation)	15 formes. [Ouvrir ce gabarit](stencil:wireframe-mobile-navigation)
+alt	Shapes of Mobile Navigation	Formes du gabarit Mobile Navigation
+heading	Mobile Text and Annotations	Mobile Text and Annotations
+para	19 shapes. [Open this stencil](stencil:wireframe-mobile-text-and-annotations)	19 formes. [Ouvrir ce gabarit](stencil:wireframe-mobile-text-and-annotations)
+alt	Shapes of Mobile Text and Annotations	Formes du gabarit Mobile Text and Annotations

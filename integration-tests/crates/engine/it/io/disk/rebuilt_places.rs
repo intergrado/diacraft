@@ -10,6 +10,7 @@
 //! holds no node.
 
 use diacraft_container::xml::{El, Node};
+use diacraft_doc::{Owner, Resolver, ShapeRef, SheetRef};
 use diacraft_engine::Session;
 use diacraft_testkit::package::{MasterSpec, PageSpec, VsdxBuilder, shape, shape_with};
 use serde_json::{Value, json};
@@ -179,6 +180,22 @@ fn instance_package() -> Vec<u8> {
     VsdxBuilder::new().master(MasterSpec::new(1, "Tmpl").shapes(&master)).page(PageSpec::new(1, "Page-1").sheet(PAGE).shapes(&instance)).build()
 }
 
+/// An instance of the box of [`master_shape`] whose own outline holds one row of the master's with an inherited cell, deletes another that has one too, and has a node before, between and after them.
+fn outlined_instance_package() -> Vec<u8> {
+    let instance = shape_with(
+        9,
+        r#" Type="Shape" Master="1" NameU="Box.9" Name="Box.9""#,
+        &format!(
+            r#"<Cell N="PinX" V="4"/><Cell N="PinY" V="4"/>
+<Section N="Geometry" IX="0"><x:G0 {X}/><Row T="LineTo" IX="2"><Cell N="X" V="2" F="Inh"/></Row><x:G2 {X}/><Row T="LineTo" IX="4" Del="1"><Cell N="X" V="0" F="Inh"/></Row><x:G3 {X}/></Section>"#
+        ),
+    );
+    VsdxBuilder::new()
+        .master(MasterSpec::new(1, "Box").shapes(&master_shape()))
+        .page(PageSpec::new(1, "Page-1").sheet(PAGE).shapes(&instance))
+        .build()
+}
+
 /// An instance of a master that holds a text and the first row of its `Character` section, whose own `Character` section holds the rows 1 and 2 with a node among them: a copy of it for an
 /// `.odg` holds the master's row 0 as the shape's own, ahead of the rows it held (`section_over`).
 fn text_package() -> Vec<u8> {
@@ -299,6 +316,27 @@ fn outline(package: &[u8], id: &str) -> Vec<String> {
         .find(|e| e.is("Section") && e.attr("N") == Some("Geometry") && e.attr("IX").unwrap_or("0") == "0")
         .unwrap_or_else(|| panic!("no Geometry section in shape {id}"));
     children(section)
+}
+
+/// The points of the outlines that the shapes of the first page are drawn with, their own or their masters', each as the place of the shape, the number of the section, the type of the row, `X` and `Y`.
+fn drawn_points(s: &Session) -> Vec<String> {
+    let doc = s.document().unwrap();
+    let page = doc.pages.get(0).unwrap();
+    let res = Resolver::new(doc);
+    let mut out = Vec::new();
+    for pos in 0..page.shapes.len() {
+        let sheet = SheetRef::Shape(ShapeRef::top(Owner::Page(page.id), u32::try_from(pos).unwrap()));
+        for key in res.effective_sections(&sheet, "Geometry").unwrap_or_default() {
+            for row in res.effective_rows(&sheet, &key).unwrap_or_default() {
+                let number = |name: &str| {
+                    let cell = row.cells.iter().find(|(held, _)| held.as_str() == name).and_then(|(_, found)| found.value.cell);
+                    cell.and_then(|cell| cell.value.as_ref()?.number()).map_or("?".to_owned(), |number| format!("{number:.4}"))
+                };
+                out.push(format!("{pos} {:?} {} {} {}", key.ix, row.row_type.as_deref().unwrap_or(""), number("X"), number("Y")));
+            }
+        }
+    }
+    out
 }
 
 fn words(list: &[&str]) -> Vec<String> {
@@ -603,7 +641,7 @@ fn trips() -> Vec<Trip> {
             "c:LocPinX",
             "c:LocPinY",
             "?AfterPinY",
-            "Geometry0[r1,r2]",
+            // The instance holds no outline of its own: it goes on taking its master's.
             "Scratch[?SLead,r0,?STrail]",
             "?AfterSections",
         ],
@@ -650,6 +688,7 @@ fn a_save_as_an_odg_keeps_each_unknown_node_after_the_cell_or_the_section_it_fol
         let dir = Dir::new();
         let vsdx = dir.write("a.vsdx", &(trip.package)());
         let mut s = open(&vsdx);
+        let drawn = drawn_points(&s);
         let odg = dir.path("b.odg");
         save_as(&mut s, &odg);
         let mut again = open(&odg);
@@ -659,6 +698,37 @@ fn a_save_as_an_odg_keeps_each_unknown_node_after_the_cell_or_the_section_it_fol
         if seen != trip.expect {
             failures.push(format!("{}:\n      want {:?}\n      got  {seen:?}", trip.name, trip.expect));
         }
+        let drawn_again = drawn_points(&open(&out));
+        if drawn_again != drawn {
+            failures.push(format!("{}: another outline is drawn:\n      want {drawn:?}\n      got  {drawn_again:?}", trip.name));
+        }
     }
     report(failures, trips.len());
+}
+
+/// The instance holds an outline that takes most of its cells from its master, with nodes among its rows and one of the master's rows deleted. **A resize writes that outline whole into the `.odg` file it
+/// was saved as**, in the session that saved it and in one that opens it, which leaves the nodes and the deletion where the first save put them.
+#[test]
+fn a_save_into_the_odg_file_after_a_resize_keeps_the_nodes_and_the_deleted_row_of_an_outline() {
+    for opened_again in [false, true] {
+        let dir = Dir::new();
+        let vsdx = dir.write("a.vsdx", &outlined_instance_package());
+        let mut s = open(&vsdx);
+        let odg = dir.path("b.odg");
+        save_as(&mut s, &odg);
+        save_as(&mut open(&odg), &dir.path("first.vsdx"));
+        let first = outline(&dir.read("first.vsdx"), "9");
+        assert!(["?G0", "?G2", "?G3", "r4"].iter().all(|held| first.iter().any(|child| child == held)), "{first:?}");
+        let points = drawn_points(&s);
+        assert_eq!(points.len(), 4, "the deleted row is not drawn: {points:?}");
+        if opened_again {
+            s = open(&odg);
+        }
+        call(&mut s, "shape.resize", json!({ "id": 9, "x": 3, "y": 3.5, "width": 3, "height": 1 }));
+        call(&mut s, "file.save", json!({}));
+        let mut again = open(&odg);
+        assert_eq!(drawn_points(&again), drawn_points(&s), "opened again: {opened_again}");
+        save_as(&mut again, &dir.path("second.vsdx"));
+        assert_eq!(outline(&dir.read("second.vsdx"), "9"), first, "opened again: {opened_again}");
+    }
 }

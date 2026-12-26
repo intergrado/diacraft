@@ -3,6 +3,7 @@
 //! `ShowPageBreaks` in a VSDX file, read and written back as the grid and the rulers are. Each is checked in `.diacraft`, VSDX (the model writer and a save into the file) and
 //! `.odg` (the model writer and a save into the file), by reading it back.
 
+use diacraft_odg::Say;
 use std::collections::BTreeMap;
 
 use diacraft_engine::Session;
@@ -122,7 +123,7 @@ fn a_flat_odg_keeps_the_page_breaks_box_and_refuses_in_words_a_layout_it_cannot_
     assert_eq!(run(&mut back, "page_breaks.settings", json!({}))["on"], true, "the box is kept");
     run(&mut back, "page.relayout", json!({"style": "circular", "spacing": 0.5}));
     let refused = back.execute("file.save", &json!({})).unwrap_err().to_string();
-    assert!(refused.contains("saving does not yet write this change") && refused.contains("Save As"), "{refused}");
+    assert!(Say::ALL.iter().any(|say| refused.contains(say.words())) && refused.contains("Save As"), "{refused}");
     let native = dir.path("flat-laid.diacraft");
     run(&mut back, "file.save_as", json!({ "path": native }));
     let mut again = opened(&native);

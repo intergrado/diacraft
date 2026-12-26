@@ -1,15 +1,18 @@
-//! BPMN Shapes (tests first): the nineteen masters, their Shape Data in the reference application's row names and words, the markers a value of
-//! each variant field shows, the throwing markers dark and the catching ones hollow, the dashed, dotted and thick borders, the flows' ends and guarded patterns, and
-//! the Pool and the Lane that make and join a structure of swimlanes. The catalogue's invariants and the five per-stencil checks
-//! (`integration-tests/crates/engine/it/stencil/families/stencils2_bpmn.rs`) run on every master beside these.
-//!
-//! The pictures are looked at by pixels in paper inches, round the shape's centre, as `flowchart_tests.rs` does: **a value that shows a marker changes the pixels inside that marker's box, and
-//! none outside it**.
+//! BPMN Shapes (tests first): the nineteen masters, their Shape Data in the reference application's row names and words, the markers a value of each variant field shows,
+//! the throwing markers dark and the catching ones hollow, the dashed, dotted and thick borders, the flows' ends and guarded patterns, and the Pool and the Lane that make and join a
+//! structure of swimlanes. The catalogue's invariants and the five per-stencil checks (`integration-tests/crates/engine/it/stencil/families/stencils2_bpmn.rs`) run on every master beside these.
+//! The pictures are looked at by pixels in paper inches, round the shape's centre, as `flowchart_tests.rs` does: **a marker changes the pixels inside its box, and none outside it**.
 
 mod activity;
+mod converted;
+mod event_type;
 mod figures;
+mod kept_trigger;
 mod menus;
+mod note;
 mod pixels;
+mod ticks;
+mod triggers;
 
 use std::sync::LazyLock;
 
@@ -50,10 +53,9 @@ const BPMN: [(&str, &str, f64, f64, usize); 19] = [
     ("bpmn.data-association", "Data Association", 1.0, 0.0, 1),
 ];
 
-/// A pool's lane (M5: 7.2677 by 1.25 inches) and the pool (M5: the same size, its 0.3 inch name strip within it).
+/// A pool's lane (M5: 7.2677 by 1.25 inches) and the pool (M5: the same size, its 0.5 inch name strip within it).
 const LANE: (f64, f64) = (7.2677, 1.25);
 const POOL: (f64, f64) = LANE;
-
 const LOOP_WORDS: &str = "list:None;Standard;Parallel MultiInstance;Sequential MultiInstance";
 const BOUNDARY_WORDS: &str = "list:Default;Call;Event;Transaction";
 const START_WORDS: &str = "list:None;Message;Timer;Conditional;Signal;Multiple;Error;Compensation;Escalation;Parallel Multiple";
@@ -76,11 +78,9 @@ const HALF: f64 = 2.2;
 /// The radius of an event's ring: half of 0.3125 inch (M5).
 const RADIUS: f64 = 0.15625;
 
-/// The masters changed after their first identity (the pool another drop size; the flows and the message their line, ends and fill, which follow their Shape Data; the Task, the Sub-Process and the Call
-/// Activity the plus box, the order of the bottom markers and the Shape Data rows shown, which follow `BpmnActivityType`; the Expanded Sub-Process the order of its markers) and the five whose menu rows took their sort keys (`meta/renewed.rs`),
-/// with the ordinal each writes. A drawing's master under an earlier one stays as that drawing holds it, so none of them keeps an old identity.
+/// The masters changed after their first identity (`meta/renewed.rs`), with the ordinal each writes. None keeps an old one: a drawing's master under one stays as that drawing holds it.
 static RESIZED: LazyLock<Vec<(&'static str, u16)>> =
-    LazyLock::new(|| rows("resized", 15).iter().map(|row| (leak(row.get("master")), u16::try_from(row.i64("ordinal")).unwrap())).collect());
+    LazyLock::new(|| rows("resized", 18).iter().map(|row| (leak(row.get("master")), u16::try_from(row.i64("ordinal")).unwrap())).collect());
 
 /// The Task, the Gateway and the Start Event of another build, as far as a drawing needs to tell them from the current ones: their sizes (M19), under a series
 /// nobody has, so that no family's finisher touches them. `(id, ordinal of that build, the build)`.
@@ -348,7 +348,7 @@ fn every_master_has_the_reference_rows_with_their_words_and_defaults_and_no_othe
     }
 }
 
-// ---- 2-D masters hold ObjType 1 and the swimlane parts 4; a data store and a message leave it to the program (M12) ----------------------------------
+// ---- 2-D masters hold ObjType 1 and the swimlane parts 4; a note is a callout, 8; a data store and a message leave it to the program (M12) ----
 
 #[test]
 fn every_two_dimensional_master_holds_objtype_1_and_the_pool_and_the_lane_hold_4() {
@@ -356,11 +356,11 @@ fn every_two_dimensional_master_holds_objtype_1_and_the_pool_and_the_lane_hold_4
     for m in masters().iter().filter(|m| !m.is_connector()) {
         let mut doc = Document::new_blank();
         let id = crate::stencil::ensure_master(&mut doc, m).unwrap();
-        let top = doc.master(id).unwrap().shapes.get(0).unwrap().clone();
-        let held = top.sheet.cell("ObjType").and_then(|c| c.value.as_ref()).and_then(|v| v.number());
+        let held = doc.master(id).unwrap().shapes.get(0).unwrap().sheet.cell("ObjType").and_then(|c| c.value.as_ref()).and_then(|v| v.number());
         let wanted = match m.id {
             "bpmn.pool" | "bpmn.lane" => Some(4.0),
             "bpmn.data-store" | "bpmn.message" => None,
+            "bpmn.text-annotation" => Some(8.0),
             _ => Some(1.0),
         };
         assert_eq!(held, wanted, "{}: ObjType", m.id);
@@ -944,7 +944,7 @@ fn a_pool_dropped_on_a_page_is_a_structure_with_one_lane_and_its_name_strip_on_t
     let lane = st["lanes"][0].clone();
     let lane_rect: Vec<f64> = lane["rect"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
     assert!(
-        (lane_rect[0] - (rect[0] + 0.3)).abs() < 1e-6 && (lane_rect[2] - rect[2]).abs() < 1e-6,
+        (lane_rect[0] - (rect[0] + 0.5)).abs() < 1e-6 && (lane_rect[2] - rect[2]).abs() < 1e-6,
         "the lane lies right of the strip: {lane_rect:?}"
     );
     assert_eq!(draw::text_view(doc, 1, frame).unwrap().chars, "Pool", "the pool's name is the frame's text");
@@ -953,8 +953,8 @@ fn a_pool_dropped_on_a_page_is_a_structure_with_one_lane_and_its_name_strip_on_t
     let strips = |id: u32| {
         doc.shape(&doc.find_shape(Owner::Page(1), id).unwrap()).unwrap().sheet.sections.iter().filter(|sec| sec.name.as_str() == "Geometry").count()
     };
-    assert_eq!(strips(frame), 2, "the pool: its box and the line beside its label");
-    assert_eq!(strips(u32::try_from(lane["id"].as_u64().unwrap()).unwrap()), 1, "the lane: its box only, no line beside its label");
+    assert_eq!(strips(frame), 3, "the pool: the ground of its label, its box and the line beside the label");
+    assert_eq!(strips(u32::try_from(lane["id"].as_u64().unwrap()).unwrap()), 2, "the lane: its label's ground, with no line, and its box");
     // The structure keeps its strip when a lane is added and the pool is laid out again.
     run(&mut s, "swimlane.insert", json!({ "lane": lane["id"], "where": "after", "label": "Lane 2" }));
     let again = info(&mut s);
@@ -962,7 +962,7 @@ fn a_pool_dropped_on_a_page_is_a_structure_with_one_lane_and_its_name_strip_on_t
     assert_eq!(st["lanes"].as_array().unwrap().len(), 2);
     let rect: Vec<f64> = st["rect"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
     let first: Vec<f64> = st["lanes"][0]["rect"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
-    assert!((first[0] - (rect[0] + 0.3)).abs() < 1e-6, "the pool is still one strip wider than its lanes: pool {rect:?}, lane {first:?}");
+    assert!((first[0] - (rect[0] + 0.5)).abs() < 1e-6, "the pool is still one strip wider than its lanes: pool {rect:?}, lane {first:?}");
     assert!((rect[3] - rect[1] - 2.0 * LANE.1).abs() < 1e-6, "and as tall as its two lanes: {rect:?}");
 }
 
@@ -1022,7 +1022,7 @@ fn a_pool_survives_a_save_and_a_reopen_in_vsdx_and_diacraft_and_an_odg_takes_it(
         assert_eq!(st["lanes"].as_array().unwrap().len(), 2, "{ext}: two lanes after the reopen: {found}");
         let rect: Vec<f64> = st["rect"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
         let first: Vec<f64> = st["lanes"][0]["rect"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
-        assert!((first[0] - (rect[0] + 0.3)).abs() < 1e-3, "{ext}: the pool is still one strip wider than its lanes: pool {rect:?}, lane {first:?}");
+        assert!((first[0] - (rect[0] + 0.5)).abs() < 1e-3, "{ext}: the pool is still one strip wider than its lanes: pool {rect:?}, lane {first:?}");
         // The folder is this test's own, in the temporary folder the run names: nothing is left behind.
         std::fs::remove_dir_all(std::path::Path::new(&path).parent().unwrap()).unwrap();
     }
@@ -1044,12 +1044,12 @@ fn turning_a_pool_puts_its_name_strip_on_top_and_turning_it_back_on_the_left() {
     let st = &found["structures"][0];
     let rect: Vec<f64> = st["rect"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
     let lane: Vec<f64> = st["lanes"][0]["rect"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
-    assert!((rect[3] - lane[3] - 0.3).abs() < 1e-6, "the strip is now above the lanes: pool {rect:?}, lane {lane:?}");
+    assert!((rect[3] - lane[3] - 0.5).abs() < 1e-6, "the strip is now above the lanes: pool {rect:?}, lane {lane:?}");
     run(&mut s, "swimlane.orientation", json!({ "orientation": "horizontal" }));
     let back = info(&mut s);
     let rect: Vec<f64> = back["structures"][0]["rect"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
     let lane: Vec<f64> = back["structures"][0]["lanes"][0]["rect"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
-    assert!((lane[0] - rect[0] - 0.3).abs() < 1e-6, "and on the left again: pool {rect:?}, lane {lane:?}");
+    assert!((lane[0] - rect[0] - 0.5).abs() < 1e-6, "and on the left again: pool {rect:?}, lane {lane:?}");
 }
 
 // ---- containers -------------------------------------------------------------------------------------------------------------------------
@@ -1245,7 +1245,7 @@ fn a_pool_resized_by_its_width_is_that_wide_and_its_lane_is_the_rest_after_the_s
     let (pool, lane) = (rect_of(&st["rect"]), rect_of(&st["lanes"][0]["rect"]));
     assert!((pool[2] - pool[0] - 6.0).abs() < 1e-6, "the pool is as wide as it was made: {pool:?}");
     assert!(
-        (lane[0] - pool[0] - 0.3).abs() < 1e-6 && (lane[2] - pool[2]).abs() < 1e-6,
+        (lane[0] - pool[0] - 0.5).abs() < 1e-6 && (lane[2] - pool[2]).abs() < 1e-6,
         "the lane is the rest after the strip: pool {pool:?}, lane {lane:?}"
     );
 }
@@ -1310,7 +1310,7 @@ fn a_pool_on_a_page_drawn_at_two_to_one_is_the_masters_size_in_drawing_units() {
             && (pool[3] - (4.25 + h / 2.0)).abs() < 1e-6,
         "centred on the drop point: {pool:?}"
     );
-    assert!((lane[0] - pool[0] - 0.3).abs() < 1e-6, "the strip is 0.3 paper inch: pool {pool:?}, lane {lane:?}");
+    assert!((lane[0] - pool[0] - 0.5).abs() < 1e-6, "the strip is 0.5 paper inch: pool {pool:?}, lane {lane:?}");
 }
 
 /// A Task whose `BpmnBoundaryType` is Call has a call activity's thick border; Default gives the thin one back.
@@ -1328,8 +1328,7 @@ fn a_task_that_is_a_call_has_a_thick_border() {
 
 // ---- the identity --------------------------------------------------------------------------------------------------------------
 
-/// `(id, the ordinal its descriptor declares, the one it held before)` of every master of the stencil, all of series 15: 1 to 19 before, and from 20
-/// since, in the window's order.
+/// `(id, the ordinal its descriptor declares, the one it held before)` of every master of the stencil, all of series 15: 1 to 19 before, and from 20 since, in the window's order.
 fn identity_pairs() -> impl Iterator<Item = (&'static str, u16, u16)> {
     BPMN.iter().zip(1_u16..).map(|((id, ..), was)| (*id, was + 19, was))
 }
@@ -1341,18 +1340,16 @@ fn base_id(at: u16) -> String {
 
 #[test]
 fn every_bpmn_master_has_a_new_identity_and_the_one_of_0_2_5_names_no_master() {
-    assert_eq!(RESIZED.len(), 15);
+    assert_eq!(RESIZED.len(), 18);
     assert_eq!(master("bpmn.task").identity, (15, 20), "The ordinal Task's descriptor declares");
-    assert_eq!(master("bpmn.task").guid(), "{D1AC000F-0000-4000-8000-00000000002E}", "Task's BaseID, (15, 46)");
+    assert_eq!(master("bpmn.task").guid(), "{D1AC000F-0000-4000-8000-00000000003C}", "Task's BaseID, (15, 60)");
     for (id, now, was) in identity_pairs() {
         let spec = crate::stencil::find_master(id).unwrap();
-        if let Some((_, at)) = RESIZED.iter().find(|(resized, _)| *resized == id) {
-            assert_eq!(spec.guid(), base_id(*at), "{id}: the BaseID a drop writes");
-            assert_eq!(spec.identities(), [base_id(*at)], "{id}");
+        let changed = RESIZED.iter().find(|(resized, _)| *resized == id).map(|(_, at)| *at);
+        if changed.is_some() {
             assert_eq!(crate::stencil::stencil_of_guid(&base_id(now)), None, "{id}: the identity it wrote before names no master");
-            continue;
         }
-        let (new, old) = (base_id(now), base_id(was));
+        let (new, old) = (base_id(changed.unwrap_or(now)), base_id(was));
         assert_eq!(spec.guid(), new, "{id}: the BaseID a drop writes");
         assert_eq!(spec.identities(), std::slice::from_ref(&new), "{id}");
         assert_eq!(crate::stencil::stencil_of_guid(&old), None, "{id}");

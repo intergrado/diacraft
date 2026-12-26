@@ -1,0 +1,26 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English page, by the Spanish style note of docs/translating.md and the glossary
+# of the window's Spanish catalog. No other program's translation was consulted.
+title	Database stencils	Catálogos de Base de datos
+summary	Shapes for database diagrams: entities, attributes, keys and relationships in crow's foot, Chen, IDEF1X and UML notation, with views, types and categories.	Formas para diagramas de base de datos: entidades, atributos, claves y relaciones en las notaciones de patas de gallo, Chen, IDEF1X y UML, con vistas, tipos y categorías.
+keywords	database, er diagram, erd, entity, entity relationship, attribute, relationship, primary key, table, schema, sql, data model, crow's foot, crows foot, chen, idef1x, uml, object relational, view, one to many	base de datos, diagrama entidad-relación, diagrama er, modelo entidad relación, entidad, atributo, relación, clave principal, clave foránea, tabla, esquema, sql, modelo de datos, patas de gallo, pata de gallo, chen, idef1x, uml, objeto-relacional, vista, uno a muchos
+description	Every shape in DiaCraft's Database stencils, for database and entity diagrams: a picture of each stencil and the names of all its shapes in words.	Todas las formas de los catálogos de Base de datos de DiaCraft, para diagramas de base de datos y de entidades: imágenes y nombres de las formas.
+para	Draw the entities of a database and the relationships between them. If your team has no notation of its own, start with [Crow's Foot Database Notation](stencil:crows-foot) or with the template of the same name in File, New. [UML, database and data flow shapes](topic:uml-and-database) explains the shapes and their lines.	Dibuje las entidades de una base de datos y las relaciones entre ellas. Si su equipo no tiene una notación propia, empiece con [Crow's Foot Database Notation](stencil:crows-foot) o con la plantilla de esa misma notación en Archivo, Nuevo. [Formas de UML, bases de datos y flujo de datos](topic:uml-and-database) explica las formas y sus líneas.
+heading	Chen's Database Notation	Chen's Database Notation
+para	11 shapes. [Open this stencil](stencil:chen)	11 formas. [Abrir este catálogo](stencil:chen)
+alt	Shapes of Chen's Database Notation	Formas de Chen's Database Notation
+heading	Crow's Foot Database Notation	Crow's Foot Database Notation
+para	11 shapes. [Open this stencil](stencil:crows-foot)	11 formas. [Abrir este catálogo](stencil:crows-foot)
+alt	Shapes of Crow's Foot Database Notation	Formas de Crow's Foot Database Notation
+heading	Entity Relationship	Entity Relationship
+para	7 shapes. [Open this stencil](stencil:entity-relationship)	7 formas. [Abrir este catálogo](stencil:entity-relationship)
+alt	Shapes of Entity Relationship	Formas de Entity Relationship
+heading	IDEF1X Database Notation	IDEF1X Database Notation
+para	5 shapes. [Open this stencil](stencil:idef1x)	5 formas. [Abrir este catálogo](stencil:idef1x)
+alt	Shapes of IDEF1X Database Notation	Formas de IDEF1X Database Notation
+heading	Object Relational	Object Relational
+para	10 shapes. [Open this stencil](stencil:object-relational)	10 formas. [Abrir este catálogo](stencil:object-relational)
+alt	Shapes of Object Relational	Formas de Object Relational
+heading	UML Database Notation	UML Database Notation
+para	5 shapes. [Open this stencil](stencil:uml-database)	5 formas. [Abrir este catálogo](stencil:uml-database)
+alt	Shapes of UML Database Notation	Formas de UML Database Notation

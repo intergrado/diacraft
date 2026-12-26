@@ -10,30 +10,36 @@ The table lists every crate of the workspace by layer, with the description in i
 | L0 standalone | `diacraft-clipboard` | The system clipboard for desktop programs: one item in several formats, made on request where the system allows it, read with a size cap and a time limit, on Windows, macOS, X11 and Wayland |
 | L0 | `diacraft-color` | DiaCraft colour: RGBA, theme colour slots and DrawingML-style colour transforms |
 | L0 standalone | `diacraft-container` | DiaCraft container: a bounded, safe ZIP reader and writer and a bounded XML tree, shared by the VSDX and OpenDocument packages |
-| L0 standalone | `diacraft-data` | Bounded tabular input for drawing wizards |
+| L0 standalone | `diacraft-data` | Bounded tabular input for drawing wizards, and delimited text and workbooks written from plain tables |
 | L0 | `diacraft-formula` | DiaCraft ShapeSheet formulas: a parser and a printer for the formula language, without evaluation |
 | L0 | `diacraft-geom` | DiaCraft geometry: the rows of a ShapeSheet Geometry section built into paths on kurbo |
 | L0 standalone | `diacraft-help` | Offline help for an app: Help Markdown topics, help catalogs, command search ranking, a topic index, and the tables that map controls to help, all bounded and with no network |
 | L0 standalone | `diacraft-i18n` | The languages DiaCraft's window is offered in: the built-in catalogs, the current language, the lookups and the choice of a language from the system's preferences, all bounded |
 | L0 standalone | `diacraft-metafile` | DiaCraft metafiles: EMF, EMF+ and WMF pictures read to a display list of paths, bitmaps and text runs, with every length and count checked |
 | L0 standalone | `diacraft-opc` | DiaCraft OPC: a bounded, safe reader for the zip-based Open Packaging Conventions package every .vsdx is |
+| L0 standalone | `diacraft-picture` | DiaCraft picture export: pixels in, with the background, turn, flip, number of colours and size a person chose, and the writers of PNG, BMP, GIF, TIFF and JPG files; no DiaCraft type |
 | L0 standalone | `diacraft-prefs` | DiaCraft settings: the person's config.toml and the dictionary and AutoCorrect files beside it, on craft-settings, bounded and named |
+| L0 standalone | `diacraft-report` | A document of headings, text, lists, tables and pictures, the web page written from it, and a reader of texts written in Markdown |
+| L0 standalone | `diacraft-sim` | DiaCraft's simulation of a BPMN process on plain values: a model and a scenario are checked in words and run with a seeded generator, for counts, times, waits, costs and the use of resources |
 | L0 standalone | `diacraft-sort` | DiaCraft's one sort: every sort of a list that is not hot goes through it, so the WebAssembly module holds one copy of the standard library's sort for them |
 | test base | `diacraft-testkit-base` | DiaCraft test helpers with no DiaCraft types: a hand-written ZIP writer, seeded streams, memory and child-process probes, and the rule for a test whose program is missing |
 | L0 | `diacraft-units` | DiaCraft units of measure: the unit names of the formula language and values stored in internal units |
+| L0 standalone | `diacraft-usage` | The help page of DiaCraft's programs: a table of what it says and the code that lays it out and paints it |
 | L1 | `diacraft-doc` | DiaCraft document model: the ShapeSheet of pages, masters, styles and shapes, and how a cell inherits |
-| L1 | `diacraft-fonts` | DiaCraft fonts: the font database (system, optional craft-fonts and bundled faces), stand-ins for names that are missing, metrics, outlines and shaping |
+| L1 | `diacraft-fonts` | DiaCraft fonts: the font database (system, optional craft-fonts and bundled faces), stand-ins for names that are missing, metrics, outlines, shaping and Unicode's blocks |
 | L2 | `diacraft-calc` | DiaCraft recalculation: an evaluator of ShapeSheet formulas over the document model, and an oracle that scores it against saved values |
 | L2 | `diacraft-layout` | DiaCraft graph layout: a diagram's shapes and connectors placed as a flowchart, a hierarchy, a compact tree, a radial tree or a circle, within a budget |
-| L2 | `diacraft-proof` | DiaCraft proofing: spelling checks over craft-proof with the proofing options, custom word lists and dictionary sources |
+| L2 | `diacraft-proof` | DiaCraft proofing: spelling checks over craft-proof with the proofing options, custom word lists and dictionary sources, and the rules and replacement lists of AutoCorrect |
 | L2 | `diacraft-route` | DiaCraft connector router: right-angle routes round boxes and other routes, found by A* over the Hanan grid within a work budget |
 | L2 | `diacraft-sheetxml` | DiaCraft ShapeSheet XML codec: reads and writes the sheet, section, row and cell elements of a drawing, for the VSDX package and for the OpenDocument one |
 | L2 | `diacraft-text` | DiaCraft text layout: runs with ShapeSheet character, paragraph and block formats to lines of positioned glyphs |
-| L3 | `diacraft-bpmn` | DiaCraft reader of BPMN 2.0 models and their diagrams, read into plain values: pages of pools, shapes and connectors, within budgets |
+| L3 | `diacraft-bpmn` | DiaCraft reader and writer of BPMN 2.0 models and their diagrams: reads files into plain values within budgets (XPDL too), and writes whole files from plain values |
+| L3 | `diacraft-bpsim` | DiaCraft reader and editor of BPSim 2.0, the standard's data of a process simulation: scenarios, times, costs and needs, kept whole within budgets |
+| L3 | `diacraft-docx` | A report of headings, text, lists, tables and pictures written as a Word document |
 | L3 | `diacraft-dot` | DiaCraft reader of Graphviz DOT graphs: the language, its labels, colours, styles and layout, read into plain values within budgets |
 | L3 | `diacraft-emf` | DiaCraft EMF: a part of a page written as an Enhanced Metafile of plain EMF records (paths, pens, brushes, clips, pictures and text), within caps |
 | L3 | `diacraft-graphml` | DiaCraft reader of GraphML graphs: nodes, edges, typed values and the extension that holds their looks, read into plain values within budgets |
-| L3 | `diacraft-mermaid` | DiaCraft reader of Mermaid flowcharts: the header, the nodes, links, classes and styles of the text, read into plain values within limits |
+| L3 | `diacraft-mermaid` | DiaCraft reader and writer of Mermaid diagrams: a flowchart, a sequence diagram or a class diagram read into plain values within limits, and the plain values of a flowchart written as a text that opens again |
 | L3 | `diacraft-mxfile` | DiaCraft reader and writer of .drawio diagram files: reads a file into the ShapeSheet model within budgets, and writes whole files, stencils and labels within the reader's caps |
 | L3 | `diacraft-native` | DiaCraft's own file format, .diacraft: the package (manifest, model parts, blobs stored once, state) written and read through the whole-model codec |
 | L3 | `diacraft-odg` | DiaCraft OpenDocument Drawing: the .odg package (mimetype, manifest, parts), its reader into the ShapeSheet model, and an element-level comparison of two packages |
@@ -41,6 +47,7 @@ The table lists every crate of the workspace by layer, with the description in i
 | L3 | `diacraft-pptx` | Bounded presentation writer for drawing exports |
 | L3 | `diacraft-render` | DiaCraft renderer: a page of a document to premultiplied RGBA pixels (vello_cpu backend), with a budget per frame and a report of what was left out |
 | L3 | `diacraft-scenejson` | Bounded scene JSON import into editable diagram cells, and the scene JSON of a page |
+| L3 | `diacraft-sql` | DiaCraft reader of SQL scripts: the tables, columns, keys and comments that CREATE TABLE and the statements after it make, in five dialects, read into plain values within limits |
 | L3 | `diacraft-svg` | DiaCraft SVG: a page of a document written as SVG, and pasted SVG read into editable shapes within budgets |
 | L3 | `diacraft-vdx` | Bounded import of legacy XML drawings into DiaCraft's model |
 | L3 | `diacraft-vsdx` | DiaCraft VSDX: reads a drawing package (.vsdx and its kin) into the ShapeSheet document model, and writes one back |
@@ -59,6 +66,8 @@ The table lists every crate of the workspace by layer, with the description in i
 
 Everything is a command in `crates/engine/src/cmd/`. The menus, the command line, the control channel and the MCP server reach the same registry. `cargo xtask layers` enforces the layers. [`AGENTS.md`](../AGENTS.md) holds the rules of evidence and of where code may come from.
 
+A session has a clock and a time zone (`engine/src/session/clocks.rs`). Fields and schedules tell their time in that zone, and files keep UTC. The zone is the computer's, read in `local_time.rs`. A session whose clock is pinned, as a test's is, is in UTC unless a zone is pinned too.
+
 
 The layer table in `xtask/src/code/layers.rs` names the crates of the workspace and no others: `cargo xtask layers` refuses a row that no crate has, so a crate brings its row with it. No crate has layer L4. There is no `diacraft-pathops`: the shape operations run on `craft-pathops` and snapping on `craft-snap`, two engines shared with the other Craft apps through craft-libs, which `diacraft-engine` uses directly.
 
@@ -66,7 +75,7 @@ The layer table in `xtask/src/code/layers.rs` names the crates of the workspace 
 
 **A place of cells.** The cells of a sheet, a section or a row are a map by name that also holds the order its cells were read in (`crates/doc/src/sheet/order.rs`). A lookup and a walk are the map's own, by name, and a writer asks for the written order. The VSDX and `.diacraft` readers keep one list for each order a file holds and share it between the places that hold it. The order is not part of equality.
 
-**Both formats.** The model holds the data of the VSDX and OpenDocument formats, each tagged, in `crates/doc/src/held/`. An object that can carry more has one extension slot. A held value keeps what one format has and the cells cannot say exactly, beside the stand-in cells. The format's writer uses it only while the stamp of those cells still matches, so a held value never overrides a cell.
+**Both formats.** The model holds the data of the VSDX and OpenDocument formats, each tagged, in `crates/doc/src/held/`. An object that can carry more has one extension slot. A held value keeps what one format has and the cells cannot say exactly, beside the stand-in cells. The format's writer uses it only while the stamp of those cells still matches, so a held value never overrides a cell. The numbers that a `.drawio` file of DiaCraft's gives its connectors are held the same way, for the next save of the open drawing (`Document::file_lines`).
 
 - **The VSDX reader** (`crates/vsdx`, `held.rs` and `unheld.rs`) fills the VSDX side. Every part of a package that no field rebuilds is a `Part` of `Document::parts`. The rows no field says, the property parts and `windows.xml` are `Document::vsdx`. What each typed element has that no field reads is in its owner's slot, so nothing a read leaves out is only in the file's bytes.
 - **Its charges.** All of it is charged to the read's memory budget before it is kept, except the bytes of the held parts. Those are the package's, moved into the document when the read is done. A save's check, and the read of the file a save splices into, share those bytes where an entry of the package holds them (`Package::read_knowing` of `diacraft-opc`).
@@ -75,9 +84,17 @@ The layer table in `xtask/src/code/layers.rs` names the crates of the workspace 
 - **Objects.** An `.odg` object frame can hold a compound file and a picture a VSDX file draws. Both writers write it as an embedding (`crates/vsdx/src/write/foreign/objects.rs`), and the carrier leaves out the part that went natively.
 - **The `.odg` reader** (`crates/odg`, `crates/odg/src/read/kept/held.rs`, `crates/odg/src/read/kept/keep.rs` and `crates/odg/src/read/kept/odfdoc.rs`) fills the ODF side. It keeps the markup of each shape, group and page and the held values with their stamps. It also keeps the definitions, layers, styles, units, font faces, `meta.xml`, `settings.xml`, the manifest and the entries no field reads. A drawing opened from an `.odg` is saved as `.diacraft` and loses nothing the `.odg` held.
 
+**The simulation** of a drawing's processes is BPSim's own XML in DiaCraft's data (`Document::diacraft`), read and edited by `diacraft-bpsim`. In the engine, `crates/engine/src/solutions/process/simulation/held.rs` takes it from the document and puts it back, and `follow.rs` makes the values of a shape go where the shape goes, in the same step of the history. A run needs plain values: `prepare.rs` reads the pages of the process, makes a model of their shapes and a scenario of their values, and keeps where each element is drawn. The scenarios of a BPMN file are found by `diacraft-bpmn`, made one simulation by `diacraft-bpsim` and put under the names of the shapes by `crates/engine/src/io/formats/bpmnfile/simulation.rs`. The crate `diacraft-sim` checks the two in words and runs them, and it knows nothing of the drawing. `simulation.check`, `simulation.run` and `simulation.export` go this way from a page to the tables of its results.
+
+**A run in the window** is the same `Run`, made by the same `prepare.rs`, but the window steps it and does not call `simulation.run`. That command gives its answer in one call, and a run near the limits takes many seconds, in which the window would stand still. So before each frame the window works at the run for 8 milliseconds at most (`crates/ui-egui/src/features/simulation/portion.rs`). A person can then watch the tokens, hold the run and end it, and the browser version, which draws on the same thread, answers all the time. The run does the same events in the same order either way, so its numbers are the same.
+
 **`.diacraft`** is DiaCraft's own file format and the default for a drawing: the package of the model, with the data of VSDX and OpenDocument drawings beside the cells. [`diacraft-format.md`](diacraft-format.md) is its public specification. The whole-model codec is in `diacraft-sheetxml` (`model`), `diacraft-native` reads and writes the package, and the engine opens and saves it (`crates/engine/src/io/formats/nativefile`). A drawing is saved in its own format unless the name says another.
 
 **A save across formats** (`crates/engine/src/io/across/`) is the target's model writer writing the model, with what the target cannot say in its carrier. In it, `across::hold` finds the macro projects and objects in the model, and `across::onto` makes the copy the writer is given. Then `across::classes` names what is carried in plain words, and `across::note` is the structured `carried` field.
+
+**A page as a process.** `ProcessGraph` (`crates/engine/src/solutions/process/graph.rs`) reads the shapes of a BPMN page as its elements, flows, pools and lanes for everything that needs the page as a process, and none of it is stored in the drawing. The words of the kind rows stand once, in `crates/engine/src/solutions/process/words.rs`, for this reader and for the BPMN import that writes them.
+
+**The report of a drawing's processes** (`crates/engine/src/solutions/process_doc.rs`) is made from the process graphs and written to no file there. `process_doc::build` takes the drawing, the choices and the words, and gives a `diacraft_report::Report`, the list of its pictures and what it told in numbers. The order of the elements is `ProcessGraph::in_flow_order`. A picture is a `Sheet` of the print: a part of the page, the shapes it draws and, for the web page, the links from the shapes to their sections. The web page (`diacraft_report::html`, through `PagePictures`) and the PDF (`diacraft_pdf::prose`) draw the same sheets, one at a time. A report asks for no table of contents with `Report::without_contents`.
 
 ## The allocator
 
@@ -103,7 +120,7 @@ The layer table in `xtask/src/code/layers.rs` names the crates of the workspace 
 
 **Targets.** The walk draws onto a `Target`, not onto pixels. The raster canvas is one target, and the SVG and PDF writers implement the same trait. So a page is read, placed, dashed, shaded and laid out once, whatever it becomes. `Renderer::draw_onto` draws a page onto any target, and `crates/render/src/output/export.rs` holds what the outputs share and the PNG.
 
-- **Text.** A target that writes letters as text says so (`Target::wants_text`) and is offered each run. A run it cannot write as text is drawn as outlines and counted as `SkipKind::TextAsOutlines`.
+- **Text.** A target that writes letters as text says so (`Target::wants_text`) and is offered each run. It names the stretches of the run that it can write (`Target::text_stretches`). What lies between them is drawn as outlines, in the order of the letters, and each such piece is counted as `SkipKind::TextAsOutlines`. A stretch never parts a cluster, the glyphs that draw one or more letters together (`TextCluster`). The words of a handwritten page (`TextRun::by_hand`) have no stretch in SVG and EMF, because the face is not on another computer.
 - **Labels.** A target that writes what a shape says of itself (`Target::wants_labels`: its alt text, from `diacraft_doc::alt_text`, and its name) is told where each drawn shape begins and ends, members inside their group. The SVG writer makes a group of each. A raster or a recording is never asked.
 
 **Thin lines** (a project rule). A stroke narrower than one device pixel comes out of a rasteriser as a faint grey, lighter the thinner the stroke. The reference app's published pictures draw such lines a pixel wide.
@@ -146,11 +163,57 @@ The heavy work of a frame runs on the machine's cores, by `std::thread::scope` a
 - **Memory.** What a worker holds is charged before it is made, to the budget the single-threaded save is held to. An entry the meter cannot afford beside those in flight waits for them. A worker that panics is an error of the save, in words, in the place of its entry.
 - **Address space.** Under a limit, a save is held by the rule of a frame and an open (`diacraft_engine::threads`). That is one thread for a drawing near the edge of what a save may hold.
 
+## A save in three calls
+
+A frontend can make and write the file of a save on a thread of its own, and put the save into the session afterwards (`crates/engine/src/cmd/file/save_job.rs`). The commands `file.save`, `file.save_as`, `file.check_compatibility`, `stencil.save` and `stencil.save_as` are the same calls in a row, so the bytes, the answers and the refusals are the same either way.
+
+| Call | Thread | What it does |
+|---|---|---|
+| `Session::begin_save(command, params)` | the session's | Judges the target and takes out of the session all that making the file needs (`SaveInputs`). It shares the drawing and copies none of it. Nothing in the session changes. |
+| `SaveJob::make` | any | Makes the file in memory, reads it back and checks it. |
+| `MadeSave::write` | any | Looks at the drawing's own file again, then writes to a temporary file and renames it over the target. |
+| `Session::finish_save(made)` | the session's | Tells the session of the file, records the command in the journal and gives its answer. |
+
+**What the session is told** depends on the drawing at the last call. The version that was saved is compared with the one the session holds (`Session::document_version`).
+
+- **The same version.** The drawing is saved, as the command leaves it.
+- **Another version.** The file holds the drawing as it was when the save began, and is the drawing's own from then on. The session keeps the changed drawing, which stays unsaved, and the answer says `dirty: true`. An undo back to what was saved makes it clean.
+- **No such drawing.** It was closed or replaced. The session is told nothing, and the answer says `drawing_gone: true` and gives a warning.
+
+**Another version after a save across formats.** A save from an `.odg` to a VSDX type normally makes the drawing what the VSDX file reads as. A changed drawing cannot become that, because its changes would go. It keeps the form of its old file, and the next save writes its file whole (`Crossed`). That save gives it the form of its file.
+
+**What is refused when.** The first call refuses what it can tell from the target and the drawing:
+
+- a drawing without a file, and a name that is no type;
+- a link that does not lead to the drawing's own file;
+- a file that something else has changed;
+- a macro project, for a draw.io file, a scene or a BPMN file.
+
+The VSDX writer finds a macro project in the package, so that refusal comes from `SaveJob::make`. So does the question before a save replaces a `.bpmn` file that holds more than the drawing gives (`EngineError::RemovesUnread`), because that file is read for it. A file that changes on the disk after the first call is refused by `MadeSave::write`.
+
+**What the write says.** `MadeSave::write` goes through `land_target`, as every write of a file does.
+
+- The answer has `flushed: false` when the system did not confirm that the folder is on the disk, on whatever thread the file was written.
+- A job that runs behind a `WriteGate` has its write refused once the gate is shut. The file is as it was, and `Session::finish_save` has no save to finish.
+- The window finishes a save with `DiacraftApp::finish_save`, which says and keeps what the command does: the notice of the folder and the recovery copy.
+
+**How the window uses it** (`crates/ui-egui/src/files/save/job.rs`). The two middle calls run on a thread named `diacraft-save`.
+
+- The frame that starts the save waits up to 100 ms for it, so a small save begins and ends in one frame.
+- Each open drawing has at most one save under way, and a second one of the same drawing waits its turn. The files of two drawings are made one after the other, because each may take the memory of a whole save, and are written side by side.
+- The drawing being saved takes no changes meanwhile (`crates/ui-egui/src/files/save/job/lock.rs`), so `finish_save` finds the version it began with. The other open drawings are worked on.
+- The save ends in its own drawing, by `DrawingId`, whether that drawing is in front then or behind.
+- The browser has no thread to give, so the window runs the command there.
+
+**What stays with the session's thread.** `Session::finish_save` writes a file of My Shapes and a file in the browser's memory, because only the session reaches their stores. It also makes a save that has no room beside the undo steps, because only the session can let go of them.
+
+**What goes with the work.** The two middle calls run on the session's memory budget. **Every call runs under the automation roots that were in force when the save was begun**, so a window that finishes a request's save in a later frame writes and reads only what the request may. A panic in them is an error in words. While the session holds the drawing, the session counts its memory. When the drawing is closed during a save, that count goes to the save (`DocMark`).
+
 ## Threads of an open
 
 A file opens on the machine's cores, and **an open is the same document, report and refusal at any count of threads**. The engine chooses the count (`diacraft_engine::open_threads`), and each reader takes it in its limits (`Limits::threads`, 1 by default). The threads are the container's lane; no pool is added.
 
-- **What runs apart.** The entries of the package are inflated on threads (`Archive::inflate_many` and `inflate_each`). Each thread reads an entry no further than the size its row states, so the bytes, the counts of work and the first error are those of one at a time. The VSDX reader parses page and master parts ahead of its turn for them and drops their trees on the threads (`crates/vsdx/src/ahead.rs`). The `.odg` and `.diacraft` readers inflate pictures on threads, held to their media budgets.
+- **What runs apart.** The entries of the package are inflated on threads (`Archive::inflate_many` and `inflate_each`). Each thread reads an entry no further than the size its row states, so the bytes, the counts of work and the first error are those of one at a time. The VSDX reader parses page and master parts ahead of its turn for them and drops their trees on the threads (`crates/vsdx/src/ahead.rs`). A page or master part of 8 MiB or more has no tree to make ahead: the read takes it shape by shape and holds one shape's tree at a time (`crates/vsdx/src/read/content_stream.rs`). The `.odg` and `.diacraft` readers inflate pictures on threads, held to their media budgets.
 - **What does not.** **The model is built on one thread, in the order of the file.** The reader charges its budgets as it builds, and the table of what is shared charges a unit by what was read before it. A build in another order would make another model of the same memory. So an open gains the share of the read that is not the build: about 1.6 times for a `.vsdx` of many pages, 1.9 times with large pictures.
 - **Memory.** A thread holds no more than the budget the single-threaded read is held to. The memory a tree parsed ahead will hold is **set aside from the budget** before the part is asked for (`SheetReader::set_aside`), at the dearest the parse can make it. What is set aside goes back to the budget only when the memory is gone: when the tree is charged by its real size, or dropped.
 - **Address space.** A read holds its threads to the few that keep up with the one that builds, three ahead on the trees and eight inflating. It also holds them to an eighth of the address space left beside the read's own memory, at 192 MiB a thread (`diacraft_container::spare::threads_beside`). Under `ulimit -v 3000000` the largest drawing the budget admits is read on one thread.
@@ -158,9 +221,17 @@ A file opens on the machine's cores, and **an open is the same document, report 
 
 ## Built-in stencils
 
-A shipped program holds the tables of the basic set alone: Basic Shapes, Basic Flowchart Shapes and the hidden line ends. Every other built-in stencil is a `.diacraft-stencil` file that `cargo xtask stencils` writes, read when a master is asked for.
+A shipped program holds the tables of the basic set alone: Basic Shapes, Basic Flowchart and the hidden line ends. Every other built-in stencil is a `.diacraft-stencil` file that `cargo xtask stencils` writes, read when a master is asked for.
 
 **The stencil index.** `crates/engine/stencil-index/` holds a text file for each built-in stencil and `_catalogue.tsv`, the order of the stencils. A stencil's file gives its title, folders, Quick Shapes and members, and the name, size and digest of its stencil file. It also gives the part of the file each master reads, and a line for each master. That line holds the master's names, aliases and search words, identities, sizes in both units, listing text, connection points and the Shape Data a drop adds. For the stencil hooks it adds the effect of each menu row, the dialog a drop asks for and the text a drop writes. `crates/engine/build.rs` checks the files with the engine's own reader (`crates/engine/src/stencil/catalogue/index/format.rs`) and deflates them into the program. `find_master` and the other lookups answer from them, without reading a stencil's file.
+
+**The browser's half of the index.** The web module holds the first line of each stencil (its id, title, folder, what is open and its Quick Shapes), the whole files of the basic set, and a mark of the index's text. The page fetches the whole index as the file `stencil-masters`, the text `build.rs` deflates for the other programs, and hands it to `store::rows::provide`, which takes it once and refuses a text with another mark (`crates/engine/src/stencil/catalogue/index/held.rs`).
+
+- **Two sets of tables.** `index::records()` answers the first lines until the whole has come. A table made of the records is an `index::Made`: made anew then, while the old one stays, so a `&'static MasterSpec` from before is good for good.
+- **What needs a row that is not here** answers `not_loaded` with `stencil-masters` as the stencil, and changes nothing. A lookup that finds no master notes it (`rows::missed`), and `Session` turns the command's answer into `not_loaded`. So code that looks for a master needs no check of its own.
+- **What is read from outside the program** calls `rows::needed()` first: a file, a recovery copy, pasted shapes, a diagram. A master is known by its identity, and without its row a built-in shape would be saved as a foreign one.
+- **Listings and searches** answer what there is, with `not_loaded: true`.
+- Every other program holds the whole index, and `rows::are_here()` is always true there. A test is the browser's program after `test_support::first_rows::come_alone()`.
 
 **The store** (`crates/engine/src/stencil/store.rs`). Code that puts a built-in master into a drawing calls `stencil::ensure_master` or `ensure_master_in`, which read it from the store, never a builder of the tables.
 
@@ -169,11 +240,13 @@ A shipped program holds the tables of the basic set alone: Basic Shapes, Basic F
 - **Providers.** `Provider::Tables` serves the basic set everywhere, and every stencil in a build with `stencil-tables`. `Provider::Files` reads the stencil files of a folder, and `Provider::Fetched` is fed by the browser's page. `Provider::Missing` has no way to load a file and is never the default.
 - **The folder.** A shipped program uses `Files` with the first folder of `store::candidates` that exists: `DIACRAFT_STENCILS_DIR`, then `stencils/` beside the program, then the package layouts. A build with `stencil-tables` uses it only when `DIACRAFT_STENCILS_DIR` is set. A failure is the error `stencil_unavailable`, in words.
 - **The browser.** A master of a stencil whose file has not come answers `not_loaded` and changes nothing, and the store notes the request. Each frame the window asks `store::take_wanted()` and has its `StencilHost` fetch each file, at most four at once. The page's host is `apps/diacraft-web/src/stencils.rs`. `store::supply` takes the bytes after checking their size and SHA-256 against the index, and the window runs the command again.
-- **Reading.** A stencil file is kept as its bytes, and a master's part is read when it is asked for (`diacraft_native::LazyPackage`). A test that counts the reading counts parts (`masters_inflated`), not files.
+- **Reading.** A stencil file is kept as its bytes, and a master's part is read when it is asked for: `diacraft_native::LazyPackage` for a `.diacraft-stencil`, `diacraft_vsdx::LazyStencil` for a `.vssx` or `.vssm`, and `stencil::LazyFile` over the two. A test that counts the reading counts parts (`masters_inflated`), not files.
 
 A test chooses a provider for the work of one thread with `store::with_provider`, and makes the files it needs with `stencil::files::build`.
 
 **The stencil hooks** (`crates/engine/src/stencil/hooks`). Behaviour that a shape of a drawing needs of its master goes here, never into a family's table or builder, which a shipped program does not hold. A menu effect that is code is a `Handler` or a `Maker` with a `key` of its own, listed in `crates/engine/src/stencil/hooks/declared.rs`; the family's table names the constant, the index writes the key, and the registry finds the code by it. A drag law, an after-drop step or a drop rule is a module of `hooks`, keyed by the master's id. Data it needs that the index does not hold stands in the module, with a test that holds it to the family's table, master by master.
+
+**A master that takes another identity.** A built-in master whose cells change writes another `BaseID`, and saved drawings keep the one they have. Code that asks what a shape on a page is calls `known_master` or `builtin_of_master` (`crates/engine/src/stencil/master_spec.rs`), which know both. A drop, a paste and the stencils a drawing opens go by the identity the master writes. `crates/engine/src/stencil/former_identities.tsv` holds the identities of 0.2.8 and 0.3.0 that no master writes. The test `every_identity_of_0_2_8_and_0_3_0_is_written_now_or_stands_in_the_table` fails when a change leaves one out, and prints the line to add.
 
 ## Icons
 
@@ -185,6 +258,35 @@ A test chooses a provider for the work of one thread with `store::with_provider`
 - **Budgets.** An outline icon has at most 16 KiB, 512 XML nodes, 64 runs and 1,024 rows. A filled icon has at most 64 KiB, 2,048 nodes, 16 levels, 64 painted parts, 4,096 path elements and 4 labels, and for each paint 64 outlines and 400 rows.
 
 The same inputs give the same bytes, and `--check` fails when a committed output is out of date. [`development.md`](development.md), "Files a command writes", says how to add an icon.
+
+**DiaCraft's own drawings.** `assets/stencil-art/<stencil>/<master id>.svg` holds the picture of a master that DiaCraft drew itself. The file's `viewBox` is the master's box. The same command writes them to `crates/engine/src/stencil/icon_data/drawings.rs`, and `crates/engine/src/stencil/art.rs` puts each in the place of the picture its family builds. Everything else of the master stays: size, points, data, menu, handles, locks and words.
+
+- **Classes.** The class of a path says what paints it. `outline` takes the shape's fill and line, `line` the shape's line, `solid` the line's colour as its fill, and `colour` keeps the colours it names. Text in a file is left out: the words are the master's.
+- **Layers.** A shape has one fill and one line, and fills all its paths together by the even-odd rule. So the importer sorts the paths into layers of one look, in which no two fills overlap. A drawing of one layer that the shape's own cells paint is the shape's geometry. Any other goes on members, one over the box for each layer. The shape itself then draws only its words, which lie over the picture.
+- **A detail on its body.** An area that lies whole on an area of the same fill shows nothing of its own. The importer leaves its fill out, so that the detail stays one shape with the body.
+- **Following the shape.** A member reads the shape's fill, line and weight, so a format or a theme reaches the whole drawing. The first stroke of a file is the shape's own line, and the others are shares of it. A member with a colour of its own keeps it (`LockFromGroupFormat`).
+- **Where a drawing goes.** `data-goes` on the `svg` element names the member that takes the drawing, or `family` for a master whose figure follows handles or data. Its family then draws the same form from its formulas. `data-line="drawn"` gives the shape the drawing's line weight, and a number there names the width in the file that is the shape's own line.
+- **A picture past its box.** Some boxes are a narrow strip of the picture: the bar of a coat rack, the closed leaf of a gate. `data-square` names the side of the box that the square drawing is as long as, and the point of the file that stands on the middle of the box. The box keeps its size, and the picture keeps its form when the strip is made thicker.
+- **One piece.** A shape that only its drawing makes a group is chosen as a whole (`SelectMode` 0), so no second click pulls a part out of the picture.
+- **Points.** A lead or a face of a symbol ends at the connection point that a wire is glued to. Connection points do not move for a drawing.
+- **Checks.** Tests hold every file to one master, every path to its place and paint, and the form a family draws to its file.
+
+## Recovery copies
+
+The desktop window keeps its recovery store in a folder of the state folder (`crates/ui-egui/src/files/recovery/`). It has one folder, a slot, for each drawing and for each stencil open for editing. A slot holds `drawing.diacraft`, `drawing.json` and a lock that the window writing it holds. `recovery.lock` in the root guards every list, write and removal. A slot holds at most 64 MiB, and the store 32 slots and 160 MiB together.
+
+- **What a copy says.** `drawing.json` names its kind, `drawing` or `stencil`. A copy of a kind this build does not know is listed, and Open refuses it in words.
+- **`retired`** marks a copy that is to go. The next list takes it away and offers it never.
+- **`closed`** marks the last version of a drawing that was closed without saving, with the time as text. A stencil has none. The list shows it under Closed without saving. It goes after seven days or past the tenth newest, looked at once at each start and when one is added. Making room takes it before a copy of a crash. A build that does not know the mark offers it as a copy of a crash. A mark that cannot be read counts as the time in the slot's name.
+- **Writing.** A version is taken before the drawing goes and written by a thread of its own. At the end of the program the marks are written first and the versions follow, within five seconds in all.
+
+A page of the browser has no folder, no lock and no thread. It gives the window a `RecoveryStore` (`crates/ui-egui/src/host/recovery_host.rs`), whose calls return at once and answer on channels, and `crates/ui-egui/src/files/recovery/page_store.rs` works with it. Both ways share the list, the card, the questions and what a copy says.
+
+- **What the store decides:** where the bytes are, which copies another page holds, the limits and how old a copy may get. **What the window decides:** what is in a copy, when one is written and when it goes.
+- **When a copy is made** (`crates/ui-egui/src/files/recovery/pace.rs`). The bytes are made on the page's one thread, so a copy waits for a pause in the work, and making copies takes a hundredth of the time at most. A page that is hidden or left writes at once.
+- **When it goes.** The engine calls a drawing clean once its file is made in the page's memory. The copy stays until the browser has taken the file. Don't Save, Discard and another drawing in its place take it away. A page that is left through the browser's own question keeps it, as one that dies does.
+- **A store with no room** gives up its oldest copy that no page holds, once for each write, before the person is told.
+- **The browser's store** is `PageRecovery` (`apps/diacraft-web/src/recovery_store.rs`). Each call begins a job, and each answer of the browser takes the jobs on. The database is behind `PageDatabase` and the locks and the clock behind `PageSide`, so all but its `web.rs` is tested on the desktop. [The web app](web-app.md#recovery-copies) has the limits and what two tabs see of each other.
 
 ## The person's settings
 
@@ -199,12 +301,16 @@ One store keeps everything the person sets, for the window, the command line and
 
 - **Which folder.** craft-settings' rule, first match wins: `DIACRAFT_CONFIG_DIR`, a file named `portable` next to the program (settings in `config/` beside it), then the platform's folder. The Windows `-portable.zip` ships the marker; the `.msi` and the Linux tar.gz do not, and the tar.gz's `README.txt` says how to add one.
 - **No profile.** `DIACRAFT_NO_PREFS` set to anything, or a `DIACRAFT_CONFIG_DIR` set and empty, opens the profile in memory. Nothing is read or written, and the log has no file. Every test is isolated this way or with a folder of its own.
-- **Programs.** A program changes the settings as the window does, in the same store. `Profile::update` returns the keys it changed. A word added or removed is merged into the file under a lock, so two programs adding words at once keep both. A save of `config.toml` merges what this program changed into the file as it is then, in the browser too, so two tabs keep each other's changes; an option both changed takes the saver's value. `diacraft-cli run` and `mcp` open the same file and keep the window's own keys as they are.
+- **Programs.** A program changes the settings as the window does, in the same store. `Profile::update` returns the keys it changed. A word added or removed is merged into the file under a lock, so two programs adding words at once keep both. A save of `config.toml` merges what this program changed into the file as it is then, in the browser too, so two tabs keep each other's changes; an option both changed takes the saver's value. Two saves within the same few microseconds are the exception: DiaCraft takes no lock between tabs. `diacraft-cli run` and `mcp` open the same file and keep the window's own keys as they are.
 - **Types of settings.** `diacraft_engine::prefs::Prefs` is what a type of settings implements. The window's `WindowPrefs` holds the engine's sections and its own `[interface]`, such as `connection_min_gap` and `display_language`. `WindowPrefs::sanitize` brings a field with a range into it.
 - **Hostile files.** `config.toml` is read up to 1 MiB. A file that is bigger, is not UTF-8, is not TOML or has more than 256 top-level keys is moved aside unread as `config.broken-<time>.toml`. In the browser such a text is copied to `diacraft.config.broken` before a save writes over it. Where a file cannot be moved, or a copy cannot be kept, the settings of the run are kept in memory only. Every list is capped and every entry checked. The files beside it are read only if they are regular files, by size first, and written whole through `craft-atomic`.
 - **Nothing stops the app.** A file from a later build is shown and never written over, and a folder that cannot be written opens the profile read-only. What was wrong is said once, in the status bar and the log, or on standard error.
 - **The first editing language** of a profile that has none is the system's, or the browser's on the web. A system that names no language, such as `LANG=C`, leaves the profile undecided, and the programs read `en-US` until a run under a real locale decides.
 - **The list of recent drawings** is kept apart, in `recent.toml` in the platform's folder for state (`crates/prefs/src/recent/disk.rs`). It goes beside `config.toml` in portable mode and under `DIACRAFT_CONFIG_DIR`, and nowhere under `DIACRAFT_NO_PREFS`. Only the desktop window opens it.
+- **The Mac's preference store.** macOS keeps one more store for the app, `~/Library/Preferences/app.diacraft.plist`. AppKit writes it, for example the last folder and size of the Open and Save panels. It does not follow `DIACRAFT_CONFIG_DIR`, and Apple gives no public way to stop the writing. So a window started with that variable reads the store first and, when it ends, puts back the keys that differ. `apps/diacraft/src/mac_defaults.rs` reads and writes it with `/usr/bin/defaults`. A key the run did not change is not written, and without the variable nothing is read.
+  - A run that is killed or aborts leaves what AppKit wrote.
+  - A change that the person's own DiaCraft, open at the same time, makes to the store is put back too.
+  - To protect the store by hand, run `defaults export app.diacraft FILE` before such a run and `defaults import app.diacraft FILE` after it.
 
 ## The window's graphics adapter
 
@@ -236,6 +342,28 @@ The adapter the last try chose is remembered as failed for the next. Every try a
 **When every try fails** (`apps/diacraft/src/failure.rs`), the start logs the failure, writes one line to standard error and, where nothing would show that line, shows a message box. The box says that DiaCraft could not start, the reason of each try, the log file's path and what to try. It is not shown when a terminal reads standard error, with `--control`, with `DIACRAFT_NO_ERROR_BOX` set, or where there is no screen. Every early exit goes through it, a caught panic too.
 
 **Start marks** (`apps/diacraft/src/sentinel.rs`). A start leaves a mark in `starting/` in the log's folder before the window is made, locked by its process. The mark is removed when the window is ready, after its third frame begins, or when the start ends with an error the person was told. The next start reports each mark it can lock as a start that did not finish, in the log and in the status bar, and removes it once its own window is ready. A mark another process holds is left alone. Marks are a help and never a condition: a folder that cannot be made or read means no mark.
+
+## One window for the files
+
+On Windows and Linux a start with a file gives the file to the window that runs, which opens it in a tab, and ends (`apps/diacraft/src/single_instance.rs`). On macOS the system gives the file to the program that runs, and this code is not built. Both ways end in the window's queue, `DocumentOpens`.
+
+1. The first start locks `instance.lock` in the settings folder, begins to listen, and writes where, with a fresh token of 256 bits, to `instance.json` beside it.
+2. A later start finds the lock taken and sends its file's absolute path with the token. `main` does this before it reads settings or makes a log file.
+3. A frame of the window queues the path, comes to the front, and only then is the start told `ok`. The start ends.
+4. A start that is not told so tries the lock and the window again, for 10 seconds in all, or 2 where nobody listens. Then it opens a window of its own. A path that no frame took is withdrawn, so a file opens once and is never lost.
+
+| | Linux | Windows |
+|---|---|---|
+| Listens on | A socket in `$XDG_RUNTIME_DIR/diacraft/`, a folder of mode 0700. Without that variable no start hands anything over. | A port of `127.0.0.1` that the system picks |
+| Who reaches it | The person alone | Any program on the computer, and only the token lets one through |
+| `instance.json` | Mode 0600 | The rights of the person's settings folder |
+
+- **What a request can do.** It names 1 to 64 files by absolute paths of at most 32 KiB each, as a double-click does. It names no command. A line with another key, a wrong token or a relative path is closed with no answer, and so is one that is not whole after 5 seconds. At most 16 connections are served at once.
+- **Who takes no part.** A start with `--new-window`, `--control`, `--lang` or `--reset-graphics`, or with a variable that means one of them. A start with settings apart: `DIACRAFT_CONFIG_DIR`, `DIACRAFT_NO_PREFS` or the `portable` file. A start with `DIACRAFT_I18N_DIR` or `DIACRAFT_GPU_PROBE_FAIL`. A file whose name is not valid Unicode. The log gives the reason.
+- **No file.** A start with no file opens a window of its own.
+- **Two screens.** A start on another display (`WAYLAND_DISPLAY`, `DISPLAY`) opens its own window, which the person sees.
+- **The front.** The window asks for the focus. On Wayland it uses the activation token that the desktop gave the other start. If the focus has not come after 0.7 seconds, the window's taskbar entry asks for attention.
+- **The end.** When the window begins to close for good, it closes the listener and lets the lock go, before it waits for its recovery copies. A file it took and has not opened, because a question of the close was on the screen, gets a start of its own. The graphics tries of a start share one lock. The system lets go of the lock of a program that crashed.
 
 ## The language tables
 

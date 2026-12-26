@@ -86,7 +86,7 @@ pub(crate) fn shape_shell(shape: &Shape, expected: &ShapeType) -> Option<Shape> 
 
 /// [`shape_shell`] for a shape written as one element whose members are all deleted-member markers (item 2): the shell holds the markers as its members, in
 /// their order, and is made whatever else the shape holds. A marker's picture bytes are not in it (a style holds no picture, as the shell of foreign data holds none).
-pub(crate) fn shape_shell_with(shape: &Shape, expected: &ShapeType, markers: &[crate::delmarkers::Marker]) -> Option<Shape> {
+pub(crate) fn shape_shell_with(shape: &Shape, expected: &ShapeType, markers: &[crate::members::delmarkers::Marker]) -> Option<Shape> {
     let shell = shape_shell(shape, expected);
     if markers.is_empty() {
         return shell;

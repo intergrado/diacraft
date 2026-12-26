@@ -1,5 +1,6 @@
 //! The pane's list from an answer of `data.conflicts`, and the line that says what it leaves out.
 
+use diacraft_i18n::{filled, tl};
 use serde_json::Value;
 
 use super::{Listed, count_of};
@@ -32,7 +33,11 @@ impl Answer {
             .and_then(Value::as_u64)
             .and_then(|n| usize::try_from(n).ok())
             .unwrap_or_else(|| listed.len().saturating_add(left_out));
-        let line = (left_out > 0).then(|| format!("Listed: {} of {conflict_count}. Resolve these, and the rest are listed.", listed.len()));
+        let line = (left_out > 0).then(|| {
+            let counts = [("listed", &*listed.len().to_string()), ("total", &conflict_count.to_string())];
+            // i18n: A conflict is a shape whose data was changed both in the drawing and in the file.
+            filled(tl!("Listed: {listed} of {total}. Resolve these, and the rest are listed."), &counts)
+        });
         Answer { listed, left_out, conflict_count, line }
     }
 }

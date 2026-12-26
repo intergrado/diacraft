@@ -1,0 +1,61 @@
+# DiaCraft's Help in German: the topic `define-shape-data`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the German style note of docs/translating.md
+# and by i18n/app/locales/de/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Define a shape's data fields	Datenfelder einer Form definieren
+summary	The Define Shape Data dialog adds, changes, orders and removes a shape's data fields; Ask on drop makes a field ask for its value on a drop.	Der Dialog „Formdaten definieren“ ergänzt, ändert, ordnet und entfernt Datenfelder einer Form. Auf Wunsch fragt ein Feld beim Ablegen nach seinem Wert.
+keywords	define shape data, shape data, fields, field, data, properties, label, name, type, format, list formats, value, prompt, sort key, move up, move down, developer mode, hidden, ask on drop, list, date, currency, calendar, language	formdaten definieren, formdaten, felder, feld, daten, eigenschaften, beschriftung, name, typ, format, listenformate, wert, erklärung, sortierschlüssel, nach oben, nach unten, entwicklermodus, ausgeblendet, beim ablegen fragen, liste, datum, währung, kalender, sprache
+description	Use DiaCraft's Define Shape Data dialog to add, change, order and remove the data fields of a shape, and to make a field ask for its value on a drop.	Im Dialog „Formdaten definieren“ von DiaCraft ergänzen, ändern, ordnen und entfernen Sie Datenfelder einer Form und lassen beim Ablegen nach dem Wert fragen.
+para	A shape's data is a list of fields, such as a cost, an owner or a date, each with a value. The Shape Data window shows the values and lets you type them; the Define Shape Data dialog says what fields there are. See [The Shape Data window](topic:shape-data-window).	Die Daten einer Form sind eine Liste von Feldern, etwa für Kosten, Zuständigkeit oder ein Datum, jedes mit einem Wert. Das Fenster „Formdaten“ zeigt die Werte, und dort geben Sie sie ein. Der Dialog „Formdaten definieren“ bestimmt, welche Felder es gibt. Siehe [Fenster „Formdaten“](topic:shape-data-window).
+heading	Open the dialog	Dialog öffnen
+para	Select one shape, then choose one of:	Wählen Sie eine Form aus und dann eines davon:
+item	**Define Shape Data...** in the shape's right-click menu, under **Data**.	**Formdaten definieren...** im Kontextmenü der Form unter **Daten**.
+item	**Define Shape Data...** in the Shape Data window's right-click menu, or the button at the end of its list.	**Formdaten definieren...** im Kontextmenü des Fensters „Formdaten“ oder die Schaltfläche am Ende seiner Liste.
+para	The same dialog changes the fields of a shape data set, from **Define...** in the Shape Data Sets window: see [Shape data sets](topic:shape-data-sets#change). Its title then names the set, and **OK** changes the set and the shapes that have it.	Derselbe Dialog ändert die Felder eines Formdatensatzes, über **Definieren...** im Fenster „Formdatensätze“: siehe [Formdatensätze](topic:shape-data-sets#change). Sein Titel nennt dann den Satz, und **OK** ändert den Satz und die Formen, die ihn haben.
+para	The dialog's title names the shape. Its list, **Fields**, holds every field of the shape, hidden ones too, in the order the Shape Data window lists them. A shape with no data says so: **New** adds a field.	Der Titel des Dialogs nennt die Form. Seine Liste **Felder** enthält jedes Feld der Form, auch ausgeblendete, in der Reihenfolge des Fensters „Formdaten“. Hat eine Form keine Daten, sagt der Dialog das. **Neu** fügt ein Feld hinzu.
+heading	The boxes of a field	Einstellungen eines Feldes
+para	Choose a field in the list to see its boxes at the right:	Wählen Sie ein Feld in der Liste, um rechts seine Einstellungen zu sehen:
+cell	Box	Feld
+cell	What it holds	Inhalt
+cell	Label	Beschriftung
+cell	The name the Shape Data window shows	Der Name, den das Fenster „Formdaten“ zeigt
+cell	Type	Typ
+cell	String, Number, Boolean, Fixed List, Variable List, Date, Duration or Currency	„Text“, „Zahl“, „Wahrheitswert“, „Feste Liste“, „Variable Liste“, „Datum“, „Dauer“ oder „Währung“
+cell	Language	Sprache
+cell	The value's language, by English name. Type at the top of the list to find one. A new field shows the drawing's language	Die Sprache des Werts mit ihrem englischen Namen. Geben Sie oben in der Liste etwas ein, um eine zu finden. Ein neues Feld zeigt die Sprache der Zeichnung
+cell	Format	Format
+cell	How the value is shown. Type your own, or choose **List formats** beside the box. For a list, its items, apart at semicolons	Wie der Wert angezeigt wird. Geben Sie ein eigenes Format ein oder wählen Sie neben dem Feld **Listenformate**. Bei einer Liste stehen hier ihre Einträge, durch Semikolons getrennt
+cell	Calendar	Kalender
+cell	For a date: Gregorian, or the calendar the file gave the field	Bei einem Datum: gregorianisch oder der Kalender, den die Datei dem Feld gegeben hat
+cell	Value	Wert
+cell	The field's value	Der Wert des Feldes
+cell	Prompt	Erklärung
+cell	The tip the Shape Data window shows for the field	Der Tooltip, den das Fenster „Formdaten“ für das Feld zeigt
+cell	Hidden	Ausgeblendet
+cell	Leaves the field out of the Shape Data window	Lässt das Feld im Fenster „Formdaten“ weg
+cell	Ask on drop	Beim Ablegen fragen
+cell	Asks for the value when the shape is dropped, as described below	Fragt nach dem Wert, wenn die Form abgelegt wird, wie unten beschrieben
+para	A box that does not apply to the type is grayed. **Language** applies to String, Fixed List, Variable List and Date, and **Calendar** to Date. A new field keeps the language it shows, whatever its type, and only a new Date field gets a calendar. **List formats** applies to every type but Boolean, Fixed List and Variable List.	Was für den Typ nicht gilt, ist ausgegraut. **Sprache** gilt für „Text“, „Feste Liste“, „Variable Liste“ und „Datum“, **Kalender** für „Datum“. Ein neues Feld behält die angezeigte Sprache, egal welchen Typ es hat, und nur ein neues Datumsfeld bekommt einen Kalender. **Listenformate** gilt für jeden Typ außer „Wahrheitswert“, „Feste Liste“ und „Variable Liste“.
+para	**List formats** shows each format as an example, and the one you choose goes into the **Format** box. It lists:	**Listenformate** zeigt jedes Format an einem Beispiel, und das gewählte kommt in das Feld **Format**. Zur Wahl stehen:
+item	a string as typed, in capitals or in lower case;	ein Text wie eingegeben, in Großbuchstaben oder in Kleinbuchstaben;
+item	a number with an example in the drawing's unit, such as Floating pt (2.75);	eine Zahl mit einem Beispiel in der Einheit der Zeichnung, etwa „Dezimalzahl (2.75)“;
+item	a date such as 1993-10-03;	ein Datum wie 1993-10-03;
+item	a duration in weeks, days, hours, minutes or seconds. A duration in hours shows 36 hours as 36 eh., and one in hours and minutes shows 83 minutes as 1:23.	eine Dauer in Wochen, Tagen, Stunden, Minuten oder Sekunden. Eine Dauer in Stunden zeigt 36 Stunden als „36 eh.“, eine in Stunden und Minuten zeigt 83 Minuten als „1:23“.
+para	A type the file holds that DiaCraft does not know shows as **Unknown** with its number, and is kept unless you choose another.	Ein Typ in der Datei, den DiaCraft nicht kennt, erscheint als **Unbekannt** mit seiner Nummer und bleibt erhalten, solange Sie keinen anderen wählen.
+heading	Add and remove fields	Felder hinzufügen und entfernen
+para	**New** adds a field at the end of the list. **Delete** takes the chosen field away.	**Neu** fügt am Ende der Liste ein Feld hinzu. **Löschen** entfernt das gewählte Feld.
+para	**OK** makes all your changes as one step that [Undo](cmd:edit.undo) takes back. A box you did not change is left as the file wrote it. When a value is refused, such as text in a number field, the dialog says so in words and stays open. **Cancel** or [Esc](key:Escape) changes nothing.	**OK** führt alle Ihre Änderungen in einem Schritt aus, den [Rückgängig](cmd:edit.undo) zurücknimmt. Was Sie nicht geändert haben, bleibt, wie es in der Datei steht. Wird ein Wert abgelehnt, etwa ein Text in einem Zahlenfeld, nennt der Dialog den Grund und bleibt offen. **Abbrechen** oder [Esc](key:Escape) ändert nichts.
+heading	Names and the order of fields	Namen und Reihenfolge der Felder
+para	Tick **Run in developer mode** to see these. It is in File, Options, Advanced: see [Set DiaCraft's options](topic:options#advanced).	Um diese Einstellungen zu sehen, aktivieren Sie **Im Entwicklermodus ausführen**. Das Kästchen steht unter „Datei“, „Optionen“, „Erweitert“: siehe [Optionen von DiaCraft festlegen](topic:options#advanced).
+cell	Box or button	Feld oder Schaltfläche
+cell	What it holds or does	Inhalt oder Wirkung
+cell	Name	Name
+cell	The name formulas use, after `Prop.`. Type it for a new field, or leave it empty to make one from the label	Der Name, den Formeln nach `Prop.` verwenden. Geben Sie ihn für ein neues Feld ein oder lassen Sie das Feld leer, damit er aus der Beschriftung entsteht
+cell	Sort key	Sortierschlüssel
+cell	The order of the fields: a field with a key comes first, in the order of the keys	Die Reihenfolge der Felder: Felder mit Schlüssel stehen zuerst, in der Reihenfolge der Schlüssel
+cell	Move Up, Move Down	Nach oben verschieben, Nach unten verschieben
+cell	Move the chosen field. DiaCraft then writes every field's sort key as its place in the list, 0001, 0002 and so on	Verschieben das gewählte Feld. DiaCraft schreibt dann als Sortierschlüssel jedes Feldes seinen Platz in der Liste: 0001, 0002 und so weiter
+para	The list then shows each field's label, name and sort key. An existing field's name cannot change. With developer mode off, DiaCraft makes a new field's name from its label.	Die Liste zeigt dann Beschriftung, Namen und Sortierschlüssel jedes Feldes. Der Name eines vorhandenen Feldes lässt sich nicht ändern. Ist der Entwicklermodus aus, bildet DiaCraft den Namen eines neuen Feldes aus der Beschriftung.
+heading	Ask on drop	Beim Ablegen fragen
+para	Drop a shape from the Shapes window that has fields with **Ask on drop** ticked. A small **Shape Data** card asks for the values of those fields, each with an editor of its type.	Ziehen Sie aus dem Fenster „Formen“ eine Form auf die Seite, bei deren Feldern **Beim Ablegen fragen** aktiviert ist. Ein kleiner Dialog **Formdaten** fragt nach den Werten dieser Felder, jeweils mit einer Eingabe passend zum Typ.
+para	**OK** sets the values you typed, as a step of its own after the drop. **Cancel** leaves the shape as it was dropped. A shape you paste or duplicate does not ask.	**OK** setzt die eingegebenen Werte, als eigener Schritt nach dem Ablegen. **Abbrechen** lässt die Form, wie sie abgelegt wurde. Eine eingefügte oder duplizierte Form fragt nicht.

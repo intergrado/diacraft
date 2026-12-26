@@ -24,8 +24,12 @@ impl DiacraftApp {
         if self.close_name_card_of_the_drawing() {
             self.tell_that_the_drawing_changed();
         }
-        // The card of a web page writes the drawing.
+        // The cards of a web page, of a process model and of a PDF write the drawing.
         self.close_web_page_card();
+        self.close_bpmn_card();
+        self.close_picture_card();
+        self.close_publish_card();
+        self.close_process_document_card();
         // The Insert dialogs name a shape or a page, and so does the picture a position was asked for.
         self.ui.insert.links = None;
         self.ui.insert.field = None;
@@ -33,13 +37,18 @@ impl DiacraftApp {
         self.ui.insert.want_dialog = false;
         self.ui.insert.want_link_file = false;
         self.ui.insert.org_target = None;
+        if self.ui.org_jobs.forget_the_drawing() {
+            self.tell_that_the_drawing_changed();
+        }
         // These name a shape, a page or a layer too, and so do the boxes of a comment.
         self.close_protection();
         self.close_ruler_grid();
         self.close_schedule_dialog();
+        self.ui.off_page_dialog = None;
         self.close_select_by_type();
         self.close_callout_fields();
         self.ui.org_arrange = None;
+        self.ui.break_master = None;
         self.ui.doc_properties = None;
         self.forget_comments();
         self.forget_dialogs_of_pages_and_shapes();
@@ -56,6 +65,11 @@ impl DiacraftApp {
         self.ui.link_data = Default::default();
         self.ui.refresh = Default::default();
         self.close_add_data_set();
+        self.close_process_card();
+        self.close_resources_card();
+        self.close_documentation_card();
+        self.close_scenario_card();
+        self.ui.scenario_deletion = None;
         self.close_delete_data_set();
         self.close_rename_data_graphic();
         self.close_delete_data_graphic();
@@ -63,6 +77,7 @@ impl DiacraftApp {
         self.ui.proof.language_dialog = None;
         self.ui.reports_dialog = None;
         self.forget_compare();
+        self.forget_simulation();
         self.ui.data.forget_dialogs();
         self.ui.offset_dialog = None;
         self.ui.fit_dialog = None;

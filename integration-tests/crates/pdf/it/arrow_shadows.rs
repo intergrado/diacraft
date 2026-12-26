@@ -71,3 +71,43 @@ fn a_blurred_shadows_soft_mask_holds_the_mark_and_stops_at_its_tip() {
     assert!(covered(&headed, 3.06, 1.7) < 40, "no shadow past the tip: {}", covered(&headed, 3.06, 1.7));
     assert!(covered(&bare, 3.06, 1.7) > 180, "a line with no mark casts its cap there: {}", covered(&bare, 3.06, 1.7));
 }
+
+#[test]
+fn a_see_through_shadow_of_a_box_with_a_line_or_of_an_arrow_is_one_path() {
+    // Two paths in a see-through colour are darker where they overlap. One path is one shade, at 40 percent.
+    let boxed = rect(1, 1.0, 2.0, 1.5, 1.0)
+        .cell("FillForegnd", "#FF0000")
+        .cell("LineWeight", "0.1")
+        .cell("LineCap", "1")
+        .cell("ShdwPattern", "1")
+        .cell("ShapeShdwType", "1")
+        .cell("ShapeShdwOffsetX", "0")
+        .cell("ShapeShdwOffsetY", "-0.8")
+        .cell("ShdwForegnd", "#808080");
+    let y = 288.0 - 1.7 * 72.0;
+    for (what, shape, (x0, y0, x1, y1)) in [
+        ("a box", boxed, (0.95 * 72.0, 288.0 - 2.25 * 72.0, 2.55 * 72.0, 288.0 - 1.15 * 72.0)),
+        ("an arrow", connector(4), (0.4 * 72.0, y - 32.4, 216.0, y + 32.4)),
+    ] {
+        let (_, seen) = export(&one_page(vec![shape.cell("ShdwForegndTrans", "0.6")]), &plain());
+        let shadow = seen.with_colour([128, 128, 128]);
+        assert_eq!(shadow.len(), 1, "{what}: {shadow:?}");
+        assert!(!shadow[0].stroked && !shadow[0].even_odd, "{what}: {:?}", shadow[0]);
+        assert!(shadow[0].rgba.is_some_and(|c| c[3].abs_diff(102) <= 1), "{what}: {:?}", shadow[0].rgba);
+        let b = shadow[0].bbox;
+        assert!([(b.x0, x0), (b.y0, y0), (b.x1, x1), (b.y1, y1)].iter().all(|(a, b)| (a - b).abs() < 0.4), "{what}: {b:?}");
+    }
+}
+
+#[test]
+fn the_shadow_of_a_dashed_line_is_dashed_as_the_line_is_and_half_as_wide_at_half_the_size() {
+    for (scale, part) in [("1", 1.0), ("0.5", 0.5)] {
+        let (_, seen) = export(&one_page(vec![connector(0).cell("LinePattern", "2").cell("ShapeShdwScaleFactor", scale)]), &plain());
+        let (shadow, line) = (seen.with_colour([128, 128, 128]), seen.with_colour([0, 0, 0]));
+        assert_eq!((shadow.len(), line.len()), (1, 1), "{shadow:?} {line:?}");
+        let (shadow, line) = (shadow[0], line[0]);
+        assert!(!line.dashes.is_empty() && line.dashes.len() == shadow.dashes.len(), "{:?} and {:?}", line.dashes, shadow.dashes);
+        assert!((shadow.width - line.width * part).abs() < 0.01, "{} and {}", shadow.width, line.width);
+        assert!(line.dashes.iter().zip(&shadow.dashes).all(|(a, b)| (a * part - b).abs() < 0.01), "{:?} and {:?}", line.dashes, shadow.dashes);
+    }
+}

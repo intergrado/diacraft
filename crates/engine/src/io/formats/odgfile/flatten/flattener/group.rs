@@ -1,9 +1,12 @@
 //! The phases of flattening a group: its frame, its sheet, its members and its copy.
 
-use super::super::{Flattened, Lost, OBJECT_NOT_IN_FILE, PageBasis, Work, constants, constants_with, is_object, note_lost};
+mod members_of_master;
+
+use super::super::{Flattened, Lost, PageBasis, Work, check_object, constants, constants_with, note_lost};
 use super::shape::{is_zero, put};
 use super::{End, Entry, FRAME, FRAME_IF_SET, Flattener, holds_own_formula};
 use diacraft_doc::{MAX_SHAPE_DEPTH, Owner, Passthrough, Shape, ShapeList, ShapeRef, Sheet, SheetRef, owner_places_after};
+use members_of_master::Slot;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -31,7 +34,7 @@ impl Flattener<'_, '_, '_> {
         Ok(copy)
     }
 
-    pub(super) fn was_flattened(&self, id: u32) -> bool {
+    pub(in super::super) fn was_flattened(&self, id: u32) -> bool {
         self.members.is_some_and(|m| m.before.was_flattened(self.page, id))
     }
 
@@ -48,7 +51,7 @@ impl Flattener<'_, '_, '_> {
     }
 
     /// A shape of the file at `at`, left as it is but for the colours a person chose ([`constants`](super::super::constants)), with the members the save flattens (new ones, and those an earlier save flattened)
-    /// flattened in their places: the copy when anything changed, and what the flattened members lost.
+    /// flattened in their places: the copy when anything changed, and what the flattened members lost that no save has said of them.
     fn held_at(&self, shape: &Arc<Shape>, at: &ShapeRef, work: &mut Work) -> Result<(Option<Arc<Shape>>, Lost), String> {
         if at.path.len() > MAX_SHAPE_DEPTH {
             return Err("shapes are nested deeper than the model allows".to_owned());
@@ -57,13 +60,13 @@ impl Flattener<'_, '_, '_> {
         let mut lost: Lost = 0;
         let copy = constants_with(shape, self.page_held, at.path.len(), work, &mut |place, member, work| {
             let member_at = at.child(u32::try_from(place).map_err(|_| "a group has too many members".to_owned())?);
-            if self.page_held.as_it_is(member) && !self.was_flattened(member.id) {
+            if self.stays_in_its_element(member, &member_at) {
                 let (copy, theirs) = self.held_at(member, &member_at, work)?;
                 lost |= theirs;
                 return Ok(copy);
             }
-            if !self.page_held.holds(member) && is_object(member, work)? {
-                return Err(OBJECT_NOT_IN_FILE.to_owned());
+            if !self.page_held.holds(member) {
+                check_object(member, self.page, work)?;
             }
             let price = work.price(member);
             work.charge(price, price)?;
@@ -71,7 +74,7 @@ impl Flattener<'_, '_, '_> {
             let made = work.price(&entry.flat);
             work.charge(0, made.saturating_sub(price))?;
             self.note(member.id, entry.lost);
-            lost |= entry.lost;
+            lost |= entry.lost & !self.members.map_or(0, |m| m.before.said(self.page, member.id));
             Ok(Some(entry.flat))
         })?;
         // (The members of a group each come here themselves.)
@@ -117,7 +120,7 @@ impl Flattener<'_, '_, '_> {
         if formulas {
             // The group's own formulas of its frame, then the ones its master gives it, naming the shapes of the instance (as a member's, below).
             Self::own_formulas(shape, true, [End::Own; 2], false, sheet, work)?;
-            self.inherited_frame_formulas(own, [End::Glued; 2], sheet, work)?;
+            self.inherited_frame_formulas(own, ([End::Glued; 2], false), sheet, work)?;
         }
         Ok(())
     }
@@ -137,18 +140,28 @@ impl Flattener<'_, '_, '_> {
         let owner_nodes = owner_places_after(&shape.passthrough, &shape.sheet, sheet);
         let (mut members, mut lost): (Vec<Arc<Shape>>, Lost) = (Vec::new(), 0);
         members.try_reserve_exact(shape.children.len()).map_err(|_| "there is not enough memory to save the new shapes".to_owned())?;
-        for (place, member) in shape.children.iter().enumerate() {
+        for slot in self.members_shown(shape, at, work)? {
             work.tick(1)?;
+            let place = match slot {
+                Slot::Own(place) => place,
+                Slot::OfMaster(of) => {
+                    let entry = self.member_of_master(&of, work)?;
+                    lost |= entry.lost;
+                    members.push(entry.flat);
+                    continue;
+                }
+            };
+            let Some(member) = shape.children.get(place) else { continue };
             if member.del {
                 members.push(Arc::clone(member));
                 continue;
             }
             let member_at = at.child(u32::try_from(place).map_err(|_| "a group has too many members".to_owned())?);
             // A member the file does not hold is as new as a shape of the page's top level that it does not hold: an object among them (a copy of a group that holds one)
-            // is refused as one is there, under the same `Work`. A member the file holds is a shape of the file put into the group, whose element the writer
+            // is refused as one is there, under the same `Work`, and one that an undo brought back with its group is written. A member the file holds is a shape of the file put into the group, whose element the writer
             // moves into it: it is left as it is, like a shape of the file at the top of the page, unless an earlier save flattened it.
-            if !self.page_held.holds(member) && is_object(member, work)? {
-                return Err(OBJECT_NOT_IN_FILE.to_owned());
+            if !self.page_held.holds(member) {
+                check_object(member, self.page, work)?;
             }
             // **With no file (`Basis::Model`), a member that holds what a file gave it is left as it is** but for the colours a person chose, as a
             // shape of the page's top level that holds it is: a group that holds no data of a file's of its own (a `draw:g` with no attribute) is new
@@ -160,7 +173,7 @@ impl Flattener<'_, '_, '_> {
                 let looked = if self.gives_looks() { self.with_the_look(&kept, &member_at, work)? } else { None };
                 let kept = looked.unwrap_or(kept);
                 Entry { flat: kept, lost: 0, style: None }
-            } else if self.page_held.holds(member) && !self.was_flattened(member.id) {
+            } else if self.stays_in_its_element(member, &member_at) {
                 let (copy, lost) = self.held_at(member, &member_at, work)?;
                 Entry { flat: copy.unwrap_or_else(|| Arc::clone(member)), lost, style: None }
             } else {

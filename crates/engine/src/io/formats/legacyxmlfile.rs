@@ -8,7 +8,7 @@ pub(crate) mod words;
 
 use std::path::Path;
 
-use diacraft_calc::{Budget, Scope, commit_in};
+use diacraft_calc::Budget;
 use diacraft_doc::Document;
 use diacraft_vdx::{Error, Limits};
 
@@ -16,10 +16,15 @@ use crate::drawiofile::room::Room;
 use crate::error::{OpenProblem, Result, cannot_open};
 use crate::import::Imported;
 use crate::memory::Reservation;
-use crate::{HeldMemory, Session, shown};
+use crate::text::with_value;
+use crate::{HeldMemory, Session, said, shown};
+
+/// The sentences of a refusal with the reader's own words in their place, which a window says in its language and the words after them.
+const CANNOT_READ: &str = said!("this legacy XML drawing cannot be read: {why}");
+const TOO_BIG: &str = said!("this file is too big to open safely: {why}");
 
 /// What the refusal of a damaged file starts with. The words after it say what is wrong and where: the line and the column.
-pub const DAMAGED: &str = "this legacy XML drawing cannot be read: ";
+pub const DAMAGED: &str = CANNOT_READ.split_at(CANNOT_READ.len() - "{why}".len()).0;
 
 /// What the refusal of a file that holds no XML says, when the file is named as one of the three types and no reader took it.
 pub const NO_XML: &str = "this is not a legacy XML drawing: the file holds no XML";
@@ -125,11 +130,15 @@ fn read(bytes: impl AsRef<[u8]>, name: &Path, memory: u64) -> std::result::Resul
 /// past them keeps the values of the file.
 fn work_out(doc: &mut Document, memory: u64) -> std::result::Result<(), Error> {
     let room = Room::new(doc, memory).ok_or(Error::NoRoom)?;
+    // As the finish of a draw.io diagram does: a drawing that would not be worked out beside the model, some shapes of a page at a time, is refused before any page is.
+    if !room.finish_fits(doc, room.at_once()) {
+        return Err(Error::NoRoom);
+    }
     let pages: Vec<u32> = doc.pages.iter().map(|page| page.id).collect();
     let mut steps = Budget::DEFAULT_STEPS;
     for page in pages {
         let budget = Budget { steps, bytes: Budget::DEFAULT_BYTES };
-        let done = room.enter(|| commit_in(doc, &budget, crate::measure::eval_options(), Scope::Page(page)));
+        let done = room.enter(|| crate::drawiofile::room::work_out(doc, page, &budget));
         steps = steps.saturating_sub(done.stats.steps);
         if done.budget_exhausted || done.memory_exhausted {
             break;
@@ -153,8 +162,8 @@ fn refused(error: &Error, held: &HeldMemory, reads: u64) -> String {
     let words = error.to_string();
     match problem(error, held) {
         OpenProblem::OutOfMemory => crate::nativefile::open::memory_beside("too_much_memory", &words, held, reads),
-        OpenProblem::TooBig => shown(&format!("this file is too big to open safely: {words}"), 400),
-        OpenProblem::Damaged => shown(&format!("{DAMAGED}{words}"), 400),
+        OpenProblem::TooBig => with_value(TOO_BIG, "{why}", &words, 400),
+        OpenProblem::Damaged => with_value(CANNOT_READ, "{why}", &words, 400),
         _ => shown(&words, 400),
     }
 }

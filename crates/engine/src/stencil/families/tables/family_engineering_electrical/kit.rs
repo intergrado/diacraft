@@ -29,6 +29,8 @@ pub(in crate::stencil) struct Drawn {
     pub words: Vec<Member>,
     /// Connection points whose places are formulas (a configurable pin): the point and its x and y.
     pub points: Vec<(usize, E, E)>,
+    /// The master's own drawing goes under the figure: the places in its file of the paths that a formula hides.
+    pub drawing: Option<Vec<(usize, String)>>,
 }
 
 /// The canvas a builder draws on.
@@ -45,6 +47,7 @@ pub(in crate::stencil) struct Cv {
     solids: Vec<Path>,
     words: Vec<Member>,
     points: Vec<(usize, E, E)>,
+    drawing: Option<Vec<(usize, String)>>,
 }
 
 /// A place in millimetres from the bottom-left corner of the box (along and across a one-dimensional master's line, from its begin).
@@ -53,7 +56,7 @@ pub(in crate::stencil) type P = (f64, f64);
 impl Cv {
     pub(in crate::stencil) fn new(ee: &'static Ee, (w, h): (f64, f64)) -> Cv {
         let of_run = crate::stencil::link_frame::drawn(ee.facts.id) && w != 0.0 && h != 0.0;
-        Cv { ee, w, h, of_run, strokes: Vec::new(), hidden: Vec::new(), solids: Vec::new(), words: Vec::new(), points: Vec::new() }
+        Cv { ee, w, h, of_run, strokes: Vec::new(), hidden: Vec::new(), solids: Vec::new(), words: Vec::new(), points: Vec::new(), drawing: None }
     }
 
     /// A fixed length of `mm` millimetres, which follows the drop scale (in a member of a group, the group's).
@@ -230,6 +233,22 @@ impl Cv {
         let steps: Vec<Step> = rest.iter().map(|(x, y)| Step::L(*x, *y)).collect();
         let segs = self.segs_of(*first, &steps, true);
         self.solids.push(Path { segs, fill: true, stroke: true, hidden: Some(formula.to_owned()) });
+    }
+
+    /// Lays the master's drawing under the figure, the paths at the places of `hidden` hidden while their formulas say (`drawn.rs`).
+    pub(in crate::stencil) fn drawing(&mut self, hidden: Vec<(usize, String)>) {
+        self.drawing = Some(hidden);
+    }
+
+    /// A solid mark whose outline runs through lines and arcs from `start`, shown only while `formula` is false.
+    pub(in crate::stencil) fn solid_run_when(&mut self, formula: &str, start: P, steps: &[Step]) {
+        let segs = self.segs_of(start, steps, true);
+        self.solids.push(Path { segs, fill: true, stroke: true, hidden: Some(formula.to_owned()) });
+    }
+
+    /// Lines and arcs whose places are formulas of the box, among the strokes.
+    pub(in crate::stencil) fn run_e(&mut self, segs: Vec<Seg>) {
+        self.strokes.extend(segs);
     }
 
     /// A solid dot about `(cx, cy)` of radius `r`.
@@ -421,7 +440,7 @@ impl Cv {
         if paths.is_empty() {
             paths.push(unpainted_box());
         }
-        Drawn { paths, words: self.words, points: self.points }
+        Drawn { paths, words: self.words, points: self.points, drawing: self.drawing }
     }
 }
 

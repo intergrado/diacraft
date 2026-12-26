@@ -2,15 +2,18 @@
 
 mod layer_changes;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use diacraft_doc::{Document, Page};
 
 use super::args::ComparePage;
+use super::masters_changed::{self, ChangedMasters};
+use super::shadow_defaults::ShadowDefaults;
 use super::{Diff, Fills, PageDiff, WORDS_FLAT_GROUP_ID, compare_page, page_edit, page_fields_carried, read_layers};
 use crate::index::{PageShapes, PageSource, ShapeIndex};
 use crate::limits::Limits;
 use crate::write::elements::layers::{LayerEdits, NewLayer};
+use crate::write::save::thin_read::WORDS_OTHER_ELEMENTS;
 use crate::write::splice::shapes::comments::{ByPage, Ties};
 use crate::write::{WriteError, WriteWork, elements, splice};
 
@@ -101,17 +104,20 @@ pub(super) fn comments_by_page(doc: &Document, base: &Document, work: &mut Write
 /// Compares each page of the model with its page of the baseline, or as a new page.
 pub(super) fn compare_pages(pass: &PagePass<'_, '_>, diff: &Diff, work: &mut WriteWork) -> Result<Vec<PageDiff>, WriteError> {
     let (matched, elements, new_layers) = (&diff.structure.matched, diff.structure.elements, &diff.new_layers);
+    let shadows = ShadowDefaults::new(pass.doc, pass.base);
+    // (A flat drawing holds no masters.)
+    let masters = if pass.flat { ChangedMasters::new() } else { masters_changed::of(pass.doc, pass.base, work)? };
     let mut pages = Vec::new();
     let mut added = 0usize;
     for (at, d) in pass.doc.pages.iter().enumerate() {
         let Some(h) = matched.get(at).copied().flatten() else {
-            let page =
-                new_page_diff(pass.fills, at, d, (elements, new_layers), (pass.doc_comments, pass.base_comments), (pass.limits, work), &mut added)?;
+            let comments = (pass.doc_comments, pass.base_comments);
+            let page = new_page_diff((pass.fills, &shadows), at, d, (elements, new_layers), comments, (pass.limits, work), &mut added)?;
             pages.push(page);
             continue;
         };
         let Some(b) = pass.base.pages.get(h) else { return Err(WriteError::Mismatch("the index does not hold the pages of the drawing")) };
-        pages.push(matched_page_diff(pass, at, h, (d, b), (new_layers, &diff.layer_edits), work)?);
+        pages.push(matched_page_diff((pass, &shadows, &masters), at, h, (d, b), (new_layers, &diff.layer_edits), work)?);
     }
     Ok(pages)
 }
@@ -119,7 +125,7 @@ pub(super) fn compare_pages(pass: &PagePass<'_, '_>, diff: &Diff, work: &mut Wri
 /// A page the file lacks: compared with a page of its own with no shapes, so that every shape of it is a new shape, written with the page. A background page is a master page,
 /// which has no element among the pages.
 fn new_page_diff(
-    fills: &Fills<'_>,
+    (fills, shadows): (&Fills<'_>, &ShadowDefaults<'_>),
     at: usize,
     d: &Page,
     (elements, new_layers): (usize, &[NewLayer]),
@@ -137,21 +143,71 @@ fn new_page_diff(
     let none = PageShapes::new(source);
     // The layers the reader gives a shape on a page the save adds are the document's, with those the save adds to it.
     let markup = work.new_page_layers.clone();
-    let mut page = compare_page(
-        ComparePage { fills, at, doc: d, base: &blank, indexes: (&none, &none), tier2_in_file: &none, size: None, markup, added: new_layers, limits },
-        work,
-    )?;
+    let mut page = compare_page(ComparePage::of_new((fills, shadows), (at, d, &blank), &none, (markup, new_layers), limits), work)?;
     page.held_at = None;
     let new_ids: HashSet<u32> = page.new.iter().map(|n| n.shape.id).collect();
-    let ties = Ties { held: &none, fresh: &none, new: &new_ids, deleted: &[], restructured: true };
+    let nothing = HashSet::new();
+    let ties = Ties { held: &none, fresh: &none, new: &new_ids, deleted: &[], restructured: true, stamped: &nothing, unnameable: &nothing };
     (page.comments, page.tied) = splice::shapes::comments::edit_for(doc_comments, d.id, base_comments, None, &ties, work)?;
-    page.tied.extend(work.kept_glue.named(d.id));
+    name_new_shapes(&mut page, d, false, work);
     Ok(page)
+}
+
+/// Adds to the new shapes of page `d` that keep their `ID`s those a connection of DiaCraft's data, a data link or an issue names,
+/// and puts the `ID` of each new group a comment, link or issue names into its entry of DiaCraft's document file, where the group has a name of its own. (A flat drawing has no entry.) A new group
+/// is told to the save, which writes its entry.
+fn name_new_shapes(page: &mut PageDiff, d: &Page, flat: bool, work: &mut WriteWork) {
+    let outside = std::sync::Arc::clone(&work.named_outside);
+    page.tied.extend(outside.data(d.id));
+    if !flat {
+        work.wrote_a_group |= page.new.iter().any(|n| elements::own::is_drawn_group(&n.shape));
+        stamp_new_groups(page, d, work);
+    }
+    page.tied.extend(work.kept_glue.named(d.id));
+}
+
+/// Whether a data link or an issue names a group of page `d` that the file, whose shapes `held` lists, does not have yet: the file would read it under a number of its own.
+fn names_a_new_group(d: &Page, held: &PageShapes, work: &mut WriteWork) -> Result<bool, WriteError> {
+    let outside = std::sync::Arc::clone(&work.named_outside);
+    let named: HashSet<u32> = outside.data(d.id).iter().copied().collect();
+    if named.is_empty() {
+        return Ok(false);
+    }
+    for shape in splice::shapes::named::shapes_of(d) {
+        work.charge_steps(1)?;
+        if elements::own::is_drawn_group(shape) && named.contains(&shape.id) && held.ordinal(shape.id).is_none() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// The entry of a group with no name, or one another group of the page has, is found by its place, and the file takes none that it did not hold: such a group is left as it is.
+fn stamp_new_groups(page: &PageDiff, d: &Page, work: &mut WriteWork) {
+    let named: HashSet<u32> = page.tied.iter().copied().collect();
+    let mut groups = page.new.iter().filter(|n| elements::own::is_drawn_group(&n.shape) && named.contains(&n.shape.id)).peekable();
+    if groups.peek().is_none() {
+        return;
+    }
+    let mut counts: HashMap<&str, u32> = HashMap::new();
+    for shape in splice::shapes::named::shapes_of(d).filter(|s| elements::own::is_drawn_group(s)) {
+        work.order_steps = work.order_steps.saturating_add(1);
+        let count = counts.entry(shape.name_u.as_deref().unwrap_or_default()).or_insert(0);
+        *count = count.saturating_add(1);
+    }
+    let keyed = |shape: &diacraft_doc::Shape| shape.name_u.as_deref().is_some_and(|name| !name.is_empty() && counts.get(name) == Some(&1));
+    work.stamped_groups.extend(groups.filter(|n| keyed(&n.shape)).map(|n| (d.id, n.shape.id)));
+}
+
+/// What a refusal of a change of a page's own fields says: a flat drawing, which writes no rename and no field of a page, has a sentence of its own, so that
+/// a person is told of the flat file.
+fn page_fields_refusal(flat: bool) -> &'static str {
+    if flat { "a change of a page's own fields, size or layers in a flat drawing" } else { "a change of a page's own fields, size or layers" }
 }
 
 /// A page the file has, compared with the page of the baseline as the index gives it.
 fn matched_page_diff(
-    pass: &PagePass<'_, '_>,
+    (pass, shadows, masters): (&PagePass<'_, '_>, &ShadowDefaults<'_>, &ChangedMasters),
     at: usize,
     h: usize,
     (d, b): (&Page, &Page),
@@ -166,9 +222,10 @@ fn matched_page_diff(
     // A page a save made or changed is compared with the model as that save had it, not with the file read again, which gives
     // back more than the save wrote of a new shape and the master page a resized page was moved to.
     let saved = held_page.saved();
+    let file = saved.map(|_| b);
     let b: &Page = saved.map_or(b, |p| &**p);
     if !page_fields_carried(d, b, pass.flat, &mut work.cells_compared) {
-        return Err(WriteError::Unsupported("a change of a page's own fields, size or layers"));
+        return Err(WriteError::Unsupported(page_fields_refusal(pass.flat)));
     }
     let size = page_edit(d, b, &mut work.cells_compared)?;
     if held_page.source != fresh_page.source {
@@ -179,7 +236,7 @@ fn matched_page_diff(
         || held_page.kept().len() != fresh_page.kept().len()
         || held_page.faces().len() != fresh_page.faces().len()
     {
-        return Err(WriteError::Mismatch("the index is not the file's: it holds other shape elements than the file does"));
+        return Err(WriteError::Mismatch(WORDS_OTHER_ELEMENTS));
     }
     // A background page's size is its layout's, which the page that names its master page shares: the plan of the pages refuses an edit of it that
     // the page does not make with it (`pages::plan`).
@@ -196,11 +253,25 @@ fn matched_page_diff(
         _ => Vec::new(),
     };
     let mut page = compare_page(
-        ComparePage { fills: pass.fills, at, doc: d, base: b, indexes, tier2_in_file: fresh_page, size, markup, added, limits: pass.limits },
+        ComparePage {
+            fills: pass.fills,
+            shadows,
+            at,
+            doc: d,
+            base: b,
+            file,
+            indexes,
+            tier2_in_file: fresh_page,
+            size,
+            markup,
+            added,
+            masters: Some(masters),
+            limits: pass.limits,
+        },
         work,
     )?;
     // A flat drawing has no document file to keep a group's `ID` in.
-    if pass.flat && !page.stamped_groups.is_empty() {
+    if pass.flat && (!page.stamped_groups.is_empty() || names_a_new_group(d, held_page, work)?) {
         return Err(WriteError::Unsupported(WORDS_FLAT_GROUP_ID));
     }
     page.held_at = Some(h);
@@ -208,8 +279,22 @@ fn matched_page_diff(
     page.layers.writes = layer_changes::writes(layer_edits, (at, h), (d, b), indexes, added, work)?;
     let new_ids: HashSet<u32> = page.new.iter().map(|n| n.shape.id).collect();
     let restructured = !page.new.is_empty() || !page.deleted.is_empty() || !page.levels.is_empty() || page.regroup.is_some();
-    let ties = Ties { held: held_page, fresh: fresh_page, new: &new_ids, deleted: &page.deleted, restructured };
+    // A flat drawing cannot name a group, so a page that moves places writes the comment of each of its groups as one of the page.
+    let unnameable: HashSet<u32> = if pass.flat && restructured {
+        splice::shapes::named::shapes_of(d).filter(|s| elements::own::is_drawn_group(s)).map(|s| s.id).collect()
+    } else {
+        HashSet::new()
+    };
+    let ties = Ties {
+        held: held_page,
+        fresh: fresh_page,
+        new: &new_ids,
+        deleted: &page.deleted,
+        restructured,
+        stamped: &page.stamped,
+        unnameable: &unnameable,
+    };
     (page.comments, page.tied) = splice::shapes::comments::edit_for(pass.doc_comments, d.id, pass.base_comments, Some(base_page_id), &ties, work)?;
-    page.tied.extend(work.kept_glue.named(d.id));
+    name_new_shapes(&mut page, d, pass.flat, work);
     Ok(page)
 }

@@ -16,8 +16,8 @@ mod shape;
 
 use std::collections::{HashMap, HashSet};
 
-use super::compare::{Flip, FrameChange, Level, NamedPoint, PageDiff, ShapeDiff, standard_point_moves};
-use crate::index::PageShapes;
+use super::compare::{FrameChange, Level, PageDiff, ShapeDiff};
+use crate::index::{FileRoute, PageShapes};
 use crate::read::values::names::Ns;
 use crate::write::elements::frame::{Editor, TransformFlip};
 use crate::write::elements::own::{self, Tier2Edit};
@@ -32,9 +32,6 @@ use args::{ReorderWithNew, VerifyZ};
 /// The words of the refusal of an end glued or unglued on a segment the file holds as a polyline or a path.
 const WORDS_POLY_GLUE: &str =
     "an end glued or unglued on a one-dimensional shape the file holds as a polyline or a path (the element has no glue to write)";
-
-/// The words of the refusal of a segment of a group of the file, held as a polyline, whose ends or outline changed.
-const WORDS_POLY_GROUP: &str = "a change of the ends or the geometry of a one-dimensional shape the file holds as a polyline or a path inside a group (the outline is written in the page's coordinates, and a member of a group is measured from the group)";
 
 /// The words of the refusal of a segment held as a polyline whose geometry cannot be written as one now.
 const WORDS_POLY_OUTLINE: &str = "a one-dimensional shape the file holds as a polyline or a path whose geometry is now more than one section of lines and curves with a box of some size (the outline is written from the geometry)";
@@ -110,7 +107,7 @@ pub(crate) fn apply_page(ed: &mut Editor<'_, '_>, scan: &ScanPage, diff: &PageDi
     }
     ed.height = diff.height;
     ed.unit = diff.unit;
-    let (faces, gone) = page::planned_gone(scan, diff, held)?;
+    let (faces, mut gone) = page::planned_gone(scan, diff, held)?;
     page::refuse_poly_glue(scan, diff)?;
     page::collect_onto_targets(ed, scan, diff)?;
     for change in &diff.shapes {
@@ -151,6 +148,7 @@ pub(crate) fn apply_page(ed: &mut Editor<'_, '_>, scan: &ScanPage, diff: &PageDi
         shapes.set_comments(places, total);
         shapes
     };
+    page::keep_what_words_name(diff, &mut gone);
     let pseudo = scan.shapes.len() + 1;
     let (mut new_tags, mut new_texts, mut new_kids, mut new_tier2) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for (k, w) in wrote.into_iter().enumerate() {
@@ -267,7 +265,8 @@ pub(in crate::write) fn write_face(
 ) -> Result<Option<String>, WriteError> {
     let Some(now) = &edit.now else { return Ok(None) };
     let pfx = markup::emit::Pfx::of(&mut ed.scopes, scope, ed.work);
-    ed.face_text((&now.group, now.figure.as_deref(), now.at.as_ref()), (&now.outer, now.outer_turn), &now.face, (diff, scan), &pfx).map(Some)
+    let face = (&now.face, edit.words.as_ref());
+    ed.face_text((&now.group, now.figure.as_deref(), now.at.as_ref()), (&now.outer, now.outer_turn), face, (diff, scan), &pfx).map(Some)
 }
 
 /// What the save does to each figure of a group of the file ([`FacePlan`]): an element in its place when the figure stands where the file has it (first in the group behind its members, last over
@@ -315,7 +314,7 @@ fn write_faces(
         match at {
             Some(o) => {
                 let old = element(scan, o)?;
-                let Some(text) = write_face(ed, scan, diff, edit, old.scope)? else { continue };
+                let Some(text) = write_face(ed, scan, diff, edit, group.scope)? else { continue };
                 if let Some(book) = ed.book.as_mut() {
                     book.unit_removed(old.open.0, old.end, ed.work);
                 }
@@ -596,30 +595,6 @@ fn closure(scan: &ScanPage, deleted: &[u32]) -> Result<Vec<bool>, WriteError> {
     Ok(gone)
 }
 
-/// A turn of a shape whose connectors are glued to points LibreOffice places on the box the shape takes up on the page: a `draw:glue-point` of a kind whose points it places so,
-/// or a standard point of a polygon, a polyline or a path. The file would put them elsewhere than the model's rows: refused in words. `kind` is the element's kind after this save,
-/// `rewritten` whether it is written anew as a custom shape.
-fn check_turned_glue(change: &ShapeDiff, kind: Kind, rewritten: bool, form: Form) -> Result<(), WriteError> {
-    let Some(glue) = change.turned_glue else { return Ok(()) };
-    // An element that says no flips of its own keeps its glue point elements where they are, which a flip takes the model's rows away from.
-    if glue.elements && form.is_data() && change.flip.as_ref().is_some_and(Flip::changed) {
-        return Err(WriteError::Unsupported(super::compare::WORDS_TURNED_GLUE));
-    }
-    let outline = matches!(kind, Kind::Polygon | Kind::Polyline | Kind::Path);
-    let boxed = outline || matches!(kind, Kind::Custom | Kind::Rect | Kind::Ellipse | Kind::Circle | Kind::Frame);
-    // **The elements of a custom shape, a rectangle, an ellipse or a circle are written again for the turn it has now** ([`crate::write::splice::shapes::glue`]), so the points are not elsewhere.
-    let points = if rewritten { change.flip.as_ref().and_then(|f| f.points.as_ref()) } else { change.glue_rows.as_ref() };
-    let again = matches!(kind, Kind::Custom | Kind::Rect | Kind::Ellipse | Kind::Circle) && points.is_some_and(|g| g.moved && g.frame.is_some());
-    // **A polygon, a polyline or a path the file turned, written as a custom shape for a flip**: LibreOffice puts the custom shape's standard points on its frame, while the
-    // rows are on the box the turned outline took up on the page, so a connector glued to one would end elsewhere (as a turn of it would).
-    // How the save names a standard point of an outline, for the rule the model writer holds too.
-    let named = if outline { Some(NamedPoint::Outline) } else { rewritten.then_some(NamedPoint::FrameSide { turned_outline: glue.outline_turned }) };
-    if (glue.elements && boxed && !again) || (glue.standard && named.is_some_and(standard_point_moves)) {
-        return Err(WriteError::Unsupported(super::compare::WORDS_TURNED_GLUE));
-    }
-    Ok(())
-}
-
 /// The frame of a shape that is not a segment held as a polyline: moved, written whole, or given new ends. `made` is the element's kind after this save.
 fn write_frame(
     ed: &mut Editor<'_, '_>,
@@ -691,14 +666,10 @@ fn flip_data(change: &ShapeDiff, edit: &Tier2Edit, form: Form, rewritten: Option
     (form == Form::Picture || form.is_data()).then(|| {
         let mut edit = edit.clone();
         if form.is_data() {
-            flip::kept_data(&mut edit, &change.sheet, flip);
             // A callout's turn rides in the data (its frame is written upright), and so does a scene's, with its size (the box of the fit is what the element says).
-            match form {
-                Form::Caption if flip.turned() => flip::turn_data(&mut edit, &change.sheet, &["Angle"]),
-                Form::Scene if flip.turned() => {
-                    flip::turn_data(&mut edit, &change.sheet, &["Angle", "Width", "Height", "PinX", "PinY", "LocPinX", "LocPinY"])
-                }
-                _ => {}
+            flip::kept_data(&mut edit, &change.sheet, flip, form != Form::Kept && flip.turned());
+            if form == Form::Scene && flip.turned() {
+                flip::scene_frame_data(&mut edit, &change.sheet);
             }
         } else {
             flip::picture_data(&mut edit, &change.sheet, flip);
@@ -762,9 +733,6 @@ fn picture_mirror(ed: &mut Editor<'_, '_>, shape: &ScanShape, change: &ShapeDiff
 /// one the reader will make of the element's `draw:points` or `svg:d` and view box).
 fn write_segment(ed: &mut Editor<'_, '_>, shape: &ScanShape, change: &ShapeDiff, height: f64) -> Result<crate::ext::fingerprint::Fp, WriteError> {
     use crate::ext::fingerprint::{Outline, OutlineKind, outline_fp};
-    if shape.parent != 0 {
-        return Err(WriteError::Unsupported(WORDS_POLY_GROUP));
-    }
     let mut steps: u64 = 0;
     let route = splice::shapes::poly::outline_of(&change.sheet, &change.outer, &mut steps);
     ed.work.charge_steps(usize::try_from(steps).unwrap_or(usize::MAX))?;
@@ -1058,40 +1026,35 @@ pub(in crate::write) fn longest_run(values: &[usize]) -> Vec<usize> {
 /// and the ones an earlier save kept that this save did not route again (a connector it did route has a route written, which is the file's, or kept, which is in the first).
 /// A route that could not be written for its numbers (`route::text`, past a trillion hundredths of a millimetre) is the note's and has no entry: a model whose route is that
 /// far off the page is compared with the baseline, as before. What is kept is charged to the memory a save may hold, as everything the index keeps is.
-fn kept_routes(
-    ed: &mut Editor<'_, '_>,
-    diff: &PageDiff,
-    held: &PageShapes,
-    shapes: &PageShapes,
-) -> Result<HashMap<u32, Vec<(f64, f64)>>, WriteError> {
+fn kept_routes(ed: &mut Editor<'_, '_>, diff: &PageDiff, held: &PageShapes, shapes: &PageShapes) -> Result<HashMap<u32, FileRoute>, WriteError> {
     let out = collect_kept(diff, held, |id| shapes.ordinal(id).is_some());
     ed.work.hold(kept_bytes(&out), "memory for the routes a save kept")?;
     Ok(out)
 }
 
-/// The bytes the routes `kept` hold: 64 for each connector and 16 for each corner.
-fn kept_bytes(kept: &HashMap<u32, Vec<(f64, f64)>>) -> u64 {
-    kept.values().fold(0u64, |sum, corners| sum.saturating_add(64).saturating_add((corners.len() as u64).saturating_mul(16)))
+/// The bytes the routes `kept` hold ([`FileRoute::bytes`]).
+fn kept_bytes(kept: &HashMap<u32, FileRoute>) -> u64 {
+    kept.values().fold(0u64, |sum, route| sum.saturating_add(route.bytes()))
 }
 
 /// [`kept_routes`] without the charge: `modelled` says whether a connector is still in the model. **An entry carried is carried as it is**, across a change of the page's
 /// height too: the corners are measured from the page's bottom, and the save shifts the file's path by what the page grew (`apply_shape`), so the path the file
 /// holds is at the same corners in the page as the save leaves it. (Were the path to stay, the page's growth would raise the entry.)
-fn collect_kept(diff: &PageDiff, held: &PageShapes, modelled: impl Fn(u32) -> bool) -> HashMap<u32, Vec<(f64, f64)>> {
+fn collect_kept(diff: &PageDiff, held: &PageShapes, modelled: impl Fn(u32) -> bool) -> HashMap<u32, FileRoute> {
     let changes = &diff.shapes;
     let routed: HashSet<u32> = changes.iter().filter(|c| c.route.is_some()).map(|c| c.id).collect();
-    let mut out: HashMap<u32, Vec<(f64, f64)>> = HashMap::new();
+    let mut out: HashMap<u32, FileRoute> = HashMap::new();
     for id in held.kept_route_ids() {
         if !routed.contains(&id)
             && modelled(id)
-            && let Some(corners) = held.kept_route(id)
+            && let Some(route) = held.kept_route(id)
         {
-            out.insert(id, corners);
+            out.insert(id, route);
         }
     }
     for change in changes {
-        if let Some(corners) = &change.file_route {
-            out.insert(change.id, corners.clone());
+        if let Some(route) = &change.file_route {
+            out.insert(change.id, route.clone());
         }
     }
     out
@@ -1150,7 +1113,7 @@ fn renumber(scan: &ScanPage, diff: &PageDiff, held: &PageShapes, children: &[Vec
             }
         }
     }
-    Ok((PageShapes::from_parts(diff.source, ordinals, kept, counter, high_water).with_faces(faces), new_ord))
+    Ok((page::with_groups(PageShapes::from_parts(diff.source, ordinals, kept, counter, high_water).with_faces(faces), (scan, diff, held)), new_ord))
 }
 
 #[cfg(test)]

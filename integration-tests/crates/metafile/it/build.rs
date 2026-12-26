@@ -285,6 +285,11 @@ pub fn stretch_dibits(dest: [i32; 4], dib: &(Vec<u8>, Vec<u8>), rop: u32) -> Vec
 
 /// `EMR_EXTTEXTOUTW`: a string at a reference point, with an advance for each character when `advances` has them.
 pub fn text_record(reference: [i32; 2], chars: &str, advances: &[i32], options: u32) -> Vec<u8> {
+    text_record_in([0; 4], reference, chars, advances, options)
+}
+
+/// [`text_record`] with the record's rectangle (left, top, right, bottom), which `ETO_OPAQUE` (0x2) fills and `ETO_CLIPPED` (0x4) cuts by.
+pub fn text_record_in(rect: [i32; 4], reference: [i32; 2], chars: &str, advances: &[i32], options: u32) -> Vec<u8> {
     let units: Vec<u16> = chars.encode_utf16().collect();
     let mut f = i32s(&[0, 0, 0, 0]);
     f.extend(u32s(&[1]));
@@ -295,7 +300,7 @@ pub fn text_record(reference: [i32; 2], chars: &str, advances: &[i32], options: 
     let string_at = 76u32;
     let dx_at = string_at + (n * 2).div_ceil(4) * 4;
     f.extend(u32s(&[n, string_at, options]));
-    f.extend(i32s(&[0, 0, 0, 0]));
+    f.extend(i32s(&rect));
     f.extend(u32s(&[if advances.is_empty() { 0 } else { dx_at }]));
     let mut strings = u16s(&units);
     while !strings.len().is_multiple_of(4) {

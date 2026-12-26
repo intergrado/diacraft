@@ -98,6 +98,12 @@ impl Proofing {
         self.options.dictionaries.get(place).cloned().ok_or_else(|| Problem::failed("the dictionary went away"))
     }
 
+    /// Refuses a dictionary whose file could not be read, with why.
+    fn readable(&self, entry: &DictionaryEntry) -> Result<(), Problem> {
+        let Some(why) = self.unread.get(&entry.file) else { return Ok(()) };
+        Err(Problem::failed(format!("the word list `{}` could not be read: {why}", crate::error::shown(&entry.file))))
+    }
+
     fn file_of(entry: &DictionaryEntry) -> Result<FileName, Problem> {
         FileName::new(FileKind::Dictionary, &entry.file).map_err(refused)
     }
@@ -108,6 +114,7 @@ impl Proofing {
             return Ok((None, Vec::new(), 0));
         }
         let entry = self.entry(which)?;
+        self.readable(&entry)?;
         let list = self.files.get(&entry.file);
         let words = list.map_or_else(Vec::new, |list| list.words().map(str::to_owned).collect());
         Ok((Some(entry.name), words, list.map_or(0, WordFile::skipped)))
@@ -143,6 +150,7 @@ impl Proofing {
     pub(crate) fn remove_word(&mut self, which: Option<&str>, word: &str) -> Result<Changed, Problem> {
         let word = check_word(word).map_err(refused)?.to_owned();
         let entry = self.entry(which)?;
+        self.readable(&entry)?;
         let file = Self::file_of(&entry)?;
         let changed = self.files.get_mut(&entry.file).is_some_and(|list| list.remove(&word));
         let mut unsaved = None;
@@ -208,6 +216,7 @@ impl Proofing {
         let list = diacraft_proof::dicts::read(&bytes).map_err(refused)?;
         let entry =
             DictionaryEntry { name: name.clone(), file: file.file(), language: language.to_owned(), default: self.options.dictionaries.is_empty() };
+        self.unread.remove(&entry.file);
         self.files.insert(entry.file.clone(), list);
         self.options.dictionaries.push(entry);
         self.words_changed();
@@ -259,6 +268,7 @@ impl Proofing {
     /// Takes every word out of `which`.
     pub(crate) fn clear(&mut self, which: &str) -> Result<Changed, Problem> {
         let entry = self.entry(Some(which))?;
+        self.readable(&entry)?;
         let file = Self::file_of(&entry)?;
         let changed = self.files.get(&entry.file).is_some_and(|list| list.words().next().is_some());
         let mut unsaved = None;

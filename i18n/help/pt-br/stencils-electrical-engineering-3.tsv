@@ -1,0 +1,27 @@
+# DiaCraft's Help in Brazilian Portuguese: the topic `stencils-electrical-engineering-3`.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the Brazilian Portuguese style note in
+# docs/translating.md and the glossary i18n/app/locales/pt-br/glossary.tsv. No other program's translation was consulted.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Electrical Engineering stencils: T to V	Estênceis de engenharia elétrica: de T a V
+summary	Shapes for circuits, wiring and breaker panels: resistors, switches, relays, logic gates, transistors, transformers, connectors, breakers and enclosures.	Formas para circuitos, fiação e quadros de disjuntores: resistores, interruptores, relés, portas lógicas, transistores, transformadores, conectores, disjuntores e gabinetes.
+keywords	electrical, electronics, circuit, schematic, wiring diagram, resistor, capacitor, inductor, diode, transistor, switch, relay, logic gate, integrated circuit, chip, transformer, motor, fuse, ground, battery, connector, circuit breaker, breaker box, breaker panel, electrical panel, distribution board, fuse box, telecom, radio, waveguide	elétrica, eletrônica, circuito, esquema, diagrama de fiação, resistor, capacitor, indutor, diodo, transistor, interruptor, relé, porta lógica, circuito integrado, chip, transformador, motor, fusível, terra, bateria, conector, disjuntor, quadro de disjuntores, quadro elétrico, quadro de luz, quadro de distribuição, caixa de fusíveis, telecomunicações, rádio, guia de onda
+description	T to V: Every shape in DiaCraft's Electrical Engineering stencils, for circuits and wiring plans: a picture of each stencil and the names of its shapes.	De T a V: todas as formas dos estênceis de engenharia elétrica do DiaCraft, para circuitos e fiação: uma imagem de cada estêncil e os nomes das formas.
+para	Draw a circuit, or lay out the breaker box of a home. For a circuit, start with [Fundamental Items](stencil:ee-fundamental-items) or with the template **Basic Electrical** in File, New: see [Draw electrical and electronic schematics](topic:electrical-diagrams). For a breaker box, start with [Residential Equipment](stencil:residential-equipment) or with the template **Residential Electrical Panel**: see [Plan a residential electrical panel](topic:electrical-panels).	Desenhe um circuito ou monte o quadro de disjuntores de uma casa. Para um circuito, comece com [Fundamental Items](stencil:ee-fundamental-items) ou com o modelo **Elétrica básica** em Arquivo, Novo: veja [Desenhar esquemas elétricos e eletrônicos](topic:electrical-diagrams). Para um quadro de disjuntores, comece com [Residential Equipment](stencil:residential-equipment) ou com o modelo **Quadro elétrico residencial**: veja [Planejar um quadro elétrico residencial](topic:electrical-panels).
+heading	Telecom Switch and Peripheral Equipment	Telecom Switch and Peripheral Equipment
+para	28 shapes. [Open this stencil](stencil:ee-telecom)	28 formas. [Abrir este estêncil](stencil:ee-telecom)
+alt	Shapes of Telecom Switch and Peripheral Equipment	Formas do estêncil Telecom Switch and Peripheral Equipment
+heading	Terminals and Connectors	Terminals and Connectors
+para	28 shapes. [Open this stencil](stencil:ee-terminals-connectors)	28 formas. [Abrir este estêncil](stencil:ee-terminals-connectors)
+alt	Shapes of Terminals and Connectors	Formas do estêncil Terminals and Connectors
+heading	Transformers and Windings	Transformers and Windings
+para	21 shapes. [Open this stencil](stencil:ee-transformers-windings)	21 formas. [Abrir este estêncil](stencil:ee-transformers-windings)
+alt	Shapes of Transformers and Windings	Formas do estêncil Transformers and Windings
+heading	Transmission Paths	Transmission Paths
+para	25 shapes. [Open this stencil](stencil:ee-transmission-paths)	25 formas. [Abrir este estêncil](stencil:ee-transmission-paths)
+alt	Shapes of Transmission Paths	Formas do estêncil Transmission Paths
+heading	Transmission Paths (Classic)	Transmission Paths (Classic)
+para	25 shapes. [Open this stencil](stencil:ee-transmission-paths-classic)	25 formas. [Abrir este estêncil](stencil:ee-transmission-paths-classic)
+alt	Shapes of Transmission Paths (Classic)	Formas do estêncil Transmission Paths (Classic)
+heading	VHF-UHF-SHF	VHF-UHF-SHF
+para	32 shapes. [Open this stencil](stencil:ee-vhf-uhf-shf)	32 formas. [Abrir este estêncil](stencil:ee-vhf-uhf-shf)
+alt	Shapes of VHF-UHF-SHF	Formas do estêncil VHF-UHF-SHF

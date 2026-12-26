@@ -35,7 +35,7 @@ const GAPS: &str = include_str!("drop_sizes/gaps.tsv");
 const SHARDS: usize = 8;
 
 /// What a line of `gaps.tsv` may name as the work that fixes it.
-const FIXES: [&str; 7] = ["seed-1", "seed-2", "seed-3", "org-family", "us-unread", "unlisted", "separator-band"];
+const FIXES: [&str; 6] = ["seed-1", "seed-2", "seed-3", "org-family", "us-unread", "unlisted"];
 
 /// Where a row's numbers come from (the first columns of the table's head say what each is).
 const SOURCES: [&str; 8] = ["m5", "same", "metric", "us-read", "us-sample", "us-sample-drawing-units", "us-sample-unusable", "ruled"];
@@ -43,7 +43,7 @@ const SOURCES: [&str; 8] = ["m5", "same", "metric", "us-read", "us-sample", "us-
 const MM_PER_INCH: f64 = 25.4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Page {
+pub(super) enum Page {
     Metric,
     Us,
 }
@@ -71,10 +71,11 @@ enum Gesture {
     Fill,
 }
 
-/// Where the cells of a master put into the drawing are, and what one of their lengths is on the 1:1 page.
-struct Put {
-    at: ShapeRef,
+/// Where the cells of a master put into the drawing are, what one of their lengths is on the 1:1 page, and the shapes that page 1 held just before the master was put there.
+pub(super) struct Put {
+    pub(super) at: ShapeRef,
     factor: f64,
+    pub(super) before: BTreeSet<u32>,
 }
 
 type Key = (&'static str, &'static str, Page);
@@ -164,16 +165,16 @@ fn cell(doc: &Document, id: u32, name: &str) -> Option<f64> {
     number_of(doc, &SheetRef::Shape(at), name)
 }
 
-/// The gesture of `row`'s master: a plain drop for every master but the ones that need a shape to follow or to fill.
-fn gesture(row: &Row) -> Gesture {
+/// The gesture of `master` of `stencil`: a plain drop for every master but the ones that need a shape to follow or to fill.
+fn gesture(stencil: &str, master: &str) -> Gesture {
     const TIMELINE: (&str, f64, f64) = ("timeline.block-timeline", 4.0, 7.0);
-    match row.master {
+    match master {
         "timeline.expanded-timeline" => Gesture::Follows(&[TIMELINE], (4.0, 4.0)),
         "timeline.synchronized-milestone" => Gesture::Follows(&[TIMELINE, ("timeline.diamond-milestone", 4.0, 7.0)], (4.0, 4.0)),
         "timeline.synchronized-interval" => Gesture::Follows(&[TIMELINE, ("timeline.block-interval", 4.0, 7.0)], (4.0, 4.0)),
         "xfunc.separator" => Gesture::Follows(&[("xfunc.swimlane", 4.0, 4.0)], (4.0, 4.0)),
         "xfunc.separator-vertical" => Gesture::Follows(&[("xfunc.swimlane-vertical", 4.0, 4.0)], (4.0, 4.0)),
-        master => match builtin_stencil(row.stencil).and_then(|stencil| find_master_in(stencil, master)) {
+        master => match builtin_stencil(stencil).and_then(|stencil| find_master_in(stencil, master)) {
             Some(spec) if spec.is_pattern_only() => Gesture::Fill,
             _ => Gesture::Drop,
         },
@@ -188,32 +189,40 @@ fn drop_at(s: &mut Session, stencil: &str, master: &str, x: f64, y: f64) -> Resu
     answer["id"].as_u64().and_then(|id| u32::try_from(id).ok()).ok_or_else(|| format!("the drop of {master} names no shape: {answer}"))
 }
 
-/// The shape `id` of page 1, whose lengths are the page's own.
-fn on_page(s: &Session, id: u32) -> Result<Put, String> {
-    let at = s.document().and_then(|d| d.find_shape(Owner::Page(d.pages.iter().next()?.id), id));
-    at.map(|at| Put { at, factor: 1.0 }).ok_or_else(|| format!("shape {id} is not on the page"))
+/// The ids of the top-level shapes of page 1.
+fn page_ids(s: &Session) -> BTreeSet<u32> {
+    s.document().and_then(|d| d.pages.iter().next()).map(|page| page.shapes.iter().map(|shape| shape.id).collect()).unwrap_or_default()
 }
 
-/// Puts `row`'s master into `s` by its gesture.
-fn put(s: &mut Session, row: &Row) -> Result<Put, String> {
+/// The shape `id` of page 1, whose lengths are the page's own.
+fn on_page(s: &Session, id: u32, before: BTreeSet<u32>) -> Result<Put, String> {
+    let at = s.document().and_then(|d| d.find_shape(Owner::Page(d.pages.iter().next()?.id), id));
+    at.map(|at| Put { at, factor: 1.0, before }).ok_or_else(|| format!("shape {id} is not on the page"))
+}
+
+/// Puts `master` of `stencil` into `s` by its gesture.
+pub(super) fn put(s: &mut Session, stencil: &str, master: &str) -> Result<Put, String> {
     let page = s.document().and_then(|d| d.pages.iter().next().map(|p| p.id)).ok_or("no page")?;
-    match gesture(row) {
+    match gesture(stencil, master) {
         Gesture::Drop => {
-            let id = drop_at(s, row.stencil, row.master, 4.0, 5.5)?;
-            on_page(s, id)
+            let before = page_ids(s);
+            let id = drop_at(s, stencil, master, 4.0, 5.5)?;
+            on_page(s, id, before)
         }
         Gesture::Follows(first, (x, y)) => {
             for (master, x, y) in first {
-                drop_at(s, row.stencil, master, *x, *y)?;
+                drop_at(s, stencil, master, *x, *y)?;
             }
-            let id = drop_at(s, row.stencil, row.master, x, y)?;
-            on_page(s, id)
+            let before = page_ids(s);
+            let id = drop_at(s, stencil, master, x, y)?;
+            on_page(s, id, before)
         }
         Gesture::Fill => {
+            let before = page_ids(s);
             let id = drop_at(s, "basic", "rectangle", 4.0, 5.5)?;
-            let params = json!({"ids": [id], "page": page, "fill_pattern_master": row.master});
+            let params = json!({"ids": [id], "page": page, "fill_pattern_master": master});
             s.execute("shape.format", &params).map_err(|e| format!("the fill is refused: {e}"))?;
-            let name = builtin_stencil(row.stencil).and_then(|stencil| find_master_in(stencil, row.master)).map(|m| m.name);
+            let name = builtin_stencil(stencil).and_then(|stencil| find_master_in(stencil, master)).map(|m| m.name);
             let doc = s.document().ok_or("no drawing")?;
             let master = doc.masters.iter().find(|m| m.name_u.as_deref() == name).ok_or("the drawing holds no copy of the pattern")?;
             let shape = master.shapes.iter().next().ok_or("the pattern holds no shape")?;
@@ -222,13 +231,13 @@ fn put(s: &mut Session, row: &Row) -> Result<Put, String> {
             let sheet = SheetRef::Master(master.id);
             let scales = (number_of(doc, &sheet, "PageScale"), number_of(doc, &sheet, "DrawingScale"));
             let (Some(paper), Some(drawing)) = scales else { return Err(format!("the pattern has no scale: {scales:?}")) };
-            Ok(Put { at, factor: paper / drawing })
+            Ok(Put { at, factor: paper / drawing, before })
         }
     }
 }
 
 /// A blank drawing of `page`'s units.
-fn blank(page: Page) -> Session {
+pub(super) fn blank(page: Page) -> Session {
     let mut s = Session::isolated();
     s.execute("file.new", &json!({"units": page.word()})).unwrap_or_else(|e| panic!("file.new: {e}"));
     s
@@ -236,7 +245,7 @@ fn blank(page: Page) -> Session {
 
 /// What the cells of the master put into the drawing say against the row: one line for each value that differs, none when all match.
 fn differences(s: &mut Session, row: &Row) -> Vec<String> {
-    let put = match put(s, row) {
+    let put = match put(s, row.stencil, row.master) {
         Ok(put) => put,
         Err(why) => return vec![why],
     };
@@ -418,6 +427,6 @@ fn a_class_drops_at_its_us_size_with_its_items() {
             Page::Us => "0001",
             Page::Metric => "0002",
         };
-        assert_eq!(base, format!("{{D1AC0009-{variant}-4000-8000-00000000002A}}"), "{}", page.word());
+        assert_eq!(base, format!("{{D1AC0009-{variant}-4000-8000-000000000030}}"), "{}", page.word());
     }
 }

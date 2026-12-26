@@ -22,6 +22,9 @@ use super::{MAX_STEPS, TOO_BIG};
 /// The sections whose rows past the first are made whole.
 const TEXT_SECTIONS: [&str; 2] = ["Character", "Paragraph"];
 
+/// How an OpenDocument file says black, the colour of letters that nothing gives another.
+const BLACK: &str = "#000000";
+
 /// A row of a shape's text that was given cells, as it was read and as it is now.
 struct Completed {
     /// Whether it is a `Paragraph` row (and not a `Character` one).
@@ -30,6 +33,24 @@ struct Completed {
     new: Row,
     /// The stamp of `new` as a whole row (made once: a style that stands on the row is stamped by it).
     stamp: Stamp,
+}
+
+impl Completed {
+    fn of(paragraph: bool, old: &Arc<Row>, new: Row) -> Completed {
+        Completed { paragraph, old: Arc::clone(old), stamp: stamp_text_row(&new), new }
+    }
+
+    /// The colour that letters which had the automatic one, or none of their own, were given, as an OpenDocument file says it.
+    fn colour_given(&self) -> Option<String> {
+        let colour = |row: &Row| row.cells.get("Color").filter(|cell| !cell.is_automatic_colour()).and_then(|cell| cell.value.clone());
+        let now = colour(&self.new).filter(|_| colour(&self.old).is_none())?;
+        Some(if now.number() == Some(0.0) { BLACK.to_owned() } else { now.text().to_ascii_lowercase() })
+    }
+}
+
+/// What a style says that gives letters `colour`.
+fn saying(colour: &str) -> RawAttrs {
+    RawAttrs::from_pairs([("fo:color", colour)])
 }
 
 /// One more step of the walk, refused past [`MAX_STEPS`].
@@ -78,6 +99,8 @@ fn stated(row: &Row, group: TextGroup) -> bool {
                     None => true,
                 })
         }
+        // The automatic colour is what a file gives that states none.
+        TextGroup::Color => row.cells.get("Color").is_some_and(|cell| !cell.is_automatic_colour()),
         other => other.cells().iter().any(|name| has(name)),
     }
 }
@@ -86,7 +109,8 @@ fn stated(row: &Row, group: TextGroup) -> bool {
 /// read with, and a writer keeps one only while the row it finds is that row. A row that is given cells is another row to the stamp, so the styles beside it are stamped again by
 /// the row it now is: **the cells given are the ones the format already said by saying nothing**, and the held style is still what the file stated. Each group the cells given belong to, and for
 /// which the style held no value, holds a value of no attribute, which is the statement "the file stated none of this group", so that a writer does not write a cell given as a
-/// statement the file never made (a line height of 120% on a paragraph that had none).
+/// statement the file never made (a line height of 120% on a paragraph that had none). **Letters that lost the automatic colour** ([`recoloured`]) are another case: their style says the colour they
+/// were given, in place of `style:use-window-font-color`, and says nothing where that is black and it said nothing before.
 ///
 /// A paragraph stands on the row its marker names ([`paragraph_rows`]), while the style is stamped by that row. Any other style is told to stand on a row by the stamp of the row it was read with
 /// ([`rows_by_stamp`]). (A row with no cell, which stamps as every row that is not there, is none a style can be told to stand on, and the style is left as it is.)
@@ -108,24 +132,43 @@ fn restamp(text: &mut Arc<Text>, done: &[Completed], rows: &[(bool, Arc<Row>)], 
         step(steps, 1u64.saturating_add(style.held.len() as u64))?;
         if let Some(row) = row {
             step(steps, TextGroup::ALL.len() as u64)?;
+            let colour = row.colour_given();
             for value in style.held.iter_mut().filter(|v| v.group.is_paragraph() == row.paragraph) {
                 if value.stamp == Some(stamp_text_group(&row.old, value.group)) {
                     value.stamp = Some(stamp_text_group(&row.new, value.group));
+                    if let Some(colour) = colour.as_ref().filter(|_| value.group == TextGroup::Color) {
+                        value.attrs = saying(colour);
+                    }
                 }
             }
             for group in TextGroup::ALL.iter().copied().filter(|g| g.is_paragraph() == row.paragraph) {
                 let now = stamp_text_group(&row.new, group);
                 // A group the row stated before (an alignment that is `justify`, which no held value spells) is written from its cells as it was.
                 if stamp_text_group(&row.old, group) != now && !stated(&row.old, group) && !style.held.iter().any(|v| v.group == group) {
-                    style.held.push(HeldStyleValue { group, stamp: Some(now), attrs: RawAttrs::default(), kept: Passthrough::new() });
+                    let given = colour.as_ref().filter(|colour| group == TextGroup::Color && *colour != BLACK);
+                    let attrs = given.map(|colour| saying(colour)).unwrap_or_default();
+                    style.held.push(HeldStyleValue { group, stamp: Some(now), attrs, kept: Passthrough::new() });
                 }
             }
             style.stamp = Some(row.stamp);
         }
         // The values a paragraph holds for its own text are stamped by the whole `Character` row of that text.
+        let mut given: Option<(Stamp, String)> = None;
         for value in &mut style.held {
             if let Some(row) = completed_for(false, value.stamp) {
                 value.stamp = Some(row.stamp);
+                given = row.colour_given().map(|colour| (row.stamp, colour));
+            }
+        }
+        if let Some((stamp, colour)) = given {
+            let mut held = style.held.iter_mut().filter(|value| value.stamp == Some(stamp));
+            match held.find(|value| value.group == TextGroup::Color) {
+                Some(value) => value.attrs = saying(&colour),
+                None if colour == BLACK => {}
+                None => {
+                    let value = HeldStyleValue { group: TextGroup::Color, stamp: Some(stamp), attrs: saying(&colour), kept: Passthrough::new() };
+                    style.held.push(value);
+                }
             }
         }
         Ok(())
@@ -224,7 +267,7 @@ fn fitted(res: &Resolver<'_>, shape: &Shape, at: &ShapeRef, steps: &mut u64) -> 
             let Some(section_mut) = sheet_mut.sections.get_mut(place) else { continue };
             let section_mut = Arc::make_mut(section_mut);
             if let Some(slot) = section_mut.rows.get_mut(row_at) {
-                done.push(Completed { paragraph: name == "Paragraph", old: Arc::clone(row), stamp: stamp_text_row(&made), new: made.clone() });
+                done.push(Completed::of(name == "Paragraph", row, made.clone()));
                 *slot = Arc::new(made);
             }
         }
@@ -238,6 +281,29 @@ fn fitted(res: &Resolver<'_>, shape: &Shape, at: &ShapeRef, steps: &mut u64) -> 
         restamp(text, &done, &text_rows_of(shape), steps)?;
     }
     Ok(own)
+}
+
+/// The shape `now`, which is the shape `was` with other colours in its `Character` rows ([`super::automatic_letters`]), with the held styles of its text on the rows as they are now: a copy, or `None` for
+/// a text of no `.odg` and one whose rows are the same.
+pub(super) fn recoloured(was: &Shape, now: &Shape, steps: &mut u64) -> Result<Option<Shape>, &'static str> {
+    if Arc::ptr_eq(&was.sheet, &now.sheet) || now.text.is_none() || !is_odg_text(now) {
+        return Ok(None);
+    }
+    let rows = text_rows_of(was);
+    let of_now: HashMap<u32, Arc<Row>> =
+        text_rows_of(now).into_iter().filter(|(paragraph, _)| !paragraph).filter_map(|(_, row)| Some((row.ix?, row))).collect();
+    step(steps, (rows.len() as u64).saturating_add(of_now.len() as u64))?;
+    let characters = rows.iter().filter(|(paragraph, _)| !paragraph).map(|(_, row)| row);
+    let changed = characters.filter_map(|row| Some((row, of_now.get(&row.ix?)?))).filter(|(row, new)| !Arc::ptr_eq(row, new));
+    let done: Vec<Completed> = changed.map(|(row, new)| Completed::of(false, row, Row::clone(new))).collect();
+    if done.is_empty() {
+        return Ok(None);
+    }
+    let mut own = Shape::clone(now);
+    if let Some(text) = own.text.as_mut() {
+        restamp(text, &done, &rows, steps)?;
+    }
+    Ok(Some(own))
 }
 
 /// The shapes of `list` (the shapes of `owner` at `path`) with their text rows given what they lack, group members included. → the list, when a shape changed.

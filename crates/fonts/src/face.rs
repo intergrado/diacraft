@@ -6,14 +6,19 @@
 //! goes through `skrifa` and `harfrust`, which bounds-check what they read, and a face whose tables won't parse is never made:
 //! [`Face::new`] returns `None`.
 
+mod characters;
+mod compose;
 mod font_bytes;
 mod outline;
 mod path_pen;
 mod shape_params;
+mod symbol;
 
+pub use compose::{may_come_apart, parts_of};
 pub use outline::Outline;
 pub use shape_params::ShapeParams;
 
+pub(crate) use compose::may_build;
 pub(crate) use font_bytes::FontBytes;
 use path_pen::PathPen;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -21,9 +26,7 @@ use std::sync::{Arc, OnceLock};
 
 use harfrust::{Buffer, Direction, Feature, Language, Script, ShapeOptions, ShaperFont, Tag};
 use kurbo::BezPath;
-use skrifa::font::Kind;
-use skrifa::font::attribute::Style;
-use skrifa::font::name::NameId;
+use skrifa::font::{Kind, attribute::Style, name::NameId};
 use skrifa::raw::tables::name::{Encoding, Name, NameRecord, NameString, language_id_to_bcp47};
 use skrifa::raw::types::F48Dot16;
 use skrifa::raw::{FontData, TableProvider};
@@ -400,18 +403,6 @@ impl Face {
         })
     }
 
-    /// Does the face draw `c`: does its cmap map it to a glyph the renderer can draw? In a face that holds pictures of glyphs
-    /// ([`Face::has_pictures`]), only a glyph whose outline puts ink on the page is drawn ([`Outline::has_ink`]): not a blank outline, and not
-    /// one of points that enclose no area, which a Mac's colour emoji face keeps beside each picture. A face with no
-    /// pictures draws what it maps, and a blank glyph there is a blank: U+2800, the blank Braille pattern, is no space to Unicode and draws
-    /// nothing in every face.
-    pub fn draws(&self, c: char) -> bool {
-        if !self.covers(c) {
-            return false;
-        }
-        !self.has_pictures() || self.outline_glyph(self.glyph_for(c)).has_ink()
-    }
-
     /// The glyph the cmap gives `c`; 0, the `.notdef` glyph, if there is none.
     pub fn glyph_for(&self, c: char) -> u32 {
         self.guard(|| self.font().and_then(|f| f.charmap().map_unicode(c)).map_or(0, |g| g.to_u32())).unwrap_or(0)
@@ -473,10 +464,17 @@ impl Face {
     }
 
     fn shape_with_shaper(&self, text: &str, params: &ShapeParams<'_>) -> Option<Vec<ShapedGlyph>> {
+        let glyphs = self.run_shaper(text.char_indices().map(|(at, c)| (c, at)), params)?;
+        // A letter the shaper could not join from the face's parts is taken apart first.
+        Some(self.shape_apart(text, params, &glyphs).unwrap_or(glyphs))
+    }
+
+    /// Shape `chars`, each with the byte offset of the cluster it belongs to.
+    fn run_shaper(&self, chars: impl Iterator<Item = (char, usize)>, params: &ShapeParams<'_>) -> Option<Vec<ShapedGlyph>> {
         let font = ShaperFont::new(self.font()?);
         let mut buffer = Buffer::new();
-        for (i, c) in text.char_indices() {
-            buffer.push(u32::from(c), u32::try_from(i).ok()?);
+        for (c, at) in chars {
+            buffer.push(u32::from(c), u32::try_from(at).ok()?);
         }
         buffer.guess_segment_properties();
         if let Some(s) = params.script.and_then(|t| Script::from_iso15924_tag(Tag::new(&t))) {

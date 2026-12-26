@@ -122,14 +122,14 @@ fn a_master_sized_by_its_data_keeps_its_drawing_size_and_its_size_rows() {
     assert!(near(drawing / paper, 100.0, 1e-9));
 }
 
-/// And one identity at the drop: the US Boiler (36 by 48 in, its US scale unknown, built at the metric 1:50) keeps its size on the US 1:48 plan; the Valve (one identity) is built at its
+/// And one identity at the drop: the US Pump (36 by 48 in, its US scale unknown, built at the metric 1:50) keeps its size on the US 1:48 plan; the Valve (one identity) is built at its
 /// metric 1:200 on a US page too.
 #[test]
 fn an_unknown_us_scale_is_the_metric_ratio_and_one_identity_is_metric() {
     let _fixture = install_fixture();
     let mut s = on_template("plumbing_piping_plan", Units::Us);
-    let id = drop_master(&mut s, "plumbing.boiler");
-    assert_mm(size_mm(&s, id), (914.4, 1219.2), "the US Boiler");
+    let id = drop_master(&mut s, "plumbing.pump");
+    assert_mm(size_mm(&s, id), (914.4, 1219.2), "the US Pump");
     let ((paper, drawing), (pu, du)) = master_scale(&s, id);
     assert!(near(drawing / paper, 50.0, 1e-9) && pu == "MM" && du == "MM");
     let mut s = us_page(1.0);

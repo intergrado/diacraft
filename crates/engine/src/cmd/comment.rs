@@ -100,7 +100,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Next Comment",
             ["Review", "Comments"],
             None,
-            "from: whole number, optional, the comment to step from (a reply stands for its thread; default: before the first). Answers the next thread's first comment, by page order and then by number, \
+            "from: whole number, optional, the comment to step from (a reply stands for its thread, default: before the first). Answers the next thread's first comment, by page order and then by number, \
              and `wrapped` when it went round from the last to the first. The window shows its page and shape. `comment` is null when the drawing has none",
             has_document,
             next
@@ -110,7 +110,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Previous Comment",
             ["Review", "Comments"],
             None,
-            "from: whole number, optional, the comment to step from (a reply stands for its thread; default: after the last). Answers the previous thread's first comment, as comment.next does",
+            "from: whole number, optional, the comment to step from (a reply stands for its thread, default: after the last). Answers the previous thread's first comment, as comment.next does",
             has_document,
             previous
         ),
@@ -120,7 +120,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             ["Review", "Comments"],
             None,
             "name: text, optional. The author's name that comments added are given (not blank, at most 255 characters, no control character); \
-             initials: text, optional. The author's initials (at most 8 characters; default: the first letters of the words of the name, at most three, in capitals). \
+             initials: text, optional. The author's initials (at most 8 characters, default: the first letters of the words of the name, at most three, in capitals). \
              It is a setting of the session and not of the drawing: it says what it is, and the name is written into a drawing only by a comment",
             always_open,
             author
@@ -159,6 +159,7 @@ fn unread_part(doc: &Document, cmd: &str) -> Result<()> {
     if doc.parts.iter().any(|p| p.media_type.trim().eq_ignore_ascii_case(COMMENTS)) {
         return Err(failed(
             cmd,
+            // i18n: A part is one of the files that together make a drawing or stencil file.
             "this drawing's comments part could not be read (it is past the size or the shape the model holds), so a comment cannot be added beside it without making a second one",
         ));
     }
@@ -447,12 +448,15 @@ fn author(s: &mut Session, p: &Value) -> Result<Value> {
     let initials = optional_text(p, "initials", ID)?;
     let check = |what: &str, text: &str, most: usize| -> Result<()> {
         if text.trim().is_empty() {
+            // i18n: what = name | initials
             return Err(bad(ID, format!("the {what} must not be blank")));
         }
         if text.chars().take(most + 1).count() > most {
+            // i18n: what = name | initials
             return Err(bad(ID, format!("the {what} must be at most {most} characters")));
         }
         if text.chars().any(char::is_control) {
+            // i18n: what = name | initials
             return Err(bad(ID, format!("the {what} must not contain a control character")));
         }
         Ok(())

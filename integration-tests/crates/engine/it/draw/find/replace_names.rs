@@ -1,7 +1,9 @@
 //! A Replace All in shape names, one rename after another of one edit: what it writes into the names, the links, the formulas and the fields that read them, and its one undo step.
 
-use diacraft_doc::{CellAddr, Document, Lookup, Owner, RowKey};
-use diacraft_engine::Session;
+use std::sync::Arc;
+
+use diacraft_doc::{Cell, CellAddr, Document, Lookup, Owner, RowKey, Shape, ShapeList, SheetRef, Value as CellValue};
+use diacraft_engine::{EngineError, Session};
 use serde_json::{Value, json};
 
 use crate::draw::shapes::edit::drop_shape;
@@ -141,4 +143,71 @@ fn a_replace_all_of_many_names_keeps_values_names_links_formulas_undo_and_the_wo
     assert_eq!(s.history().unwrap().undo_len(), steps + 1, "one undo step");
     assert_eq!(run(&mut s, "edit.undo", json!({}))["label"], "Replace All");
     assert_eq!(*doc(&s), before, "undo puts the drawing back");
+}
+
+/// A page of `n` shapes `Door <n>`, numbered from 1, each with a formula and a link that read the next one by its name, and every tenth with a cell that reads its own.
+fn doors_in_a_ring(n: u32) -> Session {
+    let mut s = blank_session();
+    drop_shape(&mut s, "rectangle", 2.0, 2.0);
+    s.edit("test: doors", |d| {
+        let page = d.pages.get_mut(0).map(Arc::make_mut).ok_or_else(|| EngineError::Failed { cmd: "build".into(), msg: "no page".into() })?;
+        let first = Arc::clone(page.shapes.get(0).unwrap());
+        let shapes: Vec<Arc<Shape>> = (1..=n)
+            .map(|id| {
+                let mut shape = (*first).clone();
+                shape.id = id;
+                let name: Arc<str> = Arc::from(format!("Door {id}"));
+                shape.name = Some(Arc::clone(&name));
+                shape.name_u = Some(name);
+                Arc::new(shape)
+            })
+            .collect();
+        page.shapes = ShapeList::from_vec(shapes);
+        for id in 1..=n {
+            let next = id % n + 1;
+            let at = SheetRef::Shape(d.find_shape(Owner::Page(1), id).unwrap());
+            let mut sheet = d.counted_mut(&at).unwrap();
+            let read = CellAddr::in_row("User", None, RowKey::name("next"), "Value");
+            sheet.set_cell(&read, Cell::with_formula(&format!("'Door {next}'!Width"), None)).unwrap();
+            let link = CellAddr::in_row("Hyperlink", None, RowKey::name("Row_1"), "SubAddress");
+            sheet.set_cell(&link, Cell::constant(CellValue::from_text(&format!("Page-1/Door {next}")))).unwrap();
+            if id % 10 == 0 {
+                let own = CellAddr::in_row("User", None, RowKey::name("own"), "Value");
+                sheet.set_cell(&own, Cell::with_formula("NAME()", None)).unwrap();
+            }
+        }
+        Ok(())
+    })
+    .unwrap();
+    s
+}
+
+/// What a Replace All of the names of `n` doors read out of the drawing's lists, and what it left: each formula and link reads the next door by its `ID`, and each name read is new.
+pub(crate) fn list_reads_of_a_replace_all(n: u32) -> u64 {
+    let mut s = doors_in_a_ring(n);
+    let request = json!({"what": "Door", "with": "Gateway", "scope": "all", "in": ["shape_name"]});
+    diacraft_doc::work::reset();
+    let done = run(&mut s, "edit.replace", request);
+    let read = diacraft_doc::work::list_reads();
+    assert_eq!((done["replaced"].as_u64(), done["skipped_total"].as_u64()), (Some(u64::from(n)), Some(0)), "{done}");
+    for id in 1..=n {
+        let next = id % n + 1;
+        assert_eq!(names(&s, 1, id).0, Some(format!("Gateway {id}")));
+        assert_eq!(cell(&s, 1, id, &CellAddr::in_row("User", None, RowKey::name("next"), "Value")).1, format!("Sheet.{next}!Width"), "shape {id}");
+        assert_eq!(links(&s, 1, id, 1), [format!("Page-1/Sheet.{next}")], "shape {id}");
+        if id % 10 == 0 {
+            assert_eq!(cell(&s, 1, id, &CellAddr::in_row("User", None, RowKey::name("own"), "Value")).0, format!("Gateway {id}"));
+        }
+    }
+    check_session(&s).unwrap();
+    read
+}
+
+/// A rename of many shapes walks the drawing once, not once a name: twice the renames of a drawing twice the size read about twice, not four times.
+#[test]
+fn a_replace_all_of_twice_the_names_reads_about_twice_the_drawing_and_not_four_times() {
+    let (small, big) = (list_reads_of_a_replace_all(200), list_reads_of_a_replace_all(400));
+    eprintln!("a Replace All reads {small} list elements for 200 names, {big} for 400");
+    assert!(small >= 200 && big >= 400, "the count counts: {small} and {big}");
+    assert!(big <= small * 5 / 2, "{big} for 400 names against {small} for 200: more than twice and a half");
 }

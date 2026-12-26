@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="23.62" height="23.62" viewBox="0 0 23.62 23.62">
+  <path class="solid" d="M 2.953 0 H 20.668 C 22.341 0 23.62 1.279 23.62 2.953 V 20.668 C 23.62 22.341 22.341 23.62 20.668 23.62 H 2.953 C 1.279 23.62 0 22.341 0 20.668 V 2.953 C 0 1.279 1.279 0 2.953 0 Z" fill="black" stroke="none"/>
+  <path class="colour" d="M 6.323 8.415 A 1.452 1.452 0 1 1 9.227 8.415 A 1.452 1.452 0 1 1 6.323 8.415 Z" fill="white" stroke="none"/>
+  <path class="colour" d="M 7.677 10.826 L 7.43 14.566 L 5.462 18.059 M 7.43 14.467 L 9.399 17.567 L 10.481 18.01" fill="none" stroke="white" stroke-width="1.673" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="colour" d="M 7.627 11.17 L 5.315 9.153 L 5.068 6.692 M 8.267 11.072 L 10.285 8.513 L 10.629 6.151" fill="none" stroke="white" stroke-width="1.107" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="colour" d="M 9.227 3.74 A 1.255 1.255 0 1 1 11.736 3.74 A 1.255 1.255 0 1 1 9.227 3.74 Z" fill="white" stroke="none"/>
+  <path class="colour" d="M 12.647 7.529 V 18.65 M 20.225 7.529 V 18.65 M 12.647 8.611 H 20.225 M 12.647 12.401 H 20.225" fill="none" stroke="white" stroke-width="0.763" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="colour" d="M 12.794 10.531 H 20.175 M 15.107 8.857 V 12.302 M 17.666 8.857 V 12.302" fill="none" stroke="white" stroke-width="0.517" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

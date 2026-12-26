@@ -56,7 +56,7 @@ fn shape_place_snaps_a_turned_shape_by_the_box_round_its_paths_as_shape_move_doe
 fn snap_at_shifts_the_own_points_of_a_turned_shape_by_the_move_of_its_path_box() {
     // `snap.at` with `ids` carries the shapes' connection points with the box the caller gives, by how far the box is from the box of the shapes now. For a turned shape that is
     // the box round its paths (the box `shape.move` and the window's preview move), and not the box round its corners, which is 0.21 and 0.27 inch out for the 2 by 1 ellipse at
-    // 30 degrees: carrying the points by the corner box would put a point 0.02 inch from another shape's out of reach.
+    // 30 degrees: carrying the points by the corner box would put a point 0.02 inch from another shape's handle out of reach.
     let (mut doc, ellipse, ..) = turned_ellipse(30.0);
     let target = drop_shape(&mut doc, 1, find_master("rectangle").unwrap(), 11.0, 9.0).unwrap();
     let own = connection_points(&doc, 1, ellipse).into_iter().find(|p| p.index == 0).expect("the ellipse's first connection point");
@@ -64,22 +64,22 @@ fn snap_at_shifts_the_own_points_of_a_turned_shape_by_the_move_of_its_path_box()
         .into_iter()
         .find(|p| (p.x - (11.0 - target.width / 2.0)).abs() < 1e-9 && (p.y - 9.0).abs() < 1e-9)
         .expect("the rectangle's left middle");
-    // The box round the ellipse's paths, moved so that its first point is 0.02 inch right of and 0.01 inch above the rectangle's.
+    // The box round the ellipse's paths, moved so that its first point is 0.02 inch right of and 0.01 inch above the middle of the rectangle's left side.
     let (by_x, by_y) = (t_left.x + 0.02 - own.x, t_left.y + 0.01 - own.y);
     let at = bounds_of(&doc, 1, &[ellipse]).unwrap().rect;
     let mut s = session_of(doc);
     run(
         &mut s,
         "snap.set",
-        json!({"snap_connection_points": true, "dynamic_grid": false, "alignment_box": false, "snap_geometry": false, "snap_vertices": false, "snap_handles": false, "intersections": false, "guides": false}),
+        json!({"snap_connection_points": true, "dynamic_grid": false, "alignment_box": false, "snap_geometry": false, "snap_vertices": false, "snap_handles": true, "intersections": false, "guides": false}),
     );
     let r = run(
         &mut s,
         "snap.at",
         json!({"page": 1, "left": at.x0 + by_x, "bottom": at.y0 + by_y, "right": at.x1 + by_x, "top": at.y1 + by_y, "ids": [ellipse], "zoom": 96.0}),
     );
-    let hit = r["hits"].as_array().unwrap().iter().find(|h| h["target"] == json!("connection_point")).unwrap_or_else(|| panic!("{r}")).clone();
-    assert_eq!((hit["shape"].clone(), hit["point"].clone()), (json!(target.id), json!(t_left.index)), "{r}");
+    let hit = r["hits"].as_array().unwrap().iter().find(|h| h["target"] == json!("handle")).unwrap_or_else(|| panic!("{r}")).clone();
+    assert_eq!((hit["shape"].clone(), hit["at"].clone()), (json!(target.id), json!([t_left.x, t_left.y])), "{r}");
     assert!(near(r["dx"].as_f64().unwrap(), -0.02) && near(r["dy"].as_f64().unwrap(), -0.01), "{r}");
 }
 

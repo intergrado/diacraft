@@ -7,7 +7,7 @@ mod program_yes;
 use std::sync::Arc;
 
 use base64::Engine as _;
-use diacraft_doc::data_sets::{OPTION_KEY_FIXED, OPTION_NOT_IN_WINDOW};
+use diacraft_doc::data_sets::{OPTION_KEY_FIXED, OPTION_NOT_IN_WINDOW, Row};
 use diacraft_doc::{CellAddr, Owner, Resolver, SheetRef};
 use diacraft_engine::Session;
 use serde_json::{Value, json};
@@ -199,6 +199,33 @@ fn a_row_keeps_its_id_by_its_key_though_the_file_changes_its_order() {
     run(&mut c.s, "edit.undo", json!({}));
     assert_eq!(c.rows(), before.0);
     assert_eq!(cost(&c.s, b), "20");
+}
+
+/// The rows of the set as the model holds them.
+fn held(s: &Session, set: u32) -> Vec<Arc<Row>> {
+    doc(s).data_sets.get(set).unwrap().rows().iter().cloned().collect()
+}
+
+#[test]
+fn a_refresh_that_changes_one_row_keeps_every_other_row_as_it_was_held_for_undo() {
+    let mut text = String::from("ID,Name,Cost\n");
+    for n in 1..=1_000 {
+        text.push_str(&format!("{n},Name {n},{n}\n"));
+    }
+    let dir = Dir::new();
+    let mut s = blank_session();
+    let set = import(&mut s, &dir, "costs.csv", &text, json!(["ID"]));
+    let before = held(&s, set);
+    assert_eq!(before.len(), 1_000);
+    dir.write("costs.csv", text.replace("\n500,Name 500,500\n", "\n500,Name 500,1\n").as_bytes());
+    run(&mut s, "data.refresh", json!({}));
+    let after = held(&s, set);
+    let same = before.iter().zip(&after).filter(|(was, is)| Arc::ptr_eq(was, is)).count();
+    assert_eq!(same, 999, "only the row that changed is a row of its own");
+    assert_eq!(after[499].values[2].as_deref(), Some("1"));
+    // The step before the refresh holds the rows that were: Undo brings back the very same.
+    run(&mut s, "edit.undo", json!({}));
+    assert!(held(&s, set).iter().zip(&before).all(|(is, was)| Arc::ptr_eq(is, was)));
 }
 
 #[test]

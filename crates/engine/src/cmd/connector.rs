@@ -2,16 +2,21 @@
 //!
 //! Lengths are paper inches, as for `shape.*`.
 
+mod master;
+
 use serde_json::{Value, json};
 
-use super::params::{end_of, optional_whole, page_for, required_ids, units_per_inch};
+use super::params::{end_of, optional_bool, optional_whole, page_for, required_ids, units_per_inch};
 use super::snap_params::{self, Ask};
 use super::{CommandSpec, has_document, optional_text, required_text, required_u32};
 use crate::Session;
-use crate::draw::{self, ConnectorInfo, End, EndGlue, Which};
+use crate::draw::{self, ConnectorInfo, End, EndGlue, Problem, Reversal, Which};
 use crate::error::{Result, bad};
 use crate::formatting::{Align, TextFormat, VAlign, format_text};
-use crate::snap::{Glue, SnapPage, Subject, Use};
+use crate::snap::{Glue, SnapPage, Snapped, Subject, Use};
+use crate::solutions::process::flow_gate::{self, NewFlow, Turned};
+use crate::solutions::process::may_join::{FlowKind, Refusal};
+use crate::solutions::process::new_flow::dress_flow;
 use crate::undo_label;
 
 /// The contexts `connector.add` knows (the Dynamic connector): the Connector tool's, and a
@@ -22,8 +27,18 @@ const FLOWCHART: &str = "flowchart";
 /// The span of a flowchart connector given a start and no end, across and up, in the inches the ends are given in (M5).
 const FLOWCHART_SPAN: (f64, f64) = (1.0, -1.0);
 
-/// The text of a flowchart connector, in points (M6).
-const FLOWCHART_TEXT_PT: f64 = 8.0;
+/// The text of the Dynamic connector, in points (M6).
+const DYNAMIC_TEXT_PT: f64 = 8.0;
+
+/// The two ends of `connector.add` as they are read before its edit: the page, the ends, and when a snap is asked what each was pulled to.
+pub(super) struct AddEnds {
+    page: u32,
+    from: End,
+    to: End,
+    snaps: Option<[Option<Snapped>; 2]>,
+    /// The screen's points to a paper inch.
+    zoom: f64,
+}
 
 pub(super) fn specs() -> Vec<CommandSpec> {
     vec![
@@ -33,13 +48,19 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             ["Home", "Tools"],
             None,
             "from: object, the begin: {id, point} for a shape, {id, x, y} for a place on a connector or a line, or {x, y} for a free place in inches. In {id, point}, point is the \
-             connection point's number from 0, optional, else the nearest. A shape with no connection point is glued to as a whole, at the place of its box nearest the other end, where a \
-             point named is refused. A connector or a line with none is glued at the point of its path nearest the other end. {id, x, y} is glued at the point of its path nearest that \
+             connection point's number from 0, optional. A shape with no point: the whole shape, whose sides the end takes as the shapes move. A shape that takes glue at its \
+             connection points only, such as a container or a lane, is refused with no point, and a Raised Bed is refused always. A connector or a line with no point is glued at the \
+             nearest of its connection points, or at the point of its path nearest the other end where it has none. {id, x, y} is glued at the point of its path nearest that \
              place in inches, to the connection point it has there or to one added for the end. It is refused on any other shape, on the connector itself and where it would make a loop; \
              to: object, the end, the same way; page: whole number, optional. The id of the page (default: the first page with the shapes named, else the first page that is not a \
-             background); snap: true or {zoom, scaling, view}, optional. Snap an end given as {x, y} by the document's Snap & Glue settings: onto a connection point it is glued to \
+             background); stencil: text, optional, with master. The stencil of the connector master to draw, as shape.drop takes it; master: text or whole number, optional, with stencil. The id or \
+             the name of a connector master, as shape.drop takes it. The connector is an instance of it, made as its drop makes it, with its line, ends, texts, layers and data, and its two ends are \
+             then put as from and to say, in one undo step. Give stencil and master together or neither. A master that is no connector is refused, context adds nothing to it, and what a \
+             stencil checks of a connector's ends is checked as for a dropped one; snap: true or {zoom, scaling, view}, optional. Snap an end given as {x, y} by the document's Snap & Glue settings: onto a connection point it is glued to \
              (snap.settings); context: text, optional, tool or flowchart. It is the Dynamic connector of the flowchart notation, with 8 pt centred text on the layer Connector (made if the \
-             page lacks it). The value tool is what the Connector tool sends, and flowchart also takes from given as {x, y} with no to, the end 1 inch to the right of it and 1 inch below",
+             page lacks it). The value tool is what the Connector tool sends: on a BPMN page it draws a BPMN flow. The value flowchart also takes from given as {x, y} with no to, the end \
+             1 inch to the right of it and 1 inch below; bpmn_check: boolean, optional. Whether the flow that context tool draws is refused where BPMN allows none between the two shapes (default: \
+             true). With false it is made as a sequence flow, and notes holds the words of what it breaks",
             has_document,
             add
         ),
@@ -49,11 +70,12 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             ["Home", "Tools"],
             None,
             "id: whole number, the connector; end: text, begin or end; target: object, where that end goes: {id, point}, {id, x, y} or {x, y}, as \
-             connector.add's from. A connector or a line with no connection point named by {id} alone is glued at the point of its path nearest where this \
+             connector.add's from. A shape with no point: the whole shape. A connector or a line with no connection point named by {id} alone is glued at the point of its path nearest where this \
              end is. An end whose LockBegin or LockEnd is set, and either end of a line whose LockWidth is set, is not moved: refused in words (glue still \
              moves it with its shape); page: whole number, optional. The id of the page (default: the first page with the connector); snap: true or {zoom, \
              scaling, view, hovered}, optional. Snap a target given as {x, y}, as connector.add's does. Its hovered is at most 3 places of shapes the \
-             pointer came near, [{shape, x, y}] with the last one first, along whose extension lines the target is pulled while the options for them are on",
+             pointer came near, [{shape, x, y}] with the last one first, along whose extension lines the target is pulled while the options for them are on; bpmn_check: boolean, optional. Whether the \
+             end of a BPMN flow is refused at a shape that BPMN does not let the flow join (default: true). With false it goes there, and notes holds the words of what it breaks",
             has_document,
             reconnect
         ),
@@ -65,14 +87,15 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "id: whole number, optional, the connector or line to reverse (give id or ids, not both); ids: array of whole numbers, optional, \
              the connectors and lines to reverse in one undo step, at most 5000. A shape that is no connector or line is left alone and \
              listed in the result's skipped. One whose begin or end is protected (LockBegin or LockEnd) is left alone and listed in the \
-             result's locked; page: whole number, optional. The id of the page (default: the first page holding all the shapes named)",
+             result's locked; page: whole number, optional. The id of the page (default: the first page holding all the shapes named); bpmn_check: boolean, optional. Whether a BPMN flow that BPMN \
+             does not allow the other way round is left alone and listed in the result's forbidden (default: true). With false it is turned, and notes holds the words of what it breaks",
             has_document,
             reverse_ends
         ),
     ]
 }
 
-/// The glue as JSON: `{id, point}` for a connection point, `{id, point: null}` for the whole of a shape that has none, or `null` for a free end.
+/// The glue as JSON: `{id, point}` for a connection point, `{id, point: null}` for the whole of a shape, or `null` for a free end.
 pub(super) fn glue_json(glue: Option<EndGlue>) -> Value {
     match glue {
         Some(EndGlue::Point { shape, index }) => json!({ "id": shape, "point": index }),
@@ -125,31 +148,34 @@ fn ends_of(p: &Value, flowchart: bool, k: f64) -> Result<(End, End)> {
     Ok((from, to))
 }
 
-/// Gives the new connector `id` what a flowchart's holds: its text size and alignment, and the layer Connector ([`crate::draw::layers::join_named`]). → words for a layer passed over.
-fn dress_flowchart(doc: &mut diacraft_doc::Document, page: u32, id: u32) -> Result<Vec<String>> {
-    const ID: &str = "connector.add";
-    let text = TextFormat { size: Some(FLOWCHART_TEXT_PT), align: Some(Align::Center), valign: Some(VAlign::Middle), ..TextFormat::default() };
-    format_text(doc, page, &[id], None, &text).map_err(|e| e.into_engine(ID))?;
-    crate::draw::layers::join_named(doc, page, id, &["Connector"]).map_err(|e| e.into_engine(ID))
+/// Gives the new connector `id` what the Dynamic connector holds: its text size and alignment, and the layer Connector ([`crate::draw::layers::join_named`]). The Connector tool's connector
+/// takes it, and so does the one AutoConnect makes. `cmd` is the command that made it. → words for a layer passed over.
+pub(super) fn dress_dynamic(doc: &mut diacraft_doc::Document, page: u32, id: u32, cmd: &str) -> Result<Vec<String>> {
+    let text = TextFormat { size: Some(DYNAMIC_TEXT_PT), align: Some(Align::Center), valign: Some(VAlign::Middle), ..TextFormat::default() };
+    format_text(doc, page, &[id], None, &text).map_err(|e| e.into_engine(cmd))?;
+    crate::draw::layers::join_named(doc, page, id, &["Connector"]).map_err(|e| e.into_engine(cmd))
 }
 
-/// Adds a connector → `{page, id, begin, end}`, where each of `begin` and `end` is `{id, point}` of what it is glued to (`point` is `null` for the whole of a shape that has no
-/// connection point), or `null`.
-fn add(s: &mut Session, p: &Value) -> Result<Value> {
+/// Whether the command refuses a flow that BPMN forbids: `bpmn_check`, true by default.
+pub(super) fn bpmn_check(p: &Value, cmd: &str) -> Result<bool> {
+    Ok(optional_bool(p, "bpmn_check", cmd)?.unwrap_or(true))
+}
+
+/// The shape an end of a connector is to be glued to; `None` for a place on the paper.
+fn glued_to(end: &End) -> Option<u32> {
+    match end {
+        End::Shape { id, .. } | End::Along { id, .. } => Some(*id),
+        End::Point { .. } => None,
+    }
+}
+
+/// Reads the ends of `connector.add` against the page they are on, the one `named` or the one their shapes are on.
+fn add_ends(s: &Session, p: &Value, named: Option<u32>, flowchart: bool) -> Result<AddEnds> {
     const ID: &str = "connector.add";
-    let named = optional_whole(p, "page", ID)?;
     let doc = s.document_or(ID)?;
-    // Whether the connector takes the Dynamic connector's text and layer, and whether a start with no end takes its drop's diagonal.
-    let (dynamic, flowchart) = match optional_text(p, "context", ID)? {
-        None => (false, false),
-        Some(TOOL) => (true, false),
-        Some(FLOWCHART) => (true, true),
-        Some(other) => return Err(bad(ID, format!("`context` must be `{TOOL}` or `{FLOWCHART}`, not `{}`", crate::error::shown(other)))),
-    };
     // The ends are read once the page is known, since its scale turns inches into drawing units.
     let (first, second) = ends_of(p, flowchart, 1.0)?;
-    let named_ids: Vec<u32> =
-        [first, second].iter().filter_map(|e| if let End::Shape { id, .. } | End::Along { id, .. } = e { Some(*id) } else { None }).collect();
+    let named_ids: Vec<u32> = [first, second].iter().filter_map(glued_to).collect();
     let page = page_for(doc, named, &named_ids, ID)?;
     let k = units_per_inch(doc, page);
     let (from, to) = ends_of(p, flowchart, k)?;
@@ -158,27 +184,77 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
     let snap_page = ask.and_then(|_| snap_params::read_for(s, page));
     let ((from, snapped_from), (to, snapped_to)) =
         (snapped_end(doc, snap_page.as_deref(), from, k, ask, &[]), snapped_end(doc, snap_page.as_deref(), to, k, ask, &[]));
+    let [from, to] = [from, to].map(|end| draw::glue_end(doc, page, end));
     draw::one_point::new_connector(&from, &to).map_err(|e| e.into_engine(ID))?;
+    let snaps = ask.is_some().then_some([snapped_from, snapped_to]);
+    Ok(AddEnds { page, from, to, snaps, zoom: snap_params::screen_zoom(&Value::Null, ask, ID)? })
+}
+
+/// The answer of `connector.add`: the glue of each end, the kind of flow, and when there are any the snaps and the notes.
+fn added(page: u32, info: &ConnectorInfo, flow: Option<FlowKind>, ends: &AddEnds, notes: Vec<String>) -> Value {
+    let mut out = info_json(page, info);
+    out["flow"] = json!(flow.map(FlowKind::word));
+    if let (Some(map), Some([from, to])) = (out.as_object_mut(), &ends.snaps) {
+        map.insert("snap".into(), json!({ "from": snap_json(from), "to": snap_json(to) }));
+    }
+    if let (Some(map), false) = (out.as_object_mut(), notes.is_empty()) {
+        map.insert("notes".into(), json!(notes));
+    }
+    out
+}
+
+/// Adds a connector → `{page, id, begin, end, flow}`, where each of `begin` and `end` is `{id, point}` of what it is glued to (`point` is `null` for the whole of a shape), or `null`, and `flow` is
+/// the kind of flow it is on a BPMN page, or `null` for a plain connector. With a `master` it is an instance of that connector master ([`master`]).
+fn add(s: &mut Session, p: &Value) -> Result<Value> {
+    const ID: &str = "connector.add";
+    let named = optional_whole(p, "page", ID)?;
+    s.document_or(ID)?;
+    // Whether the connector takes the Dynamic connector's text and layer, and whether a start with no end takes its drop's diagonal.
+    let (dynamic, flowchart) = match optional_text(p, "context", ID)? {
+        None => (false, false),
+        Some(TOOL) => (true, false),
+        Some(FLOWCHART) => (true, true),
+        Some(other) => return Err(bad(ID, format!("`context` must be `{TOOL}` or `{FLOWCHART}`, not `{}`", crate::error::shown(other)))),
+    };
+    let master = master::ConnectorMaster::asked(s, p, ID)?;
+    let ends = add_ends(s, p, named, flowchart)?;
+    match master {
+        Some(master) => master::add(s, p, &master, &ends),
+        None => add_plain(s, p, &ends, dynamic, flowchart),
+    }
+}
+
+/// `connector.add` with no master: DiaCraft's own connector.
+fn add_plain(s: &mut Session, p: &Value, ends: &AddEnds, dynamic: bool, flowchart: bool) -> Result<Value> {
+    const ID: &str = "connector.add";
+    let AddEnds { page, from, to, .. } = *ends;
+    // A program that asks for no context, or for the flowchart's connector, gets the plain one on every page.
+    let check = bpmn_check(p, ID)?;
+    let flow = if dynamic && !flowchart {
+        flow_gate::new_flow(s.document_or(ID)?, page, [glued_to(&from), glued_to(&to)], check).map_err(|e| e.into_engine(ID))?
+    } else {
+        NewFlow::default()
+    };
     let above = s.id_floor(page);
     let follow = s.apply_theme_to_new_shapes();
-    let (info, passed) = s.edit(undo_label::ADD_CONNECTOR, |doc| {
+    let (info, notes) = s.edit(undo_label::ADD_CONNECTOR, |doc| {
         let info = draw::add_connector_above(doc, page, &from, &to, above).map_err(|e| e.into_engine(ID))?;
         // A page that has a theme gives it to the connector (`theme/apply.rs`) unless Apply Theme to New Shapes is off, in the same undo step.
         crate::theme::new_shapes(doc, page, &[info.id], follow).map_err(|e| e.into_engine(ID))?;
+        // Before the active layers: a connector that takes the layer Connector has a layer of its own and joins none of them.
+        let mut notes = if dynamic { dress_dynamic(doc, page, info.id, ID)? } else { Vec::new() };
         crate::draw::layers::join_active(doc, page, info.id).map_err(|e| e.into_engine(ID))?;
-        let passed = if dynamic { dress_flowchart(doc, page, info.id)? } else { Vec::new() };
-        Ok((info, passed))
+        if let Some(kind) = flow.kind {
+            dress_flow(doc, page, info.id, kind).map_err(|e| e.into_engine(ID))?;
+        }
+        notes.extend(flow.notes);
+        // A page with Auto Size on takes the route in, in this same undo step.
+        draw::fit_page(doc, page, &[info.id]).map_err(|e| e.into_engine(ID))?;
+        Ok((info, notes))
     })?;
     s.note_id(page, info.id);
-    let mut out = info_json(page, &info);
-    if let (Some(map), true) = (out.as_object_mut(), ask.is_some()) {
-        map.insert("snap".into(), json!({ "from": snap_json(&snapped_from), "to": snap_json(&snapped_to) }));
-    }
-    if let (Some(map), false) = (out.as_object_mut(), passed.is_empty()) {
-        map.insert("notes".into(), json!(passed));
-    }
     // A curved connector on a drawing saved as an `.odg` is written as cubics.
-    Ok(out)
+    Ok(added(page, &info, flow.kind, ends, notes))
 }
 
 /// Moves one end of a connector → `{page, id, begin, end}`, as `connector.add`.
@@ -198,15 +274,24 @@ fn reconnect(s: &mut Session, p: &Value) -> Result<Value> {
     let ask = snap_params::parse(p, ID, snap_params::Words::END)?;
     let snap_page = ask.and_then(|_| snap_params::read_for(s, page));
     let (target, snapped) = snapped_end(doc, snap_page.as_deref(), target, k, ask, &[id]);
+    let target = draw::glue_end(doc, page, target);
     // An end a person drags (by its handle, or onto a shape to glue it) stays where it is when its `LockBegin` or `LockEnd` is set, and so do both ends of a line whose `LockWidth`
     // is: refused in words, nothing changed. Glue that moves an end as the shape it is glued to moves is not this command, and reads no lock.
     if let Some(refusal) = draw::protect::end_refusal(doc, page, id, which == Which::Begin).map_err(|e| e.into_engine(ID))? {
         return Err(refusal.into_engine(ID));
     }
     draw::one_point::moved_end(doc, page, id, which, &target).map_err(|e| e.into_engine(ID))?;
-    let info =
-        s.edit(undo_label::RECONNECT_CONNECTOR, |doc| draw::reconnect_connector(doc, page, id, which, &target).map_err(|e| e.into_engine(ID)))?;
+    let mut notes = flow_gate::moved_end(doc, page, id, which, glued_to(&target), bpmn_check(p, ID)?).map_err(|e| e.into_engine(ID))?;
+    let (info, of_pipe) = s.edit(undo_label::RECONNECT_CONNECTOR, |doc| {
+        let info = draw::reconnect_connector(doc, page, id, which, &target).map_err(|e| e.into_engine(ID))?;
+        // A drain pipe takes the size of the end it is glued to.
+        let of_pipe = crate::stencil::hooks::pipe_glued(doc, page, id, which).map_err(|e| e.into_engine(ID))?;
+        draw::fit_page(doc, page, &[id]).map_err(|e| e.into_engine(ID))?;
+        Ok((info, of_pipe))
+    })?;
+    notes.extend(of_pipe);
     let mut out = info_json(page, &info);
+    super::shape::add_notes(&mut out, notes);
     if let (Some(map), true) = (out.as_object_mut(), ask.is_some()) {
         map.insert("snap".into(), snap_json(&snapped));
     }
@@ -224,20 +309,36 @@ fn named_shapes(p: &Value, cmd: &str) -> Result<Vec<u32>> {
     }
 }
 
-/// Reverse Ends (`draw/connect/reverse.rs`) → `{page, reversed, ids, says, locked?, skipped?, geometry_kept?}`, and for one connector reversed also `{id, begin, end}` as
-/// `connector.reconnect` answers: the glue each end has now. A call that reverses nothing is refused in words.
+/// What Reverse Ends says of the flows that BPMN lets run one way only, after what it did: which shapes stayed, and why the first of them did.
+fn forbidden_words(forbidden: &[(u32, Refusal)]) -> Option<String> {
+    let (first, refusal) = forbidden.first()?;
+    let why = refusal.reason.words();
+    Some(match forbidden.len().saturating_sub(1) {
+        0 => format!(" The BPMN flow {first} was not reversed. {why}"),
+        more => format!(" The BPMN flow {first} and {more} more were not reversed. {why}"),
+    })
+}
+
+/// Reverse Ends (`draw/connect/reverse.rs`) → `{page, reversed, ids, says, locked?, skipped?, forbidden?, geometry_kept?, notes?}`, and for one connector reversed also
+/// `{id, begin, end}` as `connector.reconnect` answers: the glue each end has now. A call that reverses nothing is refused in words.
 fn reverse_ends(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "connector.reverse_ends";
     let ids = named_shapes(p, ID)?;
     let named = optional_whole(p, "page", ID)?;
     let doc = s.document_or(ID)?;
     let page = page_for(doc, named, &ids, ID)?;
+    let Turned { forbidden, notes } = flow_gate::turned(doc, page, &ids, bpmn_check(p, ID)?).map_err(|e| e.into_engine(ID))?;
+    let asked: Vec<u32> = ids.iter().copied().filter(|id| forbidden.iter().all(|(flow, _)| flow != id)).collect();
     s.edit_if(undo_label::SWAP_ENDS, |doc| {
-        let done = draw::reverse_ends(doc, page, &ids).map_err(|e| e.into_engine(ID))?;
+        let done = if asked.is_empty() { Reversal::default() } else { draw::reverse_ends(doc, page, &asked).map_err(|e| e.into_engine(ID))? };
         if done.reversed.is_empty() {
-            return Err(bad(ID, done.refusal(ids.len())));
+            return Err(match forbidden.first() {
+                Some((_, refusal)) => Problem::forbidden(*refusal).into_engine(ID),
+                None => bad(ID, done.refusal(ids.len())),
+            });
         }
-        let mut out = json!({ "page": page, "reversed": done.reversed.len(), "ids": done.reversed, "says": done.says() });
+        let says = done.says() + &forbidden_words(&forbidden).unwrap_or_default();
+        let mut out = json!({ "page": page, "reversed": done.reversed.len(), "ids": done.reversed, "says": says });
         if let (Some(map), [only]) = (out.as_object_mut(), done.reversed.as_slice()) {
             let info = draw::connector_info(doc, page, *only);
             map.insert("id".into(), json!(only));
@@ -251,10 +352,15 @@ fn reverse_ends(s: &mut Session, p: &Value) -> Result<Value> {
             if !done.skipped.is_empty() {
                 map.insert("skipped".into(), json!(done.skipped.iter().map(|k| json!({ "id": k.id, "why": k.why })).collect::<Vec<_>>()));
             }
+            if !forbidden.is_empty() {
+                let flows = forbidden.iter().map(|(id, refusal)| json!({ "id": id, "reason": refusal.reason.word() }));
+                map.insert("forbidden".into(), flows.collect());
+            }
             if !done.geometry_kept.is_empty() {
                 map.insert("geometry_kept".into(), json!(done.geometry_kept));
             }
         }
+        super::shape::add_notes(&mut out, notes);
         Ok((out, true))
     })
 }

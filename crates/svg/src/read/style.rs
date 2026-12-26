@@ -164,7 +164,7 @@ impl Style {
 
     fn paints(&mut self, props: &Props<'_, '_>) -> Result<(), ReadError> {
         if let Some(v) = props.get("color") {
-            let (c, a) = colour(v).ok_or_else(|| malformed("an unreadable colour"))?;
+            let (c, a) = colour(v).ok_or_else(|| malformed("an unreadable color"))?;
             self.color = (c, a);
         }
         if let Some(v) = props.get("fill") {
@@ -387,7 +387,7 @@ fn paint(text: &str) -> Result<PaintSpec, ReadError> {
         Err(_) => Err(if text.trim_start().starts_with("url(") {
             ReadError::Unsupported { features: vec![super::error::Feature::ExternalReference] }
         } else {
-            malformed("an unreadable colour")
+            malformed("an unreadable color")
         }),
     }
 }
@@ -416,6 +416,7 @@ fn font_size(text: &str, parent: f64) -> Result<f64, ReadError> {
         .ok_or_else(|| malformed("an unreadable font size"))
 }
 
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a weight from 1 to 1000 after the filter, truncated to a whole number")]
 fn weight(text: &str, parent: u16) -> Result<u16, ReadError> {
     Ok(match text {
         "normal" => 400,
@@ -476,3 +477,7 @@ fn dashes(text: &str, m: Measure) -> Result<Rc<[f64]>, ReadError> {
     // A pattern that is all zeros draws a solid line.
     if list.iter().sum::<f64>() <= 0.0 { Ok(Rc::from([])) } else { Ok(Rc::from(list)) }
 }
+
+#[cfg(test)]
+#[path = "../../../../unit-tests/crates/svg/src/read/style/tests.rs"]
+mod tests;

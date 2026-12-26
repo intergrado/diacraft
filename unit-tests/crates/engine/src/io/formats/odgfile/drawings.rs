@@ -42,6 +42,11 @@ pub(super) fn drawing_with_pages(pages: &[String], styles: &str) -> Vec<u8> {
     let styles = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-styles {NS} office:version=\"1.3\"><office:styles/><office:automatic-styles><style:page-layout style:name=\"PM1\"><style:page-layout-properties fo:page-width=\"21cm\" fo:page-height=\"29.7cm\" style:print-orientation=\"portrait\"/></style:page-layout></office:automatic-styles><office:master-styles><draw:layer-set><draw:layer draw:name=\"layout\"/></draw:layer-set><style:master-page style:name=\"Default\" style:page-layout-name=\"PM1\"/></office:master-styles></office:document-styles>"
     );
+    package(&content, &styles)
+}
+
+/// The package of these two parts, with its `mimetype` first and stored and a manifest that lists them.
+fn package(content: &str, styles: &str) -> Vec<u8> {
     let manifest = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?><manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"1.3\"><manifest:file-entry manifest:full-path=\"/\" manifest:media-type=\"{DRAWING}\"/><manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/></manifest:manifest>"
     );
@@ -51,4 +56,16 @@ pub(super) fn drawing_with_pages(pages: &[String], styles: &str) -> Vec<u8> {
     w.add("styles.xml", styles.as_bytes(), Method::Deflated).unwrap();
     w.add("META-INF/manifest.xml", manifest.as_bytes(), Method::Deflated).unwrap();
     w.finish().unwrap()
+}
+
+/// A drawing as another program writes it: `masters` are its master pages, `pages` its `draw:page` elements and `master_looks` the automatic styles of `styles.xml`, which master
+/// pages name. Its page layout `PM1` is A4.
+pub(super) fn drawing_with_masters(masters: &str, pages: &str, master_looks: &str) -> Vec<u8> {
+    let content = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content {NS} office:version=\"1.3\"><office:body><office:drawing>{pages}</office:drawing></office:body></office:document-content>"
+    );
+    let styles = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-styles {NS} office:version=\"1.3\"><office:styles/><office:automatic-styles><style:page-layout style:name=\"PM1\"><style:page-layout-properties fo:page-width=\"21cm\" fo:page-height=\"29.7cm\" style:print-orientation=\"portrait\"/></style:page-layout>{master_looks}</office:automatic-styles><office:master-styles><draw:layer-set><draw:layer draw:name=\"layout\"/></draw:layer-set>{masters}</office:master-styles></office:document-styles>"
+    );
+    package(&content, &styles)
 }

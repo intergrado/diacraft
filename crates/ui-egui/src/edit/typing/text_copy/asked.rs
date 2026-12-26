@@ -10,6 +10,17 @@ pub(in crate::edit) enum Asked {
 }
 
 impl Asked {
+    /// What the events of the frame ask of the box: the last copy or cut among them.
+    pub(in crate::edit) fn of_the_frame(ctx: &Context) -> Option<Asked> {
+        ctx.input(|i| {
+            i.events.iter().rev().find_map(|event| match event {
+                Event::Copy => Some(Self::Copy),
+                Event::Cut => Some(Self::Cut),
+                _ => None,
+            })
+        })
+    }
+
     /// Hands the box `field`, before it is drawn, the event its key would send: with the keyboard, which the press on the ribbon may have taken, and with the
     /// characters `selected` in it. egui gathers the selection of a field that lost the keyboard into a caret, so it is set again where it was. → the event, for
     /// the caller to take out of the frame once the box has read it ([`take_back`](crate::edit::typing::text_copy::take_back)).

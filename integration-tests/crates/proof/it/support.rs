@@ -1,5 +1,7 @@
 //! Synthetic dictionaries and the lock that keeps one test at a time.
 
+use std::fs;
+use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use diacraft_doc::lang::{Effective, Tag, parse};
@@ -21,6 +23,20 @@ pub fn held() -> MutexGuard<'static, ()> {
 /// A `.dic` of `words`.
 pub fn dic(words: &[&str]) -> String {
     format!("{}\n{}\n", words.len(), words.join("\n"))
+}
+
+/// The pair `name` of `words` in `folder`.
+pub fn write_pair(folder: &Path, name: &str, words: &[&str]) {
+    fs::write(folder.join(format!("{name}.aff")), AFF).expect("aff");
+    fs::write(folder.join(format!("{name}.dic")), dic(words)).expect("dic");
+}
+
+/// The language pack `locale` of `words` in the packs folder `packs`, as a download lays one out.
+pub fn write_pack(packs: &Path, locale: &str, words: &[&str]) {
+    let pack = packs.join(locale);
+    fs::create_dir_all(&pack).expect("a pack folder");
+    fs::write(pack.join("pack.toml"), format!("locale = \"{locale}\"\nname = \"Test\"\nlicence = \"MIT\"\n")).expect("toml");
+    write_pair(&pack, "spelling", words);
 }
 
 pub fn tag(text: &str) -> Tag {

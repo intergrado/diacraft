@@ -177,3 +177,9 @@ pub(in crate::stencil) static HIDDEN_POOL: [&str; 9] = [
     "BPMNPoolLanes",
     "BPMNPoolBoundaryVisible",
 ];
+
+/// The rows of a lane of a pool (`lane`), or of its frame, as a Pool's drop makes them, and the names of those it keeps hidden. The shapes have no master, so this is what their own rows are
+/// compared with when a drawing says what of them a person changed.
+pub(crate) fn rows_of_part(lane: bool) -> (&'static [FieldDef], &'static [&'static str]) {
+    if lane { (&DATA_POOL, &HIDDEN_POOL) } else { (&DATA_POOL_FRAME, &HIDDEN_POOL_FRAME) }
+}

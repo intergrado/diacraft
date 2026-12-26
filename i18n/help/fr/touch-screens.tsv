@@ -1,0 +1,43 @@
+# DiaCraft's Help in French: the topic `touch-screens`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the French note of docs/translating.md
+# and by i18n/app/locales/fr/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Use a touch screen	Utiliser un écran tactile
+summary	Move and zoom the page with your fingers, tap shapes for the toolbar and text, and add shapes from the Shapes window.	Déplacez et zoomez la page avec les doigts, touchez une forme pour la barre d’outils et le texte, et ajoutez des formes depuis la fenêtre Formes.
+keywords	touch, touch screen, finger, fingers, tap, hold, pinch, phone, tablet, mobile, drag, scroll, on-screen keyboard	tactile, écran tactile, doigt, doigts, toucher, appuyer, appui long, pincer, pincement, téléphone, tablette, mobile, glisser, défiler, clavier à l’écran
+para	On a touch screen, one finger moves the page and two fingers zoom it. A tap picks a shape, and a second tap opens its toolbar. A mouse and a trackpad keep working as they do on any computer.	Sur un écran tactile, un doigt déplace la page et deux doigts la zooment. Toucher une forme la sélectionne, et la toucher de nouveau ouvre sa barre d’outils. La souris et le pavé tactile fonctionnent comme sur n’importe quel ordinateur.
+para	A pen that your system sends as a touch counts as a finger: a drag from an empty place moves the page and does not draw a selection net.	Un stylet que votre système transmet comme un toucher compte comme un doigt : glisser depuis un endroit vide déplace la page et ne trace pas de cadre de sélection.
+heading	Move and zoom the page	Déplacer et zoomer la page
+item	Drag one finger on the page to move it. A finger on a shape you have not tapped moves the page too.	Faites glisser un doigt sur la page pour la déplacer. Un doigt posé sur une forme que vous n’avez pas encore touchée déplace aussi la page.
+item	Draw two fingers together to zoom out, and apart to zoom in. The page moves with the point between them.	Rapprochez deux doigts pour un zoom arrière, écartez-les pour un zoom avant. La page suit le point situé entre eux.
+item	Tap a shape first, then drag it, to move the shape. Its handles and a connector's ends drag the same way.	Touchez d’abord une forme, puis faites-la glisser, pour la déplacer. Ses poignées et les extrémités d’un connecteur se font glisser de la même façon.
+para	With a drawing tool, the Connector tool or a selection tool, one finger does what a mouse drag does. Two fingers still move and zoom.	Avec un outil de dessin, l’outil Connecteur ou un outil de sélection, un doigt fait ce que fait un glissement de la souris. Deux doigts déplacent et zooment toujours la page.
+heading	Tap	Toucher
+para	A tap is a finger put down and lifted within half a second, without sliding.	Un toucher est un doigt posé et levé en moins d’une demi-seconde, sans glisser.
+cell	Tap on	Toucher
+cell	Result	Résultat
+cell	A shape that is not selected	Une forme qui n’est pas sélectionnée
+cell	It is selected. Its handles and AutoConnect arrows show.	Elle est sélectionnée. Ses poignées et ses flèches de connexion automatique s’affichent.
+cell	The selected shape	La forme sélectionnée
+cell	The mini toolbar opens above it. The arrow at its end opens the menu.	La mini barre d’outils s’ouvre au-dessus d’elle. La flèche à son extrémité ouvre le menu.
+cell	The selected shape again	De nouveau la forme sélectionnée
+cell	Its text opens for typing.	Son texte s’ouvre à la saisie.
+cell	One of several selected shapes	L’une de plusieurs formes sélectionnées
+cell	The mini toolbar opens for all. Another tap edits the tapped shape's text.	La mini barre d’outils s’ouvre pour toutes. Un autre toucher modifie le texte de la forme touchée.
+cell	A shape of the selected group	Une forme du groupe sélectionné
+cell	That shape is selected, if the group lets you.	Cette forme est sélectionnée, si le groupe le permet.
+cell	An empty place	Un endroit vide
+cell	The selection is cleared and the toolbar closes.	Plus rien n’est sélectionné, et la barre d’outils se ferme.
+para	A shape whose text is locked keeps the toolbar open. The status bar says why.	Pour une forme dont le texte est verrouillé, la barre d’outils reste ouverte. La barre d’état dit pourquoi.
+heading	Hold	Maintenir le doigt
+item	Hold a finger for half a second and lift it to open the menu that a right click opens, with the mini toolbar above it.	Maintenez un doigt une demi-seconde puis levez-le pour ouvrir le menu qu’ouvre un clic avec le bouton droit, avec la mini barre d’outils au-dessus.
+item	Hold an AutoConnect arrow and lift to open its strip of shapes. Tap one to add it.	Maintenez le doigt sur une flèche de connexion automatique puis levez-le pour ouvrir sa bande de formes. Touchez-en une pour l’ajouter.
+item	Rest one finger on a shape and tap others with another finger. Each tap adds a shape to the selection, or takes it out.	Laissez un doigt sur une forme et touchez-en d’autres avec un autre doigt. Chaque toucher ajoute une forme à la sélection, ou l’en retire.
+heading	Add shapes	Ajouter des formes
+item	Tap a shape in the Shapes window to put it in the middle of the page. Tap again for a second one beside it.	Touchez une forme dans la fenêtre Formes pour la placer au milieu de la page. Touchez-la de nouveau pour en placer une deuxième à côté.
+item	Rest a finger on a shape in the window and tap the page. Each tap drops one there.	Laissez un doigt sur une forme de la fenêtre et touchez la page. Chaque toucher en dépose une à cet endroit.
+item	Drag a finger across the list to take a shape to the page. Drag along the list to scroll it.	Faites glisser un doigt en travers de la liste pour amener une forme sur la page. Faites glisser le long de la liste pour la faire défiler.
+heading	Tabs of drawings	Onglets des dessins
+para	Drag a finger along the row of tabs to scroll it. Hold a tab to open its menu, then slide your finger to move the tab. See [Work with several drawings at once](topic:several-drawings#order).	Faites glisser un doigt le long de la rangée d’onglets pour la faire défiler. Maintenez le doigt sur un onglet pour ouvrir son menu, puis faites glisser le doigt pour déplacer l’onglet. Voir [Travailler sur plusieurs dessins à la fois](topic:several-drawings#order).
+heading	Type on a phone	Écrire sur un téléphone
+para	The keyboard should come up when the text opens. If it does not, tap the text once more.	Le clavier devrait apparaître quand le texte s’ouvre. Sinon, touchez encore une fois le texte.

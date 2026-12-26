@@ -52,12 +52,13 @@ pub enum SkipKind {
     MissingGlyphs,
     /// A block of text has more glyphs than one block draws: the rest are not drawn.
     GlyphsCut,
-    /// Letters an export could not write as text (a face that cannot be embedded, letters that are not one glyph each) and wrote as outlines:
-    /// they look the same and cannot be selected or searched. A made-up bold or slant is written as text.
+    /// Letters an export could not write as text (a face that cannot be embedded, a letter no face draws, a joined script in an SVG) and wrote as
+    /// outlines: they look the same and cannot be selected or searched. The count is of pieces: the words beside such letters are text. So are a
+    /// made-up bold or slant, a ligature and a letter the face builds from its base and marks.
     TextAsOutlines,
     /// An `Ink` shape: its fallback picture is drawn, or nothing when it has none.
     InkNoPicture,
-    /// An EMF or WMF picture whose header no reader takes: a placeholder is drawn.
+    /// A metafile whose header no reader takes: a placeholder is drawn.
     MetafilePlaceholder,
     /// A metafile drawn, but not in full. The specification names one detail for each picture, the first of these that applies, and
     /// the sample says the others. The EMF records drew an EMF+ file whose EMF+ half could not be played.
@@ -153,6 +154,8 @@ pub enum SkipKind {
     /// A shape whose drawing met a bug: that shape (and, for a group, its members) is missing, and the rest of the page is drawn. The first
     /// sample says which shape and what the bug said.
     ShapeFailed,
+    /// Shapes a layer hides that a file which writes them, not drawn, did not take: it would have passed its bytes with them ([`Target::wants_hidden`](crate::Target::wants_hidden)).
+    HiddenDropped,
 }
 
 /// One kind of thing left out or drawn by a stand-in: how many, and the first of them in words.

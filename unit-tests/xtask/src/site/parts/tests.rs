@@ -133,9 +133,24 @@ fn the_manifest_names_the_glue_the_parts_and_the_assets_with_their_sizes_and_has
     assert_eq!(fs::read(out.path().join(name)).unwrap(), bytes);
     // All assets, by the keys the program asks for.
     let assets = m["assets"].as_object().unwrap();
-    let mut wanted: Vec<&str> =
-        vec!["cover", "empty-quick-shapes", "empty-search", "empty-start", "help-en", "imported-file", "licenses", "no-stencils", "splash"];
+    let mut wanted: Vec<&str> = vec![
+        "cover",
+        "empty-quick-shapes",
+        "empty-search",
+        "empty-start",
+        "face-handwriting",
+        "face-ja",
+        "face-zh-hans",
+        "help-en",
+        "imported-file",
+        "licenses",
+        "no-stencils",
+        "splash",
+        "stencil-masters",
+        "template-previews",
+    ];
     wanted.extend(diacraft_i18n::CATALOG_ASSETS.iter().map(|(_, key)| *key));
+    wanted.extend(diacraft_i18n::HELP_ASSETS.iter().filter(|(_, _, translated)| *translated).map(|(_, key, _)| *key));
     wanted.sort_unstable();
     assert_eq!(assets.keys().map(String::as_str).collect::<Vec<_>>(), wanted);
     for parts::Row { key, stem, extension, .. } in parts::rows().into_iter().filter(|row| !row.is_dictionary()) {
@@ -151,7 +166,46 @@ fn the_manifest_names_the_glue_the_parts_and_the_assets_with_their_sizes_and_has
     let packed = fs::read_to_string(out.path().join(assets["help-en"]["file"].as_str().unwrap())).unwrap();
     let topics = diacraft_help::catalog::unpack(&packed).unwrap();
     assert_eq!(topics.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["home", "use-help"]);
-    assert_eq!(fs::read(out.path().join(assets["licenses"]["file"].as_str().unwrap())).unwrap(), b"DiaCraft: third-party licences (the web build)\n");
+    assert_eq!(fs::read(out.path().join(assets["licenses"]["file"].as_str().unwrap())).unwrap(), b"DiaCraft: third-party licenses (the web build)\n");
+}
+
+#[test]
+fn the_faces_for_japanese_and_chinese_are_files_of_the_site_of_at_most_two_mebibytes() {
+    let rows = parts::rows();
+    for (key, source) in
+        [("face-ja", "crates/fonts/faces/cjk/NotoSansJP-Regular-cut.otf"), ("face-zh-hans", "crates/fonts/faces/cjk/NotoSansSC-Regular-cut.otf")]
+    {
+        let row = rows.iter().find(|row| row.key == key).unwrap_or_else(|| panic!("no row `{key}`"));
+        assert_eq!((row.source.as_str(), row.extension, row.limit), (source, "otf", 2 << 20));
+        let committed = fs::metadata(xtask::root().join(source)).unwrap().len();
+        assert!(committed <= row.limit, "{source}: {committed} bytes");
+    }
+}
+
+#[test]
+fn the_handwriting_face_is_a_file_of_the_site_of_at_most_one_mebibyte() {
+    let rows = parts::rows();
+    let row = rows.iter().find(|row| row.key == "face-handwriting").expect("no row `face-handwriting`");
+    let source = "crates/fonts/faces/handwriting/Caveat-Regular.ttf";
+    assert_eq!((row.source.as_str(), row.stem, row.extension, row.limit), (source, "caveat", "ttf", 1 << 20));
+    let committed = fs::metadata(xtask::root().join(source)).unwrap().len();
+    assert!(committed <= row.limit, "{source}: {committed} bytes");
+}
+
+/// Writes the data the app fetches and the module does not carry into `root`, a repository: the pictures and the faces.
+pub(in crate::site) fn data_files(root: &Dir) {
+    root.write("assets/branding/diacraft-splash.png", b"splash picture");
+    root.write("assets/branding/diacraft-cover.png", b"cover picture");
+    for spot in ["empty-start", "empty-search", "empty-quick-shapes", "no-stencils", "imported-file"] {
+        root.write(&format!("assets/illustrations/{spot}.png"), spot);
+    }
+    for face in ["NotoSansJP", "NotoSansSC"] {
+        root.write(&format!("crates/fonts/faces/cjk/{face}-Regular-cut.otf"), format!("OTTO {face}"));
+    }
+    root.write("crates/fonts/faces/handwriting/Caveat-Regular.ttf", "\u{0}\u{1}\u{0}\u{0} Caveat");
+    root.write("crates/ui-egui/previews/basic_flowchart.png", b"a picture");
+    root.write("crates/engine/stencil-index/_catalogue.tsv", "# the order\nbasic\n");
+    root.write("crates/engine/stencil-index/basic.tsv", "# a stencil\nstencil\tbasic\n");
 }
 
 /// A module that is a header and one custom section of `payload` zero bytes: nothing but data, of the size a test needs.
@@ -191,12 +245,8 @@ fn a_module_of_several_parts_is_cut_joined_and_checked() {
 
 #[test]
 fn a_module_over_the_budget_is_refused_by_the_check_and_one_at_it_is_not() {
-    // The owner's ruling of 2026-12-15: at a release candidate, the next whole MiB above its module.
-    assert_eq!(
-        MODULE_BUDGET,
-        32 * 1024 * 1024,
-        "the budget is the next whole MiB above the release candidate's module, as the doc comment of MODULE_BUDGET gives it"
-    );
+    // The owner's ruling of 2026-12-24 for 0.3.1. At a release candidate it is the next whole MiB above its module (the ruling of 2026-12-15).
+    assert_eq!(MODULE_BUDGET, 39 * 1024 * 1024, "the budget is the one the doc comment of MODULE_BUDGET gives");
     let at = module_of_size(MODULE_BUDGET as usize - 15);
     assert_eq!(at.len() as u64, MODULE_BUDGET);
     app::check_with(out_dir_with(&at).path(), &[]).unwrap();
@@ -623,4 +673,23 @@ fn the_language_data_is_read_from_its_variable_and_a_release_must_have_it() {
     assert!(app::language_data(Some(folder), Some("1".into())).is_ok());
     let empty = Dir::new("empty");
     assert!(app::language_data(Some(empty.path().as_os_str().to_owned()), None).unwrap_err().contains("not a checkout"));
+}
+
+// ------------------------------------------------------------------------------------------------------------------- the help of a language
+
+#[test]
+fn the_help_file_of_a_language_has_its_topics_translated_and_names_those_still_english() {
+    let root = Dir::new("language-help");
+    root.write("help/topics/start/home.md", "---\nid: home\ntitle: DiaCraft help\nsummary: The home.\nunlisted: yes\nsite: no\n---\nHelp.\n");
+    root.write("help/topics/start/use-help.md", "---\nid: use-help\ntitle: Use help\nsummary: How.\nsite: no\n---\nRead.\n");
+    root.write("i18n/help/de/use-help.tsv", "title\tUse help\tHilfe benutzen\npara\tRead.\tLies.\n");
+    let packed = parts::language_help_pack(root.path(), "de", 4 << 20).unwrap();
+    let entries = diacraft_help::catalog::unpack(std::str::from_utf8(&packed).unwrap()).unwrap();
+    let text = |wanted: &str| entries.iter().find(|(id, _)| id == wanted).map(|(_, text)| text.clone()).unwrap();
+    assert!(text("use-help").contains("title: Hilfe benutzen\n") && text("use-help").contains("english_title: Use help\n"));
+    assert!(text("use-help").contains("Lies."));
+    assert!(text("home").contains("title: DiaCraft help\n") && !text("home").contains("english_title"));
+    assert_eq!(text(diacraft_help::web_pack::STILL_ENGLISH), "home");
+    let over = parts::language_help_pack(root.path(), "de", 16).unwrap_err();
+    assert!(over.contains("help-de") && over.contains("at most 16"), "{over}");
 }

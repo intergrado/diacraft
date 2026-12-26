@@ -4,14 +4,15 @@
 //! The SVG crate writes the file ([`diacraft_svg::export_html`]) and sits below the engine, so it cannot know which address a click follows or what a
 //! shape's data shows. **This module decides both, and hands the writer only what it checked**: the pages ([`Pick`]), each shape's links by
 //! the rule a click follows ([`links::resolve`](crate::draw::links::resolve)), a link of this drawing only when its page is in the
-//! file, and the shape data as the reader every other route uses gives it ([`shapedata`](crate::draw::shapedata)).
+//! file, and the shape data as the reader every other route uses gives it ([`shapedata`](crate::draw::shapedata)). A shape whose sub-process page is in
+//! the file also gets a marker that leads there ([`HtmlLinks::add_marker`]).
 //!
 //! Every walk is bounded by the model's caps, a list of page ids by [`MAX_PAGE_LIST`], the data table by [`MAX_DATA_ROWS`] and [`MAX_DATA_BYTES`],
 //! and the whole export by [`Request::max_time`]: what a bound leaves out is counted ([`WebPage::links_refused`], [`WebPage::data_rows_left_out`]).
 
 mod walk;
 
-pub use walk::{MAX_DATA_BYTES, MAX_DATA_ROWS};
+pub use walk::{MAX_DATA_BYTES, MAX_DATA_PIECES, MAX_DATA_ROWS};
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -20,13 +21,15 @@ use std::time::Duration;
 use walk::Walk;
 
 use diacraft_color::Rgba;
-use diacraft_doc::{Document, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE, Owner, Page, Resolver, Shape, ShapeRef, SheetRef, TextPart};
+use diacraft_doc::{Document, Page, Resolver, Shape, ShapeRef, SheetRef, TextPart};
 use diacraft_render::export::{ExportError, TextMode, export_limits};
 use diacraft_render::{Renderer, Skipped};
 use diacraft_svg::{DataRow, HtmlLinks, HtmlOptions, HtmlPage, export_html};
 
-use crate::draw::layers;
+use crate::draw::subprocess::SubProcessLinks;
+use crate::draw::{Reader, layers};
 use crate::error::bug_in_drawing;
+use crate::io::export::shape_links;
 
 /// The most page ids a list may name: more than any drawing has pages.
 pub const MAX_PAGE_LIST: usize = 100_000;
@@ -70,14 +73,19 @@ pub struct WebPage {
     pub bytes: Vec<u8>,
     /// The pages in the file, in order: each `ID` and name.
     pub pages: Vec<(u32, String)>,
-    /// How many links the file holds: a shape's default link, and its other links that have a row in the data table (none with `details` off, or past the table's room).
+    /// How many links the file holds: a shape's default link, its other links that have a row in the data table (none with `details` off, or past the table's room) and the marker of
+    /// a shape that leads to a page of the file.
     pub links_written: usize,
     /// How many links were not: an address no click follows, a link of this drawing to a page that is not in the file, or a row that could not be read.
     pub links_refused: usize,
     /// The rows of the data tables.
     pub data_rows: usize,
-    /// The rows left out because the tables hold [`MAX_DATA_ROWS`], and one for each shape whose data cannot be read.
+    /// The rows left out because the tables are full ([`MAX_DATA_ROWS`], [`MAX_DATA_BYTES`], [`MAX_DATA_PIECES`]), and one for each shape whose data cannot be read.
     pub data_rows_left_out: usize,
+    /// The documentations in the tables that are past a limit of one text, and so written as typed.
+    pub documentation_plain: usize,
+    /// The links of the documentations in the tables that are written as their words: an address a web page may not hold.
+    pub links_dropped: usize,
     /// What was left out or drawn by a stand-in, as the SVG export counts it.
     pub skipped: Vec<Skipped>,
 }
@@ -102,7 +110,11 @@ struct Gathered {
     rows: usize,
     /// The bytes of text the rows hold.
     bytes: usize,
+    /// The blocks, cells and runs the formatted values hold.
+    pieces: usize,
     left_out: usize,
+    documentation_plain: usize,
+    links_dropped: usize,
 }
 
 /// The name a shape has in the data table, worked out when the first row needs it.
@@ -193,11 +205,14 @@ pub fn make(doc: &Document, renderer: &mut Renderer, request: &Request<'_>) -> R
     let in_file: HashSet<u32> = chosen.iter().map(|(id, _)| *id).collect();
     let mut gathered = Gathered::default();
     let mut pages: Vec<HtmlPage> = Vec::with_capacity(chosen.len());
-    // One resolver for every shape of every page, so that what it builds is built once.
+    // One resolver for every shape of every page, so that what it builds is built once; the sub-process links of a page are read once too.
     let res = Resolver::new(doc);
+    let reader = Reader::new(doc);
+    let walk = Walk { doc, res: &res, reader: &reader, in_file: &in_file, details: request.details };
+    let mut subprocess = SubProcessLinks::states_only(doc);
     for (id, name) in &chosen {
         let data = match doc.page(*id) {
-            Some(page) => gather_page(doc, &res, page, &in_file, request.details, &mut gathered),
+            Some(page) => gather_page(&walk, page, &mut subprocess, &mut gathered),
             None => Vec::new(),
         };
         pages.push(HtmlPage { id: *id, name: name.clone(), data });
@@ -223,45 +238,28 @@ pub fn make(doc: &Document, renderer: &mut Renderer, request: &Request<'_>) -> R
         links_refused: refused,
         data_rows: gathered.rows,
         data_rows_left_out: gathered.left_out,
+        documentation_plain: gathered.documentation_plain,
+        links_dropped: gathered.links_dropped,
         skipped: made.skipped,
     })
 }
 
-/// Reads the links and the shape data of every shape of `page` into `gathered`, and gives the page's table.
-fn gather_page(doc: &Document, res: &Resolver<'_>, page: &Page, in_file: &HashSet<u32>, details: bool, gathered: &mut Gathered) -> Vec<DataRow> {
-    let walk = Walk { doc, res, in_file, details };
-    let owner = Owner::Page(page.id);
+/// Reads the links, the markers and the shape data of every shape of `page` into `gathered`, and gives the page's table.
+fn gather_page(walk: &Walk<'_, '_>, page: &Page, subprocess: &mut SubProcessLinks<'_>, gathered: &mut Gathered) -> Vec<DataRow> {
+    let doc = walk.doc;
     // The shapes whose layers are all hidden are not drawn, so their rows are not in the table either; a group's members go by their own lists.
     let standing = layers::page_standing(doc, page.id).unwrap_or_default();
     let mut rows: Vec<DataRow> = Vec::new();
-    // Depth first, in document order: the stack pops the last pushed first, so each level is pushed in reverse.
-    let mut pending: Vec<(ShapeRef, &Arc<Shape>)> = Vec::new();
-    for (at, shape) in page.shapes.iter().enumerate().collect::<Vec<_>>().into_iter().rev() {
-        pending.push((ShapeRef::top(owner, u32::try_from(at).unwrap_or(u32::MAX)), shape));
-    }
-    let mut visited = 0usize;
-    while let Some((at, shape)) = pending.pop() {
-        visited += 1;
-        if visited > MAX_SHAPES_PER_PAGE {
-            break;
-        }
-        if shape.del {
-            continue;
-        }
+    shape_links::each_shape(page, |at, shape| {
         if !standing.get(&shape.id).is_some_and(|standing| standing.hidden) {
-            walk.shape(page.id, &at, shape, gathered, &mut rows);
+            walk.shape(page.id, &at, shape, subprocess, gathered, &mut rows);
         }
-        if at.path.len() < MAX_SHAPE_DEPTH {
-            for (i, child) in shape.children.iter().enumerate().collect::<Vec<_>>().into_iter().rev() {
-                pending.push((at.child(u32::try_from(i).unwrap_or(u32::MAX)), child));
-            }
-        }
-    }
+    });
     rows
 }
 
 /// What a shape is called in the data table: its alt text title, else its name, else the first characters of its text, else `Sheet.<id>`.
-fn shape_name(res: &Resolver<'_>, at: &ShapeRef, shape: &Shape) -> String {
+pub(crate) fn shape_name(res: &Resolver<'_>, at: &ShapeRef, shape: &Shape) -> String {
     let alt = diacraft_doc::alt_text::read(res, &SheetRef::Shape(at.clone()));
     let title = alt.title.text.trim();
     if alt.title.has_text() && !title.is_empty() {

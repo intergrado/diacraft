@@ -10,10 +10,16 @@ use std::sync::Arc;
 use diacraft_doc::{Cell, CellAddr, Row, RowKey, Section, Shape, Value};
 
 use super::spec::{Duct, Extra, Handle, Sized};
+use crate::stencil::model::word_places;
 use crate::stencil::{MasterSpec, Units, number_text, put};
 
 /// The factor of the drop scale on the shape itself.
 const FACTOR: &str = "IF(DropOnPageScale>0,DropOnPageScale,1)";
+
+/// The ducts whose size label stands above their box, on the handle that moves it.
+const LABEL_ABOVE: [&str; 3] = ["hvac-ductwork.branch-duct", "hvac-ductwork.straight-duct", "hvac-ductwork.vertical-duct"];
+/// The row of that handle.
+const LABEL_HANDLE: &str = "Row_2";
 
 /// The doors and bays of Warehouse - Shipping and Receiving that drop with no height, as their specs read them (a gap in a wall band): their looks draw them by a fixed thickness (`looks.rs`).
 pub(super) const NO_HEIGHT: [&str; 6] = [
@@ -60,6 +66,12 @@ pub(super) fn finish(spec: &MasterSpec, extra: &Extra, units: Units, shape: &mut
         let section = controls_section(extra.handles, size, |inches| paper.drawing_of(inches));
         Arc::make_mut(&mut shape.sheet).insert_section(usize::MAX, Arc::new(section));
     }
+    if LABEL_ABOVE.contains(&spec.id) {
+        label_above(shape);
+    }
+    if spec.id == "hvac-ductwork.branch-duct" {
+        super::taper::add(shape, spec.size_in(units));
+    }
     hide_data(extra.hidden_data, shape);
     if let Some(sized) = extra.sized {
         self_sized(&sized, units, shape);
@@ -102,6 +114,13 @@ fn text_cells(extra: &Extra, shape: &mut Shape) {
 /// reads the master's scale).
 fn block_cells(extra: &Extra, shape: &mut Shape) {
     let Some([x, y, w, h]) = extra.block else { return };
+    // A reading of no block places nothing: the words stay on the whole shape, or follow the handle that moves them.
+    if word_places::no_block_read(&[x, y, w, h]) {
+        if let Some(handle) = extra.handles.iter().find(|handle| word_places::moves_the_words(handle.tip)) {
+            word_places::words_at_handle(shape, handle.row);
+        }
+        return;
+    }
     let cells = &mut Arc::make_mut(&mut shape.sheet).cells;
     for (name, text) in [
         ("TxtPinX", format!("Width*{}", digits(x))),
@@ -113,6 +132,21 @@ fn block_cells(extra: &Extra, shape: &mut Shape) {
         ("TxtLocPinY", "TxtHeight*0.5".to_owned()),
     ] {
         put(cells, name, length_of(&text));
+    }
+}
+
+/// The size label above the box: the block's lower side on the upper edge and its middle over the middle of the width, and the handle that moves it at the block's middle, so that the
+/// words follow a resize and a drag of the handle. The block is as high as its words, so that no resize lowers it into the box.
+fn label_above(shape: &mut Shape) {
+    let sheet = Arc::make_mut(&mut shape.sheet);
+    put(&mut sheet.cells, "TxtHeight", length_of("TEXTHEIGHT(TheText,TxtWidth)"));
+    put(&mut sheet.cells, "TxtPinX", length_of(&format!("Controls.{LABEL_HANDLE}")));
+    put(&mut sheet.cells, "TxtPinY", length_of(&format!("Controls.{LABEL_HANDLE}.Y")));
+    for (cell, formula) in [("X", "Width*0.5"), ("Y", "Height+TxtHeight*0.5")] {
+        let addr = CellAddr::in_row("Control", None, RowKey::name(LABEL_HANDLE), cell);
+        if sheet.set_cell(&addr, length_of(formula)).is_err() {
+            debug_assert!(false, "no handle {LABEL_HANDLE}");
+        }
     }
 }
 

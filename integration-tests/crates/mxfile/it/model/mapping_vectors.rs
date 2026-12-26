@@ -1,8 +1,6 @@
 //! The vectors of the mapping specification, each test named after the vector or the rule it holds the reader to.
-//!
 //! This file has one section for each construct it maps to the model: the first covers pages, layers, shapes, outlines, fill and groups (M-UNIT, M-LAYER, M-SHAPE, M-PROTECT, M-GEO, M-FILL),
-//! as the module `shapes_model`. Every input is a page that a test writes by hand from the spec; every
-//! drawing a read gives is held to `Document::check_limits`.
+//! as the module `shapes_model`. Every input is a page written by hand from the spec, and every drawing is held to `Document::check_limits`.
 
 // ===== pages, layers, shapes, outlines, fill and groups ===========================================================================================
 
@@ -14,7 +12,7 @@ pub(crate) mod shapes_model {
     use diacraft_mxfile::{Limits, Read, read};
 
     /// A tolerance for numbers that went through a division by 100.
-    const EPS: f64 = 1e-9;
+    pub(crate) const EPS: f64 = 1e-9;
 
     pub(crate) fn close(a: f64, b: f64, what: &str) {
         assert!((a - b).abs() < EPS, "{what}: {a} is not {b}");
@@ -240,13 +238,13 @@ pub(crate) mod shapes_model {
 
     #[test]
     fn v3_a_page_scale_makes_the_drawing_tile_bigger_and_writes_the_scales() {
-        let read = read_with("pageWidth=\"850\" pageHeight=\"1100\" pageScale=\"1.5\"", &vtx("2", "1", "", 10.0, 10.0, 100.0, 100.0));
+        let read =
+            read_with("pageWidth=\"850\" pageHeight=\"1100\" pageScale=\"1.5\" diacraftScaled=\"1\"", &vtx("2", "1", "", 10.0, 10.0, 100.0, 100.0));
         let page = read.doc.pages.get(0).unwrap();
         let sheet = S(&Shape { sheet: page.sheet.clone(), ..Shape::default() });
-        close(sheet.n("PageWidth"), 12.75, "PageWidth");
-        close(sheet.n("PageHeight"), 16.5, "PageHeight");
-        close(sheet.n("PageScale"), 1.0, "PageScale");
-        close(sheet.n("DrawingScale"), 1.5, "DrawingScale");
+        for (cell, wanted) in [("PageWidth", 12.75), ("PageHeight", 16.5), ("PageScale", 1.0), ("DrawingScale", 1.5)] {
+            close(sheet.n(cell), wanted, cell);
+        }
         assert_eq!((sheet.u("PageScale").as_deref(), sheet.u("DrawingScale").as_deref()), (Some("IN"), Some("IN")));
         // A scale of 1 writes neither: the new page's own 1 and 1 stand.
         let read = read_cells(&vtx("2", "1", "", 10.0, 10.0, 100.0, 100.0));
@@ -854,10 +852,9 @@ pub(crate) mod shapes_model {
         assert_eq!(S(&group).o("FillPattern"), Some(0.0));
         assert_eq!(S(&group).o("LinePattern"), Some(0.0));
         // A text shape with no members: the box, with no fill and no line.
-        let read = read_cells(&vtx("t", "1", "text", 0.0, 0.0, 100.0, 20.0));
-        let g = S(&only(&read)).geo();
-        assert_eq!(g.len(), 1);
-        assert!(g[0].flag("NoFill") && g[0].flag("NoLine"), "its style removes fill and line");
+        let t = only(&read_cells(&vtx("t", "1", "text", 0.0, 0.0, 100.0, 20.0)));
+        assert_eq!((S(&t).geo().len(), S(&t).o("FillPattern"), S(&t).o("LinePattern")), (1, Some(0.0), Some(0.0)), "its style removes fill and line");
+        assert!(!S(&t).geo()[0].flag("NoFill") && !S(&t).geo()[0].flag("NoLine"), "a box draw.io paints is not marked");
         // A group with a visible box keeps it.
         let cells = format!("{}{}", vtx("g", "1", "", 0.0, 0.0, 100.0, 100.0), vtx("m", "g", "", 10.0, 10.0, 10.0, 10.0));
         let read = read_cells(&cells);
@@ -896,7 +893,7 @@ pub(crate) mod shapes_model {
             "{}{}{}{}{}",
             vtx("a", "1", "shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.gear;fillColor=#ff9900", 0.0, 0.0, 50.0, 50.0),
             vtx("b", "1", "shape=mxgraph.aws4.resourceIcon", 100.0, 0.0, 50.0, 50.0),
-            vtx("c", "1", "shape=cloud", 200.0, 0.0, 50.0, 50.0),
+            vtx("c", "1", "shape=tape", 200.0, 0.0, 50.0, 50.0),
             vtx("d", "1", "shape=rectangle", 300.0, 0.0, 50.0, 50.0),
             vtx("e", "1", "shape=mxgraph.flowchart.loop_limit;fillColor=none;strokeColor=none", 400.0, 0.0, 50.0, 50.0)
         );
@@ -912,13 +909,14 @@ pub(crate) mod shapes_model {
         assert_eq!(user.get("drawio_icon").map(String::as_str), Some("mxgraph.aws4.gear"));
         assert_eq!(S(&shapes[1]).user().get("drawio_icon"), None, "no icon, no row");
         assert!(S(&shapes[3]).user().is_empty(), "a rectangle is no stand-in");
-        // A stand-in with neither fill nor line draws as nothing, with no geometry that would draw (the section is there, with both flags).
+        // A stand-in with neither fill nor line draws as nothing: its patterns are 0 (the section is there, with no flag).
         let e = S(&shapes[4]);
-        assert!(e.geo()[0].flag("NoFill") && e.geo()[0].flag("NoLine"));
+        assert_eq!(["FillPattern", "LinePattern"].map(|cell| e.o(cell)), [Some(0.0); 2]);
+        assert!(!e.geo()[0].flag("NoFill") && !e.geo()[0].flag("NoLine"));
         // The report counts the four stand-ins by name, the most frequent first, then by name.
         let (count, cases) = warning(&read, "drawio_shape_approximated");
         assert_eq!(count, 4);
-        assert_eq!(cases, ["mxgraph.aws4.resourceIcon 2", "cloud 1", "mxgraph.flowchart.loop_limit 1"]);
+        assert_eq!(cases, ["mxgraph.aws4.resourceIcon 2", "mxgraph.flowchart.loop_limit 1", "tape 1"]);
     }
 
     #[test]

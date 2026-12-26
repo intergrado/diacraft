@@ -6,6 +6,12 @@
   <title>Apply a theme and its variants · DiaCraft</title>
   <meta name="description" content="Give a page one of DiaCraft's five themes from the Design tab, preview it under the pointer, apply it to every page, choose a variant or take it off." />
   <link rel="canonical" href="https://diacraft.dev/help/themes" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/help/themes" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/help/themes" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/help/themes" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/help/themes" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/help/themes" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/help/themes" data-generated="i18n" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="Apply a theme and its variants · DiaCraft" />
@@ -15,6 +21,11 @@
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Apply a theme and its variants · DiaCraft" />
   <meta name="twitter:description" content="Give a page one of DiaCraft's five themes from the Design tab, preview it under the pointer, apply it to every page, choose a variant or take it off." />
@@ -25,7 +36,7 @@
   <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/assets/icon-180.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="preload" href="/assets/hashed/besley-roman.f57f2cfa6c84.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="stylesheet" href="/styles.css" />
   <script type="application/ld+json" data-generated="">
     {
@@ -65,7 +76,7 @@
         <div class="page-title">
           <p class="label label-wire crumb"><a href="/help/">Help</a><i aria-hidden="true">/</i><span>Format and themes</span></p>
           <h1>Apply a theme and its variants</h1>
-          <p class="lead">A theme gives the shapes of a page one set of colours, lines, fills, shadows and a face for their text, so that a drawing looks of a piece. DiaCraft has five themes of its own: Tidepool, Fernwood, Cinderglow, Inkstone and Plumline. Each page has its own theme, or none.</p>
+          <p class="lead">A theme gives the shapes of a page one set of colors, lines, fills, shadows and a face for their text, so that a drawing looks of a piece. DiaCraft has five themes of its own: Tidepool, Fernwood, Cinderglow, Inkstone and Plumline. Each page has its own theme, or none.</p>
         </div>
       </div>
     </header>
@@ -79,33 +90,40 @@
             <li>Click the tile. The page takes the theme, and the tile of the page's theme is shown pressed.</li>
           </ol>
           <p>The gallery shows three themes. The arrow at its end opens all five. To give a theme to every page of the drawing, background pages too, right-click its tile and choose <strong>Apply to All Pages</strong>. <strong>Apply to Current Page</strong> does what a click does.</p>
-          <p>A theme is one step: Ctrl+Z (⌘Z on a Mac) takes it back. A theme that the page has already changes nothing.</p>
+          <p>A theme is one step: Ctrl+Z (⌘Z on a Mac) takes it back. A theme that the page has already changes nothing in a new drawing. In an earlier one it can change some shapes: see <a href="#changes">What a theme changes</a>.</p>
         </section>
         <section id="changes">
           <h2>What a theme changes</h2>
-          <p>A theme reaches the shapes that follow it. Those are the shapes you drop from a stencil, draw or add as text boxes on a themed page. They are also the shapes that were on the page with no formatting of their own.</p>
-          <p>A colour, a line or a fill you chose yourself stays as you set it. A shape locked against theme changes in the Protection dialog keeps its look. See Lock and protect shapes.</p>
+          <p>A theme reaches the shapes that follow it. Those are the shapes you drop, draw or add as text boxes on a themed page, and those that were there with no formatting of their own.</p>
+          <p>A cube, a ribbon and other figures made of parts take the theme too. Their other faces are lighter or darker shades of the front, and change with it. A ribbon takes another color of the theme than a rectangle beside it.</p>
+          <p>Containers, callouts, flowcharts with lanes, pools and the cards of an organization chart take the theme on their headings and their edges. What they hold keeps its white or tinted ground. The decorative designs of containers and callouts keep their own colors.</p>
+          <p>In a drawing made with an earlier release, these shapes, cubes and ribbons stay as they were until you choose a theme again. A color you gave a heading or an edge stays.</p>
+          <p>Tidepool and Plumline round the corners of shapes. A figure made of parts that touch, such as a cube, a door or a UML package, keeps square corners, so that its parts meet. Technical symbols, icons and title blocks keep square corners too. In a drawing that shows gaps there, choose the theme again to close them.</p>
+          <p>DiaCraft picks dark or light words by the fill behind them, unless you choose their color. Words on a group go by its own figure or the shapes that lie under them. In a file for another program, such as a .vsdx or an .odg drawing, words on a group with no figure of its own stay black or dark.</p>
+          <p>The names on UML and BPMN shapes take the font and the color of the theme, as the words on other shapes do.</p>
+          <p>A color, a line or a fill you chose yourself stays as you set it. A shape locked against theme changes in the Protection dialog keeps its look. See Lock and protect shapes.</p>
           <p>Whether a new shape takes the page's theme is your choice: see Change a theme's effects, connectors and embellishment.</p>
         </section>
         <section id="no-theme">
           <h2>Take a theme off</h2>
-          <p>Open the list of themes with the arrow and choose No Theme. The shapes go back to the plain look of a drawing with no theme. The row is marked while the page has none.</p>
+          <p>Open the list of themes with the arrow and choose No Theme. The shapes go back to their plain look. The row is marked while the page has none.</p>
           <p>To take the theme off some shapes only, select them and use <a href="/help/quick-styles.html#remove-theme">Remove Theme</a> in the Quick Styles menu of the Home tab.</p>
         </section>
         <section id="variants">
           <h2>Choose a variant</h2>
-          <p>Each theme has four variants, shown in Variants beside the themes: <strong>Original</strong>, <strong>Shifted</strong>, <strong>Single hue</strong> and <strong>Opposite</strong>. Each uses the theme's colours in another order or in tones of one colour, with lines and fills to match. Rest the pointer on a variant to see it, and click it to give it to the page.</p>
-          <p>The variants wait for a theme: on a page with no theme the gallery is greyed.</p>
+          <p>Each theme has four variants, shown in Variants beside the themes: <strong>Original</strong>, <strong>Shifted</strong>, <strong>Single hue</strong> and <strong>Opposite</strong>. Rest the pointer on a variant to see it, and click it to give it to the page.</p>
+          <p>Each uses the theme's colors in another order or in tones of one color, with lines and fills to match.</p>
+          <p>On a page with no theme the gallery is grayed. It is also grayed while the page has a color set of your own, which has no variants. Choose one of the theme's color sets under Colors to use it again.</p>
           <p>The arrow at the end of Variants opens four menus, each of which changes one part of the theme and keeps the rest:</p>
           <ul>
-            <li>Colors: the colours of a variant alone, one of 24 colour sets, or a set of your own. See Choose a theme colour set.</li>
+            <li>Colors: the colors of a variant alone, one of 24 color sets, or a set of your own. See Choose a theme color set.</li>
             <li>Effects and Connectors: the effects or the connectors of another theme. See Change a theme's effects, connectors and embellishment.</li>
-            <li>Embellishment: how much detail the theme asks of the shapes. See Change a theme's effects, connectors and embellishment.</li>
+            <li>Embellishment: how much detail the theme asks of the shapes.</li>
           </ul>
         </section>
         <section id="not-yet">
           <h2>Limits</h2>
-          <p>You cannot make a theme of your own or change a theme's faces. A theme's own background colour is not used: colour the page from Backgrounds instead, as Page backgrounds, borders and titles says.</p>
+          <p>You cannot make a theme of your own or change a theme's faces. A theme's own background color is not used: color the page from Backgrounds instead, as Page backgrounds, borders and titles says.</p>
         </section>
       </article>
       <aside class="rail">
@@ -137,7 +155,7 @@
     <div class="wrap foot-inner foot-block">
       <div class="foot-brand">
         <a class="brand" href="/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
-        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 licence.</p>
+        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 license.</p>
       </div>
       <nav aria-label="Footer">
         <div><p class="label">Product</p><a href="/features.html">Features</a><a href="/feature-comparison.html">Feature comparison</a><a href="/vsdx-editor.html">Visio alternative</a><a href="/#download">Downloads</a><a href="/browser.html">In your browser</a><a href="/changelog.html">Changelog</a></div>
@@ -145,6 +163,7 @@
         <div><p class="label">Guides</p><a href="/guides/">All guides</a><a href="/guides/getting-started.html">First diagram</a><a href="/guides/file-formats.html">File formats</a><a href="/guides/native-format.html">Native format</a><a href="/guides/command-line.html">Command line</a><a href="/guides/agents.html">AI agents</a></div>
         <div><p class="label">Project</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Issues</a><a href="/privacy.html">Privacy</a></div>
       </nav>
+    <nav class="languages" aria-label="Languages" data-generated="i18n"><a href="/help/themes.html" hreflang="en" lang="en" aria-current="page">English</a> <a href="/de/help/themes.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/help/themes.html" hreflang="es" lang="es">Español</a> <a href="/fr/help/themes.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/help/themes.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
       <p class="legal">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
     </div>
   </footer>

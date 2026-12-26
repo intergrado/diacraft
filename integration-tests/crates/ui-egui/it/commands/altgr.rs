@@ -15,6 +15,7 @@ use egui::os::OperatingSystem;
 use egui::{Event, Key, KeyboardShortcut, Modifiers};
 use serde_json::{Value, json};
 
+use crate::edit::text::autocorrect::turn_off;
 use crate::edit::text::editing::{edit_window, edit_window_with, hold, key, shape_ids, three_shapes, type_text};
 use crate::files::saving::ctrl;
 use crate::sheet::sheet_window::{one_page, open_shape, sheet, window_on};
@@ -231,6 +232,7 @@ fn altgr_with_shift_types_the_capital_and_runs_nothing() {
 fn altgr_in_the_shape_text_box_types_the_character_and_runs_nothing() {
     for (k, typed) in [(Key::K, "ł"), (Key::E, "€"), (Key::B, "{"), (Key::U, "€"), (Key::I, "í"), (Key::H, "ħ"), (Key::W, "|")] {
         let (mut w, id) = lines();
+        turn_off(&mut w);
         key(&mut w, Key::F2, Modifiers::NONE);
         assert!(editing(&w));
         // The caret between `on` and `e` of the first line.

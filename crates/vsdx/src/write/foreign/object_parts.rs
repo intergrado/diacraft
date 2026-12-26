@@ -7,6 +7,7 @@
 //! given its row. The row keeps the `Id` the shape names, and a row that a save gave that `Id` since gives way (`taken_ids.rs`). A part of a macro project is neither taken out nor given back here.
 
 pub(in crate::write) mod back;
+mod follow;
 mod taken_ids;
 
 use std::collections::HashSet;
@@ -24,6 +25,7 @@ use crate::write::{Plan, R};
 impl Plan<'_> {
     /// Takes out the held parts that the drawing let go, and the parts that the rows this save took out led to and that nothing reaches.
     pub(in crate::write) fn objects_gone(&mut self) -> R<()> {
+        self.follow_taken_out()?;
         let (doc, base) = (self.doc, self.base);
         let now: HashSet<String> = doc.parts.iter().map(|p| fold(&p.name)).collect();
         let mut let_go: Vec<&Arc<Part>> = base.parts.iter().filter(|p| p.format == Format::Vsdx && !now.contains(&fold(&p.name))).collect();

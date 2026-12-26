@@ -21,6 +21,9 @@ const MM_PER_INCH: f64 = 25.4;
 
 const MARGINS: [&str; 4] = ["LeftMargin", "RightMargin", "TopMargin", "BottomMargin"];
 
+/// The range label, whose words stand level beside its line, from its handle on.
+const BESIDE_THE_LINE: &str = "memory-objects.range-label";
+
 /// How a master's text block is placed (M6).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(in crate::stencil) enum Block {
@@ -146,7 +149,11 @@ fn text_block(sys: &Sys, tips: &[&str]) -> Vec<(&'static str, String)> {
     let mut left = "TxtWidth*0.5".to_owned();
     let (pin_x, pin_y, width, height) = match (sys.look.block, &handle) {
         (Block::Whole, None) => return Vec::new(),
-        // A name under a picture (the devices, the range label): the block hangs from the handle, as wide as the shape or an inch.
+        (Block::Whole, Some(_)) if sys.facts.id == BESIDE_THE_LINE => {
+            left = "0".to_owned();
+            (String::new(), String::new(), "TEXTWIDTH(TheText)".to_owned(), fixed(0.25))
+        }
+        // A name under a picture (the devices): the block hangs from the handle, as wide as the shape or an inch.
         (Block::Whole, Some(_)) => {
             hang = "TxtHeight".to_owned();
             (String::new(), String::new(), format!("MAX(Width,{})", fixed(1.0)), fixed(0.25))
@@ -194,6 +201,24 @@ fn text_member(sys: &Sys, block: &[(&'static str, String)]) -> Member {
         member = member.cell(name, Cell::with_formula(&formula, None).with_unit("IN"));
     }
     member
+}
+
+/// The words of a master that holds them itself, not in a member: their size, margins and block.
+fn own_words(sys: &'static Sys, block: Vec<(&'static str, String)>, pen: &mut Pen) {
+    let look = &sys.look;
+    pen.text_points(look.text_pt);
+    if let Some(words) = look.words {
+        pen.words(words);
+    }
+    for (name, pt) in MARGINS.into_iter().zip(look.margins) {
+        pen.set(name, points(pt));
+    }
+    for (name, formula) in block {
+        pen.length(name, formula);
+    }
+    if sys.facts.id == BESIDE_THE_LINE {
+        pen.set("TxtAngle", Cell::with_formula("-Angle", None));
+    }
 }
 
 /// Builds the master of `sys` on `shape`: the spec's facts and look, and the figure `draw` makes.
@@ -247,16 +272,7 @@ pub(in crate::stencil) fn finish(sys: &'static Sys, draw: Draw, units: Units, sh
         pen.member(text_member(sys, &block));
         pen.number("IsTextEditTarget", 0.0);
     } else {
-        pen.text_points(look.text_pt);
-        if let Some(words) = look.words {
-            pen.words(words);
-        }
-        for (name, pt) in MARGINS.into_iter().zip(look.margins) {
-            pen.set(name, points(pt));
-        }
-        for (name, formula) in block {
-            pen.length(name, formula);
-        }
+        own_words(sys, block, &mut pen);
     }
     figure::apply(pen, shape);
     if group && let Some(last) = shape.children.len().checked_sub(1).and_then(|at| shape.children.get_mut(at)) {

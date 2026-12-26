@@ -28,14 +28,16 @@ The Network category of **More Shapes** holds eighteen cloud stencils for drawin
 
 Each stencil is closed in a new drawing until you open it, or until a cloud template opens it for you.
 
+To see each shape first, choose a stencil in [All stencils and their shapes](topic:stencils-all#network).
+
 The shapes name kinds of service, not any company's products, so one drawing can show a system that runs on any cloud.
 
 ## Services as icons {#icons}
 
-- Each service is a small icon: a rounded square in its stencil's colour with a white picture of the subject. It drops 0.5 inch (12.7 mm) wide; a status indicator drops 0.8 inch (20.3 mm) wide.
+- Each service is a small icon: a rounded square in its stencil's color with a white picture of the subject. It drops 0.5 inch (12.7 mm) wide; a status indicator drops 0.8 inch (20.3 mm) wide.
 - The shape's name stands below the picture as its text. Type to change it. Drag the handle at the middle of its bottom edge to move the name.
 - An icon has four connection points: at the middles of its top, left and right sides, and one under its name.
-- Search the Shapes window by what a service does, such as "queue", "backup" or "speech", to find it while its stencil is closed.
+- Search the Shapes window in English by what a service does, such as "queue", "backup" or "speech", to find it while its stencil is closed.
 
 ## Regions, networks and subnets {#groups}
 
@@ -44,8 +46,10 @@ The shapes name kinds of service, not any company's products, so one drawing can
 
 ## Status indicators {#status}
 
-**Cloud Status Indicators** holds glyphs such as Running, Stopped, Failed, Warning and Pending. Each comes filled, and many come as an outline too: an outline glyph is drawn in its colour on no fill.
+**Cloud Status Indicators** holds glyphs such as Running, Stopped, Failed, Warning and Pending. Each comes filled, and many come as an outline too: an outline glyph is drawn in its color on no fill.
 
 ## Drawings from other programs {#imported}
 
 A drawing made in another diagram program can hold the cloud shapes of that program. DiaCraft opens it with those shapes as the drawing has them. It opens the cloud stencil each shape stands for, so that you can add more shapes of the same kinds. A shape that stands for none of DiaCraft's kinds keeps its own picture.
+
+On an icon of a cloud drawing, the line color paints the picture inside it, and the fill paints its tile.

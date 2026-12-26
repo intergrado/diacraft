@@ -5,7 +5,7 @@ summary: What a control's tip says, how to open its help from it, and the choice
 keywords: screentips, tooltips, tips, hover, descriptions, learn more, keys, shortcut keys, hide, turn off, options, settings, shapes window
 site: no
 ---
-Rest the pointer on a control to see its ScreenTip. It shows the control's name with its key, what the control does and, when the control is greyed, why it cannot be used. A ribbon control's tip opens below the ribbon, so that it covers no other control, and a menu row's tip opens beside the menu.
+Rest the pointer on a control to see its ScreenTip. It shows the control's name with its key, what the control does and, when the control is grayed, why it cannot be used. A ribbon control's tip opens below the ribbon, so that it covers no other control, and a menu row's tip opens beside the menu.
 
 ## Open help from a tip {#learn-more}
 
@@ -22,7 +22,7 @@ Choose **File**, then **Options**. The choices are kept with your settings. See 
 On **General**, the **ScreenTip style** has three choices:
 
 - **Show feature descriptions in ScreenTips** shows the name, the key, what the control does and **Learn more**. It is the start.
-- **Don't show feature descriptions in ScreenTips** shows the name, the key and why a greyed control cannot be used.
+- **Don't show feature descriptions in ScreenTips** shows the name, the key and why a grayed control cannot be used.
 - **Don't show ScreenTips** shows no tip. Screen readers still hear each control's description.
 
 The style governs the ribbon, the Quick Access Toolbar, menus and the File view.

@@ -579,7 +579,7 @@ fn the_gradient_of_the_emf_plus_half_is_drawn_and_the_masks_of_the_gdi_half_are_
 }
 
 /// The 10 by 10 32-bit DIB with header height `height`: bottom-up at 10, top-down at -10. Stored rows 0 to 4 are blue and 5 to 9 red.
-fn dib_10_by_10(height: i32) -> (Vec<u8>, Vec<u8>) {
+pub fn dib_10_by_10(height: i32) -> (Vec<u8>, Vec<u8>) {
     let mut info = u32s(&[40]);
     info.extend(i32s(&[10, height]));
     info.extend(u16s(&[1, 32]));
@@ -655,7 +655,7 @@ fn stretch_dibits_record(dib: &(Vec<u8>, Vec<u8>), y_src: i32) -> Vec<u8> {
 }
 
 /// The colour of every image row the bitmap item's source rectangle takes; the two halves are each one colour.
-fn bitmap_source_colour(pic: &diacraft_metafile::Picture) -> [u8; 4] {
+pub fn bitmap_source_colour(pic: &diacraft_metafile::Picture) -> [u8; 4] {
     assert!(pic.report.is_empty(), "{:?}", pic.report);
     let item = pic
         .items
@@ -814,14 +814,17 @@ fn brush_of(center: [f32; 2], boundary: &[[f32; 2]], as_path: bool) -> PathGradi
     }
 }
 
-/// The light colour in the middle of the rectangle, the dark one along its edges and at its corners.
+/// The light colour in the middle of the rectangle, the dark one along its edges and at its corners: by the boundary, and by the ellipse nearest
+/// to it.
 fn assert_centred(pic: &diacraft_metafile::Picture, what: &str) {
     assert!(pic.report.is_empty(), "{what}: {:?}", pic.report);
-    let r = radials(pic);
-    assert_eq!(r.len(), 1, "{what}: one radial fill");
-    assert_eq!(colour_at(r[0], [40.0, 20.0]), LIGHT, "{what}: the middle: {:?}", r[0]);
+    let (r, by_boundary) = (radials(pic), boundaries(pic));
+    assert_eq!((r.len(), by_boundary.len()), (1, 1), "{what}: one path gradient");
+    assert_eq!(colour_at(&r[0], [40.0, 20.0]), LIGHT, "{what}: the middle: {:?}", r[0]);
+    assert_eq!(by_boundary[0].colour_at([40.0, 20.0]), LIGHT, "{what}: the middle: {by_boundary:?}");
     for edge in [[40.0, 10.0], [40.0, 30.0], [20.0, 20.0], [60.0, 20.0], [20.0, 10.0], [60.0, 10.0], [60.0, 30.0], [20.0, 30.0]] {
-        assert_eq!(colour_at(r[0], edge), DARK, "{what}: the boundary at {edge:?}: {:?}", r[0]);
+        assert_eq!(colour_at(&r[0], edge), DARK, "{what}: the boundary at {edge:?}: {:?}", r[0]);
+        assert_eq!(by_boundary[0].colour_at(edge), DARK, "{what}: the boundary at {edge:?}: {by_boundary:?}");
     }
 }
 
@@ -883,4 +886,54 @@ fn a_path_gradient_with_preset_colours_draws_them_or_says_so() {
     assert_eq!(r.len(), 1, "{:?}", pic.report);
     let green = r[0].stops.iter().any(|s| s.1 == GREEN);
     assert!(green || !pic.report.is_empty(), "the green band is neither drawn nor reported: {:?}", r[0].stops);
+}
+
+/// Zero or more characters written with the rectangle (10, 20, 60, 30) under `options`, the background red (`EMR_SETBKCOLOR`).
+fn text_over_red(chars: &str, options: u32) -> [Vec<u8>; 2] {
+    [r(25, &u32s(&[0x0000_00FF])), text_record_in([10, 20, 60, 30], [10, 30], chars, &[], options)]
+}
+
+/// `ETO_OPAQUE` fills the record's rectangle with the background colour first, with characters or with none: many programs fill a
+/// box that way.
+#[test]
+fn a_text_record_of_no_characters_fills_its_opaque_rectangle() {
+    let filled = |pic: &diacraft_metafile::Picture, what: &str| {
+        assert!(pic.report.is_empty(), "{what}: {:?}", pic.report);
+        let f = fills(pic);
+        assert_eq!(f.len(), 1, "{what}: {f:?}");
+        assert!(bbox_is(f[0].0, [10.0, 20.0, 60.0, 30.0]) && f[0].1 == RED, "{what}: {f:?}");
+        assert!(pic.items.len() == 1, "{what}: no text: {:?}", pic.items);
+    };
+    // `ETO_OPAQUE`, with `ETO_CLIPPED`, and with `ETO_GLYPH_INDEX` (there are no glyphs to name).
+    for options in [0x2, 0x6, 0x12, 0x16] {
+        filled(&parse(&emf(&text_over_red("", options))).unwrap(), &format!("options {options:#x}"));
+    }
+    // A font that says no size.
+    let font = [font_record(1, 0, "", 0, 0), r(37, &u32s(&[1]))];
+    filled(&parse(&emf(&[&font[..], &text_over_red("", 0x2)].concat())).unwrap(), "a font of size 0");
+    // A string offset past the record: there is nothing to read there.
+    let mut recs = text_over_red("", 0x2);
+    recs[1][48..52].copy_from_slice(&10_000u32.to_le_bytes());
+    filled(&parse(&emf(&recs)).unwrap(), "a string offset past the record");
+    // Under a clip region, the fill is cut by it.
+    let pic = parse(&emf(&[vec![r(30, &i32s(&[0, 0, 40, 40]))], text_over_red("", 0x2).to_vec()].concat())).unwrap();
+    filled(&pic, "under a clip");
+    let clip = clip_bbox(&pic, inks(&pic)[0].clip).expect("a single rectangle");
+    assert!(bbox_is(clip, [0.0, 0.0, 40.0, 40.0]), "{clip:?}");
+}
+
+#[test]
+fn a_text_record_of_no_characters_without_eto_opaque_draws_nothing() {
+    for options in [0x0, 0x4, 0x10] {
+        let pic = parse(&emf(&text_over_red("", options))).unwrap();
+        assert!(pic.items.is_empty() && pic.report.is_empty(), "options {options:#x}: {:?} {:?}", pic.items, pic.report);
+    }
+}
+
+#[test]
+fn a_text_record_with_characters_fills_its_rectangle_and_writes_them() {
+    let pic = parse(&emf(&text_over_red("abc", 0x2))).unwrap();
+    assert_eq!(fills(&pic).len(), 1, "{:?}", pic.items);
+    let texts = pic.items.iter().filter(|i| matches!(i.drawn, diacraft_metafile::Drawn::Text(_))).count();
+    assert_eq!((texts, pic.items.len()), (1, 2));
 }

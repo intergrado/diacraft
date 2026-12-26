@@ -3,7 +3,7 @@
 //!
 //! The inputs: eight groups of 20,000 rectangles and 175,000 loose ones with four rounds of `shape.format` on the groups (32 commands), a group of 175,000 members whose members are written six times, and a save, an undo and a small
 //! edit four times over a group of 175,000 (the pages the index holds alone); a file of 4,000 rectangles with 3,990 deleted and of 8,000 with 7,990
-//! deleted; and 45,000 new rectangles saved and 10,000 more.
+//! deleted; and 35,000 new rectangles saved and 10,000 more.
 
 #![cfg(target_os = "linux")]
 
@@ -225,6 +225,18 @@ fn a_file_of_rectangles_with_nearly_all_deleted_saves_and_a_refusal_never_names_
 /// the first save flattened are given again, at a step each, and the file read again holds all 45,000. The gate holds the `.odg` model at 64 bytes an item (more than the 2,766 MiB a save may hold is refused).
 #[test]
 fn rectangles_added_after_a_save_of_35000_are_saved_too_and_the_first_are_given_again_and_not_flattened_again() {
+    saved_in_two(35_000, 10_000);
+}
+
+/// **The drawing of two such saves saved again is no edit**: the same bytes, at a size far from the limit of the test above.
+#[test]
+fn rectangles_added_after_a_save_are_saved_again_with_no_edit() {
+    let (dir, mut s) = saved_in_two(2_000, 500);
+    assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
+}
+
+/// `first` new rectangles saved and then `more`: both saves are made, and the file read again holds them all beside the three it had. The session and its folder.
+fn saved_in_two(first: usize, more: usize) -> (Dir, Session) {
     let dir = Dir::new();
     let path = dir.write("a.odg", &rects_page(3));
     let mut s = Session::isolated();
@@ -244,19 +256,19 @@ fn rectangles_added_after_a_save_of_35000_are_saved_too_and_the_first_are_given_
         })
         .unwrap();
     };
-    add(&mut s, 35_000);
-    let first = save(&mut s);
-    assert_eq!(first["edited"], true);
-    add(&mut s, 10_000);
+    add(&mut s, first);
+    let saved = save(&mut s);
+    assert_eq!(saved["edited"], true);
+    add(&mut s, more);
     let started = std::time::Instant::now();
-    let second = s.execute("file.save", &json!({})).unwrap_or_else(|e| panic!("10,000 more after 35,000: the save was refused: {e}"));
+    let second = s.execute("file.save", &json!({})).unwrap_or_else(|e| panic!("{more} more after {first}: the save was refused: {e}"));
     let took = started.elapsed();
     assert_eq!(second["edited"], true);
     let mut again = Session::isolated();
     run(&mut again, "file.open", json!({ "path": dir.path("a.odg") }));
-    assert_eq!(again.document().unwrap().pages.get(0).unwrap().shapes.len(), 3 + 35_000 + 10_000, "all the shapes are in the file");
-    assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
-    eprintln!("45,000 shapes saved in two saves, the second in {took:?}");
+    assert_eq!(again.document().unwrap().pages.get(0).unwrap().shapes.len(), 3 + first + more, "all the shapes are in the file");
+    eprintln!("{} shapes saved in two saves, the second in {took:?}", first + more);
+    (dir, s)
 }
 
 /// **What the save costs follows the drawing and the history once each** (the cost of the walk of what the engine holds): a save after 1,000 one-shape edits, of a

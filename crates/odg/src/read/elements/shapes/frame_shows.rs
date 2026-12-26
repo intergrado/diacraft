@@ -2,23 +2,35 @@
 
 mod beside_text;
 mod carried_text;
+mod custom_shape;
+mod empty_text;
 mod group_ends;
 mod image_words;
+mod inherited_frame;
+mod judged;
+mod kept_children;
 mod markup_places;
+mod master_outline;
 mod moved_line;
+mod own_frame;
 mod saved_bend;
+mod shape_outline;
 mod shape_read;
 mod shape_state;
+mod shape_style;
 mod shown_picture;
 mod style_read;
+mod turned_place;
+mod turns;
+mod word_block;
 
-use crate::read::{ITEMS_PER_CELL, Reader, cost, kept, styling, values};
+use crate::read::{Reader, cost, styling, values};
 
 pub(super) use group_ends::EndCells;
-use markup_places::{keep_markup_places, stale_sizes};
+use markup_places::{keep_markup_places, said_by_the_markup, stale_sizes};
 pub(super) use saved_bend::reconcile_route;
-
-use super::super::alt;
+use shape_style::shape_style;
+pub(super) use turns::Turns;
 
 use shown_picture::image_supported;
 
@@ -28,11 +40,7 @@ use crate::package::picturetype::KindTold;
 
 use crate::read::values::cells::{self, Forms};
 
-use super::super::connectors::{self};
-
-use super::super::custom;
-
-use super::super::geometry::{self};
+use super::super::{connectors, geometry};
 
 use crate::read::kept::held;
 
@@ -56,7 +64,6 @@ use crate::index::{PageShapes, PageSource};
 
 use crate::package::{Package, percent_decode};
 use crate::paper;
-
 use crate::read::Affine;
 
 use crate::read::Kindof;
@@ -71,8 +78,6 @@ use crate::read::elements::shapes::PageCx;
 
 use crate::read::elements::shapes::Scope;
 
-use crate::read::elements::shapes::ShapeStyle;
-
 use crate::read::elements::shapes::Transform;
 
 use crate::read::elements::shapes::element_cost;
@@ -85,8 +90,6 @@ use crate::read::elements::shapes::geometry_sections;
 
 use crate::read::elements::shapes::is_object;
 
-use crate::read::elements::shapes::kept_word;
-
 use crate::read::elements::shapes::lists_own_glue;
 
 use crate::read::elements::shapes::member_positions;
@@ -96,8 +99,6 @@ use crate::read::elements::shapes::object_label;
 use crate::read::elements::shapes::raw_element_in;
 
 use crate::read::elements::shapes::read_transform;
-
-use crate::read::elements::shapes::rectangle;
 
 use crate::read::elements::shapes::row;
 
@@ -110,10 +111,9 @@ use crate::write::{elements, elements::groups::FaceMark};
 use diacraft_container::base64::sextet;
 use diacraft_container::xml::{El, Node};
 
-use diacraft_doc::{Cell, CellName, ForeignData, Kept, Links, Media, Passthrough, RawAttrs, RawNode, Row, RowKey, Section, Shape, Sheet};
+use diacraft_doc::{Cell, CellName, ForeignData, Links, Media, RawAttrs, Row, RowKey, Section, Shape, Sheet};
 
 use std::collections::HashSet;
-use std::rc::Rc;
 use std::sync::Arc;
 
 /// The name of the `User` row of a shape whose text holds the frame of an object (a copy of the shape could not carry the object, which the model keeps no part of): its
@@ -125,7 +125,7 @@ pub const TEXT_OBJECT_ROW: &str = "ODFTextObject";
 const CONNECT_ITEMS: usize = cost::CONNECT;
 
 /// The most groups one inside another that are read: the tree's own depth cap (200) leaves room for about this many under a page.
-const MOST_GROUP_DEPTH: usize = 190;
+pub(super) const MOST_GROUP_DEPTH: usize = 190;
 
 /// The cells of a group's frame and pose, whose formulas its entry holds.
 const FRAME_FORMULA_CELLS: [&str; 9] = ["PinX", "PinY", "Width", "Height", "LocPinX", "LocPinY", "Angle", "FlipX", "FlipY"];
@@ -182,22 +182,14 @@ pub(in crate::read) struct Units {
 }
 
 /// **The words of a group's face**: its text and the rows that format it, which the face read as any custom shape is (its markup, and over it DiaCraft's data
-/// of the words on its own style while the characters are the ones written).
+/// of the words on its own style while the characters are the ones written). `of_master`: the data says that they are the words of the group's master.
 struct FaceWords {
     text: Arc<diacraft_doc::Text>,
+    of_master: bool,
     pub(super) sections: Vec<Arc<diacraft_doc::Section>>,
 }
 
-/// What a custom shape's geometry gave besides its sections.
-struct CustomMade {
-    glue: Vec<Arc<Row>>,
-    standard_glue: bool,
-    object: Option<&'static str>,
-    /// `draw:text-rotate-angle` in degrees, as the file says it (0 when it says none): the shape's `TxtAngle` is made of it once the flips are known ([`text_turn`]).
-    text_turn: f64,
-}
-
-/// Which children of a shape [`keep_children`] leaves out: a shape's own text, which was read; or, for a frame, the one child it shows.
+/// Which children of a shape [`keep_children`](kept_children::keep_children) leaves out: a shape's own text, which was read; or, for a frame, the one child it shows.
 #[derive(Clone, Copy)]
 enum Keep<'t> {
     /// All but its text. The paragraphs of an **empty** text, which the model holds as no text, are kept with the rest unless they are bare.
@@ -229,17 +221,6 @@ pub(super) struct ShapeInput<'a, 'c, 's, 't> {
     pub(super) numbered: (u32, u32, bool, Binding),
 }
 
-/// What reading a custom shape's geometry takes: its element and bindings, read context, sheet, size, page state and style.
-struct CustomIn<'a, 'c, 't> {
-    names: &'a mut Names<'t>,
-    cx: &'a mut Cx<'c>,
-    el: &'t El,
-    sheet: &'a mut Sheet,
-    size: (f64, f64, Units),
-    pcx: &'a mut PageCx,
-    style: &'a ShapeStyle,
-}
-
 /// What a group's entry gives besides what is put over its sheet.
 #[derive(Default)]
 struct GroupData {
@@ -252,9 +233,6 @@ struct GroupData {
     /// Its deleted-member markers, each with how many member shapes come before it.
     markers: Vec<(u32, Arc<Shape>)>,
 }
-
-/// What tier 3 found of a shape: the keys of the stale items, the link to a master that went with them, and the natives it made (kept for the writer).
-type Judged = (Vec<crate::ext::fingerprint::Key>, Option<crate::index::MasterLink>, Option<crate::ext::tier3::Natives>);
 
 /// The entries of a page's groups, how one group finds its own in them, the group, and the frame its own style keeps (a flat drawing's).
 type GroupKey<'a> = (&'a crate::ext::docfile::PageGroups, Binding, &'a Shape, Option<crate::write::elements::groups::KeptFrame>);
@@ -456,12 +434,6 @@ fn style_group_frame(r: &mut Reader, cx: &Cx<'_>, graphic: Option<usize>) -> Opt
     crate::ext::docfile::kept_frame_from(r, (members.as_deref(), frame.as_deref(), turn.as_deref()))
 }
 
-/// Whether a shape element says no flips in its markup, so that DiaCraft's data is what says them: a caption, a 3-D scene and a frame that shows no picture (the bullet on
-/// flips, item 6).
-fn flips_ride_in_data(kind: Kindof, shows: Option<FrameShows<'_>>) -> bool {
-    matches!(kind, Kindof::Object("caption" | "scene_3d")) || (kind == Kindof::Frame && !matches!(shows, Some(FrameShows::Image(_))))
-}
-
 /// Whether the second point of a shape element is the shape's begin: a dimension line says one flip by the order of its points (the bullet on flips, item 6), and DiaCraft's data says it
 /// has one.
 fn points_reversed<'t>(r: &mut Reader, cx: &Cx<'_>, kind: Kindof, attrs: &values::names::Attrs<'t>) -> Result<bool, OdgError> {
@@ -471,9 +443,9 @@ fn points_reversed<'t>(r: &mut Reader, cx: &Cx<'_>, kind: Kindof, attrs: &values
     Ok(flips_said(r, cx, attrs)?.is_some_and(|[x, y]| x.unwrap_or(false) != y.unwrap_or(false)))
 }
 
-/// Whether an attribute in `ns` is another producer's: in no namespace the reader reads (LibreOffice's pre-standard `officeooo` included).
+/// Whether an attribute in `ns` is another producer's: in no namespace the reader reads (LibreOffice's pre-standard `officeooo` and `drawooo` included).
 fn is_foreign(ns: Ns) -> bool {
-    matches!(ns, Ns::Other | Ns::Officeooo | Ns::None)
+    matches!(ns, Ns::Other | Ns::Officeooo | Ns::Drawooo | Ns::None)
 }
 
 /// The attributes of a shape's element that the reader did not map, kept as the file has them, **but for a `draw:id` of a part of ODF 1.0 or 1.1 that stands alone**, which is held beside an
@@ -672,9 +644,9 @@ fn keep_glue_held(tier2: &mut crate::ext::payload::Tier2, sheet: &Sheet, glue: &
         let (x, y) = if end.begin { ("BeginX", "BeginY") } else { ("EndX", "EndY") };
         // The place the end was written at is in millionths of an inch.
         let near = |name: &str, want: i64| {
-            sheet
-                .cell(name)
-                .and_then(|c| c.value.as_ref()?.number())
+            // The markup of an outline along a route says no end: its ends are carried, while the outline is the one that was written.
+            let cell = sheet.cell(name).or_else(|| tier2.cells.get(name).filter(|_| sheet.cell("BeginX").is_none()));
+            cell.and_then(|c| c.value.as_ref()?.number())
                 .is_some_and(|v| (v - want as f64 / 1.0e6).abs() <= paper::of_paper(crate::ext::tier3::FRAME_TOLERANCE))
         };
         let held = near(x, end.at.0) && near(y, end.at.1);
@@ -733,8 +705,8 @@ fn onto_rows(r: &mut Reader, places: &[super::super::onto::At], line: &connector
 /// right, for ODF glue ids 0, 3, 2 and 1.
 fn connection(forms: &mut Forms, w: f64, h: f64, u: Units) -> Section {
     let mut section = Section::new("Connection", None);
-    let points = [(0.5, 1.0, 0.0, 1.0), (0.0, 0.5, -1.0, 0.0), (0.5, 0.0, 0.0, -1.0), (1.0, 0.5, 1.0, 0.0)];
-    for (ix, (fx, fy, dx, dy)) in points.into_iter().enumerate() {
+    for (ix, ((fx, fy), way)) in crate::ext::connects::glue_way::STANDARD.into_iter().enumerate() {
+        let (dx, dy) = crate::ext::connects::glue_way::cells_for((fx * w, fy * h), (w, h), way);
         section.rows.push(row(
             u32::try_from(ix).unwrap_or(u32::MAX),
             None,
@@ -798,24 +770,13 @@ fn replacement_image<'t>(names: &mut Names<'t>, el: &'t El) -> Option<&'t El> {
 }
 
 /// Reads one shape element: the shape, its `draw:z-index` and its box.
-pub(super) fn read_shape<'t>(r: &mut Reader, input: ShapeInput<'_, '_, '_, 't>) -> Result<Built, OdgError> {
+pub(super) fn read_shape<'t>(r: &mut Reader, input: ShapeInput<'_, '_, '_, 't>) -> Result<Box<Built>, OdgError> {
     shape_read::read_shape(r, input)
 }
 
 /// Whether a shape of `kind` may hold an extrusion: a custom shape that is drawn (a fontwork is an object, whose extrusion makes no cell).
 fn extrudes(kind: Kindof, object: Option<&'static str>) -> bool {
     kind == Kindof::Custom && object.is_none()
-}
-
-/// What a stand-in's element takes nowhere goes back beside the markup kept of it (`Tier2::markup`).
-fn put_back_markup(tier2: &mut crate::ext::payload::Tier2, kept: &mut Kept) {
-    let Some(markup) = tier2.markup.take() else { return };
-    for (name, value) in markup.raw.iter() {
-        kept.raw.push(name, value);
-    }
-    for placed in markup.kept.iter() {
-        kept.kept.push(placed.after, placed.node.clone());
-    }
 }
 
 /// Whether a frame shows a text box.
@@ -855,45 +816,6 @@ fn outline_kind(kind: Kindof) -> Option<crate::ext::fingerprint::OutlineKind> {
     }
 }
 
-/// Tier 3 for one shape (`ext::tier3`): the fingerprints of the outputs its markup has now, the judgement of the fingerprints the tier 2 carries, and the items that
-/// were stale taken out. Gives the keys that were stale and the link to a master that went with them. The work is charged: an item for each fingerprint, and the
-/// bytes of the outline and the text that are hashed.
-fn judge_tier2<'t>(
-    r: &mut Reader,
-    names: &mut Names<'t>,
-    el: &'t El,
-    kind: Kindof,
-    (shape, sheet, local): (&Shape, &Sheet, &Out),
-    tier2: &mut crate::ext::payload::Tier2,
-) -> Result<Judged, OdgError> {
-    use crate::ext::tier3;
-    // A carried frame is judged by the markup's frame, and a carried fingerprint by the markup's outputs: a tier 2 that holds neither, and no item that rests on an
-    // output (which the writer will stamp a fingerprint for), has nothing to judge. One that says the pin has no place says where the pin is.
-    let needs = tier3::needs(tier2);
-    if tier2.fps.is_empty() && tier2.cells.is_empty() && needs.count() == 0 && !tier3::lacks_a_place(tier2) {
-        return Ok((Vec::new(), None, None));
-    }
-    r.take_items(tier2.fps.len().saturating_add(tier2.cells.len().min(16)).saturating_add(needs.count()))?;
-    // A carried segment's geometry is gone over once more, for the box and the points it draws (`tier3::judge`): its rows are charged again.
-    if tier3::carries_segment(tier2) {
-        let rows = tier2.sections.iter().filter(|s| s.name.as_str() == "Geometry").map(|s| s.rows.len()).fold(0, usize::saturating_add);
-        r.take_items(rows)?;
-    }
-    let natives = kept::outputs::natives(r, names, el, outline_kind(kind), (shape, sheet, local), &needs)?;
-    let verdict = tier3::judge(tier2, &natives, sheet);
-    if verdict.unreadable > 0 {
-        r.warn_counted("diacraft_fingerprint_unreadable", verdict.unreadable as u64, || {
-            "a fingerprint of DiaCraft's data on a shape is not 16 lowercase hexadecimal digits; the data it was for is read as it is".to_owned()
-        });
-    }
-    if !verdict.stale.is_empty() {
-        r.warn_counted("diacraft_stale", verdict.stale.len() as u64, || {
-            "DiaCraft's data on a shape is left out where what it was written for changed in another program (its path, text, name, shadow or a line end); the file's own markup is read".to_owned()
-        });
-    }
-    Ok((verdict.stale, verdict.master_link, Some(natives)))
-}
-
 /// What DiaCraft's document file says of a group (the shape is one when `kind` says so) is put over the sheet the markup gave it: the entry
 /// the numbering pass found for it by the page and the group's name (the shape's `draw:name`) and its number among the groups of that name, or by its name alone
 /// when no other group of the page has it, its cells, sections and removals, charged by the sections the overlay walks, and the links to a master it holds go on the
@@ -918,13 +840,13 @@ fn put_group_entry(
             (data.ends, data.glue) = (Some(ends), glue);
         }
         for name in FRAME_FORMULA_CELLS {
-            if entry.cells.get(name).is_some_and(crate::write::elements::groups::is_more_than_a_number)
+            if entry.cells.get(name).is_some_and(|cell| crate::write::elements::groups::stands_beside_the_markup(name, cell))
                 && let Some(cell) = entry.cells.remove(name)
             {
                 data.formulas.push((diacraft_doc::CellName::new(name), cell));
             }
         }
-        entry.units.apply(sheet, crate::ext::units::Of::Shape);
+        entry.put_units(r, sheet)?;
         crate::ext::docfile::charge_overlay(r, sheet, &entry.sections, &entry.gone)?;
         crate::ext::payload::overlay(sheet, entry.cells, entry.sections, &entry.gone)?;
         (shape.master, shape.master_shape) = (entry.master, entry.master_shape);
@@ -939,7 +861,7 @@ fn put_group_entry(
                 Some(written) if written != now => {
                     r.report.carry.stale = r.report.carry.stale.saturating_add(1);
                     r.warn_counted("diacraft_stale", 1, || {
-                        "DiaCraft's data on a shape is left out where what it was written for changed in another program (its path, text, name, shadow or a line end); the file's own markup is read".to_owned()
+                        "DiaCraft's data on a shape is left out where what it was written for changed in another program (its path, text, name, shadow or a line end); the file's own version is read".to_owned()
                     });
                 }
                 // The stamp of a group with no name that another such group of the page has too tells neither apart (another program may have put one in the other's
@@ -972,7 +894,7 @@ fn shell_markers(r: &mut Reader, shell: Option<&Shape>, above: usize) -> Result<
     let Some(shell) = shell else { return Ok(Vec::new()) };
     let mut out = Vec::new();
     for member in shell.children.iter() {
-        if member.del && crate::delmarkers::fits(member, above.saturating_add(1)) {
+        if member.del && crate::members::delmarkers::fits(member, above.saturating_add(1)) {
             crate::ext::body::count_shape(r, member)?;
             out.push(Arc::clone(member));
         } else {
@@ -1113,7 +1035,7 @@ fn keep_group_frame(
 fn face_words(face: &Built) -> Option<FaceWords> {
     let text = face.shape.text.as_ref().filter(|_| crate::write::elements::groups::holds_text(&face.shape))?;
     let sections = face.shape.sheet.sections.iter().filter(|s| elements::groups::TEXT_SECTIONS.contains(&s.name.as_str())).cloned().collect();
-    Some(FaceWords { text: Arc::clone(text), sections })
+    Some(FaceWords { text: Arc::clone(text), of_master: face.master_words, sections })
 }
 
 /// **The group's words are its face's**, whether or not the group has an entry in DiaCraft's document file: the words are the file's own (tier 1), so another
@@ -1390,7 +1312,7 @@ fn outline_boxed(sheet: &Sheet, sections: &[geometry::Section], size: (f64, f64)
     connectors::outline_extent(sections, number_of(sheet, "Angle").unwrap_or(0.0), flips, size).map(connectors::Boxed::Outline)
 }
 
-/// Whether a shape has the standard rows, and its rows past them: a custom shape, a line or a frame whose style says its rows start at 0 with its first glue point of its own
+/// Whether a shape has the standard rows, and its rows past them: a custom shape, a line, the outline of a line or a frame whose style says its rows start at 0 with its first glue point of its own
 /// (`diacraft:glue="own"`) has none, and glue id 4 + r is its row r. A copy is read without DiaCraft's data.
 fn own_glue(cx: &Cx<'_>, (kind, copy, graphic): (Kindof, bool, Option<usize>), standard: bool, rows: Vec<Arc<Row>>) -> (bool, Vec<Arc<Row>>) {
     let own = lists_own_glue(kind) && !copy && graphic.and_then(|g| cx.set.get(g)).is_some_and(|s| !s.common && s.dia.glue_own);
@@ -1541,7 +1463,7 @@ fn regular_polygon_geometry(
     }
 }
 
-/// A connector's geometry and route cells and rerouting marker. Returns whether its public path was read.
+/// A connector's geometry and route cells. Returns whether its public path was read.
 fn connector_geometry(
     r: &mut Reader,
     attrs: &mut values::names::Attrs<'_>,
@@ -1562,9 +1484,6 @@ fn connector_geometry(
         None => line_geometry(r, sheet, w, u)?,
     }
     connectors::no_fill(r, sheet)?;
-    r.take_items(cost::ROUTE_MARKER)?;
-    r.take_cells(1)?;
-    sheet.sections.push(Arc::new(connectors::route_marker()));
     Ok(has_path)
 }
 
@@ -1590,61 +1509,6 @@ pub(super) fn replace_stale_bend<'a, R: 'a>(
         return true;
     }
     false
-}
-
-/// The geometry of a custom shape: its `draw:enhanced-geometry`, read into the sheet's sections and cells.
-fn custom_geometry<'t>(r: &mut Reader, CustomIn { names, cx, el, sheet, size, pcx, style }: CustomIn<'_, '_, 't>) -> Result<CustomMade, OdgError> {
-    let (w, h, u) = size;
-    let mut made = CustomMade { glue: Vec::new(), standard_glue: true, object: None, text_turn: 0.0 };
-    let mut eg = None;
-    for child in el.elements() {
-        let mark = names.enter(child);
-        let is = names.is(child, Ns::Draw, "enhanced-geometry");
-        names.leave(mark);
-        if is {
-            eg = Some(child);
-            break;
-        }
-    }
-    let Some(eg) = eg else {
-        // A custom shape with no geometry at all is drawn as its frame's box.
-        r.keep("shape_type");
-        r.report.boxed_shapes = r.report.boxed_shapes.saturating_add(1);
-        rectangle(r, cx, sheet)?;
-        return Ok(made);
-    };
-    let has = style.patterns;
-    let mark = names.enter(eg);
-    let result = custom::read(r, custom::Geometry { names, eg, space_of: (w, h, u), budget: &mut pcx.budget, has, object_first: true });
-    names.leave(mark);
-    let custom = result?;
-    if let Some(kind) = custom.object {
-        r.keep(kind);
-        made.object = Some(kind);
-        // A flip of a fontwork is its mirrors, as any other custom shape's (the bullet on flips, item 1).
-        geometry_mirrors(r, sheet, (custom.mirror_x, custom.mirror_y))?;
-        return Ok(made);
-    }
-    made.glue = custom.glue;
-    made.standard_glue = custom.standard_glue;
-    if custom.as_box {
-        rectangle(r, cx, sheet)?;
-    } else {
-        sheet.sections.extend(custom.sections);
-    }
-    geometry_mirrors(r, sheet, (custom.mirror_x, custom.mirror_y))?;
-    for (name, cell) in custom.text_block {
-        sheet.cells.insert(CellName::new(name), cell);
-    }
-    made.text_turn = custom.text_turn;
-    if let Some(user) = custom.user {
-        sheet.sections.push(Arc::new(user));
-    }
-    if let Some(controls) = custom.controls {
-        r.take_items(cost::SECTION)?;
-        sheet.sections.push(Arc::new(controls));
-    }
-    Ok(made)
 }
 
 /// The turn and the flips the mirrors of a custom shape's geometry give the model.
@@ -1932,59 +1796,6 @@ fn poly_geometry(
     }
 }
 
-/// Keeps the children of `el` it did not read in `passthrough`, each counted by kind: for a shape, all but its text; for a frame, all but
-/// the child it shows (a second picture or text box, or text outside a text box, is kept too). Those of `among`, in order, are the text's own ([`beside_text`]).
-///
-/// **A frame's kept child says which side of the child it shows it stood on**: its `after` is 0 for a child before the shown one and 1 for a child after it (the one child the
-/// frame shows is the one typed child it has), so that a writer that puts the frame's picture back writes the images in the order the file had them. A frame of two PNGs shows the first and
-/// keeps the second, and a writer that wrote the kept one first would give the frame the other picture on its next read.
-fn keep_children<'t>(
-    r: &mut Reader,
-    names: &mut Names<'t>,
-    el: &'t El,
-    passthrough: &mut Passthrough,
-    keep: Keep<'t>,
-    alt: &alt::Alt<'t>,
-    among: &[&'t El],
-) -> Result<(), OdgError> {
-    if matches!(keep, Keep::Members) {
-        return Ok(());
-    }
-    let mut after = 0u32;
-    let mut among = among.iter().peekable();
-    for node in &el.children {
-        match node {
-            Node::El(child) => {
-                let mark = names.enter(child);
-                let own_text = matches!(keep, Keep::NotText { .. }) && text::is_text(names, child);
-                let skip = alt.took(child)
-                    || among.next_if(|taken| std::ptr::eq(**taken, child)).is_some()
-                    || match keep {
-                        Keep::NotText { empty } => own_text && !(empty && !beside_text::is_bare(names, child)),
-                        Keep::AllBut(shown) => shown.is_some_and(|s| std::ptr::eq(s, child)),
-                        Keep::Members => true,
-                    };
-                if !skip {
-                    r.keep(if own_text { "empty_text_markup" } else { kept_word(names, child, matches!(keep, Keep::AllBut(_))) });
-                    r.take_items(element_cost(child))?;
-                    passthrough.push(after, RawNode::Element(raw_element_in(r, names, child)?));
-                } else if matches!(keep, Keep::AllBut(Some(_))) {
-                    after = 1;
-                }
-                names.leave(mark);
-            }
-            Node::Text(t) | Node::CData(t) if !t.bytes().all(|b| b.is_ascii_whitespace()) => {
-                r.keep("shape_text_node");
-                r.take_items(1)?;
-                r.take_bytes(t.len())?;
-                passthrough.push(after, RawNode::Text(Arc::from(t.as_str())));
-            }
-            _ => {}
-        }
-    }
-    Ok(())
-}
-
 /// The rows the text needs: `Paragraph`, `Character` and `Field`, by `IX` from 0. A row the shape's style already holds at `IX` 0 (its
 /// local text cells) is merged, the text's own cells winning.
 fn rows_of_text(sheet: &mut Sheet, t: &text::TextOut<'_>) -> Result<(), OdgError> {
@@ -2033,40 +1844,6 @@ fn view_from<'a>(r: &mut Reader, cx: &mut Cx<'a>, styles: &[Option<usize>]) -> R
     }
     layers.extend(cx.sheets.defaults.iter().cloned());
     Ok(View { set: cx.set, layers })
-}
-
-/// The links and local cells of a shape whose `draw:style-name` is `graphic` and `draw:text-style-name` is `paragraph`, with its DiaCraft
-/// data when `tier2` (a copy has none), worked out once for each such pair.
-fn shape_style(r: &mut Reader, cx: &mut Cx<'_>, graphic: Option<usize>, paragraph: Option<usize>, tier2: bool) -> Result<Rc<ShapeStyle>, OdgError> {
-    if let Some(done) = cx.styles.get(&(graphic, paragraph, tier2)) {
-        return Ok(Rc::clone(done));
-    }
-    let set = cx.set;
-    let base = cx.sheets.base();
-    let sheet_of = |at: Option<usize>| at.and_then(|i| set.get(i)).and_then(|s| s.sheet).unwrap_or(0);
-    // The links: the first common style of the graphic chain, or the root.
-    let mut style_links = style_read::common_links(r, cx, graphic, paragraph)?;
-    // The three links DiaCraft wrote, when each names a common style.
-    // The names were looked up once, when the style was read (`StyleSet::resolve`); none is hashed again for each pair.
-    style_read::written_links(r, set, graphic, tier2, &mut style_links);
-    let links = Links { line: Some(sheet_of(style_links.line)), fill: Some(sheet_of(style_links.fill)), text: Some(sheet_of(style_links.text_link)) };
-    let mut local = Out::default();
-    // Line and fill cells: what the automatic styles set and the links do not give.
-    if let Some(g) = graphic {
-        style_read::line_fill_cells(r, cx, &base, g, &style_links, &mut local)?;
-    }
-    // Text cells: what the text chain gives and the text link cannot reach.
-    let (full_text, against, full_size, text_layers) = style_read::text_cells(r, cx, &base, graphic, paragraph, style_links.text_link)?;
-    // Tab stops equal to those the text link gives are not local, as any other cell.
-    style_read::tab_stops(r, full_text, &against, &mut local);
-    let text_size = full_size.unwrap_or(base.size);
-    let patterns = (pattern_on(cx, links, &local, "FillPattern"), pattern_on(cx, links, &local, "LinePattern"));
-    let made = Rc::new(ShapeStyle { links, local, text_layers, text_size, patterns });
-    r.take_items(made.local.cells())?;
-    // The style is kept for every shape of the part that names it.
-    r.holds_for_later(made.local.cells().saturating_add(2).saturating_mul(ITEMS_PER_CELL));
-    cx.styles.insert((graphic, paragraph, tier2), Rc::clone(&made));
-    Ok(made)
 }
 
 /// What a frame's `draw:image` shows: the picture's bytes from the package, or inline as

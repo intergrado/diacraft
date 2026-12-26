@@ -9,13 +9,18 @@
 //! holds is `xml_too_complex`. Past [`MOST_FORMULA`] characters, or nested past the formula crate's limit, an expression is let go of and the cell
 //! holds the value alone, and equations are bounded and evaluated once each ([`super::equations`]).
 
+mod box_of_frame;
 mod builder;
 mod ctx;
+mod faces;
 mod frame;
 mod path_fault;
+mod path_sections;
 pub(crate) mod preset;
 mod q;
 mod space;
+mod subpath;
+mod text_block;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -31,11 +36,15 @@ use crate::read::values::cells::{self, round9};
 use crate::read::values::names::{Attrs, Names, Ns};
 use crate::read::values::units;
 use crate::read::{Reader, cost};
-use builder::Builder;
+pub(crate) use box_of_frame::{box_of_shape, has_box_of_the_frame, sides_of_the_frame};
 use ctx::Ctx;
 use path_fault::PathFault;
+pub(crate) use preset::is_a_preset;
 use q::Q;
 use space::Space;
+use subpath::Subpath;
+pub(crate) use text_block::TextArea;
+use text_block::text_block;
 
 /// The longest expression a [`Q`] keeps; past it the quantity is its value alone.
 const MOST_FORMULA: usize = 500;
@@ -67,6 +76,8 @@ pub(crate) struct Custom {
     pub standard_glue: bool,
     /// The text block's cells, but its turn.
     pub text_block: Vec<(&'static str, Cell)>,
+    /// The first rectangle of `draw:text-areas`, whose cells those are.
+    pub area: Option<TextArea>,
     /// `draw:text-rotate-angle`, degrees, as the file says it (0 when it says none or a turn that is no number): the caller makes `TxtAngle` of it beside the shape's
     /// flips (`read::shapes::text_turn`).
     pub text_turn: f64,
@@ -78,14 +89,14 @@ pub(crate) struct Custom {
     pub object: Option<&'static str>,
 }
 
-/// The `draw:enhanced-geometry` of a custom shape and what reading its path takes.
+/// The `draw:enhanced-geometry` of a custom shape and what reading it takes. The path is made into rows where it is the shape's own, and not where the geometry is its master's.
 pub(crate) struct Geometry<'a, 't> {
     pub(crate) names: &'a mut Names<'t>,
     pub(crate) eg: &'t El,
     pub(crate) space_of: (f64, f64, Units),
     pub(crate) budget: &'a mut Budget,
     pub(crate) has: (bool, bool),
-    pub(crate) object_first: bool,
+    pub(crate) own_path: bool,
 }
 /// What a handle's position component is.
 enum Comp {
@@ -100,8 +111,8 @@ enum Comp {
 /// A path's row being made: its type and cells.
 type RowOut = (&'static str, Vec<(&'static str, Cell)>);
 
-/// The subpaths of a geometry: each one's rows, and whether it is not filled and not stroked.
-type Parts = Vec<(Vec<RowOut>, bool, bool)>;
+/// The subpaths of a geometry.
+type Parts = Vec<Subpath>;
 
 /// A modifier a handle drives: the formula its `User` row gets.
 type Driven = BTreeMap<u32, String>;
@@ -115,6 +126,7 @@ impl Default for Custom {
             glue: Vec::new(),
             standard_glue: true,
             text_block: Vec::new(),
+            area: None,
             text_turn: 0.0,
             mirror_x: false,
             mirror_y: false,
@@ -184,98 +196,24 @@ fn arity(command: char) -> Option<usize> {
         'Q' | 'G' => 4,
         'C' | 'T' | 'U' => 6,
         'A' | 'B' | 'V' | 'W' => 8,
-        'Z' | 'N' | 'F' | 'S' => 0,
+        'Z' | 'N' | 'F' | 'S' | 'H' | 'I' | 'J' | 'K' => 0,
         _ => return None,
     })
 }
 
-/// A path's tokens: parameters are separated by white space or commas, and a command letter may stand against the parameter after it.
+/// A path's tokens: parameters are separated by white space or commas, and a command letter may stand against the parameter after it and the number before it.
 fn tokens(path: &str) -> Vec<Tok<'_>> {
     let mut out = Vec::new();
     for word in path.split(|c: char| c.is_ascii_whitespace() || c == ',').filter(|w| !w.is_empty()) {
         let mut rest = word;
         while let Some(first) = rest.chars().next() {
-            if first.is_ascii_uppercase() {
-                out.push(Tok::Cmd(first));
-                rest = rest.get(1..).unwrap_or("");
-            } else {
-                out.push(Tok::Param(rest));
-                break;
-            }
+            let is_command = first.is_ascii_uppercase();
+            let (token, after) = rest.split_at_checked(if is_command { 1 } else { equations::parameter_length(rest) }).unwrap_or((rest, ""));
+            out.push(if is_command { Tok::Cmd(first) } else { Tok::Param(token) });
+            rest = after;
         }
     }
     out
-}
-
-/// The subpaths of an `draw:enhanced-path`, or the fault that makes it a path drawn as its box.
-fn path_sections(r: &mut Reader, ctx: &mut Ctx<'_>, budget: &mut Budget, space: Space, path: &str) -> Result<Parts, PathFault> {
-    let toks = tokens(path);
-    let mut b = Builder {
-        r,
-        ctx,
-        budget,
-        space,
-        done: Vec::new(),
-        cur: None,
-        set_from: 0,
-        set_no_fill: false,
-        set_no_line: false,
-        pen: (Q::num(0.0), Q::num(0.0)),
-    };
-    let mut at = 0usize;
-    while let Some(tok) = toks.get(at) {
-        at += 1;
-        let Tok::Cmd(mut command) = *tok else { return Err(PathFault::Malformed) };
-        let Some(n) = arity(command) else { return Err(PathFault::Malformed) };
-        if n == 0 {
-            b.budget.take(1)?;
-            match command {
-                'Z' => {
-                    if let Some(start) = b.cur.as_ref().map(|s| s.start.clone()) {
-                        if !b.at(&start) {
-                            b.line_to(&start)?;
-                        }
-                        b.pen = start;
-                    }
-                }
-                'N' => b.end_set()?,
-                'F' => b.set_no_fill = true,
-                _ => b.set_no_line = true,
-            }
-            continue;
-        }
-        // One or more groups of parameters: after the first, the command repeats; pairs after an `M` are lines, and `X` and `Y` alternate.
-        let mut groups = 0usize;
-        while let Some(group) = toks.get(at..at + n) {
-            if !group.iter().all(|t| matches!(t, Tok::Param(_))) {
-                break;
-            }
-            b.budget.take(1)?;
-            let mut args: Vec<Q> = Vec::with_capacity(n);
-            for t in group {
-                if let Tok::Param(text) = t {
-                    args.push(b.ctx.param_strict(text).ok_or(PathFault::Malformed)?);
-                }
-            }
-            // What the group's expressions cost to read, before the group is made into rows (it may make none).
-            b.ctx.charge(b.r)?;
-            at += n;
-            b.group(command, &args)?;
-            groups += 1;
-            command = match command {
-                'M' => 'L',
-                'X' => 'Y',
-                'Y' => 'X',
-                other => other,
-            };
-        }
-        // The command ended before its first group was whole, or its parameters were not parameters.
-        if groups == 0 {
-            return Err(PathFault::Malformed);
-        }
-    }
-    b.end_set()?;
-    Ok(b.done.into_iter().map(|s| (s.rows, s.no_fill, s.no_line)).collect())
 }
 
 /// The mirrors a custom shape's `draw:enhanced-geometry` (its attributes `attrs`) gives the model as `FlipX` and `FlipY`, an object the reader does not
@@ -285,13 +223,14 @@ pub(crate) fn mirrors(attrs: &Attrs<'_>) -> (bool, bool) {
     (flag("mirror-horizontal"), flag("mirror-vertical"))
 }
 
-/// Whether the geometry whose attributes `draw:text-path` and `svg:viewBox` have these values makes [`read`] stop **before it reads a glue point**: an object the reader does not
+/// Whether the geometry whose attributes `draw:text-path`, `svg:viewBox` and `draw:type` have these values makes [`read`] stop **before it reads a glue point**: an object the reader does not
 /// draw (a fontwork) returns at once, and so does a view box with no width or height (the shape is drawn as its frame). An extrusion is read whole. A custom shape that lists glue points and
 /// is one of these has the four standard rows and none of the listed ones, so what its geometry lists says nothing of the rows it has: the writer asks this to count the points of the
 /// geometry element a file held that are rows of the model. Each value is as the file spells it, `None` for no such attribute.
-pub(crate) fn reads_no_glue_points(text_path: Option<&str>, view_box: Option<&str>) -> bool {
+pub(crate) fn reads_no_glue_points(text_path: Option<&str>, view_box: Option<&str>, ty: Option<&str>) -> bool {
     let on = |value: Option<&str>| value.and_then(units::boolean).unwrap_or(false);
-    on(text_path) || matches!(view_box.map(super::geometry::view_box), Some(Some(Err(_))))
+    let has_none = |text| matches!(super::geometry::view_box(text), Some(Err(_))) && !has_box_of_the_frame(text, ty);
+    on(text_path) || view_box.is_some_and(has_none)
 }
 
 /// How the geometry's type reads: a preset (`ooxml-*`), or another name.
@@ -363,23 +302,23 @@ fn preset_sections(r: &mut Reader, name: &str, space: Space, mods: &[f64]) -> Re
             }
         }
         r.take_items(cost::SECTION)?;
-        out.push((rows, sub.fill == self::preset::FillMode::None, !sub.stroke));
+        let no_fill = sub.fill == self::preset::FillMode::None;
+        out.push(Subpath { rows, no_fill, no_line: !sub.stroke, is_covered: false, set: out.len(), shade: sub.fill.shade() });
     }
     Ok(Some(out))
 }
 
 /// Reads `eg`, the `draw:enhanced-geometry` of a custom shape of `w` by `h` inches. `has_fill` and `has_stroke` are what
 /// `hasfill` and `hasstroke` read. The element's own namespace declarations are in force: the caller entered it.
-pub(crate) fn read<'t>(r: &mut Reader, Geometry { names, eg, space_of, budget, has, object_first }: Geometry<'_, 't>) -> Result<Custom, OdgError> {
+pub(crate) fn read<'t>(r: &mut Reader, Geometry { names, eg, space_of, budget, has, own_path }: Geometry<'_, 't>) -> Result<Custom, OdgError> {
     let mut attrs = names.attrs(eg);
     r.saw_attrs(attrs.len());
     let mut out = Custom::default();
-    let Some(frame::Frame { ty, vb, space }) = frame::custom_frame(r, &mut attrs, space_of, object_first, &mut out) else {
+    let Some(frame::Frame { ty, vb, space, log }) = frame::custom_frame(r, &mut attrs, space_of, &mut out) else {
         return Ok(out);
     };
     let mods = modifiers(r, attrs.peek(Ns::Draw, "modifiers"))?;
     let equations_in = frame::child_equations(names, eg)?;
-    let (w, h, _u) = space_of;
     let mut ctx = Ctx {
         by_name: ByName::new(),
         vb,
@@ -387,7 +326,7 @@ pub(crate) fn read<'t>(r: &mut Reader, Geometry { names, eg, space_of, budget, h
             attrs.peek(Ns::Draw, "path-stretchpoint-x").and_then(units::number_any).unwrap_or(0.0),
             attrs.peek(Ns::Draw, "path-stretchpoint-y").and_then(units::number_any).unwrap_or(0.0),
         ),
-        log: (w * 2540.0, h * 2540.0),
+        log,
         has_fill: has.0,
         has_stroke: has.1,
         mods,
@@ -396,10 +335,10 @@ pub(crate) fn read<'t>(r: &mut Reader, Geometry { names, eg, space_of, budget, h
         named_mods: BTreeSet::new(),
         unpaid: 0,
     };
-    let user_rows = equation_rows(r, names, &equations_in, &mut ctx)?;
+    let mut user_rows = equation_rows(r, names, &equations_in, &mut ctx)?;
     out.as_box = false;
-    let path = attrs.peek(Ns::Draw, "enhanced-path");
-    frame::custom_path(r, &mut ctx, budget, space, path, ty, &mut out)?;
+    let paths = [attrs.peek(Ns::Drawooo, "enhanced-path"), attrs.peek(Ns::Draw, "enhanced-path")];
+    user_rows.extend(frame::custom_path(r, &mut ctx, budget, (space, own_path), paths, ty, &mut out)?);
     text_block(r, &mut ctx, space, attrs.peek(Ns::Draw, "text-areas"), attrs.peek(Ns::Draw, "text-rotate-angle"), &mut out)?;
     out.standard_glue =
         !(attrs.peek(Ns::Draw, "glue-point-type") == Some("none") && attrs.peek(Ns::Draw, "glue-points").is_none_or(|g| g.trim().is_empty()));
@@ -423,7 +362,7 @@ fn modifiers(r: &mut Reader, text: Option<&str>) -> Result<Vec<f64>, OdgError> {
             return Err(OdgError::TooComplex { what: "modifiers in one shape", max: diacraft_doc::MAX_ROWS_PER_SECTION as u64 });
         }
         out.push(units::number_any(item).unwrap_or_else(|| {
-            r.warn("modifier_unreadable", || "a modifier is not a number; it reads as 0".to_owned());
+            r.warn("modifier_unreadable", || "an adjustment value of a shape is not a number; it reads as 0".to_owned());
             0.0
         }));
     }
@@ -492,16 +431,11 @@ fn named_row(name: &str, cells: Vec<(&str, Cell)>) -> Arc<Row> {
 /// The `Geometry` sections of what the builder made, charged already.
 fn sections_of(r: &mut Reader, parts: Parts) -> Result<Vec<Arc<Section>>, OdgError> {
     let mut out = Vec::with_capacity(parts.len());
-    for (n, (rows, no_fill, no_line)) in parts.into_iter().enumerate() {
+    for (n, Subpath { rows, no_fill, no_line, is_covered, .. }) in parts.into_iter().enumerate() {
         let mut section = Section::new("Geometry", Some(u32::try_from(n).unwrap_or(u32::MAX)));
-        let flags: &[(&str, bool)] = match (no_fill, no_line) {
-            (true, true) => &[("NoShow", true)],
-            (true, false) => &[("NoFill", true)],
-            (false, true) => &[("NoLine", true)],
-            (false, false) => &[],
-        };
-        for (name, on) in flags {
-            if *on {
+        let is_hidden = no_fill && no_line;
+        for (name, on) in [("NoShow", is_hidden), ("NoFill", !is_hidden && (no_fill || is_covered)), ("NoLine", !is_hidden && no_line)] {
+            if on {
                 r.take_items(cost::SECTION_CELLS)?;
                 r.take_cells(1)?;
                 section.cells.insert(CellName::new(name), cells::plain(1.0));
@@ -515,46 +449,8 @@ fn sections_of(r: &mut Reader, parts: Parts) -> Result<Vec<Arc<Section>>, OdgErr
     Ok(out)
 }
 
-/// `draw:text-areas`' first rectangle and `draw:text-rotate-angle`.
-fn text_block(r: &mut Reader, ctx: &mut Ctx<'_>, space: Space, areas: Option<&str>, angle: Option<&str>, out: &mut Custom) -> Result<(), OdgError> {
-    if let Some(areas) = areas {
-        let tokens: Vec<&str> = areas.split_ascii_whitespace().collect();
-        if let [l, t, rr, b, ..] = tokens.as_slice() {
-            let (l, t, rr, b) = (ctx.param(l), ctx.param(t), ctx.param(rr), ctx.param(b));
-            ctx.charge(r)?;
-            if let Some(code) = [&l, &t, &rr, &b].iter().find_map(|q| q.err) {
-                r.warn("text_areas_unreadable", || format!("a custom shape's text area is the error {code}; the text block is left to the frame"));
-            } else {
-                let vb = space.vb;
-                let n = |v: f64| cells::number(v).text().to_owned();
-                let (vw, vh, left, top) = (n(vb.width), n(vb.height), n(vb.left), n(vb.top));
-                let text = |q: &Q| q.text();
-                let width = format!("Width*(({})-({}))/{vw}", text(&rr), text(&l));
-                let height = format!("Height*(({})-({}))/{vh}", text(&b), text(&t));
-                let pin_x = format!("Width*((({})+({}))/2-{left})/{vw}", text(&l), text(&rr));
-                let pin_y = format!("Height*(1-((({})+({}))/2-{top})/{vh})", text(&t), text(&b));
-                let value = |a: &Q, z: &Q, size: f64, extent: f64| size * (z.v - a.v) / extent;
-                let cells_out = [
-                    ("TxtWidth", width, value(&l, &rr, space.w, vb.width), space.u.width),
-                    ("TxtHeight", height, value(&t, &b, space.h, vb.height), space.u.height),
-                    ("TxtPinX", pin_x, space.w * ((l.v + rr.v) / 2.0 - vb.left) / vb.width, space.u.width),
-                    ("TxtPinY", pin_y, space.h * (1.0 - ((t.v + b.v) / 2.0 - vb.top) / vb.height), space.u.height),
-                ];
-                r.take_cells(cells_out.len())?;
-                for (name, formula, v, unit) in cells_out {
-                    out.text_block.push((name, formula_cell(&mut r.forms, &formula, v, unit)));
-                }
-            }
-        }
-    }
-    if let Some(deg) = angle.and_then(units::angle_degrees).filter(|d| d.is_finite()) {
-        out.text_turn = deg;
-    }
-    Ok(())
-}
-
-/// A custom shape's listed glue points, `draw:glue-points`: rows `IX` 4 on, `X` and `Y` by the mapping, the way out from
-/// `draw:glue-point-leaving-directions` when it gives one.
+/// A custom shape's listed glue points, `draw:glue-points`: rows `IX` 4 on, `X` and `Y` by the mapping, the direction from the way out in
+/// `draw:glue-point-leaving-directions`, if any.
 fn listed_glue(r: &mut Reader, ctx: &mut Ctx<'_>, space: Space, points: Option<&str>, directions: Option<&str>) -> Result<Vec<Arc<Row>>, OdgError> {
     let Some(points) = points else { return Ok(Vec::new()) };
     // Counted before they are collected: a list longer than a section holds rows is refused first.
@@ -578,9 +474,10 @@ fn listed_glue(r: &mut Reader, ctx: &mut Ctx<'_>, space: Space, points: Option<&
         let ix = u32::try_from(j + 4).unwrap_or(u32::MAX);
         let mut cells_out: Vec<(&'static str, Cell)> = vec![("X", glue_cell(r, space, Axis::X, &x)), ("Y", glue_cell(r, space, Axis::Y, &y))];
         if let Some(a) = angles.get(j).copied().filter(|a| a.is_finite()) {
-            let (dx, dy) = (round15(a.to_radians().cos()), round15(-a.to_radians().sin()));
-            cells_out.push(("DirX", cells::plain(dx)));
-            cells_out.push(("DirY", cells::plain(dy)));
+            let way = (round15(a.to_radians().cos()), round15(-a.to_radians().sin()));
+            let at = (space.share(Axis::X, x.v) * space.w, space.share(Axis::Y, y.v) * space.h);
+            let (dx, dy) = crate::ext::connects::glue_way::cells_for(at, (space.w, space.h), way);
+            cells_out.extend([("DirX", cells::plain(dx)), ("DirY", cells::plain(dy))]);
         }
         r.take_items(cost::ROW)?;
         r.take_cells(cells_out.len())?;
@@ -701,7 +598,7 @@ fn read_handle(
     if polar || switched || ranged {
         return Ok(None);
     }
-    let (cx, cy) = (component(px, &space.vb), component(py, &space.vb));
+    let (cx, cy) = (component(ctx.place(px), &space.vb), component(ctx.place(py), &space.vb));
     let value = |ctx: &Ctx<'_>, c: &Comp| match c {
         Comp::Modifier(n) => Some(ctx.mods.get(*n as usize).copied().unwrap_or(0.0)),
         Comp::Constant(v) => Some(*v),
@@ -740,10 +637,10 @@ fn read_handle(
 }
 
 /// The `User` section: `ODFMod<n>` for each modifier, as the number or, when a handle drives it, the formula of R13, and a row of 0 for
-/// each modifier past the list that a formula names, then the equations' rows.
-fn user_section(r: &mut Reader, ctx: &mut Ctx<'_>, equations: Vec<Arc<Row>>, driven: Driven) -> Result<Option<Section>, OdgError> {
+/// each modifier past the list that a formula names, then `more`, the rows of the equations and of the faces.
+fn user_section(r: &mut Reader, ctx: &mut Ctx<'_>, more: Vec<Arc<Row>>, driven: Driven) -> Result<Option<Section>, OdgError> {
     let past: Vec<u32> = ctx.named_mods.iter().copied().filter(|n| *n as usize >= ctx.mods.len()).collect();
-    let rows = ctx.mods.len() + past.len() + equations.len();
+    let rows = ctx.mods.len() + past.len() + more.len();
     if rows == 0 {
         return Ok(None);
     }
@@ -763,7 +660,7 @@ fn user_section(r: &mut Reader, ctx: &mut Ctx<'_>, equations: Vec<Arc<Row>>, dri
         section.rows.push(named_row(&format!("ODFMod{n}"), vec![("Value", cell)]));
     }
     for n in past {
-        r.warn("modifier_missing", || "a formula names a modifier past the end of draw:modifiers; it reads as 0".to_owned());
+        r.warn("modifier_missing", || "a formula of a shape asks for an adjustment value that the shape does not have; it reads as 0".to_owned());
         r.take_items(cost::ROW)?;
         r.take_cells(1)?;
         let cell = match driven.get(&n) {
@@ -772,7 +669,7 @@ fn user_section(r: &mut Reader, ctx: &mut Ctx<'_>, equations: Vec<Arc<Row>>, dri
         };
         section.rows.push(named_row(&format!("ODFMod{n}"), vec![("Value", cell)]));
     }
-    section.rows.extend(equations);
+    section.rows.extend(more);
     Ok(Some(section))
 }
 

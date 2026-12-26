@@ -31,6 +31,7 @@ Draw and connect	draw-tab
 Draw and connect	copy-and-paste
 Draw and connect	paste-from-other-programs
 Shapes and stencils	shapes-window
+Shapes and stencils	stencils-all
 Shapes and stencils	edit-stencils
 Shapes and stencils	edit-masters
 Shapes and stencils	my-shapes
@@ -49,6 +50,7 @@ Shapes and stencils	software-and-web
 Shapes and stencils	wireframes
 Shapes and stencils	uml-and-database
 Shapes and stencils	floor-plans
+Shapes and stencils	drain-waste-and-vent-fittings
 Shapes and stencils	raised-bed-gardens
 Shapes and stencils	garden-and-panel-artwork
 Shapes and stencils	electrical-diagrams
@@ -58,6 +60,7 @@ Text	edit-text
 Text	text-font
 Text	text-paragraph
 Text	format-text
+Text	autocorrect
 Text	set-the-language
 Text	find-and-replace
 Text	insert-symbol
@@ -78,7 +81,7 @@ Format and themes	format-painter
 Format and themes	format-shape
 Format and themes	more-colors
 Format and themes	themes
-Format and themes	theme-colour-sets
+Format and themes	theme-color-sets
 Format and themes	theme-effects
 Format and themes	shape-effects
 Format and themes	hand-drawn
@@ -96,8 +99,11 @@ Arrange	group-behavior
 Arrange	re-layout-a-page
 Arrange	configure-layout
 Diagrams	business-process-diagrams
+Diagrams	process-simulation
+Diagrams	process-documentation
 Diagrams	cross-functional-flowcharts
 Diagrams	the-process-tab
+Diagrams	sub-process-pages
 Diagrams	check-diagram
 Diagrams	org-chart-families
 Diagrams	org-chart-styles
@@ -132,6 +138,7 @@ View and windows	use-the-grid
 View and windows	visual-aids
 View and windows	status-bar
 View and windows	present-a-drawing
+View and windows	several-drawings
 View and windows	windows-of-a-drawing
 View and windows	drawing-explorer
 View and windows	shapesheet-window
@@ -146,8 +153,10 @@ Files and formats	opendocument-drawings
 Files and formats	open-drawio-diagrams
 Files and formats	open-scene-json
 Files and formats	open-graph-files
+Files and formats	open-process-models
 Files and formats	save-drawio-diagrams
 Files and formats	save-excalidraw-scenes
+Files and formats	save-process-models
 Files and formats	make-a-template
 Files and formats	stencil-files
 Files and formats	files-in-the-browser

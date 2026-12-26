@@ -153,6 +153,7 @@ fn words(d: &Document) -> Vec<String> {
             TextPart::Tp(i) => format!("tp{i}"),
             TextPart::Fld { ix, text } => format!("fld{ix}={text}"),
             TextPart::Raw(_) | TextPart::OdfRaw(_) | TextPart::NativeRaw(_) => "raw".to_owned(),
+            TextPart::Hidden(_) => "hidden".to_owned(),
         })
         .collect()
 }
@@ -323,21 +324,23 @@ fn the_formatting_of_a_themed_shape_is_what_the_picture_draws_and_follows_a_form
         json!({"ids": [1], "font": "Liberation Sans", "size": 11, "bold": true, "italic": true, "strike": true, "color": "#202020", "align": "left", "valign": "bottom"}),
     );
     let r = run(&mut s, "shape.formatting", json!({"ids": [1]}));
-    assert_eq!(
-        r["shapes"][0],
-        json!({
-            "id": 1, "fill": "#ff9900", "line": "#7f6000", "weight": 2.25, "pattern": 1, "begin_arrow": 0, "end_arrow": 13, "begin_arrow_size": 2, "end_arrow_size": 2, "rounding": 0.25,
-            "font": "Liberation Sans", "size": 11.0, "bold": true, "italic": true, "underline": false, "strike": true, "color": "#202020",
-            "align": "left", "valign": "bottom", "bullet": 0, "ind_left": 0.0, "case": "normal", "direction": "ltr", "vertical": false,
-            // A solid fill and a line that are drawn in the colours written, with no transparency, no gradient and no shadow.
-            "fill_pattern": 1, "fill_transparency": 0.0, "fill_background": null, "line_transparency": 0.0, "line_cap": "round", "compound": "single",
-            "gradient": null, "line_gradient": null, "shadow": null,
-            // Nor a sketch.
-            "sketch": null,
-            // No other effect is active, this theme's included.
-            "reflection": null, "glow": null, "soft_edges": null, "bevel": null, "rotation_3d": null
-        })
-    );
+    let mut looks = json!({
+        "id": 1, "fill": "#ff9900", "line": "#7f6000", "weight": 2.25, "pattern": 1, "begin_arrow": 0, "end_arrow": 13, "begin_arrow_size": 2, "end_arrow_size": 2, "rounding": 0.25,
+        // A solid fill and a line that are drawn in the colours written, with no transparency, no gradient and no shadow.
+        "fill_pattern": 1, "fill_transparency": 0.0, "fill_background": null, "line_transparency": 0.0, "line_cap": "round", "compound": "single",
+        "gradient": null, "line_gradient": null, "shadow": null,
+        // Nor a sketch.
+        "sketch": null,
+        // No other effect is active, this theme's included.
+        "reflection": null, "glow": null, "soft_edges": null, "bevel": null, "rotation_3d": null
+    });
+    let words = json!({
+        "font": "Liberation Sans", "size": 11.0, "bold": true, "italic": true, "underline": false, "double_underline": false, "strike": true,
+        "double_strike": false, "position": "normal", "color": "#202020",
+        "align": "left", "valign": "bottom", "bullet": 0, "ind_left": 0.0, "case": "normal", "direction": "ltr", "vertical": false
+    });
+    looks.as_object_mut().unwrap().extend(words.as_object().unwrap().clone());
+    assert_eq!(r["shapes"][0], looks);
     // A query: nothing changed, nothing recorded.
     let (steps, journal) = (s.history().unwrap().undo_len(), s.journal().len());
     run(&mut s, "shape.formatting", json!({"ids": [1]}));

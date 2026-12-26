@@ -59,7 +59,8 @@ pub(super) fn write(shape: &mut Shape, values: &[Named], meter: &mut Meter) -> R
             Value::Number(number) => (Kind::Number, Cell::constant(number_value(*number))),
         };
         let mut row = Row { name: Some(Arc::from(names.give(label))), ..Row::default() };
-        for (name, cell) in [("Label", text_cell(label)), ("Type", plain(f64::from(kind.code()))), ("Value", value)] {
+        let label = Cell::constant(diacraft_doc::Value::from_text(label));
+        for (name, cell) in [("Label", label), ("Type", plain(f64::from(kind.code()))), ("Value", value)] {
             row.cells.insert(CellName::new(name), cell);
         }
         section.append_row(Arc::new(row));

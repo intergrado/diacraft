@@ -1,0 +1,6 @@
+<svg data-goes="family" xmlns="http://www.w3.org/2000/svg" width="200.00" height="200.00" viewBox="0 0 200.00 200.00">
+  <path class="outline" d="M 0.55 0.55 H 199.45 V 199.45 H 0.55 Z" fill="white" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="colour" d="M 0.55 0.55 H 199.45 V 47 H 0.55 Z" fill="#eef1f5" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="100" y="19.3" text-anchor="middle" font-family="DejaVu Sans" font-size="15" fill="black">Thursday, 24 December</text>
+  <text x="100" y="38" text-anchor="middle" font-family="DejaVu Sans" font-size="15" fill="black">2026</text>
+</svg>

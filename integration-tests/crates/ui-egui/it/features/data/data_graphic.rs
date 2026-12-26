@@ -824,3 +824,29 @@ fn the_icons_of_edit_item_are_drawn_when_their_stencil_has_come() {
         assert_eq!(host.wanted("icon-sets"), 1, "and the stencil is not asked for again");
     });
 }
+
+// ------------------------------------------------------------------------------------------------------------------ the sample of an expression
+
+/// The data graphic Words of one Text item on an expression, on a shape whose Status is On, when `apply` says so.
+fn window_with_an_expression(apply: bool) -> Window {
+    let (mut w, a, _) = window_with_data([1400.0, 900.0]);
+    run(&mut w, "shapedata.define", json!({"id": a, "fields": [{"label": "Status", "name": "Status", "type": "string", "value": "On"}]}));
+    run(&mut w, "data_graphic.define", json!({"name": "Words", "items": [{"type": "text", "field": "\"Job \"&Prop.Status"}]}));
+    if apply {
+        run(&mut w, "data_graphic.apply", json!({"graphic": "Words", "ids": [a]}));
+    }
+    open_gallery(&mut w);
+    w
+}
+
+#[test]
+fn an_item_on_an_expression_has_its_worked_out_text_as_the_sample() {
+    let w = window_with_an_expression(true);
+    assert_eq!(w.state().window_state()["dataGraphicSamples"]["Words"], json!(["Job On"]), "worked out on the first shape of the page that has it");
+}
+
+#[test]
+fn an_item_on_an_expression_with_no_shape_shows_the_word_text() {
+    let w = window_with_an_expression(false);
+    assert_eq!(w.state().window_state()["dataGraphicSamples"]["Words"], json!(["Text"]));
+}

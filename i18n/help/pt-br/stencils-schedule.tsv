@@ -1,0 +1,21 @@
+# DiaCraft's Help in Brazilian Portuguese: the topic `stencils-schedule`.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the Brazilian Portuguese style note in
+# docs/translating.md and the glossary i18n/app/locales/pt-br/glossary.tsv. No other program's translation was consulted.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Schedule stencils	Estênceis de cronograma
+summary	Shapes for plans with dates: month, week, day and year calendars, timelines with milestones and intervals, Gantt charts with task bars, and PERT boxes.	Formas para planos com datas: calendários de mês, semana, dia e ano, linhas do tempo com marcos e intervalos, gráficos de Gantt com barras de tarefa e caixas PERT.
+keywords	schedule, calendar, month, week, year, day, appointment, event, holiday, birthday, moon, weather, timeline, milestone, interval, gantt, gantt chart, task, project plan, pert, pert chart, dates, deadline	cronograma, calendário, mês, semana, ano, dia, compromisso, evento, feriado, aniversário, lua, clima, linha do tempo, marco, intervalo, gantt, gráfico de gantt, tarefa, plano de projeto, pert, gráfico pert, datas, prazo
+description	Every shape in DiaCraft's Schedule stencils, for calendars, timelines and Gantt charts: a picture of each stencil and the names of all its shapes.	Todas as formas dos estênceis de cronograma do DiaCraft, para calendários, linhas do tempo e gráficos de Gantt: a imagem de cada estêncil e os nomes das formas.
+para	Plan dates on a page. Start with the template for your plan in File, New: **Calendar**, **Timeline**, **Gantt Chart** or **PERT Chart**. Each opens its own stencil, such as [Timeline Shapes](stencil:timeline). [Calendars, Gantt charts and timelines](topic:calendars-gantt-timelines) explains how to change the dates.	Planeje datas em uma página. Comece com o modelo do seu plano em Arquivo, Novo: **Calendário**, **Linha do tempo**, **Gráfico de Gantt** ou **Gráfico PERT**. Cada um abre o próprio estêncil, como [Timeline Shapes](stencil:timeline). [Calendários, gráficos de Gantt e linhas do tempo](topic:calendars-gantt-timelines) explica como mudar as datas.
+heading	Calendar Shapes	Calendar Shapes
+para	40 shapes. [Open this stencil](stencil:calendar)	40 formas. [Abrir este estêncil](stencil:calendar)
+alt	Shapes of Calendar Shapes	Formas do estêncil Calendar Shapes
+heading	Gantt Chart Shapes	Gantt Chart Shapes
+para	14 shapes. [Open this stencil](stencil:gantt)	14 formas. [Abrir este estêncil](stencil:gantt)
+alt	Shapes of Gantt Chart Shapes	Formas do estêncil Gantt Chart Shapes
+heading	PERT Chart Shapes	PERT Chart Shapes
+para	9 shapes. [Open this stencil](stencil:pert)	9 formas. [Abrir este estêncil](stencil:pert)
+alt	Shapes of PERT Chart Shapes	Formas do estêncil PERT Chart Shapes
+heading	Timeline Shapes	Timeline Shapes
+para	20 shapes. [Open this stencil](stencil:timeline)	20 formas. [Abrir este estêncil](stencil:timeline)
+alt	Shapes of Timeline Shapes	Formas do estêncil Timeline Shapes

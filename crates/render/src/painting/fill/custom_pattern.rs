@@ -2,16 +2,23 @@
 //!
 //! A `FillPattern` or `LinePattern` of 254 whose formula is `USE("<name>")` names a master, found as a custom line end's is (`custom_end.rs`).
 //! Its `PatternFlags` say **by their bits** (not MS-VSDX's short table) what it is and how it covers: 4 a fill pattern ([`Tiling`]),
-//! 1 a line pattern ([`Along`]). The tile, its formats, its origin, the copies along a line and the caps are DiaCraft's rules `docs/commands/stencils.md`.
-//! What cannot be drawn paints the fill's
+//! 1 a line pattern ([`Along`]). The tile, its size on a line, its formats, its origin, the copies along a line and the caps are DiaCraft's rules
+//! `docs/commands/stencils.md`. What cannot be drawn paints the fill's
 //! foreground or a solid line, and the frame says so ([`crate::SkipKind::CustomPattern`]). A `USE` inside a pattern master is not followed:
 //! its shape paints its own foreground.
 
+mod bend;
+mod dashes;
+mod laid;
+mod leg;
+mod on_line;
 mod polyline;
 mod tile;
 mod why;
 
-use polyline::Polyline;
+pub use dashes::PatternDashes;
+pub(crate) use laid::Laid;
+pub(crate) use on_line::OnLine;
 pub(crate) use tile::Tile;
 pub(crate) use why::Why;
 
@@ -20,7 +27,7 @@ use std::sync::Arc;
 use diacraft_color::Rgba;
 use diacraft_doc::{Document, Master, Owner, ShapeRef, SheetRef};
 use diacraft_geom::{combined_fill, finite_or_zero, kurbo::Size};
-use kurbo::{Affine, BezPath};
+use kurbo::{Affine, BezPath, Rect};
 
 use crate::cells::geometry;
 use crate::cells::read::{Cx, sheet_of};
@@ -41,8 +48,9 @@ const FILL_STRETCH: u32 = 0x2000;
 const FILL_SCALED: u32 = 0x4000;
 /// A line's bits: the mode (0, 16, 32, 48) and scaled with the page.
 const LINE_MODE: u32 = 0x30;
+const LINE_TILED: u32 = 16;
 const LINE_STRETCHED: u32 = 32;
-const LINE_ANNOTATED: u32 = 48;
+const LINE_ON_TOP: u32 = 48;
 const LINE_SCALED: u32 = 64;
 
 /// The caps a pattern master is counted against before it is built.
@@ -66,12 +74,14 @@ pub(crate) enum Tiling {
 /// How a line pattern covers its line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Along {
-    /// Modes 0 and 16: copies of the master's length, the last cut at the end.
+    /// Mode 0: copies bent to the line, each as long as its share of it, and cut at its corners.
+    Bent,
+    /// Mode 16: copies placed and turned as a whole, not bent.
     Tiled,
-    /// Mode 32: a whole count, each stretched to the same share.
+    /// Mode 32: one copy over the whole line.
     Stretched,
-    /// Mode 48: drawn solid with the note.
-    Annotated,
+    /// Mode 48: the line in its own look, and copies placed and turned on top of it.
+    OnTop,
 }
 
 /// One shape of a tile: its fill and its outline in the tile's frame (the master's page, its drawing units), each with the colour its own cells give, and its line's weight and cap.
@@ -129,16 +139,22 @@ pub(crate) fn line_mode(flags: u32) -> Option<(Along, bool)> {
         return None;
     }
     let along = match flags & LINE_MODE {
+        LINE_TILED => Along::Tiled,
         LINE_STRETCHED => Along::Stretched,
-        LINE_ANNOTATED => Along::Annotated,
-        _ => Along::Tiled,
+        LINE_ON_TOP => Along::OnTop,
+        _ => Along::Bent,
     };
     Some((along, flags & LINE_SCALED != 0))
 }
 
-/// The master a cell's `USE` names (`custom_end::master_named`).
-pub(crate) fn find<'d>(doc: &'d Document, used: Option<&Arc<str>>) -> Result<&'d Master, Why> {
-    used.and_then(|name| custom_end::master_named(doc, name)).ok_or(Why::NotFound)
+/// Whether every place of `held` is one that a target draws ([`MOST_REACH`]).
+fn is_within_reach(held: Rect) -> bool {
+    [held.x0, held.y0, held.x1, held.y1].iter().all(|c| c.is_finite() && c.abs() <= MOST_REACH)
+}
+
+/// The master a cell's `USE` names (`Cx::master_by_use`).
+pub(crate) fn find<'c>(cx: &'c Cx<'_, '_>, used: Option<&Arc<str>>) -> Result<&'c Master, Why> {
+    used.and_then(|name| cx.master_by_use(name)).ok_or(Why::NotFound)
 }
 
 /// Counts `master` against the caps of a pattern before anything is built (`custom_end::count`).
@@ -172,6 +188,7 @@ pub(crate) fn build(cx: &Cx<'_, '_>, master: &Master, rows_left: usize) -> Resul
     let mut stack: Vec<(ShapeRef, Affine, usize)> =
         (0..tops).rev().filter_map(|i| u32::try_from(i).ok()).map(|i| (ShapeRef::top(owner, i), Affine::IDENTITY, 0usize)).collect();
     let (mut parts, mut rows) = (Vec::new(), 0usize);
+    let mut frame: Option<Rect> = None;
     while let Some((at, parent, depth)) = stack.pop() {
         let Some(shape) = cx.res.shape(&at) else { continue };
         if shape.del || depth >= MAX_PATTERN_DEPTH {
@@ -180,6 +197,10 @@ pub(crate) fn build(cx: &Cx<'_, '_>, master: &Master, rows_left: usize) -> Resul
         let sheet = sheet_of(&at);
         let affine = parent * local_transform(cx, &sheet);
         let size = Size::new(finite_or_zero(cx.num(&sheet, "Width")), finite_or_zero(cx.num(&sheet, "Height")));
+        if depth == 0 {
+            let held = affine.transform_rect_bbox(size.to_rect());
+            frame = Some(frame.map_or(held, |all| all.union(held)));
+        }
         let Some(geom) = geometry::build(cx, &sheet, size, rows_left.saturating_sub(rows), &who) else { return Err(Why::Master(Refusal::PastCaps)) };
         rows = rows.saturating_add(geom.rows);
         let fill = Looks::fill(cx, &sheet, None, &who);
@@ -216,7 +237,7 @@ pub(crate) fn build(cx: &Cx<'_, '_>, master: &Master, rows_left: usize) -> Resul
     }
     let reach = parts.iter().flat_map(|p| [&p.fill, &p.stroke]).filter(|p| !p.is_empty()).map(|p| p.control_box()).reduce(|a, b| a.union(b));
     let Some(reach) = reach else { return Err(Why::Master(Refusal::NoGeometry)) };
-    if ![reach.x0, reach.y0, reach.x1, reach.y1].iter().all(|c| c.is_finite() && c.abs() <= MOST_REACH) {
+    if !is_within_reach(reach) {
         return Err(Why::Unusable);
     }
     // A page with no size tiles by the box of what it draws.
@@ -226,7 +247,15 @@ pub(crate) fn build(cx: &Cx<'_, '_>, master: &Master, rows_left: usize) -> Resul
     if !(width.is_finite() && height.is_finite() && own_scale.is_finite() && own_scale > 0.0) {
         return Err(Why::Unusable);
     }
-    Ok(Tile { width, height, own_scale, parts, reach, rows })
+    // A box of no width has no length to repeat: the page's is taken.
+    let mut frame = frame.unwrap_or(reach);
+    if !(frame.is_finite() && frame.width() > 0.0) {
+        frame = Rect::new(0.0, frame.y0, width, frame.y1);
+    }
+    if !frame.is_finite() {
+        return Err(Why::Unusable);
+    }
+    Ok(Tile { width, height, frame, own_scale, parts, reach, rows })
 }
 
 /// The tile of the fill pattern master named `name` (its `NameU` or `UniqueID`), drawn as a picture of at most `most_px` pixels on its long side (and at most 300 to the inch), its shapes in their
@@ -236,7 +265,7 @@ pub fn fill_tile_picture(doc: &Document, name: &str, most_px: u32) -> Option<Til
     use crate::painting::target::{Paint, Target};
     let mut ctx = crate::cells::read::eval_ctx();
     let cx = Cx::new(doc, &mut ctx);
-    let master = custom_end::master_named(doc, name)?;
+    let master = cx.master_by_use(name)?;
     let (tiling, _) = fill_mode(master.pattern_flags.unwrap_or(0))?;
     count(&cx, master).ok()?;
     let tile = build(&cx, master, usize::MAX).ok()?;

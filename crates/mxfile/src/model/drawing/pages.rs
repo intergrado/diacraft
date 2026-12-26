@@ -10,16 +10,16 @@
 
 mod bounds;
 mod names;
+mod printed;
 
 pub(in crate::model) use bounds::Bounds;
 use diacraft_doc::{Cell, MAX_NAME_CHARS, Sheet, round9};
 pub(crate) use names::Names;
+pub(in crate::model) use printed::Printed;
 
-use crate::PRINT_SCALE_ROW;
-use crate::model::passes::kit;
+use crate::print_scale::PrintScale;
 use crate::read::file::PageSettings;
 use crate::read::geom::{PX_PER_IN, Pt};
-use crate::write::share;
 
 /// How far past a tile's edge an end may be and still be on it, in px of the paper: the file is written to a hundredth of a px, so a shape on the page's edge can end a little past it.
 const SLACK: f64 = 0.02;
@@ -33,10 +33,10 @@ pub(in crate::model) struct Layout {
     pub(in crate::model) width: f64,
     /// The height of the grid in inches (`PageHeight`).
     pub(in crate::model) height: f64,
-    /// `pageScale`, which is 1 when the page's tile and the drawing's are one.
+    /// The drawing scale: `pageScale` on a page with DiaCraft's mark of one, and 1 on any other.
     pub(in crate::model) scale: f64,
-    /// The scale is draw.io's print scale, and no drawing scale of DiaCraft's: nothing on the page is measured by it.
-    pub(in crate::model) print: bool,
+    /// How draw.io prints the page: `None` on a page with a drawing scale, and on one that no page of the file is.
+    pub(in crate::model) printed: Option<Printed>,
 }
 
 /// The name a page is given before it is made unique: its `name` with a control character made a space and cut to the model's 255 characters, or `Page-N` for its
@@ -61,6 +61,7 @@ pub fn tiles(min: f64, max: f64, tile: f64) -> Option<(i64, i64)> {
 }
 
 /// `x`, a float that is a whole number, as an integer: `None` when it is not finite or is too large for one to be held without a loss.
+#[expect(clippy::cast_possible_truncation, reason = "a finite whole number with magnitude below 9e15, within i64")]
 fn whole(x: f64) -> Option<i64> {
     if x.is_finite() && x.abs() < 9.0e15 {
         // Tested finite and in range just above: the cast cannot saturate and loses nothing.
@@ -71,6 +72,7 @@ fn whole(x: f64) -> Option<i64> {
 }
 
 /// The grid that covers `bounds` on a page of `settings`: one tile when there is nothing to cover.
+#[expect(clippy::cast_precision_loss, reason = "tile counts from coordinates within 1e7 px and a tile of at least 0.001 px stay far below 2^53")]
 pub(in crate::model) fn layout(settings: &PageSettings, bounds: &Bounds) -> Layout {
     let (tw, th) = (settings.page_width * settings.page_scale, settings.page_height * settings.page_scale);
     let slack = SLACK * settings.page_scale.max(1.0);
@@ -80,18 +82,19 @@ pub(in crate::model) fn layout(settings: &PageSettings, bounds: &Bounds) -> Layo
     let (fy, ly) = down.unwrap_or((0, 0));
     // Whole numbers of tiles: a count of tiles as a float, well inside what one holds.
     let (count_x, count_y) = ((lx - fx + 1) as f64, (ly - fy + 1) as f64);
+    let print = PrintScale { scale: settings.page_scale, paper: (settings.page_width, settings.page_height) };
     Layout {
         origin: Pt { x: fx as f64 * tw, y: fy as f64 * th },
         width: round9(count_x * tw / PX_PER_IN),
         height: round9(count_y * th / PX_PER_IN),
-        scale: settings.page_scale,
-        print: !settings.scaled,
+        scale: if settings.scaled { settings.page_scale } else { 1.0 },
+        printed: (!settings.scaled).then_some(Printed { print, several: lx > fx || ly > fy }),
     }
 }
 
-/// The sheet of a page: the page's own, with `PageWidth` and `PageHeight` of the grid and, when the drawing's tile is not the paper's, `PageScale` 1 inch and `DrawingScale` `pageScale`
-/// inches. With a scale of 1 neither is written, and the page keeps the 1 and 1 it began with.
-/// A print scale is kept in [`PRINT_SCALE_ROW`] too, so that a save knows it for one.
+/// The sheet of a page: the page's own, with `PageWidth` and `PageHeight` of the grid and, when the page has a drawing scale, `PageScale` 1 inch and `DrawingScale` `pageScale` inches,
+/// with the type of a custom scale (`DrawingScaleType` 3), which says to a drop that the page has one. With a scale of 1 none is written, and the page keeps the 1 and 1 it
+/// began with. A page with no drawing scale says how draw.io prints it ([`Printed`]).
 pub(in crate::model) fn page_sheet(base: &Sheet, layout: &Layout) -> Sheet {
     let mut sheet = base.clone();
     sheet.cells.put("PageWidth", Cell::inches(layout.width));
@@ -99,9 +102,10 @@ pub(in crate::model) fn page_sheet(base: &Sheet, layout: &Layout) -> Sheet {
     if layout.scale != 1.0 {
         sheet.cells.put("PageScale", Cell::inches(1.0));
         sheet.cells.put("DrawingScale", Cell::inches(layout.scale));
-        if layout.print {
-            kit::user_row(&mut sheet, PRINT_SCALE_ROW, &share(layout.scale));
-        }
+        sheet.cells.put("DrawingScaleType", Cell::number(3.0));
+    }
+    if let Some(printed) = &layout.printed {
+        printed.put_on(&mut sheet);
     }
     sheet
 }

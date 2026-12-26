@@ -6,6 +6,12 @@
   <title>Read and use the status bar · DiaCraft</title>
   <meta name="description" content="The status bar at the foot of DiaCraft's window: the page number, Snap, the notes mark, the shape's size, messages and the zoom, and how to choose its parts." />
   <link rel="canonical" href="https://diacraft.dev/help/status-bar" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/help/status-bar" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/help/status-bar" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/help/status-bar" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/help/status-bar" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/help/status-bar" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/help/status-bar" data-generated="i18n" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="Read and use the status bar · DiaCraft" />
@@ -15,6 +21,11 @@
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Read and use the status bar · DiaCraft" />
   <meta name="twitter:description" content="The status bar at the foot of DiaCraft's window: the page number, Snap, the notes mark, the shape's size, messages and the zoom, and how to choose its parts." />
@@ -25,7 +36,7 @@
   <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/assets/icon-180.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="preload" href="/assets/hashed/besley-roman.f57f2cfa6c84.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="stylesheet" href="/styles.css" />
   <script type="application/ld+json" data-generated="">
     {
@@ -78,14 +89,14 @@
             <li><strong>The page number</strong>, such as <em>Page 2 of 3</em>: the page on view and how many pages the drawing has.</li>
             <li><strong>Snap on</strong> or <strong>Snap off</strong>, with a magnet: whether shapes snap as you drag them. Click it to turn snapping on or off for the drawing, as the Snap box of the View tab does. See <a href="/help/snap-and-glue.html">Set what shapes snap and glue to</a>.</li>
             <li><strong>The notes mark</strong>, a small mark with a number. It shows only when DiaCraft could not show part of the drawing exactly as its file says. Click it for the list of notes. See Troubleshooting.</li>
-            <li><strong>The size</strong> of the one shape selected: its width, its height and its angle. They change as you drag a handle. For a line or a connector, the bar shows its <strong>length</strong>, from one end to the other, and its angle.</li>
+            <li><strong>The size</strong> of the one shape selected: its width, its height and its angle. They change as you drag a handle. For a line or a connector, the bar shows its <strong>length</strong>, from one end to the other, and its angle. Both change as you drag one of its ends.</li>
           </ul>
         </section>
         <section id="messages">
           <h2>Messages</h2>
           <p>DiaCraft writes short messages in the middle of the bar: why a command was refused, what a command did, or that a file is being read. A message stays for a while, then gives its room back. A message too long for the room ends in an ellipsis: rest the pointer on it to read it whole.</p>
           <p>When DiaCraft could not start your browser to open a link, the message names the address. Click it to copy the address, then paste it into your browser.</p>
-          <p>While no message is shown, the bar shows the <a href="#language">language</a> and the macro recorder's button. The macro recorder's button is greyed: DiaCraft does not record macros.</p>
+          <p>While no message is shown, the bar shows the <a href="#language">language</a> and the macro recorder's button. The macro recorder's button is grayed: DiaCraft does not record macros.</p>
         </section>
         <section id="language">
           <h2>The language</h2>
@@ -102,13 +113,13 @@
           <ul>
             <li><strong>Zoom to Fit</strong>: fits the whole page in the window.</li>
             <li><strong>Pan &amp; Zoom Window</strong>, shown only once you tick it in the menu: opens and closes the Pan &amp; Zoom pane.</li>
-            <li><strong>Switch Windows</strong>: lists the windows of the drawing, with the one in front marked, and <strong>Close Window</strong>. Choose a name to show that window. See Open a drawing in several windows.</li>
+            <li><strong>Switch Windows</strong>: lists the windows of every open drawing, with the one in front marked, and <strong>Close Window</strong>. Choose a name to show that window. See Open a drawing in several windows.</li>
             <li><strong>Presentation Mode</strong>: shows the drawing full screen, a page at a time, as F5 does. See Present a drawing full screen.</li>
             <li><strong>Zoom Out</strong> and <strong>Zoom In</strong>, the minus and the plus, and the <strong>zoom slider</strong> between them: they zoom from 10% to 400%.</li>
             <li><strong>The zoom percentage</strong>: click it to open the Zoom dialog. See Zoom and move around the page.</li>
           </ul>
           <p>A narrow window leaves out the view buttons first, then the zoom slider, whatever the menu says. Zoom to Fit stays. They come back when the window is wide enough.</p>
-          <p>The bar shows no tips for the controls you point at: a tip shows under the pointer.</p>
+          <p>The tip of a control you point at shows under the pointer, not in the bar.</p>
         </section>
         <section id="customize">
           <h2>Choose the parts</h2>
@@ -133,7 +144,7 @@
                 <tr><th scope="row">Upload Status</th><td>Nothing on the bar. DiaCraft uploads nothing</td></tr>
                 <tr><th scope="row">Zoom to Fit</th><td>The button that fits the whole page in the window</td></tr>
                 <tr><th scope="row">Pan &amp; Zoom Window</th><td>The button of the Pan &amp; Zoom pane. It is not shown until you tick it</td></tr>
-                <tr><th scope="row">Switch Windows</th><td>The button that lists the windows of the drawing</td></tr>
+                <tr><th scope="row">Switch Windows</th><td>The button that lists the windows of the open drawings</td></tr>
                 <tr><th scope="row">View Shortcuts</th><td>The Presentation Mode button</td></tr>
                 <tr><th scope="row">Zoom Slider</th><td>The zoom slider with its minus and plus buttons</td></tr>
                 <tr><th scope="row">Zoom</th><td>The zoom percentage</td></tr>
@@ -173,7 +184,7 @@
     <div class="wrap foot-inner foot-block">
       <div class="foot-brand">
         <a class="brand" href="/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
-        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 licence.</p>
+        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 license.</p>
       </div>
       <nav aria-label="Footer">
         <div><p class="label">Product</p><a href="/features.html">Features</a><a href="/feature-comparison.html">Feature comparison</a><a href="/vsdx-editor.html">Visio alternative</a><a href="/#download">Downloads</a><a href="/browser.html">In your browser</a><a href="/changelog.html">Changelog</a></div>
@@ -181,6 +192,7 @@
         <div><p class="label">Guides</p><a href="/guides/">All guides</a><a href="/guides/getting-started.html">First diagram</a><a href="/guides/file-formats.html">File formats</a><a href="/guides/native-format.html">Native format</a><a href="/guides/command-line.html">Command line</a><a href="/guides/agents.html">AI agents</a></div>
         <div><p class="label">Project</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Issues</a><a href="/privacy.html">Privacy</a></div>
       </nav>
+    <nav class="languages" aria-label="Languages" data-generated="i18n"><a href="/help/status-bar.html" hreflang="en" lang="en" aria-current="page">English</a> <a href="/de/help/status-bar.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/help/status-bar.html" hreflang="es" lang="es">Español</a> <a href="/fr/help/status-bar.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/help/status-bar.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
       <p class="legal">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
     </div>
   </footer>

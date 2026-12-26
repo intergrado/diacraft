@@ -2,9 +2,11 @@
 
 use std::sync::Arc;
 
-use diacraft_doc::{Comments, Document, Master, Page, SharedVec};
+use diacraft_doc::{Comments, Document, Master, Page, SharedVec, SheetRef};
+use diacraft_native::fragment::SETTINGS_CHILD;
 
 use crate::draw::Problem;
+use crate::draw::handwriting::drop_mark;
 use crate::text::shown;
 
 /// The `ID` of the one page of a master window: the master's part, the page its shapes are on.
@@ -26,19 +28,37 @@ pub(crate) fn title_of(master: &Master) -> String {
 /// no kept part of a package: it is never saved.
 pub(crate) fn window_document(owner: &Document, at: usize) -> Result<Document, Problem> {
     let master = owner.masters.get(at).ok_or_else(|| Problem::failed("the master is no longer there"))?;
+    let mut doc = bare(owner);
+    doc.pages = SharedVec::from_vec(vec![Arc::new(page_of(master))]);
+    Ok(doc)
+}
+
+/// `owner` with no master, page, comment or kept part of a package: what a master's page is drawn with.
+pub(crate) fn bare(owner: &Document) -> Document {
     let mut doc = owner.clone();
     doc.masters = SharedVec::new();
     doc.pages = SharedVec::new();
     doc.parts = SharedVec::new();
     doc.comments = Comments::new();
     doc.vsdx = None;
+    // A master's shapes are on no page of the drawing: they have no simulation and no settings of other programs, and a copy from a window of the master takes
+    // none. Data of another version stays as it is, so the answers are not looked at.
+    for child in ["simulation", SETTINGS_CHILD] {
+        let _ = doc.set_diacraft_child_as_given(child, None);
+    }
+    // The words of a master keep their face in its own window.
+    drop_mark(&mut doc, &SheetRef::Document);
+    doc
+}
+
+/// The page of a master: its page sheet, shapes and connects, `ID` [`WINDOW_PAGE`].
+pub(crate) fn page_of(master: &Master) -> Page {
     let mut page = Page::new(WINDOW_PAGE, &title_of(master));
     page.sheet = Arc::clone(&master.sheet);
     page.connects = master.connects.clone();
     let shapes = master.shapes.clone();
     page.edit_shapes(|list| *list = shapes);
-    doc.pages = SharedVec::from_vec(vec![Arc::new(page)]);
-    Ok(doc)
+    page
 }
 
 #[cfg(test)]

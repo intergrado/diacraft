@@ -118,7 +118,7 @@ pub(crate) enum Role {
     Container { heading: Side, margin_in: f64 },
     /// A part of a structure (a Swimlane, a Separator, BPMN's Pool and Lane).
     Part(PartKind),
-    /// A shape no connector joins: a title, a key. It has no connection points.
+    /// A shape no connector joins: a title, a key. It has no connection points, or as a pipe fitting only those by which the parts of its own stencil join.
     Pointless,
 }
 
@@ -184,7 +184,7 @@ fn text_cell(text: &str) -> Cell {
     Cell::constant(Value::from_text(text))
 }
 
-/// A cell that holds a string (the label, the prompt, the format, a user cell's text): `STR`.
+/// A cell that holds a string (a value, a user cell's text, a field's format): `STR`.
 fn string_cell(text: &str) -> Cell {
     text_cell(text).with_unit("STR")
 }
@@ -197,7 +197,8 @@ fn named_row(name: &str, cells: Vec<(&str, Cell)>) -> Arc<Row> {
     Arc::new(row)
 }
 
-/// The `Property` row of a field: the cells `shapedata.define` makes for a new row, the value typed as types it.
+/// The `Property` row of a field: the cells `shapedata.define` makes for a new row, the value typed as types it. The label, the prompt, the format and the sort key say
+/// no unit (`diacraft_doc::takes_no_string_unit`).
 fn property_row(index: usize, field: &FieldDef) -> Arc<Row> {
     let (code, format, value) = match field.kind {
         FieldKind::String => ("0", "", string_cell(field.value)),
@@ -215,11 +216,11 @@ fn property_row(index: usize, field: &FieldDef) -> Arc<Row> {
         field.row,
         vec![
             ("Value", value),
-            ("Label", string_cell(field.label)),
-            ("Prompt", string_cell(field.prompt)),
+            ("Label", text_cell(field.label)),
+            ("Prompt", text_cell(field.prompt)),
             ("Type", text_cell(code)),
-            ("Format", string_cell(format)),
-            ("SortKey", string_cell(&format!("{:04}", index + 1))),
+            ("Format", text_cell(format)),
+            ("SortKey", text_cell(&format!("{:04}", index + 1))),
             ("Invisible", text_cell("0")),
             ("Verify", text_cell("0")),
             ("Calendar", text_cell("0")),

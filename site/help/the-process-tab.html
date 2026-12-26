@@ -4,20 +4,31 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>The Process tab · DiaCraft</title>
-  <meta name="description" content="The Process tab's Diagram Validation group checks a drawing against its rules. Its subprocess, workflow and export controls are greyed, with ways round them." />
+  <meta name="description" content="The Process tab makes sub-process pages, checks a drawing, simulates a process and writes its document. Its grayed controls have ways round them." />
   <link rel="canonical" href="https://diacraft.dev/help/the-process-tab" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/help/the-process-tab" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/help/the-process-tab" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/help/the-process-tab" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/help/the-process-tab" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/help/the-process-tab" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/help/the-process-tab" data-generated="i18n" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="The Process tab · DiaCraft" />
-  <meta property="og:description" content="The Process tab's Diagram Validation group checks a drawing against its rules. Its subprocess, workflow and export controls are greyed, with ways round them." />
+  <meta property="og:description" content="The Process tab makes sub-process pages, checks a drawing, simulates a process and writes its document. Its grayed controls have ways round them." />
   <meta property="og:url" content="https://diacraft.dev/help/the-process-tab" />
   <meta property="og:image" content="https://diacraft.dev/assets/social.jpg" />
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="The Process tab · DiaCraft" />
-  <meta name="twitter:description" content="The Process tab's Diagram Validation group checks a drawing against its rules. Its subprocess, workflow and export controls are greyed, with ways round them." />
+  <meta name="twitter:description" content="The Process tab makes sub-process pages, checks a drawing, simulates a process and writes its document. Its grayed controls have ways round them." />
   <meta name="twitter:image" content="https://diacraft.dev/assets/social.jpg" />
   <meta name="twitter:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#efe9dc" />
@@ -25,13 +36,13 @@
   <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/assets/icon-180.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="preload" href="/assets/hashed/besley-roman.f57f2cfa6c84.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="stylesheet" href="/styles.css" />
   <script type="application/ld+json" data-generated="">
     {
       "@context": "https://schema.org",
       "@type": "TechArticle",
-      "description": "The Process tab's Diagram Validation group checks a drawing against its rules. Its subprocess, workflow and export controls are greyed, with ways round them.",
+      "description": "The Process tab makes sub-process pages, checks a drawing, simulates a process and writes its document. Its grayed controls have ways round them.",
       "headline": "The Process tab",
       "image": "https://diacraft.dev/assets/social.jpg",
       "inLanguage": "en",
@@ -65,33 +76,48 @@
         <div class="page-title">
           <p class="label label-wire crumb"><a href="/help/">Help</a><i aria-hidden="true">/</i><span>Diagrams</span></p>
           <h1>The Process tab</h1>
-          <p class="lead">The Process tab is for work on process diagrams across pages and files. Its Diagram Validation group works: see <a href="/help/check-diagram.html">Check a diagram</a>.</p>
+          <p class="lead">The Process tab is for work on process diagrams across pages and files. These parts of it work:</p>
         </div>
       </div>
     </header>
     <div class="wrap doc">
       <article class="prose">
         <div class="intro">
-          <p>The controls of its other groups are greyed, and each tip says "Not available yet". This topic says what DiaCraft offers in their place. To draw a process, see Draw business process diagrams and <a href="/help/cross-functional-flowcharts.html">Cross-functional flowcharts</a>.</p>
+          <ul>
+            <li>the Subprocess group: see Sub-process pages;</li>
+            <li>the Diagram Validation group: see <a href="/help/check-diagram.html">Check a diagram</a>;</li>
+            <li>the BPMN group: see Describe the process;</li>
+            <li>the Simulation group: see Simulate a process;</li>
+            <li><strong>Process Document</strong> and <strong>Word</strong> of the Export group: see Document a business process.</li>
+          </ul>
+          <p>The other controls are grayed, and each tip says "Not available yet". This topic says what DiaCraft offers in their place. To draw a process, see Draw business process diagrams and <a href="/help/cross-functional-flowcharts.html">Cross-functional flowcharts</a>.</p>
         </div>
         <section id="subprocess">
           <h2>Subprocess</h2>
-          <p><strong>Create New</strong>, <strong>Link to Existing</strong> and <strong>Create from Selection</strong> are greyed. DiaCraft does not move part of a process to a page of its own by itself.</p>
-          <p>Instead, put the steps on another page yourself and link the shape to that page. Select the shape, choose Link (Ctrl+K, or ⌘K on a Mac) on the Insert tab, and choose the page in the <strong>Page</strong> list.</p>
-          <p>With no shape selected, hold Ctrl and click the shape to show the page. See Add hyperlinks to shapes.</p>
+          <p>Create New, Link to Existing and Create from Selection work with pages for steps. They give a step a page, link a shape to one, and move shapes out to one. See Sub-process pages.</p>
         </section>
         <section id="validation">
           <h2>Diagram Validation</h2>
           <p>Check Diagram checks a diagram against the rules of its kind, such as a decision with one way out. It lists what breaks them in the Issues pane. Ignore This Issue hides an issue or a rule you accept, and Issues Window shows or hides the pane. See <a href="/help/check-diagram.html">Check a diagram</a>.</p>
           <p>Whether a drawing can be read with a screen reader is a separate check: see <a href="/help/accessibility-check.html">Check a drawing's accessibility</a>.</p>
         </section>
+        <section id="bpmn">
+          <h2>BPMN</h2>
+          <p>Process Properties opens a card with the page's name, version, author and description. See Describe the process.</p>
+          <p>Resources opens the drawing's list of roles and entities. See Say who does what.</p>
+        </section>
+        <section id="simulation">
+          <h2>Simulation</h2>
+          <p>Simulation View checks a BPMN process and runs it with made-up cases. Run and Stop begin and end a run, and Results shows its tables below the drawing. See Simulate a process.</p>
+        </section>
         <section id="workflow">
           <h2>Workflow</h2>
-          <p>The workflow group's <strong>Import</strong>, <strong>Export</strong>, <strong>Stage Outline</strong> and <strong>Create Workflow</strong> are greyed. DiaCraft does not exchange a process with a workflow server.</p>
+          <p>The workflow group's <strong>Import</strong>, <strong>Export</strong>, <strong>Stage Outline</strong> and <strong>Create Workflow</strong> are grayed. DiaCraft does not exchange a process with a workflow server.</p>
         </section>
         <section id="export">
           <h2>Export</h2>
-          <p>The Export group's one button is greyed. DiaCraft does not write the process's steps into a text document. To put the diagram in a document, export it as a picture: see <a href="/help/the-view-tab.html#export">The View tab</a>.</p>
+          <p>Process Document writes the processes of a BPMN drawing as one web page or PDF, and Word writes them as a Word document. See Document a business process. In a browser, <strong>Word</strong> is grayed.</p>
+          <p>To put the diagram alone in a document, export it as a picture: see <a href="/help/the-view-tab.html#export">The View tab</a>.</p>
         </section>
       </article>
       <aside class="rail">
@@ -100,6 +126,8 @@
           <ol>
             <li><a href="#subprocess"><span>Subprocess</span></a></li>
             <li><a href="#validation"><span>Diagram Validation</span></a></li>
+            <li><a href="#bpmn"><span>BPMN</span></a></li>
+            <li><a href="#simulation"><span>Simulation</span></a></li>
             <li><a href="#workflow"><span>Workflow</span></a></li>
             <li><a href="#export"><span>Export</span></a></li>
           </ol>
@@ -122,7 +150,7 @@
     <div class="wrap foot-inner foot-block">
       <div class="foot-brand">
         <a class="brand" href="/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
-        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 licence.</p>
+        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 license.</p>
       </div>
       <nav aria-label="Footer">
         <div><p class="label">Product</p><a href="/features.html">Features</a><a href="/feature-comparison.html">Feature comparison</a><a href="/vsdx-editor.html">Visio alternative</a><a href="/#download">Downloads</a><a href="/browser.html">In your browser</a><a href="/changelog.html">Changelog</a></div>
@@ -130,6 +158,7 @@
         <div><p class="label">Guides</p><a href="/guides/">All guides</a><a href="/guides/getting-started.html">First diagram</a><a href="/guides/file-formats.html">File formats</a><a href="/guides/native-format.html">Native format</a><a href="/guides/command-line.html">Command line</a><a href="/guides/agents.html">AI agents</a></div>
         <div><p class="label">Project</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Issues</a><a href="/privacy.html">Privacy</a></div>
       </nav>
+    <nav class="languages" aria-label="Languages" data-generated="i18n"><a href="/help/the-process-tab.html" hreflang="en" lang="en" aria-current="page">English</a> <a href="/de/help/the-process-tab.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/help/the-process-tab.html" hreflang="es" lang="es">Español</a> <a href="/fr/help/the-process-tab.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/help/the-process-tab.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
       <p class="legal">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
     </div>
   </footer>

@@ -5,6 +5,7 @@
 //! menu. The list then covered the rows below the row the pointer was on, and the pointer could not go on to them (Home, Line, Dashes, then Arrows).
 //! The side is chosen by the room each side has now, for every menu inside a menu: the ribbon's galleries and the menus of a right click.
 
+use diacraft_testkit_base::parts::Part;
 use egui::{Event, Modifiers, PointerButton, Pos2, Rect};
 use serde_json::json;
 
@@ -231,10 +232,10 @@ fn window_at(kind: &str, size: [f32; 2], (cx, cy): (f32, f32)) -> (Window, &'sta
         }
         "page" => (w, EMPTY_CANVAS_MENU, wanted),
         _ => {
-            // A structure wider and taller than the page, so that the right click anywhere on the drawing lands in one of its lanes.
+            // A structure wider and taller than the page, with the line between its two lanes under the pointer: a click in a lane's empty part, which has no fill, is the page's.
             let made = w
                 .state_mut()
-                .execute("swimlane.create", &json!({"x": -6.0, "y": 16.0, "length": 30.0, "thickness": 28.0, "lanes": 2, "phases": 2}))
+                .execute("swimlane.create", &json!({"x": -6.0, "y": py + 28.0, "length": 30.0, "thickness": 28.0, "lanes": 2, "phases": 2}))
                 .unwrap();
             let lane = made["lanes"][0].as_u64().unwrap() as u32;
             run_command(&mut w, "edit.select", json!({"ids": [lane]}));
@@ -243,53 +244,48 @@ fn window_at(kind: &str, size: [f32; 2], (cx, cy): (f32, f32)) -> (Window, &'sta
     }
 }
 
-/// The menus of a right click: on a shape, on a connector, on a lane and on no shape, at the left edge, the right edge, the bottom and the middle of windows of each size.
-#[test]
-fn every_submenu_of_a_right_click_menu_opens_beside_its_parent() {
+/// The menus of a right click: on a shape, on a connector, on a lane and on no shape, at the left edge, the right edge, the bottom and the middle of windows of each size. The cases are
+/// shared among parts that run beside each other, each with every size of window and kind of target, and each part holds half of each count that the whole must reach.
+fn every_submenu_of_a_right_click_menu_opens_beside_its_parent(share: Part) {
+    const KINDS: [&str; 4] = ["shape", "connector", "lane", "page"];
+    const PLACES: [(f32, f32); 5] = [(0.12, 0.35), (0.5, 0.5), (0.9, 0.5), (0.9, 0.9), (0.5, 0.92)];
     let (mut checked, mut scrolled) = (0, 0);
-    for size in SIZES {
-        for kind in ["shape", "connector", "lane", "page"] {
-            for (cx, cy) in [(0.12, 0.35), (0.5, 0.5), (0.9, 0.5), (0.9, 0.9), (0.5, 0.92)] {
-                let (mut w, rows, at) = window_at(kind, size, (cx, cy));
-                for pressed in [true, false] {
-                    for _ in 0..3 {
-                        move_to(&mut w, at);
-                    }
-                    w.input_mut().events.push(Event::PointerButton {
-                        pos: at,
-                        button: PointerButton::Secondary,
-                        pressed,
-                        modifiers: Modifiers::NONE,
-                    });
-                    w.step();
-                }
-                w.run_steps(STRIP_FRAMES);
-                w.rest();
-                assert!(menu_is_open(&w), "{kind}: the right click at {at:?} in a window {size:?} opened no menu");
-                let marker = match kind {
-                    "shape" => "menu.CanvasGroupMenu",
-                    "connector" => "menu.ConnectorResetConnector",
-                    "page" => "menu.CanvasGridMenu",
-                    _ => "menu.CanvasSwimlane",
-                };
-                assert!(
-                    rect_of(&w, marker).is_some(),
-                    "{kind}: the right click at {at:?} in a window {size:?} hit no {kind}: {:?}",
-                    elements_named(&w, "menu.")
-                );
-                let (n, off) = check_menu(&mut w, size, &format!("right click on a {kind} at {at:?}"), rows);
-                assert!(kind != "page" || n == 1, "the page's menu has one list, Grid's: {n} were looked at in a window {size:?}");
-                (checked, scrolled) = (checked + n, scrolled + off);
-                assert_eq!(w.state().ui_panics(), 0);
+    let cases = SIZES.into_iter().flat_map(|size| KINDS.into_iter().flat_map(move |kind| PLACES.into_iter().map(move |place| (size, kind, place))));
+    for (size, kind, (cx, cy)) in share.of(cases) {
+        let (mut w, rows, at) = window_at(kind, size, (cx, cy));
+        for pressed in [true, false] {
+            for _ in 0..3 {
+                move_to(&mut w, at);
             }
+            w.input_mut().events.push(Event::PointerButton { pos: at, button: PointerButton::Secondary, pressed, modifiers: Modifiers::NONE });
+            w.step();
         }
+        w.run_steps(STRIP_FRAMES);
+        w.rest();
+        assert!(menu_is_open(&w), "{kind}: the right click at {at:?} in a window {size:?} opened no menu");
+        let marker = match kind {
+            "shape" => "menu.CanvasGroupMenu",
+            "connector" => "menu.ConnectorResetConnector",
+            "page" => "menu.CanvasGridMenu",
+            _ => "menu.CanvasSwimlane",
+        };
+        assert!(
+            rect_of(&w, marker).is_some(),
+            "{kind}: the right click at {at:?} in a window {size:?} hit no {kind}: {:?}",
+            elements_named(&w, "menu.")
+        );
+        let (n, off) = check_menu(&mut w, size, &format!("right click on a {kind} at {at:?}"), rows);
+        assert!(kind != "page" || n == 1, "the page's menu has one list, Grid's: {n} were looked at in a window {size:?}");
+        (checked, scrolled) = (checked + n, scrolled + off);
+        assert_eq!(w.state().ui_panics(), 0);
     }
-    assert!(checked >= 40, "only {checked} lists were looked at");
+    assert!(checked >= 20, "only {checked} lists were looked at");
     assert!(
-        scrolled >= 2,
+        scrolled >= 1,
         "only {scrolled} of the lists were in rows that were past the window's edge before the menu was scrolled: the short windows leave none out"
     );
 }
+diacraft_testkit_base::in_parts!(every_submenu_of_a_right_click_menu_opens_beside_its_parent: part_1, part_2);
 
 /// Home, Line, Dashes, with the Line menu at the right edge: the list is on the left of the menu, whole, and the Arrows row below the Dashes row is not covered.
 #[test]

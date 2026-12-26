@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use diacraft_doc::{
-    CellName, ContentTypeRow, CustomProp, DefFamily, Definition, DocProps, Format, KeptStyle, Page, Part, PartRole, Rel, Row, Section, Text, Value,
-    VsdxHeld,
+    CellName, ContentTypeRow, CustomProp, DefFamily, Definition, DocProps, Format, KeptStyle, Page, Part, PartRole, Placed, Rel, Row, Section, Text,
+    Value, VsdxHeld,
 };
 
 use super::*;
@@ -609,4 +609,30 @@ fn the_document_sheets_kept_markup_and_the_comments_are_counted() {
         d.comments = diacraft_doc::Comments::from_parts(None, RawAttrs::new(), Vec::new(), (0..16).map(comment).collect()).unwrap();
     });
     assert!(sheet >= BIG && comments >= BIG, "the figures grew by {sheet} for the markup and by {comments} for the comments, of {BIG} bytes each");
+}
+
+/// A row holds a place for each column whether the place has a value or not, and a place is memory: nine empty ones in ten are counted as the tenth is.
+#[test]
+fn the_empty_places_of_a_data_row_are_counted() {
+    use diacraft_doc::data_sets::{Cell as Place, Column, DataSets, Key, NewDataSet};
+    let table = |rows: usize| {
+        let columns = (0..10).map(|n| Column::new(format!("c{n}"), format!("F{n}"))).collect();
+        let row = || std::iter::once(Some(Box::from("v"))).chain(std::iter::repeat_with(|| None).take(9)).collect::<Vec<Place>>();
+        let mut sets = DataSets::default();
+        let new = NewDataSet {
+            name: "t".to_owned(),
+            source: None,
+            columns,
+            rows: (0..rows).map(|_| row()).collect(),
+            key: Key::RowOrder,
+            time_refreshed: None,
+        };
+        sets.add(new).unwrap();
+        let mut doc = Document::empty();
+        doc.data_sets = Arc::new(sets);
+        of(&doc)
+    };
+    let (none, thousand) = (table(0), table(1_000));
+    let places = 1_000 * 10 * std::mem::size_of::<Place>() as u64;
+    assert_eq!(thousand.text_bytes - none.text_bytes, places + 1_000);
 }

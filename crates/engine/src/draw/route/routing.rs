@@ -275,7 +275,7 @@ pub fn set_page_routing_routed(doc: &mut Document, page: u32, change: &RoutingCh
     write_cells(doc, writes)?;
     let mut routed = 0;
     if restyled {
-        let ids = followers(doc, page)?;
+        let ids = followers(doc, page, |reader, sheet| reader.number(sheet, "ShapeRouteStyle") == 0.0)?;
         if !ids.is_empty() {
             // The connectors are the command's subject, so they are routed whatever else holds (a hand edit and a fixed code are not among them: they were left out above).
             settle_forced(doc, &before, page, &[], &ids, &ids)?;
@@ -285,9 +285,9 @@ pub fn set_page_routing_routed(doc: &mut Document, page: u32, change: &RoutingCh
     Ok(RoutingDone { changed: true, routed })
 }
 
-/// The connectors of the page a new page style asks to route again, by `ID`: one a command could route (made by DiaCraft, or glued at an end), whose own
-/// `ShapeRouteStyle` is 0, set to reroute freely and not on a locked layer. One walk of the page.
-fn followers(doc: &Document, page: u32) -> Result<Vec<u32>, Problem> {
+/// The connectors of the page a new page style asks to route again, by `ID`: one a command could route (made by DiaCraft, or glued at an end), that `follows` says the new
+/// style reaches, set to reroute freely and not on a locked layer. One walk of the page.
+pub(crate) fn followers(doc: &Document, page: u32, follows: impl Fn(&Reader<'_>, &SheetRef) -> bool) -> Result<Vec<u32>, Problem> {
     if doc.page(page).is_none() {
         return Ok(Vec::new());
     }
@@ -306,7 +306,7 @@ fn followers(doc: &Document, page: u32) -> Result<Vec<u32>, Problem> {
         if !reader.is_one_d(&sheet) || !(glued.contains(id) || reader.is_routed(&sheet)) || !is_wire(&reader, page, at) {
             continue;
         }
-        if reader.number(&sheet, "ShapeRouteStyle") != 0.0 || Reroute::from_code(reader.number(&sheet, "ConFixedCode")) != Reroute::Freely {
+        if !follows(&reader, &sheet) || Reroute::from_code(reader.number(&sheet, "ConFixedCode")) != Reroute::Freely {
             continue;
         }
         if locks.of(reader.worked(), page, shape, || sheet.clone())?.is_some() {

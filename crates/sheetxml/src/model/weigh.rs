@@ -9,18 +9,19 @@
 
 mod by_part;
 mod released;
+mod shape_lists;
 mod slots;
 
-pub use by_part::{HeldByPart, held_by_part};
+pub use by_part::{HeldByPart, held_by_part, without_shapes};
 pub use released::{Freed, Released};
+use shape_lists::ToWalk;
 
 use std::cell::Cell as Counter;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use diacraft_doc::{
-    Cells, Connects, Document, FormulaSlot, Master, Page, Passthrough, RawAttrs, RawNode, Section, Shape, ShapeList, SharedVec, Sheet, Style, Text,
-    TextPart,
+    Cells, Connects, Document, FormulaSlot, Master, Page, Passthrough, RawAttrs, RawNode, Section, Shape, SharedVec, Sheet, Style, Text, TextPart,
 };
 
 use super::FORMULA_NODE_BYTES;
@@ -623,7 +624,7 @@ impl Weigh {
         for part in &t.parts {
             g.element(1);
             match part {
-                TextPart::Chars(s) | TextPart::Fld { text: s, .. } => {
+                TextPart::Chars(s) | TextPart::Hidden(s) | TextPart::Fld { text: s, .. } => {
                     if again {
                         g.unpriced(s);
                     }
@@ -662,9 +663,9 @@ impl Weigh {
         self.text_said(t, false);
         self.add(self.price.text);
         for (i, part) in t.parts.iter().enumerate() {
-            if let TextPart::Chars(s) | TextPart::Fld { text: s, .. } = part {
+            if let TextPart::Chars(s) | TextPart::Hidden(s) | TextPart::Fld { text: s, .. } = part {
                 let was = match old.and_then(|o| o.parts.get(i)) {
-                    Some(TextPart::Chars(was) | TextPart::Fld { text: was, .. }) => Some(was),
+                    Some(TextPart::Chars(was) | TextPart::Hidden(was) | TextPart::Fld { text: was, .. }) => Some(was),
                     _ => None,
                 };
                 self.string(s, was);
@@ -850,9 +851,7 @@ impl Weigh {
         if let Some(media) = &foreign.picture {
             let had = was.and_then(|s| s.foreign.as_ref()).and_then(|f| f.picture.as_ref());
             if !had.is_some_and(|o| Arc::ptr_eq(&o.bytes, &media.bytes)) {
-                g.unpriced(&media.part);
-                g.unpriced(&media.content_type);
-                g.blob(&media.bytes);
+                g.picture(media);
             }
         }
     }
@@ -875,8 +874,8 @@ impl Weigh {
                 w.style_body(style, was.map(|s| &**s));
             }
         });
-        // The shapes of every page and master, and of every group in them: a stack of lists, so that nothing recurses on the depth of a drawing.
-        let mut stack: Vec<(&'a ShapeList, Option<&'a ShapeList>, u32)> = Vec::new();
+        // The shapes of every page and master, walked last.
+        let mut stack: Vec<ToWalk<'a>> = Vec::new();
         let mut parts = 0u32;
         self.list(&doc.pages, old.map(|o| &o.pages), |w, page, was| {
             if w.take(page, was) {
@@ -896,22 +895,7 @@ impl Weigh {
                 stack.push((&master.shapes, was.map(|m| &m.shapes), parts));
             }
         });
-        while let Some((shapes, was, part)) = stack.pop() {
-            if self.over() {
-                return;
-            }
-            self.part = part;
-            self.list(shapes, was, |w, shape: &'a Arc<Shape>, was: Option<&'a Arc<Shape>>| {
-                if !w.take(shape, was) {
-                    return;
-                }
-                let shared = Arc::strong_count(shape) > 1;
-                w.doubting(shared, |w| w.shape_body(shape, was.map(|s| &**s)));
-                if !shape.children.is_empty() {
-                    stack.push((&shape.children, was.map(|s| &s.children), part));
-                }
-            });
-        }
+        self.shape_lists(stack);
     }
 }
 

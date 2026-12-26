@@ -10,6 +10,7 @@ use super::PartState;
 use crate::error::{LimitKind, VsdxError};
 use crate::ns::{Scope, ScopeExt};
 use crate::passthrough::{read_flag, read_u32};
+use crate::read::children::Children;
 use crate::read::cost;
 use crate::read::reader::Reader;
 use crate::read::sheet::{SheetTally, Took, style_link};
@@ -213,7 +214,7 @@ impl Reader<'_> {
         shape: &mut Shape,
     ) -> Result<(), VsdxError> {
         let (depth, scope_for_members) = place;
-        let (members, rest) = self.read_shapes(ps, child, csc, depth + 1, scope_for_members)?;
+        let (members, rest) = self.read_shapes(ps, child, &mut Children::of(child), csc, depth + 1, scope_for_members)?;
         shape.children = members;
         self.put_rest(&mut shape.ext, "Shapes", rest)?;
         Ok(())

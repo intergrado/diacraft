@@ -1,23 +1,26 @@
 //! Stencils opened from files: what a session keeps of one, and what it answers about it (`docs/commands/stencils.md`, "Stencil files").
 //!
 //! An opened stencil is a list of its masters worked out once, when it is opened (names, size, one-dimensional or not, connection points, and an icon
-//! looked at and not decoded: `icon.rs`), and what the masters are had from, never changed: a `.vssx` or `.vssm` as the document it reads as
-//! (`diacraft_vsdx::read`), kept whole behind an `Arc`; a `.diacraft-stencil` as the file's own bytes ([`diacraft_native::LazyPackage`]), a master's
-//! part inflated when a drop, a tile or its icon asks for it, the last used kept. Nothing in a stencil runs: a macro-enabled stencil's project is not
-//! read. Opening costs the reader's bounded work and one pass over the masters, and a listing holds at most [`MAX_LISTED_MASTERS`].
+//! looked at and not decoded: `icon.rs`), and what the masters are had from, never changed: the file's own bytes ([`LazyFile`]), a master's part
+//! inflated when a drop, a tile or its icon asks for it, the last used kept. A stencil open for editing is its document, kept whole behind an `Arc`.
+//! Nothing in a stencil runs: a macro-enabled stencil's project is not read. Opening costs the reader's bounded work and one pass over the masters,
+//! and a listing holds at most [`MAX_LISTED_MASTERS`].
 
 mod awaited;
 mod carried;
+mod lazy_file;
 mod master_entry;
 mod model_cost;
 mod opened_stencil;
 mod opened_stencils;
+mod read_master;
 
 pub use awaited::Awaited;
 pub use model_cost::ModelCost;
 pub use opened_stencil::OpenedStencil;
 pub use opened_stencils::{AddError, MAX_OPEN_ITEMS, MAX_OPEN_MEDIA_BYTES, MAX_OPEN_STENCILS, MAX_OPEN_XML_BYTES, OpenedStencils};
 
+pub(crate) use lazy_file::LazyFile;
 pub(crate) use master_entry::MasterEntry;
 pub(crate) use opened_stencil::IconError;
 use std::collections::HashMap;
@@ -43,6 +46,9 @@ pub(crate) const MAX_LISTED_MASTERS: usize = 2_048;
 /// The shapes of one master whose size a listing reads, and the most shapes it reads over a whole stencil.
 const SIZED_PER_MASTER: usize = 8;
 const MAX_SIZED_SHAPES: usize = 10_000;
+
+/// The shapes of one master a listing looks at for a picture.
+const LOOKED_AT_FOR_A_PICTURE: usize = 256;
 
 /// The most characters of a master's or a stencil's name an answer holds.
 const NAME_CHARS: usize = 128;
@@ -293,8 +299,31 @@ fn entry_of(
             }
         }
     };
-    let hidden = matches!(master.raw.get("Hidden"), Some("1" | "true"));
-    MasterEntry { position, id: master.id, name, width: size(width), height: size(height), connection_points, one_d, hidden, top_shapes, icon, part }
+    let hidden = master.hidden();
+    let pictured = is_pictured(master);
+    let (width, height) = (size(width), size(height));
+    MasterEntry { position, id: master.id, name, width, height, connection_points, one_d, hidden, top_shapes, icon, pictured, part }
+}
+
+/// Whether one of the first shapes of `master`, its members among them, shows a picture.
+fn is_pictured(master: &Master) -> bool {
+    let mut lists = vec![&master.shapes];
+    let mut left = LOOKED_AT_FOR_A_PICTURE;
+    while let Some(list) = lists.pop() {
+        for shape in list.iter().filter(|shape| !shape.del) {
+            if left == 0 {
+                return false;
+            }
+            left -= 1;
+            if shape.foreign.as_ref().is_some_and(|foreign| foreign.picture.is_some()) {
+                return true;
+            }
+            if !shape.children.is_empty() {
+                lists.push(&shape.children);
+            }
+        }
+    }
+    false
 }
 
 #[cfg(test)]

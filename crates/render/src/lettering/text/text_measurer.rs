@@ -18,6 +18,7 @@ impl TextMeasurer<'_, '_, '_> {
     /// paper inch. `None` for a shape that shows no text.
     pub fn fit(&self, at: &diacraft_doc::ShapeRef, sizes: &[(u32, f64)], scale: f64) -> Option<TextFit> {
         let cx = self.cx;
+        cx.reads_shape(at);
         let text = text_of(cx, at)?;
         let sheet = crate::cells::read::sheet_of(at);
         let (runs, chars, cut) = build_runs(cx, &sheet, &text, None, sizes, MAX_BLOCK_CHARS, None);
@@ -36,13 +37,17 @@ fn in_a_word(c: char) -> bool {
     c.is_alphanumeric() && !matches!(c, '\u{2e80}'..='\u{9fff}' | '\u{ac00}'..='\u{d7af}' | '\u{f900}'..='\u{faff}' | '\u{20000}'..)
 }
 
-/// Whether a line of a paragraph ends between two characters of one word. A line holds the spaces at its end, so a break at a space is not one.
+/// Whether a line of a paragraph ends between two characters of one word. A line holds the spaces at its end, so a break at a space is not one. Nor is a break that
+/// the mark of a soft hyphen shows, but one at a soft hyphen that had no room for its mark is.
 fn breaks_a_word(runs: &[Run], laid: &Laid) -> bool {
     let chars: Vec<char> = runs.iter().flat_map(|run| run.text.chars()).collect();
     laid.lines.windows(2).any(|pair| {
         let [above, below] = pair else { return false };
         let at = below.chars.start;
-        let word = |i: usize| chars.get(i).copied().is_some_and(in_a_word);
-        above.paragraph == below.paragraph && above.chars.end == at && at.checked_sub(1).is_some_and(word) && word(at)
+        // The last character that shows on the line: a soft hyphen does where its mark is drawn.
+        let shown = |c: &&char| **c != '\u{AD}' || above.hyphenated;
+        let last = chars.get(above.chars.clone()).unwrap_or(&[]).iter().rev().find(shown);
+        let first = chars.get(at);
+        above.paragraph == below.paragraph && above.chars.end == at && [last, first].into_iter().all(|c| c.copied().is_some_and(in_a_word))
     })
 }

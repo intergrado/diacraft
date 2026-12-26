@@ -9,10 +9,12 @@
 //! **Corner letters** (ours): a security symbol's corner letters are drawn from its Shape Data (mount type top right,
 //! technology bottom right, function bottom left), each the letters before " - " of the row's value.
 
+mod drawn;
 mod finish;
 mod looks;
 mod spec;
 mod tables;
+mod taper;
 
 use diacraft_doc::Shape;
 
@@ -42,6 +44,7 @@ fn extra_of(spec: &MasterSpec) -> Option<&'static spec::Extra> {
 fn finish_master(spec: &MasterSpec, units: Units, shape: &mut Shape) {
     if let Some(extra) = extra_of(spec) {
         finish::finish(spec, extra, units, shape);
+        drawn::after(spec, shape);
     }
 }
 

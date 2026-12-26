@@ -1,0 +1,38 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English page, by the Spanish style note of docs/translating.md and the glossary
+# of the window's Spanish catalog. No other program's translation was consulted.
+title	Building Plan stencils: I to O	Catálogos de Plano de edificio: de la I a la O
+summary	Shapes for floor plans and building services: walls, doors, furniture, plumbing, pipes, valves, drain and vent fittings, ductwork, wiring, parking and plants.	Formas para planos de planta e instalaciones de edificios: paredes, puertas, muebles, aparatos sanitarios, tuberías, válvulas, accesorios de desagüe y ventilación, conductos, cableado, estacionamientos y plantas.
+keywords	floor plan, building plan, house plan, office layout, walls, doors, windows, rooms, stairs, furniture, sofa, desk, kitchen, cabinets, bathroom, sinks, toilets, plumber, plumbing fittings, plumbing schematics, pipes, valves, taps, hvac ducts, light switches, outlets, irrigation, parking lot, site plan, security cameras, crime scene	plano de planta, plano de casa, plano de vivienda, plano de edificio, distribución de oficina, paredes, muros, puertas, ventanas, habitaciones, escaleras, muebles, sofá, escritorio, cocina, armarios, baño, lavabo, inodoro, plomería, fontanería, tuberías, válvulas, grifos, llaves, conductos de aire, interruptores, tomas de corriente, riego, estacionamiento, plano del terreno, cámaras de seguridad
+description	I to O: Every shape in DiaCraft's Building Plan stencils, for floor plans and building layouts: a picture of each stencil and the names of its shapes.	De la I a la O: todas las formas de los catálogos de Plano de edificio de DiaCraft, para planos de planta y de edificios: imágenes y nombres de las formas.
+para	Draw a building to scale, with its furniture, wiring, ducts and pipes. Start with [Walls, Shell and Structure](stencil:walls-shell-structure) or the template **Home Plan** in File, New. For plumbing, **Plumbing and Piping Plan** opens the pipes and valves, and **Drain, Waste and Vent Plan** the drain fittings. [Draw a floor plan, a site plan or a map](topic:floor-plans) explains walls and doors.	Dibuje un edificio a escala, con sus muebles, cableado, conductos y tuberías. Empiece con [Walls, Shell and Structure](stencil:walls-shell-structure) o con la plantilla **Plano de vivienda** en Archivo, Nuevo. Para instalaciones sanitarias, **Plano de instalaciones sanitarias y tuberías** abre las tuberías y las válvulas, y **Plano de desagüe y ventilación**, los accesorios de desagüe. [Dibujar un plano de planta, del terreno o un mapa](topic:floor-plans) explica las paredes y las puertas.
+heading	Indoor	Indoor
+para	58 shapes. [Open this stencil](stencil:crime-scene-indoor)	58 formas. [Abrir este catálogo](stencil:crime-scene-indoor)
+alt	Shapes of Indoor	Formas de Indoor
+heading	Initiation and Annunciation	Initiation and Annunciation
+para	9 shapes. [Open this stencil](stencil:initiation-annunciation)	9 formas. [Abrir este catálogo](stencil:initiation-annunciation)
+alt	Shapes of Initiation and Annunciation	Formas de Initiation and Annunciation
+heading	Irrigation	Irrigation
+para	11 shapes. [Open this stencil](stencil:irrigation)	11 formas. [Abrir este catálogo](stencil:irrigation)
+alt	Shapes of Irrigation	Formas de Irrigation
+heading	Office Accessories	Office Accessories
+para	29 shapes. [Open this stencil](stencil:office-accessories)	29 formas. [Abrir este catálogo](stencil:office-accessories)
+alt	Shapes of Office Accessories	Formas de Office Accessories
+heading	Office Accessories (Classic)	Office Accessories (Classic)
+para	11 shapes. [Open this stencil](stencil:office-accessories-classic)	11 formas. [Abrir este catálogo](stencil:office-accessories-classic)
+alt	Shapes of Office Accessories (Classic)	Formas de Office Accessories (Classic)
+heading	Office Equipment	Office Equipment
+para	25 shapes. [Open this stencil](stencil:office-equipment)	25 formas. [Abrir este catálogo](stencil:office-equipment)
+alt	Shapes of Office Equipment	Formas de Office Equipment
+heading	Office Equipment (Classic)	Office Equipment (Classic)
+para	24 shapes. [Open this stencil](stencil:office-equipment-classic)	24 formas. [Abrir este catálogo](stencil:office-equipment-classic)
+alt	Shapes of Office Equipment (Classic)	Formas de Office Equipment (Classic)
+heading	Office Furniture	Office Furniture
+para	29 shapes. [Open this stencil](stencil:office-furniture)	29 formas. [Abrir este catálogo](stencil:office-furniture)
+alt	Shapes of Office Furniture	Formas de Office Furniture
+heading	Office Furniture (Classic)	Office Furniture (Classic)
+para	35 shapes. [Open this stencil](stencil:office-furniture-classic)	35 formas. [Abrir este catálogo](stencil:office-furniture-classic)
+alt	Shapes of Office Furniture (Classic)	Formas de Office Furniture (Classic)
+heading	Outdoor	Outdoor
+para	28 shapes. [Open this stencil](stencil:crime-scene-outdoor)	28 formas. [Abrir este catálogo](stencil:crime-scene-outdoor)
+alt	Shapes of Outdoor	Formas de Outdoor

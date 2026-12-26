@@ -1348,7 +1348,7 @@ fn ungroup_of_a_data_graphic_beside_a_group_with_no_members_still_makes_its_one_
     let empty = converted(&mut s);
     let steps = undo_steps(&s);
     let said = run(&mut s, "shape.ungroup", json!({"ids": [a, empty]}));
-    assert_eq!(said, json!({"page": 1, "ungrouped": 0, "ids": []}), "nothing is taken apart, and nothing is refused");
+    assert_eq!(said, json!({"page": 1, "ungrouped": 1, "ids": [empty]}), "the empty group is a plain shape again, nothing is refused");
     assert_eq!(undo_steps(&s), steps + 1, "one undo step");
     assert_eq!(s.history().unwrap().next_undo_label(), Some("Ungroup"));
     check_session(&s).unwrap();

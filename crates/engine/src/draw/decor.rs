@@ -1,13 +1,11 @@
 //! Page designs: the 25 page backgrounds and the 24 borders with titles of DiaCraft's own, put on a page as real shapes (`page.design_background`,
-//! `page.design_border`, `page.design_title`). The shapes are ordinary cells, so a person edits them, a save holds them and a resize draws them
-//! again.
+//! `page.design_border`, `page.design_title`). The shapes are ordinary cells, so a person edits them, a save holds them and a resize draws them again.
 //!
 //! The rules are in `docs/commands/themes.md`, "Page designs": the design page, the
 //! logical page of 400 by 300 units, lengths as formulas of the page's cells, the marks, the size of the
 //! largest page that names the design page, set in the same edit by `follow_pages`, a person's own background, the
 //! copy made for one page, one family left alone by a change of the other, Sketch Paper and
-//! Background Color ([`ground_of`], [`set_ground_colour`]). What the galleries take from the reference's is
-//! `gallery`'s.
+//! Background Color ([`ground_of`], [`set_ground_colour`]). What the galleries take from the reference's is `gallery`'s.
 
 mod backgrounds;
 mod borders;
@@ -18,7 +16,7 @@ mod kit;
 pub(crate) mod locks;
 mod shape;
 
-pub use backgrounds::SKETCH_PAPER;
+pub use diacraft_render::SKETCH_PAPER;
 pub use family::Family;
 pub use shape::Ink;
 
@@ -176,8 +174,7 @@ pub(crate) fn is_background_design(shape: &Shape) -> bool {
 /// Gives a shape of the Sketch Paper a `SketchEnabled` 0 of its own when it holds none, so neither a theme nor the drawing's switch wobbles the
 /// picture of paper. Every other design holds none and follows its styles, its ground excepted.
 pub(crate) fn hold_sketch_off(shape: &mut Shape) {
-    let paper = mark_of(shape).and_then(|mark| mark.rsplit(':').next()) == Some(SKETCH_PAPER);
-    if paper && shape.sheet.cell("SketchEnabled").is_none() {
+    if mark_of(shape).is_some_and(diacraft_render::is_sketch_paper) && shape.sheet.cell("SketchEnabled").is_none() {
         // A direct cell of a name the model holds: the write cannot be refused.
         let _ = Arc::make_mut(&mut shape.sheet).set_cell(&CellAddr::direct("SketchEnabled"), Cell::constant(Value::from_text("0")).with_unit("BOOL"));
     }
@@ -197,7 +194,7 @@ fn layer_in<'a>(doc: &Document, shape: &'a Shape) -> Option<Layer<'a>> {
     })
 }
 
-fn is_design_page(doc: &Document, page: &Page) -> bool {
+pub(in crate::draw) fn is_design_page(doc: &Document, page: &Page) -> bool {
     page.background && page.shapes.iter().any(|s| layer_in(doc, s).is_some())
 }
 
@@ -433,9 +430,8 @@ fn redraw(doc: &mut Document, target: u32, page_for: u32, changed: Family, want:
 /// Gives `page` the design `id` of a family, or takes the family's design off when `id` is `None`. `above` is the session's high-water mark of shape ids for the pages concerned.
 pub(crate) fn set_design(doc: &mut Document, page: u32, family: Family, id: Option<&str>, above: u32) -> Result<Applied, Problem> {
     require_page(doc, page)?;
-    if let Some(id) = id
-        && design(family, id).is_none()
-    {
+    if let Some(id) = id.filter(|id| design(family, id).is_none()) {
+        // i18n: word = background | border
         return Err(Problem::bad(format!("there is no {} design `{}` (see page.designs)", family.word(), crate::error::shown(id))));
     }
     let host = host_of(doc, page);
@@ -452,8 +448,7 @@ pub(crate) fn set_design(doc: &mut Document, page: u32, family: Family, id: Opti
     redraw(doc, target, page, family, &want, above)
 }
 
-/// The shape of `shapes` marked `mark`: one at the top of the page (a ground drawn before a change), else a member of a design's group, where a background's
-/// ground is.
+/// The shape of `shapes` marked `mark`: one at the top of the page (a ground drawn before a change), else a member of a design's group, where a background's ground is.
 fn marked<'a>(shapes: &'a diacraft_doc::ShapeList, mark: &str) -> Option<&'a Shape> {
     let is = |s: &Shape| mark_of(s) == Some(mark);
     shapes.iter().map(Arc::as_ref).find(|s| is(s)).or_else(|| {
@@ -469,7 +464,7 @@ pub fn ground_of(doc: &Document, page: u32) -> Result<GroundOf, Problem> {
     let shown = host.and_then(|h| layers_of(doc, h).background.map(|id| (h, id)));
     let Some((host, id)) = shown else {
         return Err(Problem::failed(format!(
-            "page {page} shows no background design: choose one in Design, Backgrounds (page.design_background) before giving it a background colour"
+            "page {page} shows no background design: choose one in Design, Backgrounds (page.design_background) before giving it a background color"
         )));
     };
     let chosen = design(Family::Background, &id)
@@ -477,7 +472,7 @@ pub fn ground_of(doc: &Document, page: u32) -> Result<GroundOf, Problem> {
     let mark = format!("ground:background:{id}");
     let ground = doc.page(host).and_then(|p| marked(&p.shapes, &mark)).ok_or_else(|| {
         Problem::failed(format!(
-            "the background design of page {page} has no ground to colour: a design over a background page of the drawing's own leaves its paper out, so as not to hide that page"
+            "the background design of page {page} has no ground to color: a design over a background page of the drawing's own leaves its paper out, so as not to hide that page"
         ))
     })?;
     let colour = ground
@@ -501,7 +496,7 @@ pub fn set_ground_colour(doc: &mut Document, page: u32, paint: crate::formatting
             Paint::Colour(Rgb(r, g, b))
         }
         Paint::None => {
-            return Err(Problem::bad("a background colour cannot be none: choose No Background in the Backgrounds gallery to take the design off"));
+            return Err(Problem::bad("a background color cannot be none: choose No Background in the Backgrounds gallery to take the design off"));
         }
         other => other,
     };
@@ -531,6 +526,9 @@ pub fn set_title(doc: &mut Document, page: u32, text: &str) -> Result<bool, Prob
     require_page(doc, page)?;
     let (host, id) = title_target(doc, page)
         .ok_or_else(|| Problem::failed(format!("page {page} has no border design to give a title: apply one with page.design_border")))?;
+    if let Some(why) = crate::draw::text_edit::text_lock_refusal(doc, host, id) {
+        return Err(Problem::failed(why));
+    }
     // The words the title holds already make no copy and no change: tried on a copy of the drawing, which shares everything but what is written.
     let mut tried = doc.clone();
     if !set_text(&mut tried, host, id, text)? {
@@ -582,7 +580,7 @@ fn hide_footer_words(doc: &mut Document, page: u32) {
 }
 
 /// For each design page, the pages, background pages among them, that name it, directly or through other backgrounds.
-fn users(doc: &Document) -> HashMap<u32, Vec<u32>> {
+pub(in crate::draw) fn users(doc: &Document) -> HashMap<u32, Vec<u32>> {
     // Only a page some page names can be used, so only those are looked into.
     let named: HashSet<u32> = doc.pages.iter().filter_map(|p| p.back_page).collect();
     let design_pages: HashSet<u32> = doc.pages.iter().filter(|p| named.contains(&p.id) && is_design_page(doc, p)).map(|p| p.id).collect();

@@ -16,14 +16,14 @@ Open DiaCraft. It starts on a new blank drawing. If you are working from a confi
 
 1. In the Shapes window, choose **Basic Shapes**. Drag a rectangle onto the left of the page and a second rectangle onto the right. Leave a little space between them.
 2. Double-click the first rectangle and type **Draft**. Click the page to finish editing. Label the other rectangle **Review** the same way.
-3. On the Home tab, choose the **Connector** tool. Drag from Draft to Review. Press `Esc` to return to the Pointer Tool, then drag Review lower on the page. The connector should stay attached at both ends.
+3. On the Home tab, choose the **Connector** tool. Drag from Draft to Review. Press [Esc](key:Escape) to return to the Pointer Tool, then drag Review lower on the page. The connector should stay attached at both ends.
 
-![In the DiaCraft editor, a rectangle labelled Draft is joined by a right-angle connector to a rectangle labelled Review, which sits lower on the page and is selected.](site:two-steps)
+![In the DiaCraft editor, a rectangle labeled Draft is joined by a right-angle connector to a rectangle labeled Review, which sits lower on the page and is selected.](site:two-steps)
 
 *The drawing after the third step: Review has been dragged lower, and the connector still joins the two shapes.*
 
 ## Save a drawing and share a copy {#save-and-share}
 
-Choose **File → Save** and name the drawing `review.diacraft`. Open it again with **File → Open** to continue editing the shapes and their connection.
+Choose **File**, **Save** and name the drawing `review.diacraft`. Open it again with **File**, **Open** to continue editing the shapes and their connection.
 
-To put the diagram in a report, use **File → Export** and choose PNG, SVG or PDF. To see how the drawing fits on paper, open **File → Print** and check the sheet preview.
+To put the diagram in a report, use **File**, **Export** and choose PNG, SVG or PDF. To see how the drawing fits on paper, open **File**, **Print** and check the sheet preview.

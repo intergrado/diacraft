@@ -1,5 +1,8 @@
 //! Glow, soft edges, reflection and the inner shadow in SVG: filters and masks, and no picture of the shape (`shape-effects.md`).
 
+use std::sync::Arc;
+
+use diacraft_doc::{ForeignData, Media, RawAttrs};
 use diacraft_opc::xml::El;
 use diacraft_svg::SvgOptions;
 
@@ -209,15 +212,17 @@ fn a_3d_turn_is_projected_paths_and_no_picture_or_filter() {
     for nothing in ["image", "mask", "filter", "feGaussianBlur"] {
         assert!(named(&root, nothing).is_empty(), "no <{nothing}>");
     }
-    // Both are lit by where they face: the left wall 0.940 of the depth colour, the face, turned from the light, 0.622 of the red.
-    let wall = all(&root).into_iter().find(|e| e.attr("fill") == Some("#00f000")).expect("the wall in the depth colour");
-    let face = all(&root).into_iter().find(|e| e.attr("fill") == Some("#9f0000")).expect("the face in the shape's fill");
+    // Both are lit: the right wall, which the turn brings to the eye and away from the light, 0.350 of the depth colour, and the face,
+    // as every deep solid's, 0.969 of the red.
+    let wall = all(&root).into_iter().find(|e| e.attr("fill") == Some("#005900")).expect("the wall in the depth colour");
+    let face = all(&root).into_iter().find(|e| e.attr("fill") == Some("#f70000")).expect("the face in the shape's fill");
     // The square [96, 192] about its pin at 96: turned 30 degrees about x = 96 it is 96 cos 30 wide, and the wall, 20 pt sin 30 = 13.33 px,
-    // stands to its left.
+    // stands to its right.
     let (x0, _, x1, _) = bbox(attr(face, "d"));
     assert!(close(x0, 96.0) && (x1 - (96.0 + 96.0 * 0.866_025_403_784_438_6)).abs() < 0.01, "{x0} {x1}");
     let (x0, _, x1, _) = bbox(attr(wall, "d"));
-    assert!((x0 - (96.0 - 13.333_333)).abs() < 0.01 && (x1 - 96.0).abs() < 0.01, "{x0} {x1}");
+    let edge = 96.0 + 96.0 * 0.866_025_403_784_438_6;
+    assert!((x0 - edge).abs() < 0.01 && (x1 - (edge + 13.333_333)).abs() < 0.01, "{x0} {x1}");
     let in_order = all(&root);
     let at = |el: &El| in_order.iter().position(|e| std::ptr::eq(*e, el)).expect("in the tree");
     assert!(at(wall) < at(face), "the wall behind the face");
@@ -230,7 +235,7 @@ fn a_3d_turn_in_perspective_is_projected_paths_too() {
     let sb = square()
         .cell("RotationType", "2")
         .cell("Perspective", "0.7853981633974483")
-        .cell("RotationXAngle", "-0.5235987755982988")
+        .cell("RotationXAngle", "0.5235987755982988")
         .cell("BevelDepthSize", "0.2777777777777778")
         .cell("BevelDepthColor", "#00FF00");
     let (skipped, root) = exported(sb);
@@ -239,10 +244,40 @@ fn a_3d_turn_in_perspective_is_projected_paths_too() {
         assert!(named(&root, nothing).is_empty(), "no <{nothing}>");
     }
     let in_order = all(&root);
-    // The right wall, turned from the light, shows 0.35 of the depth colour, and the face, turned toward it, 0.997 of the red.
+    // The right wall, turned from the light, shows 0.35 of the depth colour, and the face, as every deep solid's, 0.969 of the red.
     let wall = in_order.iter().position(|e| e.attr("fill") == Some("#005900")).expect("the wall in the depth colour");
-    let face = in_order.iter().position(|e| e.attr("fill") == Some("#fe0000")).expect("the face in the shape's fill");
+    let face = in_order.iter().position(|e| e.attr("fill") == Some("#f70000")).expect("the face in the shape's fill");
     assert!(wall < face, "the wall behind the face");
+}
+
+#[test]
+fn a_picture_on_a_face_in_perspective_is_held_once_and_shown_through_clipped_cells() {
+    let mut png = Vec::new();
+    let mut encoder = png::Encoder::new(&mut png, 2, 2);
+    encoder.set_color(png::ColorType::Rgb);
+    encoder.write_header().and_then(|mut w| w.write_image_data(&[200; 12])).expect("a picture");
+    let media = Media { part: Arc::from("/visio/media/image1"), content_type: Arc::from("image/png"), bytes: Arc::from(png) };
+    let data = ForeignData { attrs: RawAttrs::from_pairs([("ForeignType", "Bitmap")]), picture: Some(Arc::new(media)), ..ForeignData::default() };
+    let flat = || square().cell("FillPattern", "0").foreign(data.clone());
+    // A field of view of 120 degrees, so that the picture takes several cells.
+    let turned = flat().cell("RotationType", "2").cell("Perspective", "2.0943951023931953").cell("RotationXAngle", "-0.5235987755982988");
+    let (skipped, root) = exported(turned);
+    assert!(skipped.is_empty(), "{skipped:?}");
+    // One picture, in the definitions, and each cell a reference to it under a clip of its own.
+    let images = named(&root, "image");
+    assert_eq!(images.len(), 1);
+    let id = attr(images[0], "id");
+    assert!(all(named(&root, "defs")[0]).iter().any(|e| e.attr("id") == Some(id)), "defined, not drawn where it stands");
+    let uses = named(&root, "use");
+    assert!((4..=1024).contains(&uses.len()), "{} cells", uses.len());
+    let of = |el: &El| el.attr("xlink:href").or_else(|| el.attr_local("href")).map(str::to_owned);
+    assert!(uses.iter().all(|u| of(u) == Some(format!("#{id}"))), "each of the one picture");
+    let clipped: Vec<_> = named(&root, "g").into_iter().filter(|g| g.attr("clip-path").is_some() && named(g, "use").len() == 1).collect();
+    assert_eq!(clipped.len(), uses.len(), "a clip for each");
+    // A picture drawn flat is written as it always is.
+    let (_, root) = exported(flat());
+    assert_eq!((named(&root, "image").len(), named(&root, "use").len()), (1, 0));
+    assert_eq!(named(&root, "image")[0].attr("id"), None);
 }
 
 #[test]

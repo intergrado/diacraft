@@ -816,7 +816,7 @@ fn a_master_cell_that_widens_the_instances_routes_the_connectors_glued_to_them_a
     let mut s = blank_session();
     assert_eq!(drop_shape(&mut s, "rectangle", 2.0, 2.0), 1);
     assert_eq!(drop_shape(&mut s, "rectangle", 6.0, 4.0), 2);
-    assert_eq!(id_of(&run(&mut s, "connector.add", json!({"from": {"id": 1}, "to": {"id": 2}}))), 3);
+    assert_eq!(id_of(&crate::support::facing::join_points(&mut s, 1, 1, 2)), 3);
     assert!(ends_on_their_points(&s));
     let (master, shape) = {
         let d = doc(&s);

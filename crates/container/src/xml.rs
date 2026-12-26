@@ -3,7 +3,7 @@
 //! comments and instructions. Values are the strings the file gave: nothing is read as a number. Names are not resolved to
 //! namespaces but kept as written (`x:note`), which is how VSDX parts are best read.
 //!
-//! [`parse_with`] says what a parse refuses and bounds; [`XmlText`] and [`Pull`] read a document of any number of children as a stream,
+//! [`parse_with`] says what a parse refuses and bounds; [`XmlText`] reads a document of any size piece by piece, by [`Pull`] or [`Walk`],
 //! and [`RootWriter`] writes one child by child. The XML declaration and anything before or after the root are not in the tree:
 //! [`split_document`] finds the root in the part's bytes, and a save that edits a part patches those bytes. `docs/provenance.md` says
 //! what came from DeckCraft's `pptx` crate; the limits and every refusal of hostile input are this crate's.
@@ -15,6 +15,7 @@ mod el;
 pub(crate) mod out;
 mod parser;
 mod pull;
+mod walk;
 mod xml_text;
 
 pub use crate::limits::XmlLimits;
@@ -22,6 +23,7 @@ pub use crate::xml::out::{ChildSpans, RootWriter, SpanKind, XmlWriteError, child
 pub use el::{El, Tree};
 pub use parser::{is_name, name_char, name_start_char, xml_char};
 pub use pull::Pull;
+pub use walk::{Step, Walk};
 pub use xml_text::{PullLimits, XmlText};
 
 use crate::work::Work;

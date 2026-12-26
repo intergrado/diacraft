@@ -83,3 +83,21 @@ fn the_put_of_the_sink_is_the_same_put_with_the_stamp_of_the_bytes() {
     assert_eq!(list.put(&copy_of(&blobs[3]), "image/png").unwrap(), BlobId(3));
     assert_eq!(list.len(), 6);
 }
+
+/// A shared picture is hashed once: a list that holds it by its address asks for no stamp, and a second byte string of the same bytes gets the same id.
+#[test]
+fn a_shared_byte_string_is_hashed_once() {
+    let mut list = MemBlobs::new();
+    let logo: Arc<[u8]> = Arc::from(vec![0x55; 1024]);
+    let mut hashed = 0;
+    let mut stamp = |bytes: &[u8]| {
+        hashed += bytes.len();
+        stamp_of_bytes(bytes)
+    };
+    for _ in 0..100 {
+        assert_eq!(list.put_hashing(&logo, "image/png", &mut stamp).unwrap(), BlobId(0));
+    }
+    assert_eq!(hashed, logo.len(), "one hash for 100 puts of one allocation");
+    assert_eq!(list.put_hashing(&copy_of(&logo), "image/png", &mut stamp_of_bytes).unwrap(), BlobId(0), "equal bytes are one blob");
+    assert_eq!(list.len(), 1);
+}

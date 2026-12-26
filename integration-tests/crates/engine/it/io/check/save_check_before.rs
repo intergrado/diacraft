@@ -5,16 +5,18 @@
 //! the real readers. Each test says what it holds; the costs: the writer and the reader each run once for a dry run and once for a save, 64 dry runs
 //! in a row hold nothing, and a dry run with no room is refused in words in a child under `ulimit -v`.
 
+mod twins;
+
 use std::path::Path;
 
 use diacraft_doc::Document;
 use diacraft_engine::across::Carried;
 use diacraft_engine::{EngineError, Session, check};
 use diacraft_testkit::package::{PageSpec, VsdxBuilder};
+use diacraft_testkit_base::parts::Part;
 use serde_json::{Value, json};
 
 use crate::io::across::across::vsdx_with_styles as vsdx_drawing;
-use crate::io::disk::resave_sweep::{Chain, Edit, Files, Step, TARGETS, add_live, assert_covers, chains_of, first_page, plain};
 use crate::support::native_common::{Dir, pinned};
 use crate::support::odg_build::{Drawing, glued, rect, rect_on};
 use crate::{Snapshot, run, snapshot};
@@ -54,13 +56,6 @@ const WRITERS: [Writer; 9] = [
     },
 ];
 
-/// The seed of the chains the property below is run on.
-const TWIN_SEED: u64 = 0x5EED_C4EC;
-
-/// How many chains the property is run on in a test run. Each chain is run twice and writes about six files, so 150 took 14 seconds of CPU and a minute where the machine was busy (nextest ends a
-/// test at 120 seconds); the chains are drawn one after another, so these are the first of the 150 that `a_dry_run_before_each_save_changes_none_of_them_over_the_old_150_chains` runs.
-const TWIN_CASES: u32 = 60;
-
 /// One writer of a save, with a drawing that goes through it and the name it is saved as.
 struct Writer {
     label: &'static str,
@@ -99,36 +94,7 @@ struct Vector {
     shows: fn(&Value) -> bool,
 }
 
-// ------------------------------------------------------------------------------------------------------------------------------- a dry run before a save changes none of that save
-
-/// What of a session the twins of a chain must hold alike after every step: the drawing, the history, the revision, the length of the journal, the dirty flag, `file.status` and the bytes of the
-/// file the drawing stands on. (Not the file's name: the twins write files of their own.)
-#[derive(Debug, PartialEq)]
-struct Kept {
-    document: Option<Document>,
-    undo: usize,
-    redo: usize,
-    revision: u64,
-    journal: usize,
-    dirty: bool,
-    status: Value,
-    file: Option<Vec<u8>>,
-    ledger: Vec<(u32, u32)>,
-}
-
-/// What the twin chains did, counted: the dry runs that answered (and how many of those said something was checked, and something was carried) and the dry runs that were refused.
-#[derive(Debug, Default)]
-struct Tally {
-    answered: usize,
-    checked: usize,
-    carried: usize,
-    refused: usize,
-}
-
 type Plant = fn(&mut Document);
-
-/// The params of the command a step runs in the twin `tag`: a Save As writes a file of its own for each twin.
-type ParamsOf<'a> = Box<dyn Fn(&str) -> Value + 'a>;
 
 fn dry(s: &mut Session, params: Value) -> Result<Value, EngineError> {
     s.execute(CHECK, &params)
@@ -549,7 +515,7 @@ fn the_dry_run_fails_as_the_save_would() {
     let mut twice = open(&dir, "u.vsdx", &VsdxBuilder::new().page(PageSpec::new(1, "One")).page(PageSpec::new(2, "One")).build());
     let (kind, words) = fails_alike(&mut twice, &dir, json!({ "path": dir.path("u.odg") }), "a refusal of the .odg writer");
     assert_eq!(kind, "failed", "{words}");
-    assert!(words.contains("two pages under one name"), "{words}");
+    assert!(words.contains(diacraft_odg::Say::PageName.words()), "{words}");
     assert!(!Path::new(&dir.path("u.odg")).exists());
     // A drawing with no file: Save has nowhere to write.
     let mut fresh = new_drawing(&dir);
@@ -602,9 +568,9 @@ fn a_vsdx_splice_and_an_odg_splice_are_checked() {
 fn the_command_is_in_the_registry() {
     let spec = diacraft_engine::find_command(CHECK).expect("the command is registered");
     assert_eq!((spec.label, spec.menu, spec.shortcut, spec.journal), ("Check Compatibility", &["File", "Info"][..], None, false));
-    assert_eq!(diacraft_engine::param_keys(spec.params).unwrap(), ["path", "drop_macros", "drop_objects", "force"]);
+    assert_eq!(diacraft_engine::param_keys(spec.params).unwrap(), ["path", "drop_macros", "drop_objects", "force", "drop_unread"]);
     let save_as = diacraft_engine::find_command("file.save_as").unwrap();
-    for key in ["path", "drop_macros", "drop_objects", "force"] {
+    for key in ["path", "drop_macros", "drop_objects", "force", "drop_unread"] {
         assert!(spec.params.contains(&format!("{key}:")), "the params doc says what `{key}` is");
         assert!(save_as.params.contains(&format!("{key}:")), "file.save_as takes it too");
     }
@@ -663,16 +629,15 @@ fn last_shape_renumbered(doc: &mut Document) {
 /// **A dry run is one save's work, and a save is one save's work**: the writer makes the file once and the reader reads it back once, for the dry run and for the save that follows (and the save does
 /// not make its file twice, which a save made of two halves could). Counted, never timed: the files made in memory (`saves_made`) and the comparisons of the check, for 20,000 shapes through
 /// each model writer and a splice into a VSDX file.
-#[test]
-fn the_writer_and_the_reader_each_run_once_for_a_dry_run_and_once_for_a_save() {
+fn the_writer_and_the_reader_each_run_once_for_a_dry_run_and_once_for_a_save(part: Part) {
     let bytes = many_shapes_vsdx(20_000, |k| k);
     // (the writer, the target, whether the file is read back and compared, whether the drawing is first saved as .diacraft)
-    for (to, through_diacraft, writer, compared) in [
+    for (to, through_diacraft, writer, compared) in part.of([
         ("b.odg", false, "odg_model", 1),
         ("b.vsdx", true, "vsdx_model", 1),
         ("b.vsdx", false, "vsdx_splice", 1),
         ("b.diacraft", false, "diacraft", 1),
-    ] {
+    ]) {
         let dir = Dir::new();
         let mut s = open(&dir, "a.vsdx", &bytes);
         if through_diacraft {
@@ -693,23 +658,33 @@ fn the_writer_and_the_reader_each_run_once_for_a_dry_run_and_once_for_a_save() {
         assert_eq!((&answer["carried"], &answer["checked"], &answer["bytes"]), (&saved["carried"], &saved["checked"], &saved["bytes"]), "{writer}");
     }
 }
+diacraft_testkit_base::in_parts!(the_writer_and_the_reader_each_run_once_for_a_dry_run_and_once_for_a_save: part_1, part_2, part_3, part_4);
 
 /// **A hundred thousand shapes of one number**: saved as `.diacraft` (the file read back has the last of them renumbered, which the check must find among the rest) the dry run and the save say the same
 /// and each made one file and compared once; and saved as an `.odg` the writer refuses the file it made ("does not read back") and the dry run is refused in the same words.
-#[test]
-fn a_hundred_thousand_shapes_of_one_number_are_answered_or_refused_alike_by_the_dry_run_and_the_save() {
-    let bytes = many_shapes_vsdx(100_000, |_| 1);
-    let dir = Dir::new();
-    let mut s = open(&dir, "a.vsdx", &bytes);
-    // Refused by the `.odg` writer, alike, before the check is reached.
-    let (kind, words) = fails_alike(&mut s, &dir, json!({ "path": dir.path("b.odg") }), "100,000 shapes of one number as an .odg");
+fn a_hundred_thousand_shapes_of_one_number_are_answered_or_refused_alike_by_the_dry_run_and_the_save(part: Part) {
+    let ways: [fn(&mut Session, &Dir); 2] = [refused_as_an_odg, answered_as_a_diacraft];
+    for way in part.of(ways) {
+        let dir = Dir::new();
+        let mut s = open(&dir, "a.vsdx", &many_shapes_vsdx(100_000, |_| 1));
+        way(&mut s, &dir);
+    }
+}
+diacraft_testkit_base::in_parts!(a_hundred_thousand_shapes_of_one_number_are_answered_or_refused_alike_by_the_dry_run_and_the_save: part_1, part_2);
+
+/// Refused by the `.odg` writer, alike, before the check is reached.
+fn refused_as_an_odg(s: &mut Session, dir: &Dir) {
+    let (kind, words) = fails_alike(s, dir, json!({ "path": dir.path("b.odg") }), "100,000 shapes of one number as an .odg");
     assert_eq!(kind, "failed", "{words}");
-    assert!(words.contains("does not read back"), "{words}");
-    // As `.diacraft` the file is made, and the check is out of steps in both.
+    assert!(words.contains(diacraft_odg::Say::Room.words()), "{words}");
+}
+
+/// As `.diacraft` the file is made, and the check is out of steps in both.
+fn answered_as_a_diacraft(s: &mut Session, dir: &Dir) {
     let params = json!({ "path": dir.path("b.diacraft") });
     let (reads, hook) = comparisons_with(last_shape_renumbered);
     let first = diacraft_engine::file::seams::saves_made();
-    let (answer, saved) = check::seams::with_tamper(hook, || (dry_ok(&mut s, params.clone()), run(&mut s, "file.save_as", params.clone())));
+    let (answer, saved) = check::seams::with_tamper(hook, || (dry_ok(s, params.clone()), run(s, "file.save_as", params.clone())));
     assert_eq!((&answer["carried"], &answer["checked"], &answer["bytes"]), (&saved["carried"], &saved["checked"], &saved["bytes"]));
     // (The plan expected the budget of steps to be reached here. It is not: the check pairs shapes of one number in the order they are in, and finds the one renumbered at its place, in steps in
     // proportion to the shapes. The answer is the same in both, and each made one file and compared once.)
@@ -739,172 +714,6 @@ fn the_dry_run_holds_nothing_after_it() {
         assert_eq!(after_one, before, "{}: and what the process held before the first", case.label);
         assert!(dir.files().iter().all(|name| !name.starts_with(case.target)), "{}: no file", case.label);
     }
-}
-
-fn kept(s: &mut Session) -> Kept {
-    let snap = snapshot(s);
-    Kept {
-        document: snap.document,
-        undo: snap.undo_steps,
-        redo: snap.redo_steps,
-        revision: snap.revision,
-        journal: snap.journal.len(),
-        dirty: s.is_dirty(),
-        status: s.execute("file.status", &json!({})).unwrap_or(Value::Null),
-        file: snap.source.map(|(_, bytes)| bytes),
-        ledger: ledger_of(s),
-    }
-}
-
-/// The edit of a step, made in a session: the same as the chains make it, so that the twins make the same one. `picture` is the number of the picture an edit inserts.
-fn make_edit(s: &mut Session, files: &Files, edit: Edit, which: usize, text: &str, picture: u8) {
-    let page = first_page(s);
-    let Some(doc) = s.document() else { return };
-    let top: Vec<u32> = doc
-        .pages
-        .get(0)
-        .map(|p| {
-            p.shapes
-                .iter()
-                .filter(|shape| edit != Edit::Text || (shape.children.is_empty() && shape.foreign.is_none() && !plain(shape).contains("site")))
-                .filter(|shape| edit != Edit::Move || shape.sheet.cell("BeginX").is_none())
-                .map(|shape| shape.id)
-                .collect()
-        })
-        .unwrap_or_default();
-    let id = top.get(which % top.len().max(1)).copied();
-    // (An edit that is refused or changes nothing leaves the twins as alike as one that is made.)
-    let _ = match (edit, id) {
-        (Edit::Move, Some(id)) => s.execute("shape.move", &json!({ "ids": [id], "dx": 0.25, "dy": 0.5, "page": page })),
-        (Edit::Text, Some(id)) => s.execute("shape.set_text", &json!({ "id": id, "text": text, "page": page })),
-        (Edit::Delete, Some(id)) => s.execute("shape.delete", &json!({ "ids": [id], "page": page })),
-        (Edit::Picture, _) if picture < 8 => {
-            s.execute("insert.picture", &json!({ "path": files.dir.path(&format!("edit-picture-{picture}.png")), "page": page, "x": 5.0, "y": 4.0 }))
-        }
-        _ => Ok(Value::Null),
-    };
-}
-
-/// Runs `chain` in two sessions that start alike: in the first a dry run asks before every save (a Save As, a Save, and the Save after an edit), in the second the saves are made as they are. They must
-/// agree after every step: the same result or the same error in the same words, the same bytes in the files the saves wrote, the same session; and the dry run's answer must be the first's save.
-fn twin_chain(files: &Files, chain: &Chain, case: usize, tally: &mut Tally) -> Result<(), String> {
-    let (mut a, mut b) = (files.open(chain.start, &format!("twin-{case}-a"))?, files.open(chain.start, &format!("twin-{case}-b"))?);
-    if chain.live.any() {
-        for s in [&mut a, &mut b] {
-            add_live(s, chain.live, &files.picture).map_err(|w| format!("before the first step: {w}"))?;
-        }
-    }
-    let mut pictures = 0u8;
-    for (at, step) in chain.steps.iter().enumerate() {
-        let here = |what: String| format!("step {at} ({step:?}): {what}");
-        if let Step::Edit { edit, which } = *step {
-            let text = format!("Edited {case} {at}");
-            for s in [&mut a, &mut b] {
-                make_edit(s, files, edit, which, &text, pictures);
-            }
-            pictures = pictures.saturating_add(u8::from(edit == Edit::Picture));
-        }
-        let (command, params_of): (&str, ParamsOf) = match *step {
-            Step::SaveAs { target, drop_objects, drop_macros } => (
-                "file.save_as",
-                Box::new(
-                    move |tag| json!({ "path": files.dir.path(&format!("twin-{case}-{at}-{tag}.{}", TARGETS[target])), "drop_objects": drop_objects, "drop_macros": drop_macros }),
-                ),
-            ),
-            Step::Save | Step::Edit { .. } => {
-                if a.path().is_none() {
-                    continue;
-                }
-                ("file.save", Box::new(|_| json!({})))
-            }
-        };
-        let asked = a.execute(CHECK, &params_of("a"));
-        let saved_a = a.execute(command, &params_of("a"));
-        let saved_b = b.execute(command, &params_of("b"));
-        // The dry run said what the save then said.
-        match (&asked, &saved_a) {
-            (Ok(answer), Ok(saved)) => {
-                tally.answered += 1;
-                tally.checked += usize::from(!answer["checked"].is_null());
-                tally.carried += usize::from(answer["carried"] != Carried::none().to_json());
-                for field in ["carried", "checked", "bytes", "variant"] {
-                    if answer[field] != saved[field] {
-                        return Err(here(format!("the dry run's `{field}` is not the save's:\n dry run: {answer}\n save:    {saved}")));
-                    }
-                }
-            }
-            (Err(asked), Err(saved)) if kind_and_words(asked) == kind_and_words(saved) => tally.refused += 1,
-            (asked, saved) => return Err(here(format!("the dry run and the save end differently: {asked:?} and {saved:?}"))),
-        }
-        // The save after a dry run is the save with none.
-        match (&saved_a, &saved_b) {
-            (Ok(with), Ok(without)) => {
-                if with != without {
-                    return Err(here(format!("the save after a dry run answers otherwise:\n with:    {with}\n without: {without}")));
-                }
-                let (path_a, path_b) = (a.path().map(Path::to_path_buf), b.path().map(Path::to_path_buf));
-                let bytes = |path: &Option<std::path::PathBuf>| path.as_ref().and_then(|p| std::fs::read(p).ok());
-                if bytes(&path_a) != bytes(&path_b) {
-                    return Err(here("the save after a dry run wrote other bytes".to_owned()));
-                }
-            }
-            (Err(with), Err(without)) if kind_and_words(with) == kind_and_words(without) => {}
-            (with, without) => return Err(here(format!("the save after a dry run ends differently: {with:?} and {without:?}"))),
-        }
-        if kept(&mut a) != kept(&mut b) {
-            return Err(here("the sessions differ after the step".to_owned()));
-        }
-    }
-    Ok(())
-}
-
-/// Runs `cases` random chains from `seed`, and gives each that failed with the words.
-fn twin_sweep(cases: u32, seed: u64) -> (Tally, Vec<(Chain, String)>) {
-    let files = Files::new();
-    let mut failures = Vec::new();
-    let mut tally = Tally::default();
-    for (case, chain) in chains_of(cases, seed).into_iter().enumerate() {
-        if let Err(words) = twin_chain(&files, &chain, case, &mut tally) {
-            failures.push((chain, words));
-        }
-    }
-    (tally, failures)
-}
-
-/// The property of [`a_dry_run_before_each_save_changes_none_of_them`] over `cases` chains of [`TWIN_SEED`].
-fn dry_runs_change_none_of_the_saves(cases: u32) {
-    let (tally, failures) = twin_sweep(cases, TWIN_SEED);
-    eprintln!("RESULT {cases} chains: {tally:?}");
-    let shown: Vec<String> =
-        failures.iter().take(5).map(|(chain, words)| format!("{:?} {:?} {:?}\n  {words}", chain.start, chain.live, chain.steps)).collect();
-    assert!(failures.is_empty(), "{} of {cases} chains failed ({tally:?}):\n{}", failures.len(), shown.join("\n"));
-    // The property is about dry runs that answered, and refusals, and checks and carried data: a sweep of none of them would hold for nothing.
-    assert!(tally.answered >= cases as usize / 2 && tally.checked > 0 && tally.carried > 0 && tally.refused > 0, "{tally:?}");
-}
-
-/// **A dry run before each save changes none of them** (a property over the chains: random chains of two to six steps from every start, a fixed seed, and a case count that
-/// `DIACRAFT_CHECK_BEFORE_CASES` sets, `TWIN_CASES` when it is not): each chain is run twice, once with a dry run before every save and once with none, and the saves write the same bytes, answer the same, and
-/// leave the same session; and each dry run said what the save after it said.
-#[test]
-fn a_dry_run_before_each_save_changes_none_of_them() {
-    let cases = std::env::var("DIACRAFT_CHECK_BEFORE_CASES").ok().and_then(|v| v.parse().ok()).unwrap_or(TWIN_CASES);
-    dry_runs_change_none_of_the_saves(cases);
-}
-
-/// What the chains of the property cover is counted, so that fewer chains are no less of a test: every start, every type of Save As, every edit and each option of a Save As is in them
-/// at least once.
-#[test]
-fn the_chains_of_the_dry_run_property_cover_every_start_type_and_edit() {
-    assert_covers(&chains_of(TWIN_CASES, TWIN_SEED), 1);
-}
-
-/// **The chains the property was run on before its count was cut**: 150 (the 60 of the test above are the first of them), 14 seconds of CPU and a minute or more where the machine is busy
-/// (`#[ignore]`: nextest ends a test at 120 seconds).
-/// `cargo test -p diacraft-engine --test it save_check_before::a_dry_run_before_each_save_changes_none_of_them_over_the_old_150_chains -- --ignored`.
-#[test]
-#[ignore = "the 150 chains the property was run on before its count was cut: a minute where the machine is busy"]
-fn a_dry_run_before_each_save_changes_none_of_them_over_the_old_150_chains() {
-    dry_runs_change_none_of_the_saves(150);
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------- no room: refused in words, not an abort

@@ -293,8 +293,8 @@ fn a_comment_edited_and_one_marked_done_are_written_again_and_read_back() {
 }
 
 #[test]
-fn a_comment_on_a_shape_of_the_file_is_tied_to_it_and_a_save_that_renumbers_the_shapes_ties_it_to_the_page_until_the_next() {
-    // Comment on the third shape; the first is taken out in the same save, so the third is read as the second: a tie of 3 would be another shape's.
+fn a_comment_on_a_shape_of_the_file_stays_on_it_through_a_save_that_renumbers_the_shapes() {
+    // Comment on the third shape; the first is taken out in the same save, so the third would be read as the second: the save writes its `ID`.
     let mut o = opened_with(|doc, page| {
         add(doc, page, Some(3), None, "Ada", "on the third");
     });
@@ -303,16 +303,52 @@ fn a_comment_on_a_shape_of_the_file_is_tied_to_it_and_a_save_that_renumbers_the_
     page.shapes.remove(at);
     let s = saved(&o);
     let back = reread(&s.bytes);
-    assert_eq!(back.comments.iter().next().and_then(|c| c.shape), None, "written on the page, never tied to another shape");
-    // The model still has it on the shape, and the next save that leaves the numbering alone ties it again, to the number the shape is read with.
-    let next = real(&o.doc, &s.bytes, &s.index).expect("the next save");
-    assert!(next.edited);
-    let tied = reread(&next.bytes);
-    let shape = tied.comments.iter().next().and_then(|c| c.shape).expect("tied again");
-    let name = tied.pages.get(0).unwrap().shapes.iter().find(|x| x.id == shape).and_then(|x| x.name.clone());
+    let shape = back.comments.iter().next().and_then(|c| c.shape).expect("tied");
+    let name = back.pages.get(0).unwrap().shapes.iter().find(|x| x.id == shape).and_then(|x| x.name.clone());
     assert_eq!(name.as_deref(), Some("s3"), "the shape it is tied to is the third of the file");
-    let last = real(&o.doc, &next.bytes, &next.index).expect("the last save");
-    assert!(!last.edited);
+    let next = real(&o.doc, &s.bytes, &s.index).expect("the next save");
+    assert!(!next.edited, "a second save of what a save wrote is no edit");
+}
+
+/// The graphic styles of `content.xml` that carry an `ID`.
+fn styles_with_an_id(content: &str) -> usize {
+    content.split("<style:style ").skip(1).filter(|style| style.split("</style:style>").next().is_some_and(|s| s.contains("diacraft:id="))).count()
+}
+
+/// The markup of the page called `name`.
+fn page_markup<'a>(content: &'a str, name: &str) -> &'a str {
+    let start = content.find(&format!("<draw:page draw:name=\"{name}\"")).expect("the page");
+    &content[start..start + content[start..].find("</draw:page>").expect("its end")]
+}
+
+#[test]
+fn only_the_shape_a_comment_is_on_is_given_an_id_and_a_page_without_comments_keeps_its_bytes() {
+    let drawing = crate::write::plan::write_core::drawing_of(3).page(&crate::write::plan::write_core::custom("t1", "1cm"));
+    let mut o = open(&drawing);
+    let page = o.doc.pages.get(0).unwrap().id;
+    add(&mut o.doc, page, Some(3), None, "Ada", "on the third");
+    Arc::make_mut(o.doc.pages.get_mut(0).unwrap()).shapes.remove(0);
+    let s = saved(&o);
+    let (before, after) = (part(&o.bytes, "content.xml"), part(&s.bytes, "content.xml"));
+    assert_eq!(styles_with_an_id(&after), 1, "{after}");
+    assert_eq!(page_markup(&after, "page2"), page_markup(&before, "page2"), "the page with no comment is the file's bytes");
+}
+
+/// The count of a page's annotations is taken only when one is to be taken out: a comment beside an annotation the model could not hold is written.
+#[test]
+fn a_comment_added_beside_an_annotation_the_model_cannot_hold_is_written() {
+    let rich = r#"<office:annotation><dc:creator>Zed</dc:creator><text:p>a <text:span text:style-name="T1">styled</text:span> word</text:p></office:annotation>"#;
+    let mut d = crate::write::plan::write_core::drawing_of(1);
+    d.pages = d.pages.replace("</draw:page>", &format!("{rich}</draw:page>"));
+    let mut o = open(&d);
+    assert_eq!(o.doc.comments.len(), 0);
+    let page = o.doc.pages.get(0).unwrap().id;
+    add(&mut o.doc, page, None, None, "Ada", "beside it");
+    let s = saved(&o);
+    let content = part(&s.bytes, "content.xml");
+    assert!(content.contains(rich), "the annotation the model could not hold is untouched");
+    assert_eq!(content.matches("<office:annotation").count(), 2, "{content}");
+    assert_eq!(reread(&s.bytes).comments.len(), 1);
 }
 
 // ------------------------------------------------------------------------------------------------------ what the text's shape makes

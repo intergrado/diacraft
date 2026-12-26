@@ -45,7 +45,7 @@ fn kind_of(path: &Path, head: &[u8]) -> Result<DropKind, FileError> {
         return Ok(DropKind::Open);
     }
     let picture = if svg::is_gzip(head) {
-        svg::inflate_head(head).is_some_and(|inflated| diacraft_doc::standin::is_svg(&inflated))
+        pictures::metafile::is_compressed(head) || svg::inflate_head(head).is_some_and(|inflated| diacraft_doc::standin::is_svg(&inflated))
     } else {
         pictures::sniff(head).is_some() || diacraft_doc::standin::is_svg(head)
     };

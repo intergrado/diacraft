@@ -70,3 +70,18 @@ fn the_notice_says_what_changed() {
         assert!(text.is_ascii(), "{text}");
     }
 }
+
+#[test]
+fn a_notice_of_one_more_shape_left_says_shape_and_was() {
+    let answer = json!({"shapes": [
+        {"id": 3, "edges": [{"edge": 0}, {"edge": 1}], "points_before": 4, "points_after": 8, "skipped": null, "skipped_edges": []},
+        {"id": 4, "edges": [], "points_before": 4, "points_after": 4, "skipped": "shape 4 is a group", "skipped_edges": []},
+        {"id": 5, "edges": [], "points_before": 4, "points_after": 4, "skipped": "shape 5 is a group", "skipped_edges": []},
+    ]});
+    assert_eq!(
+        notice_of(Act::Double, &answer),
+        "Connection points doubled on 2 edges of shape 3 (4 to 8 points in all). shape 4 is a group (1 more shape was left as it was)"
+    );
+    let none = json!({"shapes": [{"id": 3, "edges": [], "points_before": 4, "points_after": 4, "skipped": null, "skipped_edges": [1, 2]}]});
+    assert_eq!(notice_of(Act::Halve, &none), "No connection points were halved. 2 edges had no room under the minimum distance (Options)");
+}

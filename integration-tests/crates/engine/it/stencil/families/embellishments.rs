@@ -1170,11 +1170,11 @@ fn a_drawing_with_a_decorative_star_keeps_it_and_takes_an_ornament_in_every_form
 
 #[test]
 fn text_typed_on_a_grouped_ornament_is_saved_in_its_face_in_an_odg() {
-    // The splice of an `.odg` that was opened: a text on the group is written in its face and reads back.
+    // The splice of an `.odg` that was opened: a text on the group is written in its face and reads back. Pebble Sill's words are open; Salt Stitch locks its own.
     let dir = Dir::new();
     let mut s = open_drawing(&dir, &four());
     let id = u32::try_from(
-        run(&mut s, "shape.drop", json!({ "master": "embellishments.salt-stitch", "page": 0, "x": 4.0, "y": 2.0 }))["id"].as_u64().unwrap(),
+        run(&mut s, "shape.drop", json!({ "master": "embellishments.pebble-sill", "page": 0, "x": 4.0, "y": 2.0 }))["id"].as_u64().unwrap(),
     )
     .unwrap();
     run(&mut s, "shape.set_text", json!({ "page": 0, "id": id, "text": "typed" }));
@@ -1185,7 +1185,7 @@ fn text_typed_on_a_grouped_ornament_is_saved_in_its_face_in_an_odg() {
     assert_eq!(diacraft_engine::draw::text_view(back.document().unwrap(), page, id).unwrap().chars, "typed", "a save into the file");
     // The writer that makes an `.odg` of a new drawing writes it too.
     let mut fresh = new_drawing();
-    let id = drop(&mut fresh, "embellishments.salt-stitch", 4.0, 4.0);
+    let id = drop(&mut fresh, "embellishments.pebble-sill", 4.0, 4.0);
     let page = page_of(&fresh);
     run(&mut fresh, "shape.set_text", json!({ "page": page, "id": id, "text": "typed" }));
     let path = dir.path("fresh.odg");

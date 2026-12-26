@@ -145,7 +145,7 @@ fn fit_v4_a_glued_connector_is_carried_with_its_shapes_and_its_route_is_kept() {
     let mut s = blank_session();
     let a = drop_on(&mut s, 1, 2.0, 2.0);
     let b = drop_on(&mut s, 1, 6.0, 5.0);
-    let joiner = u32::try_from(run(&mut s, "connector.add", json!({"from": {"id": a}, "to": {"id": b}}))["id"].as_u64().unwrap()).unwrap();
+    let joiner = u32::try_from(crate::support::facing::join_points(&mut s, 1, a, b)["id"].as_u64().unwrap()).unwrap();
     let rows_before = {
         let d = s.document().unwrap();
         d.shape(&d.find_shape(Owner::Page(1), joiner).unwrap()).unwrap().sheet.sections.clone()
@@ -172,6 +172,50 @@ fn fit_v5_the_width_of_a_shapes_line_is_in_the_box() {
     close(&r["width"], 2.0 + 0.5);
     close(&r["height"], 1.5 + 0.5);
     assert!(near_pin(pin(&s, 1, a), (1.25, 1.0)), "{:?}", pin(&s, 1, a));
+}
+
+/// A square half an inch wide with a line of 20 points inside a stock rectangle, the two grouped. `hide` makes the square show nothing, and a fit of
+/// the page then measures by the rectangle's line alone.
+fn fit_of_a_group_holding_a_thick_square(hide: impl FnOnce(&mut Session, u32)) -> (f64, f64) {
+    let mut s = blank_session();
+    let outer = drop_on(&mut s, 1, 3.0, 4.0);
+    let inner = drop_on(&mut s, 1, 3.0, 4.0);
+    run(&mut s, "shape.size", json!({"ids": [inner], "width": 0.5, "height": 0.5}));
+    run(&mut s, "shape.format", json!({"ids": [inner], "page": 1, "weight": 20}));
+    run(&mut s, "shape.group", json!({"ids": [outer, inner], "page": 1}));
+    hide(&mut s, inner);
+    let r = fit(&mut s, json!({}));
+    (r["width"].as_f64().unwrap(), r["height"].as_f64().unwrap())
+}
+
+/// Sets a cell of the first outline of a member.
+fn outline_cell(s: &mut Session, id: u32, name: &str) {
+    let at = s.document().unwrap().find_shape(Owner::Page(1), id).unwrap();
+    s.edit("test: set cells", |doc| {
+        let addr = CellAddr::in_section("Geometry", Some(0), name);
+        doc.write_cell(&SheetRef::Shape(at.clone()), &addr, CellEdit::Value(Value::from_text("1")), WriteOrigin::Automation)
+            .map_err(|e| EngineError::Failed { cmd: "test".into(), msg: e.to_string() })?;
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn the_line_of_a_member_that_draws_nothing_is_not_in_the_box() {
+    // The rectangle alone: 1.5 by 1 inch, half of its 0.01 inch line on each side, and 0.25 inch of margin.
+    let alone = (1.51 + 0.5, 1.01 + 0.5);
+    let close_to = |got: (f64, f64), want: (f64, f64), how: &str| assert!(near(got.0, want.0) && near(got.1, want.1), "{how}: {got:?} not {want:?}");
+    for name in ["NoShow", "NoLine"] {
+        close_to(fit_of_a_group_holding_a_thick_square(|s, id| outline_cell(s, id, name)), alone, name);
+    }
+    let hidden = |s: &mut Session, id: u32| {
+        run(s, "layer.add", json!({"name": "Notes", "page": 1, "visible": false}));
+        run(s, "layer.assign", json!({"ids": [id], "layers": ["Notes"], "page": 1}));
+    };
+    close_to(fit_of_a_group_holding_a_thick_square(hidden), alone, "a hidden layer");
+    // The same member shown: 20 points is 20/72 inch, half of it on each side of the rectangle's frame.
+    let shown = (1.5 + 20.0 / 72.0 + 0.5, 1.0 + 20.0 / 72.0 + 0.5);
+    close_to(fit_of_a_group_holding_a_thick_square(|_, _| {}), shown, "shown");
 }
 
 #[test]

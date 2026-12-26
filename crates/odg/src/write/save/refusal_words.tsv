@@ -1,0 +1,299 @@
+TEXT-MARK	a paragraph that holds an element or a reference the writer does not map
+TEXT-MARK	a text edit that takes every paragraph out and keeps none, with a zero-width element in one of them
+TEXT-FIELD	a text format that cuts through the characters of a field (a field shows its characters in one run, and the specification does not say how one cut in two is kept)
+TEXT-LIST	a paragraph added beside or taken out of a list item that holds more than one paragraph, a list header or another list
+TEXT-LIST	a paragraph put between two items of a list, where neither has its row (the specification does not say how a list is split in two)
+TEXT-BULLET	a bullet that is more than one character (a list level holds one character, `text:bullet-char`; R25)
+TEXT-FONT	a bullet's font that is a number of the document's table of faces other than 0 (a file holds no such table: a font is a family)
+TEXT-FONT	a font family that cannot be written as the declaration of a font face (it is empty or holds a character XML does not allow)
+TEXT-FONT	a run's font that is a number of the document's table of faces other than 0 (a file holds no such table: a font is a family)
+TEXT-CELL	a cell of a run or a paragraph of a shape's text that holds a formula
+TEXT-CELL	a paragraph of a list whose paragraph settings changed (its settings are the list's)
+TEXT-CELL	a paragraph's cell that has no attribute of a paragraph style here (the specification maps HorzAlign, Flags, IndLeft, IndRight, IndFirst, SpBefore, SpAfter, SpLine and a list's bullet)
+TEXT-CELL	a run's cell that has no attribute of a text style here (the specification maps Size, Style, DblUnderline, Strikethru, DoubleStrikethrough, Overline, Case, Pos, Color, Letterspace, FontScale, the three fonts and LangID)
+TEXT-CELL	a run's colour that is neither #rrggbb nor an index of the palette the document holds
+TEXT-CELL	a run's or a paragraph's cell with a value its attribute cannot hold
+TEXT-CELL	a text size the file cannot say
+TEXT-CELL	a text with a tab stop marker or an element of another format the model keeps among its parts
+TEXT-SIZE	a list nested deeper than the files DiaCraft reads allow (each level of a list is two levels of the part's markup)
+TEXT-SIZE	a new shape with more than 16 MiB of text
+TEXT-SIZE	a paragraph in more lists than a drawing holds (256)
+TEXT-SIZE	a text of more than 16 MiB (a retext of it is not written)
+TEXT-SIZE	a text of more than 16 MiB (a save writes at most that much text in one shape)
+TEXT-SIZE	a text of more than 2,000,000 paragraphs (a retext of it is not written)
+TEXT-SIZE	a text that is too long for DiaCraft's data and holds a tab stop marker, an element of another format or a cell that no style says
+TEXT-PLACE	a text on a picture whose image holds words another program wrote (the file has one place for the words of a picture, and they would be lost)
+TEXT-PLACE	a text on a shape whose element in the file has no place for one (a 3-D scene or a form control)
+TEXT-PLACE	a text on a shape whose geometry is a fontwork (the file's readers read no text from such a shape, so the text would be lost)
+TEXT-PLACE	a text on an object frame (the file has no place for the words of an embedded object, and the reader reads none from it)
+CHARACTER	a document file with a character XML cannot hold
+CHARACTER	a layer name the layer set cannot hold
+CHARACTER	a name or text with a character XML 1.0 does not allow (a control character other than tab, line feed and carriage return, or U+FFFE or U+FFFF): the file would not open
+CHARACTER	a text with a carriage return (the file reads it as white space; a new line is a line feed)
+CHARACTER	data of the drawing with a character XML cannot hold, which an .odg carries in DiaCraft's own file
+OUTLINE-ROWS	a coordinate or a modifier too large to write (past 1e15, or not a number)
+OUTLINE-ROWS	a modifier changed on a shape whose geometry lists none
+OUTLINE-ROWS	a modifier of the file that is not a number is kept as it is written only when no other modifier is written (it reads as 0, and the text would not read back)
+OUTLINE-ROWS	a modifier the file does not list (a handle that names a modifier past the list)
+OUTLINE-ROWS	a point that does not fall on the integer grid of the view box (the view box is not scaled by a save yet)
+OUTLINE-ROWS	a polyline row whose A cell holds no POLYLINE of two types and finite pairs, of at most 50000 points
+OUTLINE-ROWS	a section with no row
+OUTLINE-ROWS	an outline of more subpaths or rows than a file's reader reads in one shape
+OUTLINE-ROWS	an outline row that holds no number
+OUTLINE-ROWS	an outline whose rows are not the plain lines and curves an .odg path holds (a shape's Geometry section)
+OUTLINE-ROWS	an outline with no row
+OUTLINE-HIDDEN	a section whose fill flag is not what its form, open or closed, gives when it is read
+OUTLINE-HIDDEN	a shape's Geometry section that has no line or is not shown
+OUTLINE-HIDDEN	a shape's Geometry section that is not filled, not stroked or not shown
+OUTLINE-KIND	a change of a shape's geometry
+OUTLINE-KIND	a change of the outline of this kind of shape element (a rectangle's, an ellipse's, a regular polygon's)
+OUTLINE-KIND	a circle given by its centre resized to another height than width
+OUTLINE-KIND	a custom shape with no draw:enhanced-geometry to write an outline into
+OUTLINE-KIND	a custom shape with no geometry
+OUTLINE-KIND	a flip of a shape whose outline cannot be written as a path
+OUTLINE-KIND	a one-dimensional shape the file holds as a polyline or a path whose geometry is now more than one section of lines and curves with a box of some size (the outline is written from the geometry)
+OUTLINE-KIND	a one-dimensional shape the file holds as a polyline or a path whose outline now needs the other (a curve where the file has a polyline, none where it has a path): a save does not change the element
+OUTLINE-KIND	a polygon or polyline whose outline is not one section
+OUTLINE-KIND	a view box the reader does not read
+OUTLINE-KIND	an outline of a polygon, polyline or path whose element has no readable view box
+OUTLINE-KIND	an outline whose path cannot be written in the shape's view box
+FRAME	a callout's point that is no length
+FRAME	a length too large to write
+FRAME	a new connector whose ends are not numbers
+FRAME	a new dimension line whose ends are not numbers
+FRAME	a new line whose ends are not numbers
+FRAME	a new shape whose frame is not numbers
+FRAME	a new shape whose pin is not where its size and the place of its pin put the frame (its cells disagree, as when `Width` was set and `LocPinX`, which is half of it, was not calculated again): the file would read it with the frame's centre as its pin
+FRAME	a new shape whose text turn is not a number
+FRAME	a position, size or turn cell that is not a number
+MIRROR	a flip of a form control (LibreOffice cannot draw its mirror image: undo the flip, or save as .diacraft)
+MIRROR	a flip or a turn of a 3-D scene whose camera gives no axis to mirror it or turn it across
+MIRROR	a flip, a scale or a shear of a shape's frame
+MIRROR	a flip, a scale or a shear of a shape's frame (the flip is in the shape's transform)
+MIRROR	a new shape that is scaled or sheared
+MIRROR	a turn of a circle or an ellipse given by its centre
+LOOK	a FillBkgndTrans beside a fill that is no hatch over its ground (the reader gives the ground no share of the opacity)
+LOOK	a FillPattern cell of 2 or more (a hatch), of a shape or a style sheet
+LOOK	a cell of a shape or a style sheet that holds a formula
+LOOK	a change of FillBkgndTrans that FillForegndTrans does not share (no attribute is its own)
+LOOK	a colour cell that is not #rrggbb (a palette index is written as its RGB, which needs the palette)
+LOOK	a fill colour that is the marks of a hatch (the ground takes the attribute)
+LOOK	a gradient fill (its mapping is not settled yet)
+LOOK	a length cell that is not a number
+LOOK	a line cap that is not 0, 1 or 2
+LOOK	a line end number that is not 0 to 45
+LOOK	a line end number that is not 0 to 45 (nor 254, the custom end)
+LOOK	a line end on a line whose weight is more than a million points (the width of the marker follows the weight, and would be no length a file can hold)
+LOOK	a line end size that is not 0 to 6 (the file would read it back as size 2)
+LOOK	a line pattern that is not 0 to 23 (a pattern past the table, a custom one and a fraction have no dash: they are carried)
+LOOK	a line pattern that is not a number
+LOOK	a shadow pattern that is not 0 or 1
+LOOK	a shadow type other than 1, or a type beside no visible shadow (the file says it only with a visible shadow)
+LOOK	a style cell with no value
+LOOK	a transparency that is not a number from 0 to 1
+LOOK	a vertical alignment that is not 0, 1 or 2
+GLUE-TURN	a turn of a shape of the file whose connectors are glued to a glue point that LibreOffice places on the box the shape takes up on the page (a glue point the file gives as a draw:glue-point, or a standard one of a polygon, a polyline or a path): it would put the point elsewhere once the shape is turned
+GLUE-LINE	a line glued to a shape (only a connector of an .odg can be: a draw:line has no attribute to say what it is glued to)
+GLUE-END	a connection from a shape the file does not hold
+GLUE-END	a connection of a kind the writer does not know
+GLUE-END	a connection point past the places a glue point can say
+GLUE-END	a connection to a shape the file does not hold
+GLUE-END	a connector end glued to two places (the file says one shape and one point for an end)
+GLUE-END	a connector glued to a connection point past the ones a shape can hold
+GLUE-END	a connector glued to a shape the file does not hold
+GLUE-END	a connector glued to a shape the writer cannot name
+GLUE-END	a connector glued to a shape whose id an earlier shape of the page holds (the file would read it as glued to that shape)
+GLUE-END	a connector glued to a shape whose id is empty (the file would read the glue as no shape's)
+GLUE-END	a formula or another attribute set on the end of a connector whose glue is as it was (the ends of a connector are rebuilt from its glue; a formula of their own is not written yet)
+GLUE-END	an end glued or unglued on a one-dimensional shape the file holds as a polyline or a path (the element has no glue to write)
+GROUP	a change of a group's pin that is neither a move nor a resize (the place of its pin in its box set as a number, or a formula on one of its frame cells): a group's frame is the box of its members, which the file holds in the members' places and has no place for a pin of another place
+GROUP	a change to a group's link to a master, or to its name in one language alone (a group's element says one name, and has no style to carry the rest)
+GROUP	a group with no name that is unique among the page's groups is given data of its own or a link to a master (its entry in DiaCraft's document file is found by its name, and another program can change the order of unnamed groups: name the group, or put the data on a shape beside it)
+GROUP	a new group on a style sheet for a part of its look alone (the file says one parent for the line, the fill and the text of a group)
+GROUP	a new group whose frame is not numbers
+GROUP	a new group whose text is on another style sheet than its line and fill (a group names no paragraph style)
+GROUP	a new group with a member whose frame is not numbers
+GROUP	a new group with no members
+GROUP	a new picture that is a group (a picture is written as a frame and a group as its members: take the members out of the picture)
+GROUP	a new shape that is both a picture and a group
+GROUP	a text on a group whose frame is not numbers (a group's text is written in one more member on the group's frame, which such a group does not have in the file: give the group a size, or put the text on a shape beside it)
+GROUP-MADE	a change of a shape of the file into a group (a data graphic given to it, or Convert to Group, makes it one)
+ORDER	a new shape or a reorder on a page whose draw:z-index values the reader would read in another order than the drawing's (values that repeat)
+ORDER	a reorder on a page whose draw:z-index values repeat
+PAGE	a new page that holds the markup of a file's page element (a page read from a file and put back by an undo after a save took it away is one: a new element is not written with it) or holds a relationship of another format's
+PAGE	a page added to a drawing that has no page element to put it by
+PAGE	pages of one ID (the model's or the file's) in a drawing whose pages were added, taken away or put in another place: the pages cannot be told apart
+PAGE	pages put in another place in a drawing that has no page element to put them by
+PAGE-NAME	two pages under one name, one of them written by this save (`draw:name` is unique among a drawing's pages: rename one of them)
+BACKGROUND	a background page with no width or no height
+BACKGROUND	a comment on a background page that is written anew (an .odg master page holds no comment)
+BACKGROUND	a drawing with no page that is not a background (the file would hold no page: a drawing keeps one)
+BACKGROUND	a new page in a file whose pages all name a master page that holds shapes (a background page): the new page needs a master page with no shapes to take its size from
+BACKGROUND	a page that is not a background put after a background page, or background pages in another order than the file has them (a file reads its pages first and its background pages after them)
+BACKGROUND	a page whose BackPage names no background page (an .odg page says its background only by the master page it names)
+STYLE	a change of a shape's style links that leaves them naming different style sheets (the file says a parent, which is one style sheet)
+STYLE	a change of a style sheet the file holds, or a style sheet taken from it
+STYLE	a change of the document's own fields, styles or masters
+STYLE	a new shape on a style sheet whose name the file cannot say
+STYLE	a new shape whose links name different style sheets (the file says one parent for its line and fill, and for its text only a paragraph style's)
+STYLE	a new style sheet that is not an empty common style the file's own markup can say (its ID must be the next one, its three links one style the file holds, and its name one that no other style has)
+STYLE	a shape's links naming a style sheet whose name the file cannot say
+STYLE	a style sheet taken out that styles.xml does not hold as a common style
+STYLE	a style sheet the file holds taken back by an undo, which this save cannot take out of the file (only an empty common style added last can be)
+STYLE	a style sheet with more than 4,096 list styles with no name, label widths below 0 or properties of an earlier ODF version (ODF 1.4 takes none of them, and DiaCraft carries each)
+STYLE	more style sheets than a drawing holds (65,536, the most the reader reads)
+STYLE	two style sheets with the same ID (a style sheet is named by its ID, and a link to it would name neither)
+PICTURE	a new SVG, WebP or TIFF picture with no PNG replacement (DiaCraft draws one before it saves)
+PICTURE	a new picture that deflates past the compression ratio the package layer reads (the entry is deflated, and a package with it would not open)
+PICTURE	a new picture whose frame is not numbers
+PICTURE-WORDS	a picture taken off its shape, or another put in its place, whose image holds words another program wrote (DiaCraft does not show them, and they would be lost)
+PICTURE-BROKEN	a new picture in a file that holds a broken picture link (an image, fill or background whose href names no file of the package, in content.xml or styles.xml): LibreOffice would not open the result; remove or repair the broken frame first, save, and then add the picture
+KEPT	DiaCraft's extension holds a comment that XML does not allow
+KEPT	DiaCraft's extension holds a processing instruction that XML does not allow
+KEPT	DiaCraft's extension holds an attribute whose name is no XML name
+KEPT	DiaCraft's extension holds an element whose name is no XML name
+KEPT	DiaCraft's extension nested deeper than a document can hold
+KEPT	a change of an attribute or an element the model keeps without a cell
+KEPT	a document file of more than 64 MiB
+KEPT	a document file of more than 64 MiB (it is not written again)
+KEPT	a document file with a name or a value too long for an attribute of the file
+KEPT	a fill picture that XML cannot hold
+KEPT	a meta.xml or settings.xml larger than the reader reads as fields (the cap of a small part): it would not read back as it is written
+KEPT	a name or a value that XML cannot hold (a control character, a name that is not an XML name, an attribute written twice) in the data the document keeps for a part of the package
+KEPT	a new shape that keeps more than 1 MiB of the markup of the file it was read from (its attributes and the elements kept whole)
+KEPT	a package part named as an entry the writer makes itself (mimetype, content.xml, styles.xml, the manifest or DiaCraft's document file), or two parts of one name
+KEPT	a shape's data past what one attribute of the file holds
+KEPT	an embedded object or a table that is new to the file and holds markup the file has no place for (save the drawing as a .diacraft drawing, which holds it whole)
+KEPT	an embedded object or a table that is not in the file and that lacks one of its own files in the drawing (delete it, or save the drawing as a .diacraft drawing)
+KEPT	it is larger than the 256 MiB an entry of a file may be; leave it out, or save the drawing as a .diacraft file to keep it
+KEPT	its name is not one a package of its format can hold (it reaches outside the package, is empty, or is one the package makes itself)
+KEPT	opaque metadata cannot be replaced
+KEPT	the parts of the drawing that an .odg carries are more than the 512 MiB DiaCraft's entries of one file may hold; leave out the macro project or the objects, or save the drawing as a .diacraft file to keep them
+FLAT	a change of a page's own fields, size or layers in a flat drawing
+FLAT	a change of a background page, or of a page that names one, that changes the master pages of a flat drawing (a package is saved with such a change)
+FLAT	a change of the document's own fields (a style sheet)
+FLAT	a change of the document's own fields (a theme)
+FLAT	a change of the document's own fields (its masters)
+FLAT	a change of the document's own fields (the Snap & Glue settings)
+FLAT	a change of the document's own fields (the color table)
+FLAT	a change of the document's own fields (the drawing's own cells)
+FLAT	a change of the title or the properties of a flat drawing whose office:meta has an attribute (a declaration of a namespace is one): DiaCraft reads no field of such an element, and would lose them
+FLAT	a deleted-member marker of a page, which a flat drawing has no place for (save it as a package, .odg)
+FLAT	a formula, a connection, a data link or an issue names a group of a flat drawing whose number the save would move (a flat document has no document file to keep a group's ID in; a package keeps it)
+FLAT	a package folder a flat document has no place for (an object, or code)
+FLAT	a package part a flat document has no place for (code, an object, or a file nothing names)
+FLAT	a package part a flat document has no place for is named by an href (an embedded object, a font or another file)
+FLAT	a package part whose root element has an attribute that is neither a namespace declaration nor office:version (a flat document's one root has no place for it)
+FLAT	a package part whose root has a child a flat document has no place for (a foreign element, or an office element that belongs to another part)
+FLAT	a package part whose root has two children of one name (a flat document holds one of each, and the second would be dropped)
+FLAT	a package part written in UTF-16 saved as a flat document
+FLAT	a package whose content part has no office:body
+FLAT	a package whose parts bind no prefix to the office namespace
+FLAT	a package whose root binds no prefix to the office namespace to write an inline picture under
+FLAT	a package with an embedded object (a folder an href names): a flat document holds it as an inline document, which no rule here writes
+FLAT	a package with no content.xml
+FLAT	a page added to the drawing, taken from it, put in another place or renamed in a flat drawing (a package is saved with such a change)
+FLAT	a part whose automatic styles or font declarations element has attributes of its own, joined with another's
+FLAT	an image that holds inline data beside an href that names a picture of the package (a package reader follows the href and a flat reader takes the data, so the picture could change)
+FLAT	an image whose element binds no prefix to the drawing namespace to write draw:mime-type under
+FLAT	the package's two parts hold automatic styles of one name (a flat document has one container for them: no rule says how to rename)
+FLAT	two parts of the package bind one prefix to two namespaces (a flat document's root binds each prefix once)
+FILE-FORM	DiaCraft's document element of a flat drawing gives DiaCraft's prefix to another namespace
+FILE-FORM	DiaCraft's extension in a prefix that the document's root binds to another namespace
+FILE-FORM	a change of a page's own fields, size or layers
+FILE-FORM	a change of a shape's style or of another cell
+FILE-FORM	a change of a shape's text
+FILE-FORM	a change of the document's own fields (its version)
+FILE-FORM	a change of the document's own fields (the elements of its root)
+FILE-FORM	a change the writer does not write
+FILE-FORM	a change to a flat document that cannot be scanned (it is written in UTF-16, or its XML is not well-formed)
+FILE-FORM	a change to a part written in UTF-16
+FILE-FORM	a fill picture whose definition holds other elements
+FILE-FORM	a first page whose width and height are not both lengths above 0 (the package a drawing is written onto is made for that page's size)
+FILE-FORM	a flat document with no office:styles and no place to put one
+FILE-FORM	a flat document with no office:styles whose next child declares a namespace of its own
+FILE-FORM	a flat drawing saved as a package (the pictures would move to Pictures/ and the automatic styles split by the part that uses them: no rule says which)
+FILE-FORM	a formula of a new shape that names a shape of the file that the save is not to give an ID (a shape that is taken away in the same save has none the formula can rely on)
+FILE-FORM	a line end in a package with no styles.xml to put its marker in
+FILE-FORM	a list whose elements are written under more than one prefix (the writer does not cut it)
+FILE-FORM	a master page that names no page layout
+FILE-FORM	a master page whose page layout the file lacks
+FILE-FORM	a new layer in a package with no styles.xml to declare it in
+FILE-FORM	a new layer in a styles.xml with no office:master-styles to declare it in
+FILE-FORM	a new picture in a package whose content.xml or styles.xml is in an encoding the save cannot look through for the names the part already uses (a new picture would take one of them)
+FILE-FORM	a page added to a part with no office:drawing
+FILE-FORM	a page cell with no value
+FILE-FORM	a page layout with no properties element
+FILE-FORM	a page orientation that is not 1 or 2
+FILE-FORM	a page that names no master page
+FILE-FORM	a page whose master page is in a part the package lacks
+FILE-FORM	a page whose master page the file lacks
+FILE-FORM	a page with no height
+FILE-FORM	a page with no width or no height
+FILE-FORM	a paragraph whose white space or counted spaces the writer does not read as the reader read them (its text is not rewritten)
+FILE-FORM	a paragraph with a zero-width element whose white space the writer does not read as the reader read it (its elements are not put elsewhere)
+FILE-FORM	a part with no automatic styles
+FILE-FORM	a part with no office:automatic-styles to put a font declaration before
+FILE-FORM	a part with no office:automatic-styles to put a new style in
+FILE-FORM	a part with no office:automatic-styles whose office:body (or office:master-styles) declares a namespace of its own
+FILE-FORM	a part with no page layout to put a new one by
+FILE-FORM	a part's root that binds a prefix the writer's own names need (office, style, text, draw, fo or svg) to another namespace
+FILE-FORM	a shape moved into or out of a group that declares XML namespaces of its own that the shape's element uses
+FILE-FORM	a shape read from an element the writer does not write back
+FILE-FORM	a style cell the writer does not write to an automatic style
+FILE-FORM	a style sheet added or taken out in a package with no styles.xml to do it in
+FILE-FORM	a styles part with no office:styles to put a fill picture in
+FILE-FORM	a styles part with no office:styles to put a line end's marker in
+FILE-FORM	a styles part with no office:styles to put a new style sheet in
+FILE-FORM	a styles.xml whose office:master-styles is empty
+FILE-FORM	a styles.xml with no office:master-styles to put a master page in
+FILE-FORM	a zero-width element put in a paragraph where the namespace prefixes its bytes use are not the ones in force (it is not copied there)
+FILE-FORM	an automatic style that keeps more than 1 MiB of the markup of the file it was read from beside what its cells say (its attributes and the elements kept whole)
+FILE-FORM	markup kept from the document's containers (office:scripts and the like) larger than the reader reads of a part
+FILE-FORM	master pages whose names the copy of a master page would repeat
+KIND	a drawing that has no file yet written as a flat document (it is written as a package, .odg or .otg)
+KIND	the document's root binds no prefix to the office namespace to write office:mimetype under
+KIND	the document's root cannot be read within its first 64 KiB, so the kind cannot be stated
+KIND	the manifest has no root entry (a row for the package itself, with the full path /) to state the media type in
+KIND	the manifest's root entry has no media type to change
+ROOM	a document file nested deeper than the reader parses it
+ROOM	a document file that the reader would refuse
+ROOM	a document file with more elements than the reader holds
+ROOM	bytes of memory a save holds (the drawing and what the save reads of the file beside it)
+ROOM	bytes of memory a save holds (the trees of DiaCraft's document file, counted from the models before they are made)
+ROOM	bytes of pictures compared with an equal one (the copy each of them saves)
+ROOM	bytes of pictures looked at to tell the same picture twice
+ROOM	items to read DiaCraft's document file with (the reader's items for a drawing, less what the rest of the file takes)
+ROOM	memory for the layers a save adds to the layer set
+ROOM	memory for the lists of a text
+ROOM	memory for the paragraphs of a retext
+ROOM	memory for the paths a save shifted
+ROOM	memory for the zero-width elements of a retext
+ROOM	more steps than a save may take, in the entries for the groups of the drawing
+ROOM	more themes than DiaCraft's document file holds (256, the most the VSDX reader keeps)
+ROOM	the save is past a limit
+OWN	a dash whose definition could not be made
+OWN	a fill image of DiaCraft's own whose picture the save was not given
+OWN	a fragment that holds bytes
+OWN	a gradient or a hatch whose definition could not be made
+OWN	a line end whose marker could not be drawn
+OWN	a model that breaks the model's own rules
+OWN	a name that is empty or too long
+OWN	a new picture with no picture
+OWN	a new shape after a shape the same save deletes
+OWN	a page the file does not hold
+OWN	a paragraph the scan found that is not in the part
+OWN	a row of a section
+OWN	a section that is not in the file
+OWN	a section that is not in the model
+OWN	a shape whose paragraphs the file holds in another number than the model's
+OWN	a sheet holds no picture
+OWN	a tag of a paragraph that is not text
+OWN	an element of a list that is not in the part
+OWN	something said to be gone
+OWN	the index goes with other bytes than these: it holds the pages of the file that was read, or that the last save made
+OWN	the index is not the file's: it holds other shape elements than the file does
+OWN	the kind of the shape
+OWN	the line break that ends the text
+OWN	the links to a master
+OWN	the picture passed as the thumbnail is not a PNG

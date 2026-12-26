@@ -1,18 +1,20 @@
-//! **The PNG that stands for an SVG or a WebP picture, made in this one place** (`docs/commands/clipboard.md`
+//! **The PNG that stands for an SVG, a WebP or a TIFF picture, made in this one place** (`docs/commands/clipboard.md`
 //!). `odg` and `vsdx` draw nothing, so the engine draws the PNG and hands it to
 //! both writers in the drawing's stand-ins (`diacraft_doc::standin::StandIns`); the renderer shows the same PNG.
 //!
-//! A WebP is decoded and encoded as a PNG of its own size, and an SVG is read by DiaCraft's SVG reader (`diacraft_svg::read`, with its budgets) and
-//! drawn by the renderer. What cannot be drawn is the renderer's placeholder, and a save says which shapes got one; nothing is refused for it. A PNG
+//! A WebP or a TIFF is decoded and encoded as a PNG of its own size, a TIFF by the renderer's reader and for an `.odg` file alone, and an SVG is read by DiaCraft's SVG reader (`diacraft_svg::read`, with its budgets) and
+//! drawn by the renderer. A StarView metafile, which the page draws from its own bytes, has for a VSDX file an EMF in its place ([`starview`]). What cannot be drawn is the renderer's placeholder, and a save says which shapes got one; nothing is refused for it. A PNG
 //! a file held is kept (`StandIns::from_file`). An open draws within [`OPEN`], and a save draws within [`SAVE`] the PNG of every picture for its
 //! file.
 
 mod failure;
+mod starview;
 
 pub(crate) use failure::{Failure, odg_words, vsdx_words};
+pub(crate) use starview::png as starview_png;
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
@@ -28,6 +30,7 @@ use kurbo::Affine;
 use web_time::Instant;
 
 use crate::draw::Reader;
+use crate::draw::pictures::tiff_size;
 
 /// The bounds of an open or a paste: 128 pictures, 16 million pixels (some 64 MiB of RGBA at the most), 8 MiB of originals, a second for each and
 /// two seconds for all of them.
@@ -87,7 +90,7 @@ pub(crate) struct Budget {
 }
 
 impl Budget {
-    fn new(bounds: Bounds) -> Budget {
+    pub(crate) fn new(bounds: Bounds) -> Budget {
         Budget::timed(bounds, Instant::now)
     }
 
@@ -101,13 +104,15 @@ impl Budget {
         (self.now)().saturating_duration_since(self.since)
     }
 
-    /// Whether `w` is within what is left, and takes it when it is. An SVG costs the pixels of its frame; a WebP is decoded at its own size,
-    /// which its header says, and costs those.
+    /// Whether `w` is within what is left, and takes it when it is. An SVG costs the pixels of its frame; a WebP or a TIFF is decoded at its
+    /// own size, which its header says, and costs those.
     fn admit(&mut self, w: &Wanted) -> bool {
-        // A WebP whose header does not read gets a placeholder at the frame's size, and costs that.
+        // A picture whose header does not read gets a placeholder at the frame's size, and costs that.
         let (width, height) = match w.kind {
             Original::Svg => w.size,
             Original::Webp => webp_size(&w.media.bytes).unwrap_or(w.size),
+            Original::Tiff => tiff_size(&w.media.bytes).unwrap_or(w.size),
+            Original::Undrawn => w.size,
         };
         let drawn = self.drawn.saturating_add(1);
         let pixels = self.pixels.saturating_add(u64::from(width).saturating_mul(u64::from(height)));
@@ -120,10 +125,21 @@ impl Budget {
         true
     }
 
+    /// What a picture may take of time: what is left of the time of the call, and no more than its own.
+    fn frame(&self) -> Duration {
+        self.bounds.total.saturating_sub(self.spent()).min(self.bounds.frame)
+    }
+
     /// The stand-in of `w`, and whether it is the picture (and not the placeholder).
     fn draw(&self, w: &Wanted) -> (Arc<Media>, bool) {
-        // Each picture has what is left of the time of the call, and no more than its own.
-        let left = self.bounds.total.saturating_sub(self.spent()).min(self.bounds.frame);
+        let left = self.frame();
+        // A StarView metafile is shown by an EMF made from it.
+        if w.kind == Original::Undrawn && diacraft_metafile::reads_svm(&w.media.bytes) {
+            return match starview::emf(&w.media, w.size, left) {
+                Ok(emf) => (stand_in_media("image/x-emf", emf), true),
+                Err(_) => (png_media(placeholder(w.size)), false),
+            };
+        }
         match draw(&w.media.bytes, w.kind, w.size, left) {
             Ok(png) => (png_media(png), true),
             Err(_) => (png_media(placeholder(w.size)), false),
@@ -141,7 +157,7 @@ impl Budget {
 pub(crate) fn fill(doc: &mut Document, bounds: Bounds) -> Budget {
     let wanted = {
         let owners = owners_of(doc);
-        wanted(doc, &owners, |stand_ins, media| stand_ins.png(media).is_none())
+        without_stand_in(doc, &owners)
     };
     fill_wanted(doc, wanted, bounds)
 }
@@ -152,14 +168,41 @@ pub fn draw_stand_ins(doc: &mut Document) {
     fill(doc, SAVE);
 }
 
-/// [`fill`] of the pictures of one page: what a paste puts on it.
+/// [`fill`] of the pictures that one page shows, those of its shapes and of the masters they are instances of: what a paste puts on it and brings with it.
 pub(crate) fn fill_page(doc: &mut Document, page: u32, bounds: Bounds) -> Budget {
     let wanted = {
         let owner = Owner::Page(page);
         let Some(list) = doc.shapes_of(owner) else { return Budget::new(bounds) };
-        wanted(doc, &[(owner, list)], |stand_ins, media| stand_ins.png(media).is_none())
+        let named = masters_of(list);
+        let masters = doc.masters.iter().filter(|m| named.contains(&m.id)).map(|m| (Owner::Master(m.id), &m.shapes));
+        without_stand_in(doc, &std::iter::once((owner, list)).chain(masters).collect::<Vec<_>>())
     };
     fill_wanted(doc, wanted, bounds)
+}
+
+/// The masters that the shapes of `list`, and the shapes inside them, are instances of.
+fn masters_of(list: &ShapeList) -> HashSet<u32> {
+    let mut named = HashSet::new();
+    let mut stack = vec![list];
+    while let Some(list) = stack.pop() {
+        for shape in list.iter() {
+            named.extend(shape.master);
+            if !shape.children.is_empty() {
+                stack.push(&shape.children);
+            }
+        }
+    }
+    named
+}
+
+/// [`fill`] of the pictures of master `master`, within what is left of `budget`: one budget serves all the masters of a copy.
+pub(crate) fn fill_master(doc: &mut Document, master: u32, budget: &mut Budget) {
+    let wanted = {
+        let owner = Owner::Master(master);
+        let Some(list) = doc.shapes_of(owner) else { return };
+        without_stand_in(doc, &[(owner, list)])
+    };
+    draw_each(doc, wanted, budget);
 }
 
 /// [`fill`] of the one picture `media`, which a shape of `page` shows: whether its stand-in is the picture (`true`, and for one the drawing held already) or the placeholder (`false`), and
@@ -171,7 +214,7 @@ pub(crate) fn fill_one(doc: &mut Document, page: u32, media: &Arc<Media>, bounds
     let w = {
         let owner = Owner::Page(page);
         let list = doc.shapes_of(owner)?;
-        wanted(doc, &[(owner, list)], |_, of| Arc::ptr_eq(of, media)).pop()?
+        wanted(doc, &[(owner, list)], |_, of, kind| Arc::ptr_eq(of, media) && is_shown_by_a_png(kind)).pop()?
     };
     let mut budget = Budget::new(bounds);
     if !budget.admit(&w) {
@@ -184,6 +227,22 @@ pub(crate) fn fill_one(doc: &mut Document, page: u32, media: &Arc<Media>, bounds
 
 fn fill_wanted(doc: &mut Document, wanted: Vec<Wanted>, bounds: Bounds) -> Budget {
     let mut budget = Budget::new(bounds);
+    draw_each(doc, wanted, &mut budget);
+    budget
+}
+
+/// Whether the page shows a picture of this kind by a PNG: an SVG or a WebP. (One that nothing draws is the renderer's own placeholder there.)
+fn is_shown_by_a_png(kind: Original) -> bool {
+    matches!(kind, Original::Svg | Original::Webp)
+}
+
+/// The pictures of `owners` that are shown by a stand-in and have none: the SVG and WebP ones.
+fn without_stand_in(doc: &Document, owners: &[(Owner, &ShapeList)]) -> Vec<Wanted> {
+    wanted(doc, owners, |stand_ins, media, kind| is_shown_by_a_png(kind) && stand_ins.png(media).is_none())
+}
+
+/// Draws the stand-ins `wanted`, those that `budget` admits.
+fn draw_each(doc: &mut Document, wanted: Vec<Wanted>, budget: &mut Budget) {
     for w in wanted {
         if !budget.admit(&w) {
             continue;
@@ -191,15 +250,30 @@ fn fill_wanted(doc: &mut Document, wanted: Vec<Wanted>, bounds: Bounds) -> Budge
         let (png, _) = budget.draw(&w);
         doc.stand_ins.insert(w.media, png, false);
     }
-    budget
 }
 
-/// `doc` with a stand-in for each SVG and WebP picture, as the writers of `.odg` and VSDX files take it, and the pictures that could not be drawn.
-/// A stand-in a file held is kept; every other is drawn at the size its frame has now. `None` when `doc` holds no such picture.
+/// `doc` with a stand-in for each SVG, WebP and TIFF picture, as the writer of an `.odg` file takes it, and the pictures that could not be
+/// drawn. A stand-in a file held is kept; every other is drawn at the size its frame has now. `None` when `doc` holds no such picture.
 pub(crate) fn for_writer(doc: &Document) -> Option<(Document, Vec<Failure>)> {
+    stood_in(doc, |kind| kind != Original::Undrawn)
+}
+
+/// [`for_writer`] for a VSDX file, of a drawing held either way: the drawing the writer takes (the one given when it holds no picture that
+/// such a file shows by a stand-in: SVG and WebP, one of an `.odg` in a format that nothing here draws, whose stand-in is the placeholder, and no TIFF) and the pictures that could not be drawn.
+/// Those in a format that nothing draws are not among them: a save counts them by their number (`across::shown_alone`).
+pub(crate) fn for_writer_of(doc: Cow<'_, Document>) -> (Cow<'_, Document>, Vec<Failure>) {
+    match stood_in(&doc, |kind| !kind.drawn_from_its_bytes()) {
+        Some((drawn, failed)) => (Cow::Owned(drawn), failed),
+        None => (doc, Vec::new()),
+    }
+}
+
+/// `doc` with a stand-in for each picture of a kind that `takes` says, within the bounds of a save, and the pictures that could not be drawn.
+/// `None` when it holds none that needs one.
+fn stood_in(doc: &Document, takes: fn(Original) -> bool) -> Option<(Document, Vec<Failure>)> {
     let wanted = {
         let owners = owners_of(doc);
-        wanted(doc, &owners, |stand_ins, media| !stand_ins.from_file(media))
+        wanted(doc, &owners, |stand_ins, media, kind| takes(kind) && !stand_ins.from_file(media))
     };
     if wanted.is_empty() {
         return None;
@@ -209,21 +283,35 @@ pub(crate) fn for_writer(doc: &Document) -> Option<(Document, Vec<Failure>)> {
     let mut failed = Vec::new();
     for w in wanted {
         let (png, drawn) = if budget.admit(&w) { budget.draw(&w) } else { (budget.skipped(), false) };
-        if !drawn {
-            failed.push(Failure { shape: w.first, more: w.more, kind: w.kind });
+        if !drawn && (w.kind != Original::Undrawn || diacraft_metafile::reads_svm(&w.media.bytes)) {
+            failed.push(Failure { shape: w.first, more: w.more, kind: w.kind, stays_in_file: false, media: Arc::clone(&w.media) });
         }
         out.stand_ins.insert(w.media, png, false);
     }
     Some((out, failed))
 }
 
-/// [`for_writer`] of a drawing held either way: the drawing the writer takes (the one given when it holds no such picture) and the pictures
-/// that could not be drawn.
-pub(crate) fn for_writer_of(doc: Cow<'_, Document>) -> (Cow<'_, Document>, Vec<Failure>) {
-    match for_writer(&doc) {
-        Some((drawn, failed)) => (Cow::Owned(drawn), failed),
-        None => (doc, Vec::new()),
+/// Whether the file that reads back as `written` keeps `failure`'s picture in a part of its own as it was, rather than in DiaCraft's own data: a
+/// shape of the file shows the same bytes and no stand-in of DiaCraft's says what a PNG stands for.
+pub(crate) fn stays_in_file(written: &Document, failure: &Failure) -> bool {
+    for (_, list) in owners_of(written) {
+        let mut stack: Vec<&ShapeList> = vec![list];
+        while let Some(list) = stack.pop() {
+            for shape in list.iter() {
+                if let Some((media, kind)) = picture(shape)
+                    && kind == failure.kind
+                    && media.bytes == failure.media.bytes
+                    && !written.stand_ins.from_file(media)
+                {
+                    return true;
+                }
+                if !shape.children.is_empty() {
+                    stack.push(&shape.children);
+                }
+            }
+        }
     }
+    false
 }
 
 /// The pages and masters of `doc`.
@@ -231,7 +319,7 @@ fn owners_of(doc: &Document) -> Vec<(Owner, &ShapeList)> {
     doc.pages.iter().map(|p| (Owner::Page(p.id), &p.shapes)).chain(doc.masters.iter().map(|m| (Owner::Master(m.id), &m.shapes))).collect()
 }
 
-/// Whether any shape of `owners` shows an SVG or a WebP picture.
+/// Whether any shape of `owners` shows a picture that a PNG stands for in some file ([`picture`]).
 fn holds_any(owners: &[(Owner, &ShapeList)]) -> bool {
     let mut stack: Vec<&ShapeList> = owners.iter().map(|(_, list)| *list).collect();
     while let Some(list) = stack.pop() {
@@ -247,14 +335,16 @@ fn holds_any(owners: &[(Owner, &ShapeList)]) -> bool {
     false
 }
 
-/// The SVG or WebP picture a shape shows itself.
+/// The SVG, WebP or TIFF picture a shape shows itself, or a StarView metafile, or one of an `.odg` in a format that nothing here draws. (What a VSDX file holds of another format is that file's own, and stays as it is;
+/// no VSDX file holds a StarView metafile of its own.)
 fn picture(shape: &Shape) -> Option<(&Arc<Media>, Original)> {
     let media = shape.foreign.as_ref()?.picture.as_ref()?;
-    Original::of_media(media).map(|kind| (media, kind))
+    let undrawn = || if crate::theme::from_odg(shape) || diacraft_metafile::reads_svm(&media.bytes) { Original::for_vsdx(media) } else { None };
+    Original::of_media(media).or_else(undrawn).map(|kind| (media, kind))
 }
 
 /// The pictures of `owners` that `needs` a stand-in, each once, with the largest frame that shows it.
-fn wanted(doc: &Document, owners: &[(Owner, &ShapeList)], needs: impl Fn(&StandIns, &Arc<Media>) -> bool) -> Vec<Wanted> {
+fn wanted(doc: &Document, owners: &[(Owner, &ShapeList)], needs: impl Fn(&StandIns, &Arc<Media>, Original) -> bool) -> Vec<Wanted> {
     // The walk that reads cells is made only for a drawing that holds such a picture.
     if !holds_any(owners) {
         return Vec::new();
@@ -268,16 +358,14 @@ fn wanted(doc: &Document, owners: &[(Owner, &ShapeList)], needs: impl Fn(&StandI
             Owner::Page(id) => SheetRef::Page(id),
             Owner::Master(id) => SheetRef::Master(id),
         };
-        let (paper, drawing) = (reader.number(&sheet, "PageScale"), reader.number(&sheet, "DrawingScale"));
-        let scale = drawing / paper;
-        let scale = if paper > 0.0 && drawing > 0.0 && scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
+        let scale = reader.sheet_units_per_inch(&sheet);
         let mut stack: Vec<(&ShapeList, Vec<u32>)> = vec![(list, Vec::new())];
         while let Some((list, prefix)) = stack.pop() {
             for (at, shape) in list.iter().enumerate() {
                 let mut path = prefix.clone();
                 path.push(u32::try_from(at).unwrap_or(u32::MAX));
                 if let Some((media, kind)) = picture(shape)
-                    && needs(&doc.stand_ins, media)
+                    && needs(&doc.stand_ins, media, kind)
                 {
                     let of = SheetRef::Shape(ShapeRef { owner, path: path.clone() });
                     let size = stand_in_pixels(reader.number(&of, "Width") / scale, reader.number(&of, "Height") / scale);
@@ -306,7 +394,11 @@ fn wanted(doc: &Document, owners: &[(Owner, &ShapeList)], needs: impl Fn(&StandI
 }
 
 fn png_media(png: Vec<u8>) -> Arc<Media> {
-    Arc::new(Media { part: Arc::from(""), content_type: Arc::from("image/png"), bytes: Arc::from(png) })
+    stand_in_media("image/png", png)
+}
+
+fn stand_in_media(content_type: &str, bytes: Vec<u8>) -> Arc<Media> {
+    Arc::new(Media { part: Arc::from(""), content_type: Arc::from(content_type), bytes: Arc::from(bytes) })
 }
 
 /// The size a WebP says it has, read from its header.
@@ -314,11 +406,13 @@ pub(crate) fn webp_size(bytes: &[u8]) -> Option<(u32, u32)> {
     catch_unwind(AssertUnwindSafe(|| image_webp::WebPDecoder::new(Cursor::new(bytes)).ok().map(|d| d.dimensions()))).ok().flatten()
 }
 
-/// The PNG of `bytes`: an SVG drawn at `size`, a WebP at its own size. A bug in drawing is an error as a refusal is.
+/// The PNG of `bytes`: an SVG drawn at `size`, a WebP or a TIFF at its own size. A bug in drawing is an error as a refusal is.
 fn draw(bytes: &[u8], kind: Original, size: (u32, u32), frame: Duration) -> Result<Vec<u8>, String> {
     catch_unwind(AssertUnwindSafe(|| match kind {
         Original::Svg => svg(bytes, size, frame),
         Original::Webp => webp(bytes),
+        Original::Tiff => tiff(bytes),
+        Original::Undrawn => Err("a picture in a format that nothing here draws".to_owned()),
     }))
     .unwrap_or_else(|_| Err("a bug in drawing".to_owned()))
 }
@@ -376,6 +470,12 @@ fn webp(bytes: &[u8]) -> Result<Vec<u8>, String> {
         out
     };
     encode(width, height, &rgba)
+}
+
+/// The first page of the TIFF in `bytes` as a PNG of its own size, read as the page draws it.
+fn tiff(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    let page = diacraft_render::tiff_pixels(bytes, None).ok_or_else(|| "a TIFF that DiaCraft does not draw".to_owned())?;
+    encode(page.width, page.height, &page.rgba)
 }
 
 fn encode(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, String> {

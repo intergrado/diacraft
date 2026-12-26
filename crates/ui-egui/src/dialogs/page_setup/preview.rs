@@ -11,6 +11,7 @@
 use diacraft_engine::draw::paper::{DEFAULT_PAPER, Orientation, paper, scale_preset, size_preset};
 use diacraft_engine::draw::{MIN_PAGE_INCHES, length_unit};
 use diacraft_engine::lengths::page_unit;
+use diacraft_i18n::{filled, tl, tn};
 use diacraft_render::print::{Cut, MAX_SHEETS_PER_PAGE, MIN_PRINTABLE_INCHES, PrintSetup};
 use diacraft_units::{Measure, Unit};
 use egui::text::LayoutJob;
@@ -209,17 +210,18 @@ pub(super) fn plan(page: (f64, f64), sheet: (f64, f64), print: &PrintSetup) -> O
 pub(super) fn zoom_words(print: Option<&PrintSetup>) -> String {
     match print {
         Some(p) if p.fit => {
-            format!("Fit to {} {} across by {} down", p.pages_x, if p.pages_x == 1 { "sheet" } else { "sheets" }, p.pages_y)
+            let form = tn!(u64::from(p.pages_x), "Fit to {n} sheet across by {down} down", "Fit to {n} sheets across by {down} down");
+            filled(&form, &[("down", &p.pages_y.to_string())])
         }
-        Some(p) if (p.scale_x - 1.0).abs() > 1.0e-9 => format!("{}% of normal size", number_text(p.scale_x * 100.0)),
-        _ => "None".to_owned(),
+        Some(p) if (p.scale_x - 1.0).abs() > 1.0e-9 => filled(tl!("{percent}% of normal size"), &[("percent", &number_text(p.scale_x * 100.0))]),
+        _ => tl!("None").to_owned(),
     }
 }
 
 fn way_words(way: Orientation) -> &'static str {
     match way {
-        Orientation::Portrait => "Portrait",
-        Orientation::Landscape => "Landscape",
+        Orientation::Portrait => tl!("Portrait"),
+        Orientation::Landscape => tl!("Landscape"),
     }
 }
 
@@ -235,11 +237,11 @@ pub(super) fn lines(dialog: &Dialog, outcome: &Outcome) -> [(&'static str, &'sta
     [
         (
             "pagesetup.preview.paper",
-            "Printer paper",
+            tl!("Printer paper"),
             format!("{}: {}, {}", outcome.paper_name, size_words(outcome.sheet, unit), way_words(outcome.paper_way)),
         ),
-        ("pagesetup.preview.page", "Drawing page", format!("{}, {}", size_words(outcome.page, unit), way_words(page_way))),
-        ("pagesetup.preview.zoom", "Print zoom", zoom_words(dialog.print.as_ref())),
+        ("pagesetup.preview.page", tl!("Drawing page"), format!("{}, {}", size_words(outcome.page, unit), way_words(page_way))),
+        ("pagesetup.preview.zoom", tl!("Print zoom"), zoom_words(dialog.print.as_ref())),
     ]
 }
 
@@ -302,12 +304,15 @@ pub(super) fn beside(
 fn show(ui: &mut Ui, t: &Tokens, dialog: &Dialog, seen: &mut Vec<(String, Rect, bool)>) {
     let outcome = Outcome::of(dialog);
     let plan = dialog.print.as_ref().and_then(|p| plan(outcome.page, outcome.sheet, p));
-    heading(ui, t, "Preview");
+    heading(ui, t, tl!("Preview"));
     let width = ui.available_width().clamp(120.0, COLUMN_W);
     let (rect, response) = ui.allocate_exact_size(vec2(width, THUMB_H), egui::Sense::hover());
-    let sheets = plan.map_or_else(|| "a page printing cannot lay out".to_owned(), |p| format!("{} by {} sheets", p.across, p.down));
-    response
-        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, format!("Preview of the drawing page on the printer paper: {sheets}")));
+    let sheets = plan.map_or_else(
+        || tl!("a page printing cannot lay out").to_owned(),
+        |p| filled(tl!("{across} by {down} sheets"), &[("across", &p.across.to_string()), ("down", &p.down.to_string())]),
+    );
+    let said = filled(tl!("Preview of the drawing page on the printer paper: {sheets}"), &[("sheets", &sheets)]);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, said.as_str()));
     paint(&ui.painter_at(rect), rect, t, &outcome, plan.as_ref(), dialog.print.as_ref());
     seen.push(("pagesetup.preview".to_owned(), rect, true));
     ui.add_space(4.0);

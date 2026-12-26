@@ -18,6 +18,7 @@ use crate::draw::shapes::edit::{doc, drop_shape, id_of, num, paste_step};
 use crate::draw::shapes::edit_foreign::Dir;
 use crate::io::across::across::png;
 use crate::{Snapshot, blank_session, run, snapshot};
+use diacraft_engine::draw::worked::Worked;
 
 const TOL: f64 = 1.0e-6;
 
@@ -26,6 +27,10 @@ const MASTER_GUID: &str = "{11111111-2222-3333-4444-555555555555}";
 /// The definition's `UniqueID` as the master holds it, and the `USE` that names it with its letters in the other case.
 const DEFINITION_GUID: &str = "{ABCDEF01-2345-6789-ABCD-EF0123456789}";
 const DEFINITION_USE: &str = "USE({abcdef01-2345-6789-abcd-ef0123456789})";
+
+/// The `UniqueID`s of two masters of one name: the copy's and the destination's.
+const THEIR_GUID: &str = "{0A0A0A0A-1111-2222-3333-444444444444}";
+const OWN_GUID: &str = "{0B0B0B0B-5555-6666-7777-888888888888}";
 
 /// The fixture of the clipboard spec: rectangle A (2 by 1, red, `Alpha`), rectangle B (2 by 1, blue, dashed 2 pt, `Ünïcødé ✓`), a connector from A to B glued
 /// at both ends with an arrow at B, and a group of two circles of half an inch.
@@ -73,7 +78,7 @@ fn ids_of(result: &Json) -> Vec<u32> {
 /// The text a shape of page 1 shows: its own, or its master's.
 fn label(d: &Document, id: u32) -> String {
     let at = d.find_shape(Owner::Page(1), id).unwrap_or_else(|| panic!("no shape {id}"));
-    shown_parts_with(&Resolver::new(d), &at)
+    shown_parts_with(&Worked::new(d), &at)
         .iter()
         .filter_map(|p| match p {
             TextPart::Chars(text) | TextPart::Fld { text, .. } => Some(text.to_string()),
@@ -631,7 +636,7 @@ fn what_cannot_be_read_changes_neither_the_drawing_nor_the_clipboard() {
     let before = snapshot(&dest);
     let own = fragment_of(&dest);
     let mut newer = good.clone();
-    newer[8] = 3;
+    newer[8] = u8::try_from(diacraft_engine::native_fragment::VERSION).unwrap() + 1;
     let mut damaged = good.clone();
     let last = damaged.len() - 3;
     damaged[last] ^= 1;
@@ -897,4 +902,72 @@ fn a_master_put_back_takes_the_style_the_drawing_still_has_and_adds_no_second_on
     assert_eq!((doc(&s).masters.len(), doc(&s).styles.len()), (1, 2), "Style 0 and the one that was there");
     assert_eq!(text_of(doc(&s), made, "LineWeight").as_deref(), Some("0.2"));
     crate::check_session(&s).unwrap();
+}
+
+/// A drawing with one master `name` (`ID` 7) of `UniqueID` `unique`, and shape 1, no master's instance, whose fill is `formula`.
+fn with_pattern(name: &str, unique: &str, formula: &str) -> Document {
+    let tile = ShapeBuilder::new(5).cell("Width", "1").cell("Height", "1").cell("FillPattern", "1");
+    let shape =
+        ShapeBuilder::new(1).cell("PinX", "3").cell("PinY", "3").cell("Width", "2").cell("Height", "2").formula("FillPattern", formula, "254");
+    let mut d = DocBuilder::new().master(7, MasterBuilder::new().name(name).shape(tile)).page(1, PageBuilder::new().shape(shape)).build();
+    let mut master = (**d.masters.get(0).unwrap()).clone();
+    master.unique_id = Some(Arc::from(unique));
+    master.pattern_flags = Some(4);
+    d.masters.set(0, Arc::new(master)).unwrap();
+    d
+}
+
+/// Copies shape 1 of `source` and pastes it into `destination` → the destination's drawing and the pasted shape.
+fn pasted(source: Document, destination: Document) -> (Session, u32) {
+    let mut source = session_on(source);
+    run(&mut source, "edit.copy", json!({"ids": [1]}));
+    let bytes = fragment_of(&source);
+    let mut dest = session_on(destination);
+    let made = ids_of(&paste_from(&mut dest, &bytes))[0];
+    (dest, made)
+}
+
+/// The masters of a drawing: their `NameU` and `UniqueID`.
+fn held(d: &Document) -> Vec<(Option<&str>, Option<&str>)> {
+    d.masters.iter().map(|m| (m.name_u.as_deref(), m.unique_id.as_deref())).collect()
+}
+
+#[test]
+fn a_pattern_named_by_guid_comes_with_the_paste_past_a_namesake_of_the_drawing() {
+    let formula = format!("USE({THEIR_GUID})");
+    let (dest, made) = pasted(with_pattern("Hatch", THEIR_GUID, &formula), with_pattern("Hatch", OWN_GUID, "USE(\"Hatch\")"));
+    let d = doc(&dest);
+    assert_eq!(held(d), [(Some("Hatch"), Some(OWN_GUID)), (Some("Hatch.1"), Some(THEIR_GUID))]);
+    let text = formula_of(d, made, "FillPattern").unwrap();
+    assert_eq!(text, formula, "the formula is as it was");
+    assert_eq!(d.master_by_use(THEIR_GUID).map(|m| m.unique_id.clone()), Some(Some(Arc::from(THEIR_GUID))), "it finds the master brought");
+}
+
+#[test]
+fn a_pattern_named_by_name_is_the_drawings_own_in_any_letter_case() {
+    // By name the drawing's own of that name is used, whatever the letter case of the two names.
+    for own in ["Hatch", "HATCH"] {
+        let (dest, _) = pasted(with_pattern("Hatch", THEIR_GUID, "USE(\"Hatch\")"), with_pattern(own, OWN_GUID, "USE(\"x\")"));
+        assert_eq!(held(doc(&dest)), [(Some(own), Some(OWN_GUID))], "{own}");
+    }
+}
+
+#[test]
+fn a_pattern_named_by_guid_comes_with_the_paste_past_a_master_of_the_same_base() {
+    // Each drawing's copy of one stencil master, one of them changed since: one `BaseID`, two `UniqueID`s.
+    let based = |mut d: Document| {
+        let mut master = (**d.masters.get(0).unwrap()).clone();
+        master.raw.push("BaseID", "{0C0C0C0C-9999-AAAA-BBBB-CCCCCCCCCCCC}");
+        d.masters.set(0, Arc::new(master)).unwrap();
+        d
+    };
+    let formula = format!("USE({THEIR_GUID})");
+    let own = based(with_pattern("Hatch", OWN_GUID, "USE(\"Hatch\")"));
+    let (mut dest, made) = pasted(based(with_pattern("Hatch", THEIR_GUID, &formula)), own);
+    let d = doc(&dest);
+    assert_eq!(held(d), [(Some("Hatch"), Some(OWN_GUID)), (Some("Hatch.1"), Some(THEIR_GUID))]);
+    assert_eq!(formula_of(d, made, "FillPattern"), Some(formula));
+    // A second paste finds the master the first one added: no third.
+    run(&mut dest, "edit.paste", json!({}));
+    assert_eq!(doc(&dest).masters.len(), 2);
 }

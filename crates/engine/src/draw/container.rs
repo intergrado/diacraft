@@ -4,7 +4,7 @@
 //! members, each naming it back; its settings are `User.DiaCraftContainer*` rows, and nothing keeps a second list.
 //!
 //! * `ties` reads and writes the `Relationships` cell, for the callouts too; `page` reads a page within the command's one budget ([`MAX_WORK`]).
-//! * `membership` joins and leaves, `items` lays out classifier lists, `fit` sizes at most [`MAX_FITTED`] containers a command, `settings` holds the
+//! * `membership` joins and leaves (`lane_ties` for a shape in a lane), `items` lays out classifier lists, `fit` sizes at most [`MAX_FITTED`] containers a command, `settings` holds the
 //!   settings, `cycles` breaks a file's loops and `design` puts designs on and off.
 //! * A move takes the members (`callouts::followers`), a copy takes them (`with_contents`, `repair_copies`), a delete leaves every tie (`release`), a
 //!   drop or a move joins (`arrive`), and a locked layer's container is passed over ([`locked_notes`]).
@@ -18,10 +18,14 @@ mod add_phases;
 pub(crate) mod cycles;
 mod design;
 mod fit;
+mod held_by_lock;
 mod holders;
 mod items;
+pub(crate) mod lane_mark;
 mod lists;
 mod membership;
+mod on_edge;
+mod outline;
 mod page;
 pub(super) mod regroup;
 mod release;
@@ -37,39 +41,50 @@ pub use crate::stencil::container::{Frame, STYLES as GALLERY, Side as Heading, S
 pub use design::title_member;
 pub use fit::{Fitted, MAX_FITTED};
 pub use items::{ListDrag, ListInfo, ListKind, ListMover, ListPlace, MAX_DRAGGED, list_drag, list_info, list_kind, list_place};
-pub use lists::{Dir, MAX_LIST_MEMBERS, PHASE_BAND_INCHES};
+pub use lists::{Dir, LaneDrag, MAX_LIST_MEMBERS, MIN_INCHES, lane_drag};
 pub use page::MAX_WORK;
 pub use rooms::{MAX_ROOMS, Room, Rooms, read_rooms};
 pub use settings::{MARGIN_PRESETS, MARGIN_SAME_INCHES, Resize};
 
-pub(crate) use lists::MIN_INCHES;
-pub(crate) use settings::{BAND_INCHES, DEFAULT_MARGIN_INCHES};
-use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+pub(crate) use lists::{last_phases, phase_band_inches, phases_alone, stays};
+pub(crate) use on_edge::{edge_holder_of, is_locked_holder, join_edges, leave_edge};
+pub(crate) use outline::calls::{is_from_before as wants_calls, take as take_calls};
+pub(crate) use settings::{BAND_INCHES, DEFAULT_MARGIN_INCHES, POOL_STRIP_INCHES};
+use std::collections::HashSet;
 
 use self::design::Ids;
-use self::fit::refit;
-use self::membership::{Graph, arrive as arrive_in};
+use self::fit::{Cause, keeps_box, refit};
+use self::held_by_lock::{
+    frozen_words, is_flowchart_frame, is_flowchart_part, is_list_of_phases, is_pool_frame, lock_holds, lock_shuts_out, locked_words,
+};
+use self::membership::{Graph, lane_ties};
+use self::outline::{regeometry, restyle, turn_heading};
 use self::page::{Page, Unique, Work};
 use self::restyle::Restyle;
 use self::settings::{Settings, heading_box, length_cell, number_cell, put as put_row, text_cell};
 use self::style_refusal::no_style;
 use super::shapes::{delete_shapes, page_stats};
 use super::worked::Worked;
-use super::{Problem, checked, page_mut, require_page, settle, shape_mut};
+use super::{Problem, checked, page_mut, require_page, settle};
 use crate::stencil::container::designs::{self, Design, UNIT_INCHES};
-use crate::stencil::container::{DEFAULT_STYLE, HEADING_ROW, MARGIN_ROW, RESIZE_ROW, STYLE_ROW, STYLES, Side, find_style, look, reference};
+use crate::stencil::container::{DEFAULT_STYLE, MARGIN_ROW, RESIZE_ROW, STYLES, Side, find_style, reference};
 use crate::stencil::swimlane::{NOT_A_PART, ROLE_ROW};
 use diacraft_doc::{Document, MAX_SHAPES_PER_PAGE, ShapeRef, ShapeType, SheetRef, TextPart};
-pub(crate) use holders::Holders;
+pub(crate) use holders::{Band, Flowchart, Holders, Swimlanes};
 
-// `lay_out_classifier` is what the masters' drop calls.
-pub(crate) use items::{Zone, lay_out_classifier};
-pub(crate) use items::{classifier_lists_held, classifier_lists_of, follow_edit, insert_items, list_items, reorder_items};
-pub(crate) use page::EditWork;
+pub(crate) use fit::keep_sizes;
+pub(crate) use items::{Zone, lay_out_classifier, rows_that_turn};
+pub(crate) use items::{classifier_lists_held, classifier_lists_of, follow_edit, insert_items, list_items, plain_list_items, reorder_items};
+pub(crate) use membership::around::around;
+pub(crate) use membership::arrival::{arrive, arrive_but, arrive_moved, arrive_with_zone};
+pub(crate) use membership::blocked::Blocked;
+pub(crate) use membership::flow_ties::{follow_flows, glued_at_both_ends, tie_flows};
+pub(crate) use membership::kept_out::{inside_locked, left_outside};
+pub(crate) use membership::removal::remove_member;
 /// A box on the page (and, for the Kani harnesses of the crate, `crate::kani_proofs`).
 pub(crate) use page::Rect;
-pub(crate) use release::{release, repair_copies};
+pub(crate) use page::{EditWork, sheet_categories};
+pub(crate) use release::{among_copies, release, repair_copies, untie_members};
 
 /// The most characters of a heading [`describe`] says.
 const MAX_TITLE_CHARS: usize = 1_024;
@@ -176,8 +191,8 @@ struct Outline {
 /// A part Margins writes: its `ID`, its place in the page's list and the reference cell it holds its margin in; `None` for a container whose margin is DiaCraft's own row.
 type MarginWrite = (u32, usize, Option<lists::MarginCell>);
 
-/// For each shape that is no container, the containers that hold it.
-type HeldBy = Vec<(u32, Vec<u32>)>;
+/// For each shape that is no container, the one a person would name ([`membership::named`]) and the containers that hold it.
+type HeldBy = Vec<(u32, Option<u32>, Vec<u32>)>;
 
 impl Look {
     fn find(id: &str) -> Option<Look> {
@@ -243,11 +258,17 @@ fn not_admitted(page: &Page<'_>, target: u32, id: u32) -> Result<Problem, Proble
     }
     let required = page.categories(target, if what == "list" { "msvSDListRequiredCategories" } else { "msvSDContainerRequiredCategories" })?;
     let words = if required.is_empty() {
-        format!("{what} {target} excludes a category shape {id} names")
+        // i18n: what = list | container
+        format!(crate::said!("{what} {target} excludes a category shape {id} names"), what = what, target = target, id = id)
     } else {
+        let categories = crate::text::shown(&required.join(";"), 128);
         format!(
-            "{what} {target} takes only shapes of the categories {}, and shape {id} names none of them",
-            crate::text::shown(&required.join(";"), 128)
+            // i18n: what = list | container
+            crate::said!("{what} {target} takes only shapes of the categories {categories}, and shape {id} names none of them"),
+            what = what,
+            target = target,
+            categories = categories,
+            id = id
         )
     };
     Ok(Problem::failed(words))
@@ -255,20 +276,6 @@ fn not_admitted(page: &Page<'_>, target: u32, id: u32) -> Result<Problem, Proble
 
 fn not_a_container(id: u32) -> Problem {
     Problem::bad(format!("shape {id} is not a container (`User.msvStructureType` is not `Container` and it holds no members)"))
-}
-
-fn locked_words(member: u32, container: u32, what: &str) -> Problem {
-    Problem::failed(format!("shape {member} is a member of the locked container {container}, so it cannot be {what}: unlock the container first"))
-}
-
-/// The refusal of a command that would take the member `member` out of the container `container`, which is on the locked layer `layer`, so that it is `what`.
-fn frozen_words(member: u32, container: u32, layer: &super::layers::Layer, what: &str) -> Problem {
-    Problem::bad(format!(
-        "container {container} is on layer {} (\"{}\"), which is locked, and shape {member} is a member of it: a container on a locked layer takes and loses no member, so the \
-         shape cannot be {what}; unlock the layer first",
-        layer.ix,
-        crate::text::shown(&layer.name, 64)
-    ))
 }
 
 /// Refuses a command that would take the shape `id` out of a container on a locked layer that it is in.
@@ -297,9 +304,10 @@ pub fn locked_notes(doc: &Document, page: u32, ids: &[u32]) -> Result<Vec<String
         let Some(shape) = doc.shape(at) else { continue };
         if let Some(layer) = locks.of(&worked, page, shape, || SheetRef::Shape(at.clone()))? {
             out.push(format!(
-                "container {id} is on layer {} (\"{}\"), which is locked, so it was left as it was: no shape joined or left it and it was not resized",
-                layer.ix,
-                crate::text::shown(&layer.name, 64)
+                crate::said!("container {id} is on layer {ix} (\"{name}\"), which is locked, so it was left as it was: no shape joined or left it and it was not resized"),
+                id = id,
+                ix = layer.ix,
+                name = crate::text::shown(&layer.name, 64)
             ));
         }
     }
@@ -314,53 +322,6 @@ fn locked_holder(page: &Page<'_>, id: u32, leaving: &HashSet<u32>) -> Result<Opt
         }
     }
     Ok(None)
-}
-
-/// Whether Lock Container of the container `container` holds the shape `id`, which it holds or which leaves it: it is on, and `id` is none of a flowchart's own shapes where
-/// `container` is a flowchart's frame. **A cross-functional frame's lock is inert for its flowchart's shapes** (the frame holds it on as the reference's
-/// master does, and the reference deletes the lanes and lists under it). Every
-/// rule that asks a holder's lock about a shape asks here.
-fn lock_holds(page: &Page<'_>, container: u32, id: u32) -> Result<bool, Problem> {
-    Ok(page.candidate(container)?.locked && !(is_flowchart_frame(page, container)? && of_a_flowchart(page, id)?))
-}
-
-/// Whether the container `container` takes no new member `id`: Lock Container is on. A part of a flowchart, a list, a lane or a phase, still joins a flowchart's frame; what a
-/// lane holds does not.
-fn lock_shuts_out(page: &Page<'_>, container: u32, id: u32) -> Result<bool, Problem> {
-    Ok(page.candidate(container)?.locked && !(is_flowchart_frame(page, container)? && is_flowchart_part(page, id)?))
-}
-
-/// Whether the shape is the frame of a Cross-Functional Flowchart by its role: a frame, and not a BPMN pool's. A frame whose lists have gone is one still.
-fn is_flowchart_frame(page: &Page<'_>, id: u32) -> Result<bool, Problem> {
-    Ok(lists::role(page, id)? == lists::Role::Frame && !is_pool_frame(page, id)?)
-}
-
-/// Whether the frame is a BPMN pool's: a pool that DiaCraft made says so in its own row, and one from a file by the category `Pool` (M12).
-fn is_pool_frame(page: &Page<'_>, frame: u32) -> Result<bool, Problem> {
-    Ok(lists::is_pool(page, frame)? || page.categories(frame, "msvShapeCategories")?.iter().any(|word| word.eq_ignore_ascii_case("Pool")))
-}
-
-/// Whether the shape is a part of a flowchart: a list of lanes or of phases, a lane or a phase.
-fn is_flowchart_part(page: &Page<'_>, id: u32) -> Result<bool, Problem> {
-    Ok(matches!(lists::role(page, id)?, lists::Role::Lanes | lists::Role::Phases | lists::Role::Lane | lists::Role::Phase))
-}
-
-/// Whether the shape is one of a flowchart's own: a part ([`is_flowchart_part`]), or a shape that a part holds at any depth, such as a shape dropped in a lane or what a
-/// container in a lane holds. Each holder is looked at once.
-fn of_a_flowchart(page: &Page<'_>, id: u32) -> Result<bool, Problem> {
-    let mut seen = HashSet::from([id]);
-    let mut left = vec![id];
-    while let Some(shape) = left.pop() {
-        if is_flowchart_part(page, shape)? {
-            return Ok(true);
-        }
-        for holder in page.containers_of(shape)?.into_iter().chain(page.list_of(shape)?) {
-            if seen.insert(holder) {
-                left.push(holder);
-            }
-        }
-    }
-    Ok(false)
 }
 
 /// The box of the shapes `members` made into a container's content: their box grown by `margin`. The heading is added by the look ([`Look::around`]).
@@ -417,7 +378,7 @@ fn require_containers<'a>(doc: &'a Document, page: u32, ids: &[u32]) -> Result<P
 /// Fit to Contents (`container.fit`): each container is made the box that just holds its members.
 pub fn fit(doc: &mut Document, page: u32, ids: &[u32]) -> Result<Fitted, Problem> {
     require_containers(doc, page, ids)?;
-    refit(doc, page, ids, true)
+    refit(doc, page, ids, Cause::Asked)
 }
 
 /// The places in the page's list of the containers `ids`.
@@ -434,7 +395,7 @@ pub(crate) fn set_resize(doc: &mut Document, page: u32, ids: &[u32], mode: Resiz
         put_row(doc, page, a, RESIZE_ROW, number_cell(f64::from(mode.number())))?;
     }
     settle(doc, &before, page, ids, &[])?;
-    refit(doc, page, ids, false)
+    refit(doc, page, ids, Cause::Edit(&before))
 }
 
 /// Margins (`container.margin`): the room round the members, in drawing units. The containers are brought to it now by their setting.
@@ -462,7 +423,7 @@ pub fn set_margin(doc: &mut Document, page: u32, ids: &[u32], margin: f64) -> Re
     }
     let touched = touched.into_vec();
     settle(doc, &before, page, &touched, &[])?;
-    Ok(refit(doc, page, &touched, false)?.passed(passed))
+    Ok(refit(doc, page, &touched, Cause::Edit(&before))?.passed(passed))
 }
 
 /// What Margins writes: a part that has `margin` already is left out, and so is one on a locked layer. → the parts to write, and the parts passed over.
@@ -522,87 +483,6 @@ pub fn lock(doc: &mut Document, page: u32, ids: &[u32], locked: Option<bool>) ->
         }
     }
     Ok(new)
-}
-
-/// Puts the outline of `look` in place of the container's `Geometry` sections, where the first of them was.
-fn put_geometry(counted: &mut diacraft_doc::Counted<'_>, geometry: Vec<diacraft_doc::Section>) {
-    let place = counted.sheet.sections.iter().position(|s| s.name.as_str() == "Geometry").unwrap_or(counted.sheet.sections.len());
-    counted.retain_sections(|s| s.name.as_str() != "Geometry");
-    let place = place.min(counted.sheet.sections.len());
-    for (n, section) in geometry.into_iter().enumerate() {
-        counted.insert_section(place + n, Arc::new(section));
-    }
-}
-
-/// Makes the outline of the container at `at` again for its size (the strip's divider and the brackets are shares of the box worked out for a size): its `Geometry` and
-/// nothing else, so that the look and the settings the person gave stay (`look` says why the outline is shares).
-pub(super) fn regeometry(
-    doc: &mut Document,
-    page: u32,
-    at: usize,
-    style: &StyleSpec,
-    side: Side,
-    size: (f64, f64),
-    band: f64,
-) -> Result<(), Problem> {
-    let index = u32::try_from(at).map_err(|_| Problem::failed("a shape's place is out of range"))?;
-    let new = look(style, side, size, band);
-    let shape = shape_mut(doc, page, &[index]).ok_or_else(|| Problem::failed("a shape went away"))?;
-    put_geometry(&mut shape.counted_sheet(), new.geometry);
-    Ok(())
-}
-
-/// Puts the heading of the container at `at`, which wears `style`, on `side`: the outline, whose strip and divider lie on that side, the text block of the heading, and the row that names the side.
-/// **Nothing else of the look**: the line, the fill and the format of the words are the style's from the day it was put on, or what a person or a flowchart's style gave the shape since.
-pub(super) fn turn_heading(
-    doc: &mut Document,
-    page: u32,
-    at: usize,
-    style: &StyleSpec,
-    side: Side,
-    size: (f64, f64),
-    band: f64,
-) -> Result<(), Problem> {
-    let index = u32::try_from(at).map_err(|_| Problem::failed("a shape's place is out of range"))?;
-    let new = look(style, side, size, band);
-    {
-        let shape = shape_mut(doc, page, &[index]).ok_or_else(|| Problem::failed("a shape went away"))?;
-        let mut counted = shape.counted_sheet();
-        for (name, cell) in new.cells.into_iter().filter(|(name, _)| is_text_block(name)) {
-            counted.set_cell(&diacraft_doc::CellAddr::direct(name), cell).map_err(|e| Problem::failed(e.to_string()))?;
-        }
-        put_geometry(&mut counted, new.geometry);
-    }
-    put_row(doc, page, at, HEADING_ROW, number_cell(f64::from(side.number())))
-}
-
-/// Whether a cell of a look is one of the text block, which lies along the heading's side.
-fn is_text_block(name: &str) -> bool {
-    name.starts_with("Txt")
-}
-
-/// Puts the look of `style` with the heading on `side` on the container at `at`, keeping its size, its text, its ties and its settings.
-fn restyle(doc: &mut Document, page: u32, at: usize, style: &StyleSpec, side: Side, size: (f64, f64), band: f64) -> Result<(), Problem> {
-    let index = u32::try_from(at).map_err(|_| Problem::failed("a shape's place is out of range"))?;
-    let new = look(style, side, size, band);
-    {
-        let shape = shape_mut(doc, page, &[index]).ok_or_else(|| Problem::failed("a shape went away"))?;
-        let mut counted = shape.counted_sheet();
-        for (name, cell) in new.cells.into_iter().filter(|(name, _)| !is_text_block(name)) {
-            counted.set_cell(&diacraft_doc::CellAddr::direct(name), cell).map_err(|e| Problem::failed(e.to_string()))?;
-        }
-        // The heading's alignment is the style's; the other cells of its paragraph and characters are the person's.
-        for section in new.text_sections.into_iter().filter(|s| s.name.as_str() == "Paragraph") {
-            if let Some(row) = section.rows.first() {
-                for (name, cell) in row.cells.iter() {
-                    let addr = diacraft_doc::CellAddr::in_row("Paragraph", None, diacraft_doc::RowKey::Ix(0), name.as_str());
-                    counted.set_cell(&addr, cell.clone()).map_err(|e| Problem::failed(e.to_string()))?;
-                }
-            }
-        }
-    }
-    put_row(doc, page, at, STYLE_ROW, text_cell(style.id))?;
-    turn_heading(doc, page, at, style, side, size, band)
 }
 
 /// Why the container `id` takes no design, if it takes none: a part of a swimlane has its own layout, an instance of a master keeps its master's look and a group that is not a
@@ -765,7 +645,7 @@ pub(crate) fn set_heading_above(doc: &mut Document, page: u32, ids: &[u32], side
     }
     settle(doc, &before, page, &changing, &[])?;
     let highest = if ids_to_give.highest() > given { ids_to_give.highest() } else { 0 };
-    Ok((refit(doc, page, &changing, false)?, highest))
+    Ok((refit(doc, page, &changing, Cause::Edit(&before))?, highest))
 }
 
 /// Disband Container (`container.disband`): the containers go and the shapes they held stay, as members of the container that held the container, if one did and it is not on a
@@ -807,15 +687,16 @@ pub fn disband(doc: &mut Document, page: u32, ids: &[u32]) -> Result<(usize, Vec
             }
         }
         for id in &gone {
-            let above = graph.containers_of(&p, *id)?.into_iter().find(|c| !gone_set.contains(c));
+            let above: Vec<u32> = graph.containers_of(&p, *id)?.into_iter().filter(|c| !gone_set.contains(c)).collect();
             let members = p.members_of(*id)?;
             graph.leave_many(&p, *id, &members)?;
-            if let Some(a) = above {
-                // A container on a locked layer takes no member: the shapes are left in none.
-                if p.on_locked_layer(a)? {
-                    p.pass_over(a);
-                } else {
-                    for m in &members {
+            lane_ties::leave_with_lane(&p, &mut graph, *id, &members)?;
+            for m in &members {
+                for a in lane_ties::heirs(&p, &mut graph, &above, *m)? {
+                    // A container on a locked layer takes no member: the shapes are left in none.
+                    if p.on_locked_layer(a)? {
+                        p.pass_over(a);
+                    } else {
                         graph.join(&p, a, *m, None)?;
                     }
                 }
@@ -893,14 +774,15 @@ pub fn add_member(doc: &mut Document, page: u32, ids: &[u32], container: Option<
     if let Some(done) = add_member_phases::classifier_member(doc, page, ids, container)? {
         return Ok(done);
     }
+    let before = doc.clone();
     let mut joined: Vec<Joined> = Vec::new();
     // The lists a shape was put in: no fit follows (a list's members lie where they are).
     let mut listed: Vec<u32> = Vec::new();
-    let (graph, moved, passed, left) = add_member_phases::place_members(doc, page, ids, container, &mut joined, &mut listed)?;
+    let (graph, moved, passed, left) = add_member_phases::place_members(&Page::read(doc, page)?, ids, container, &mut joined, &mut listed)?;
     graph.write(doc, page)?;
     keep_plain_lists(doc, page, &listed)?;
     items::sync_items(doc, page, &moved)?;
-    add_member_phases::finish_member(doc, page, joined, &listed, left, passed)
+    add_member_phases::finish_member(doc, &before, page, joined, (&listed, &left), passed)
 }
 
 /// A list a call put containers in is no list of lanes. Reads a list in no frame whose members are all containers as one, which a plain list becomes the
@@ -946,9 +828,16 @@ fn none_under(page: &Page<'_>, id: u32) -> Result<Problem, Problem> {
 }
 
 /// Attach a shape to a container's edge (`container.attach_edge`): `edge` is `left`, `right`, `top` or `bottom` (0 to 3). The shape becomes a member that sits on that edge,
-/// its middle on the line, and stays there as the container is moved or resized (codes 7 to 10). An axis a move lock holds is not written, and a shape such a lock keeps off the edge is
-/// refused ([`fit::attach_move`]). → whether the shape moved, and the shape when a lock held it.
-pub(crate) fn attach_edge(doc: &mut Document, page: u32, id: u32, container: u32, edge: usize) -> Result<super::shapes::ShapesMoved, Problem> {
+/// its middle on the line, and stays there as the container is moved or resized (codes 4 and 7 to 10). `along` is how far along the edge, in drawing units from its left or its bottom end; without it
+/// the shape keeps its place along the edge. An axis a move lock holds is not written, and a shape such a lock keeps off the edge is refused ([`fit::attach_move`]). → whether the shape moved, and the
+/// shape when a lock held it.
+pub(crate) fn attach_edge(
+    doc: &mut Document,
+    page: u32,
+    id: u32,
+    container: u32,
+    (edge, along): (usize, Option<f64>),
+) -> Result<super::shapes::ShapesMoved, Problem> {
     if edge > 3 {
         return Err(Problem::bad("`edge` is left, right, top or bottom"));
     }
@@ -976,7 +865,7 @@ pub(crate) fn attach_edge(doc: &mut Document, page: u32, id: u32, container: u32
             }
             graph.leave(&p, c, id)?;
         }
-        let by = fit::attach_move(&p, id, container, edge)?;
+        let by = fit::attach_move(&p, id, container, (edge, along))?;
         graph.join(&p, container, id, Some(edge))?;
         (graph, by)
     };
@@ -1013,34 +902,44 @@ fn format_tab_and_acts(p: &Page<'_>, id: u32) -> Result<(bool, bool), Problem> {
     Ok((!no_ribbon && !classifier, !(a_list && (no_ribbon || classifier))))
 }
 
-/// What each of `ids` is: a container's settings and members, and for a shape that is no container the containers that hold it (what the window lights when a member is
-/// selected).
+/// What each of `ids` is: a container's settings and members, and for a shape that is no container the containers that hold it (what the window lights when a member is selected).
 pub fn describe(doc: &Document, page: u32, ids: &[u32]) -> Result<(Vec<Info>, HeldBy), Problem> {
+    described(&Page::read(doc, page)?, ids)
+}
+
+/// [`describe`], and why the two rows of the right-click menu are grey for `ids`. **One read of the page answers all of it**: the window asks at each change of the selection.
+pub(crate) fn describe_with_menu(doc: &Document, page: u32, ids: &[u32]) -> Result<(Vec<Info>, HeldBy, Blocked), Problem> {
     let p = Page::read(doc, page)?;
+    let (found, held_by) = described(&p, ids)?;
+    Ok((found, held_by, membership::blocked::blocked(&p, ids)))
+}
+
+/// [`describe`] on the page read as `p`.
+fn described(p: &Page<'_>, ids: &[u32]) -> Result<(Vec<Info>, HeldBy), Problem> {
     let mut out = Vec::new();
     let mut held_by: HeldBy = Vec::new();
     for id in ids {
         if p.has(*id) && !p.is_container(*id) {
             let holders = p.containers_of(*id)?;
             if !holders.is_empty() {
-                held_by.push((*id, holders));
+                held_by.push((*id, membership::named::named_holder(p, &holders)?, holders));
             }
             continue;
         }
         if !p.has(*id) {
             continue;
         }
-        let s = Settings::read(&p, *id)?;
-        let (format_tab, window_acts) = format_tab_and_acts(&p, *id)?;
-        let (title, text_shape) = heading_of(&p, *id)?;
-        let takes_designs = no_design(&p, *id)?.is_none();
-        let nearest = if s.style.is_none() { nearest_style(&p, *id) } else { None };
+        let s = Settings::read(p, *id)?;
+        let (format_tab, window_acts) = format_tab_and_acts(p, *id)?;
+        let (title, text_shape) = heading_of(p, *id)?;
+        let takes_designs = no_design(p, *id)?.is_none();
+        let nearest = if s.style.is_none() { nearest_style(p, *id) } else { None };
         out.push(Info {
             id: *id,
             nearest,
             format_tab,
             window_acts,
-            lock_fixed: lock_fixed(&p, *id)?,
+            lock_fixed: lock_fixed(p, *id)?,
             style: s.style.clone(),
             heading: s.heading,
             resize: s.resize,
@@ -1088,109 +987,8 @@ fn heading_of(page: &Page<'_>, id: u32) -> Result<(String, u32), Problem> {
     Ok((words, holder))
 }
 
-/// What a move, a drop or a paste of `ids` did to membership, and the fitting that followed. A page none of whose shapes may be a container
-/// is told by the session's index of its chunks and is not read (`page_index.rs`); any other is read whole. A shape of a locked container that was moved out of it is
-/// refused in words. → the containers fitted, and those on a locked layer passed over, which the command notes.
-pub(crate) fn arrive(doc: &mut Document, page: u32, ids: &[u32]) -> Result<Fitted, Problem> {
-    arrive_but(doc, page, ids, &HashSet::new())
-}
-
-/// [`arrive`] where the shapes `still` among `ids` did not go anywhere (a move's locks left them where they were): they join and leave nothing, and are counted among
-/// the shapes moved for what the others are to them as before.
-pub(crate) fn arrive_but(doc: &mut Document, page: u32, ids: &[u32], still: &HashSet<u32>) -> Result<Fitted, Problem> {
-    arrive_with_zone(doc, page, ids, still, Zone::BoxAndBand, &HashMap::new())
-}
-
-/// [`arrive_but`] with the zone a classifier list takes a shape by named: a paste gives the box alone. `copies` names, for a duplicate, the shape each of `ids` was copied from:
-/// a copy of an item of a classifier list joins that list right after its source, and takes no zone test.
-pub(crate) fn arrive_with_zone(
-    doc: &mut Document,
-    page: u32,
-    ids: &[u32],
-    still: &HashSet<u32>,
-    zone: Zone,
-    copies: &HashMap<u32, u32>,
-) -> Result<Fitted, Problem> {
-    if ids.is_empty() || !super::page_index::ask(|index| index.may_hold_containers(doc, page)) {
-        return Ok(Fitted::default());
-    }
-    let (graph, affected, passed, arrived) = {
-        let p = Page::read(doc, page)?;
-        if p.containers.is_empty() {
-            return Ok(Fitted::default());
-        }
-        let mut graph = Graph::new();
-        // A member of a locked container stays in it, and where it is moved to must still be in it.
-        let moved: HashSet<u32> = ids.iter().copied().collect();
-        for id in ids {
-            if !p.has(*id) {
-                continue;
-            }
-            for c in p.containers_of(*id)? {
-                if moved.contains(&c) {
-                    continue;
-                }
-                if !lock_holds(&p, c, *id)? {
-                    continue;
-                }
-                let (Some(me), Some(b)) = (p.bounds(*id)?, p.candidate(c)?.rect) else { continue };
-                if !b.contains(me.centre()) {
-                    return Err(locked_words(*id, c, "moved out of it"));
-                }
-            }
-        }
-        let (affected, arrived) = arrive_all(&p, &mut graph, ids, still, zone, copies)?;
-        (graph, affected, p.passed_over(), arrived)
-    };
-    graph.write(doc, page)?;
-    // Before the layouts: an item that went into another classifier is given its inside width again by that one's.
-    items::restore_widths(doc, page, &arrived.left)?;
-    for list in arrived.lists {
-        items::lay_out_classifier(doc, page, list)?;
-    }
-    let fitted = if affected.is_empty() { Fitted::default().passed(passed) } else { refit(doc, page, &affected, false)?.passed(passed) };
-    // A lane or a phase that was moved is put in its place in its list by where it lies, and the list is laid out again.
-    lists::after_move(doc, page, ids)?;
-    Ok(fitted)
-}
-
-/// Membership after a drop, a move or a paste of `ids`: first the classifier lists (a shape that joins one is its item and not a member of the container round it for its own
-/// place), then the containers, then the items take the containers their classifier is in. → the containers whose members changed, and what the move did to the
-/// classifiers.
-fn arrive_all(
-    p: &Page<'_>,
-    graph: &mut Graph,
-    ids: &[u32],
-    still: &HashSet<u32>,
-    zone: Zone,
-    copies: &HashMap<u32, u32>,
-) -> Result<(Vec<u32>, items::Arrived), Problem> {
-    let classifiers = items::Classifiers::read(p)?;
-    let arrived = items::arrive(p, &classifiers, graph, ids, still, zone, copies)?;
-    let rest: Vec<u32> = ids.iter().copied().filter(|id| !arrived.items.contains(id)).collect();
-    let mut affected = Unique::new();
-    for c in arrive_in(p, graph, &rest, still)? {
-        affected.push(c);
-    }
-    let mut follow: Vec<(u32, Vec<u32>)> = arrived.joined.clone();
-    for id in ids {
-        if let Some(items) = classifiers.items_of(*id) {
-            follow.push((*id, items.to_vec()));
-        }
-    }
-    for c in items::follow_containers(p, &classifiers, graph, &follow)? {
-        affected.push(c);
-    }
-    // A classifier whose items changed is a different size: the containers it is in are fitted to it.
-    for list in &arrived.lists {
-        for c in graph.containers_of(p, *list)? {
-            affected.push(c);
-        }
-    }
-    Ok((affected.into_vec(), arrived))
-}
-
-/// The containers `ids` are in, for a caller that fits them after a change that took shapes out (a delete): containers that are not among `ids` themselves.
+/// The containers `ids` are in, for a caller that fits them after a change that took shapes out (a delete): containers that are not among `ids` themselves, and that do not keep their box
+/// ([`keeps_box`]).
 pub(crate) fn holding(doc: &Document, page: u32, ids: &[u32]) -> Result<Vec<u32>, Problem> {
     let p = Page::read(doc, page)?;
     if p.containers.is_empty() {
@@ -1200,7 +998,8 @@ pub(crate) fn holding(doc: &Document, page: u32, ids: &[u32]) -> Result<Vec<u32>
     let mut out = Unique::new();
     for id in ids {
         for c in p.containers_of(*id)? {
-            if !named.contains(&c) {
+            // The list of lanes and the phase that name a shape of a lane are not laid out for it.
+            if !named.contains(&c) && !lane_ties::names_only(&p, c)? && !keeps_box(&p, c)? {
                 out.push(c);
             }
         }
@@ -1227,6 +1026,7 @@ pub(crate) fn fit_after(doc: &mut Document, page: u32, containers: &[u32]) -> Re
     if containers.is_empty() {
         return Ok(Fitted::default());
     }
+    let before = doc.clone();
     // A classifier list closes its gap first, then the containers that hold it are fitted to it.
     let mut fit = Unique::new();
     let mut classifiers = Vec::new();
@@ -1247,14 +1047,14 @@ pub(crate) fn fit_after(doc: &mut Document, page: u32, containers: &[u32]) -> Re
         items::lay_out_classifier(doc, page, list)?;
     }
     let fit = fit.into_vec();
-    let fitted = refit(doc, page, &fit, false)?;
+    let fitted = refit(doc, page, &fit, Cause::Edit(&before))?;
     lists::after_delete(doc, page, &fit)?;
     Ok(fitted)
 }
 
 /// Fits the containers that hold shapes that `ids` changed in size (a resize): after a command that did not move them across a container's edge. The shapes on the edges of a
-/// container that was resized by hand go to the edges. → what the fit did: the containers resized, and those on a locked layer passed over.
-pub(crate) fn changed(doc: &mut Document, page: u32, ids: &[u32]) -> Result<Fitted, Problem> {
+/// container that was resized by hand go to the edges. `before` is the document before the resize. → what the fit did: the containers resized, and those on a locked layer passed over.
+pub(crate) fn changed(doc: &mut Document, before: &Document, page: u32, ids: &[u32]) -> Result<Fitted, Problem> {
     let (holders, own) = {
         let p = Page::read(doc, page)?;
         if p.containers.is_empty() {
@@ -1274,7 +1074,7 @@ pub(crate) fn changed(doc: &mut Document, page: u32, ids: &[u32]) -> Result<Fitt
     };
     let mut fitted = Fitted::default();
     if !holders.is_empty() {
-        fitted = refit(doc, page, &holders, false)?;
+        fitted = refit(doc, page, &holders, Cause::Edit(before))?;
     }
     let mut moves: Vec<(u32, (f64, f64))> = Vec::new();
     let mut again: Vec<Outline> = Vec::new();
@@ -1291,17 +1091,17 @@ pub(crate) fn changed(doc: &mut Document, page: u32, ids: &[u32]) -> Result<Fitt
         }
     }
     if !again.is_empty() {
-        let before = doc.clone();
+        let was = doc.clone();
         for o in &again {
             regeometry(doc, page, o.at, o.style, o.side, o.size, o.band)?;
         }
-        settle(doc, &before, page, ids, &[])?;
+        settle(doc, &was, page, ids, &[])?;
     }
     if !moves.is_empty() {
         super::shapes::move_each(doc, page, &moves)?;
     }
-    // A lane resized makes the lanes after it make room, a phase takes from the next one, the length of the lanes follows the frame.
-    lists::after_resize(doc, page, ids)?;
+    // A lane resized makes the lanes after it make room, a phase takes the ones behind it along, the length of the lanes follows the frame.
+    lists::after_resize(doc, page, ids, Some(before))?;
     Ok(fitted)
 }
 

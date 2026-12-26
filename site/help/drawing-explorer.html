@@ -6,6 +6,12 @@
   <title>See what a drawing holds in Drawing Explorer · DiaCraft</title>
   <meta name="description" content="Drawing Explorer shows a DiaCraft drawing as a tree of pages, shapes, layers, masters, styles and patterns; select a shape, rename with F2, open a ShapeSheet." />
   <link rel="canonical" href="https://diacraft.dev/help/drawing-explorer" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/help/drawing-explorer" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/help/drawing-explorer" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/help/drawing-explorer" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/help/drawing-explorer" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/help/drawing-explorer" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/help/drawing-explorer" data-generated="i18n" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="See what a drawing holds in Drawing Explorer · DiaCraft" />
@@ -15,6 +21,11 @@
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="See what a drawing holds in Drawing Explorer · DiaCraft" />
   <meta name="twitter:description" content="Drawing Explorer shows a DiaCraft drawing as a tree of pages, shapes, layers, masters, styles and patterns; select a shape, rename with F2, open a ShapeSheet." />
@@ -25,7 +36,7 @@
   <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/assets/icon-180.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="preload" href="/assets/hashed/besley-roman.f57f2cfa6c84.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="stylesheet" href="/styles.css" />
   <script type="application/ld+json" data-generated="">
     {
@@ -80,7 +91,7 @@
           <p>The first row is the drawing, by its name, such as Drawing1. Under it, a branch for each of:</p>
           <ul>
             <li><strong>Foreground Pages</strong> and <strong>Background Pages</strong>. Each page has a <strong>Shapes</strong> folder and a <strong>Layers</strong> folder.</li>
-            <li><strong>Styles</strong> and <strong>Masters</strong>.</li>
+            <li><strong>Styles</strong> and <strong>Masters</strong>. A hidden master, such as one a data graphic keeps for its own use, is not listed; its shapes on a page are.</li>
             <li><strong>Fill Patterns</strong>, <strong>Line Patterns</strong> and <strong>Line Ends</strong>, the masters that draw a pattern or a line end.</li>
           </ul>
           <p>Click a branch or a folder to open or close it. A page and a group open with the arrow at their left, or with a double-click. A group has its own <strong>Shapes</strong> folder with its members.</p>
@@ -92,11 +103,12 @@
             <li>Click a page: the drawing area shows it, as a click on its page tab does.</li>
             <li>Click a shape: DiaCraft shows its page, selects the shape alone and brings it into view. A member of a group is selected inside its group, also when the group is set to Group only.</li>
           </ul>
-          <p>The row of a shape you select on the page is marked, when its folder is open. A shape locked against selection is not selected, and the status bar says so.</p>
+          <p>The row of a shape you select on the page is marked, when its folder is open. A shape locked against selection, or on a layer that is locked or hidden, is not selected, and the status bar says so. This holds for a member of a group too.</p>
         </section>
         <section id="rename">
           <h2>Rename with F2</h2>
-          <p>Click a page, a shape, a layer, a master or a style you made, and press F2. Type the name and press Enter, or press Esc to leave it.</p>
+          <p>Click a page, a shape, a layer, a master or a style you made, or move to its row with Tab, and press F2. Type the name, then press Enter or Tab, or click elsewhere. Press Esc to leave the old name.</p>
+          <p>When DiaCraft cannot take a name, such as one that another shape has, the box stays with what you typed and the status bar says why. Type another name, or press Esc. If you click elsewhere or press Tab without changing what is in the box, the box closes and the old name stays.</p>
           <ul>
             <li>A shape takes a new name, not new text.</li>
             <li>Formulas and links that read the shape by its old name read it by <code>Sheet.</code> and its ID, so no value changes.</li>
@@ -149,7 +161,7 @@
     <div class="wrap foot-inner foot-block">
       <div class="foot-brand">
         <a class="brand" href="/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
-        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 licence.</p>
+        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 license.</p>
       </div>
       <nav aria-label="Footer">
         <div><p class="label">Product</p><a href="/features.html">Features</a><a href="/feature-comparison.html">Feature comparison</a><a href="/vsdx-editor.html">Visio alternative</a><a href="/#download">Downloads</a><a href="/browser.html">In your browser</a><a href="/changelog.html">Changelog</a></div>
@@ -157,6 +169,7 @@
         <div><p class="label">Guides</p><a href="/guides/">All guides</a><a href="/guides/getting-started.html">First diagram</a><a href="/guides/file-formats.html">File formats</a><a href="/guides/native-format.html">Native format</a><a href="/guides/command-line.html">Command line</a><a href="/guides/agents.html">AI agents</a></div>
         <div><p class="label">Project</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Issues</a><a href="/privacy.html">Privacy</a></div>
       </nav>
+    <nav class="languages" aria-label="Languages" data-generated="i18n"><a href="/help/drawing-explorer.html" hreflang="en" lang="en" aria-current="page">English</a> <a href="/de/help/drawing-explorer.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/help/drawing-explorer.html" hreflang="es" lang="es">Español</a> <a href="/fr/help/drawing-explorer.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/help/drawing-explorer.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
       <p class="legal">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
     </div>
   </footer>

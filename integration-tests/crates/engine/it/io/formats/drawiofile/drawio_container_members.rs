@@ -76,7 +76,7 @@ fn port() -> Case {
 }
 
 /// A red PNG of 8 by 8 pixels as draw.io holds one in a style.
-fn red_picture() -> String {
+pub(crate) fn red_picture() -> String {
     use base64::Engine as _;
     let mut out = Vec::new();
     let mut encoder = png::Encoder::new(&mut out, 8, 8);

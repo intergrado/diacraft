@@ -121,12 +121,12 @@ fn formula_of(d: &Document, id: u32, cell: &str) -> Option<String> {
     }
 }
 
-/// Rectangle 1 at (2, 2) and rectangle 2 at (6, 4), joined by connector 3. The default rectangle is 1.5 by 1.
+/// Rectangle 1 at (2, 2) and rectangle 2 at (6, 4), joined by connector 3 from the first one's right point to the second one's left. The default rectangle is 1.5 by 1.
 fn two_joined() -> Session {
     let mut s = blank_session();
     assert_eq!(drop_shape(&mut s, "legacy.rectangle", 2.0, 2.0), 1);
     assert_eq!(drop_shape(&mut s, "Legacy Rectangle", 6.0, 4.0), 2);
-    let r = run(&mut s, "connector.add", json!({"from": {"id": 1}, "to": {"id": 2}}));
+    let r = run(&mut s, "connector.add", json!({"from": {"id": 1, "point": 3}, "to": {"id": 2, "point": 1}}));
     assert_eq!(id_of(&r), 3);
     s
 }
@@ -286,7 +286,7 @@ fn lengths_are_paper_inches_whatever_the_pages_scale() {
 // ---- connectors -----------------------------------------------------------------------------------------------------------------
 
 #[test]
-fn a_connector_is_glued_at_the_nearest_points_with_a_z_route() {
+fn a_connector_between_two_points_has_their_glue_formulas_and_a_z_route() {
     let s = two_joined();
     let d = doc(&s);
     // Rectangle 1's right edge (point 3) faces rectangle 2's left edge (point 1).
@@ -335,9 +335,9 @@ fn a_connector_names_its_connection_points_or_ends_free() {
     assert_eq!(formula_of(doc(&s), free_id, "BeginX"), None, "a free end holds a plain value");
     assert_route(doc(&s), free_id, &[(1.0, 6.0), (5.0, 6.0)]);
     assert_eq!(connects(doc(&s)).len(), 2, "a free connector has no Connect row");
-    // One end glued, one free: the nearest point to the free end.
+    // One end glued to the whole of a shape, one free: it leaves by the side the free end is on.
     let half = run(&mut s, "connector.add", json!({"from": {"id": 2}, "to": {"x": 9, "y": 2}}));
-    assert_eq!(half["begin"], json!({"id": 2, "point": 3}));
+    assert_eq!(half["begin"], json!({"id": 2, "point": null}));
     assert_eq!(half["end"], Json::Null);
     assert_route(doc(&s), id_of(&half), &[(6.75, 2.0), (9.0, 2.0)]);
 }
@@ -615,10 +615,9 @@ fn reconnecting_an_end_glues_it_to_another_point_a_shape_or_a_place() {
     assert_eq!(formula_of(d, 3, "EndX"), None);
     assert_near("EndX", num(d, 3, "EndX"), 8.0);
     assert_near("EndY", num(d, 3, "EndY"), 1.0);
-    // The begin to rectangle 2, the point nearest the end.
+    // The begin to the whole of rectangle 2, at (6, 4): its bottom middle (6, 3.5) is the place of it nearest the end at (8, 1).
     let r = run(&mut s, "connector.reconnect", json!({"id": 3, "end": "begin", "target": {"id": 2}}));
-    // Rectangle 2 is at (6, 4); its bottom point (6, 3.5) is the nearest to (8, 1).
-    assert_eq!(r["begin"], json!({"id": 2, "point": 2}));
+    assert_eq!(r["begin"], json!({"id": 2, "point": null}));
     assert_eq!(connects(doc(&s)).len(), 1);
     assert_near("BeginX", num(doc(&s), 3, "BeginX"), 6.0);
     assert_near("BeginY", num(doc(&s), 3, "BeginY"), 3.5);

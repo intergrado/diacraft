@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="23.62" height="23.62" viewBox="0 0 23.62 23.62">
+  <path class="solid" d="M 2.953 0 H 20.668 C 22.341 0 23.62 1.279 23.62 2.953 V 20.668 C 23.62 22.341 22.341 23.62 20.668 23.62 H 2.953 C 1.279 23.62 0 22.341 0 20.668 V 2.953 C 0 1.279 1.279 0 2.953 0 Z" fill="black" stroke="none"/>
+  <path class="colour" d="M 12.351 4.478 A 1.575 1.575 0 1 1 15.501 4.478 A 1.575 1.575 0 1 1 12.351 4.478 Z" fill="white" stroke="none"/>
+  <path class="colour" d="M 8.365 10.088 L 12.154 7.234 L 14.172 9.94 L 17.125 10.58" fill="none" stroke="white" stroke-width="1.476" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="colour" d="M 12.056 7.381 L 8.316 10.481 L 11.908 12.893 L 8.759 15.55" fill="none" stroke="white" stroke-width="2.042" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="colour" d="M 9.054 11.22 L 7.43 12.893 L 4.97 13.385" fill="none" stroke="white" stroke-width="1.476" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="colour" d="M 17.125 10.235 L 15.304 16.731" fill="none" stroke="white" stroke-width="0.714" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="colour" d="M 2.953 13.04 L 13.631 16.091 C 14.418 16.337 14.861 16.14 15.304 15.747" fill="none" stroke="white" stroke-width="0.935" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="colour" d="M 5.462 14.91 L 17.912 18.601 C 18.748 18.847 19.388 18.601 19.782 18.059" fill="none" stroke="white" stroke-width="1.009" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

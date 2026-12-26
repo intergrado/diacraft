@@ -1,6 +1,7 @@
 //! One decode of the vocabulary's trees into the model, within its budget, with the blobs it reads and the notes it makes.
 
 mod document;
+mod foreign;
 mod kept_element;
 
 use std::borrow::Cow;
@@ -10,8 +11,9 @@ use std::sync::Arc;
 use diacraft_container::XmlLimits;
 use diacraft_container::limits::XML_DEPTH_CEILING;
 use diacraft_container::xml::{El, Node, ParseOptions, Pull, PullLimits, XmlError, XmlText, parse_size};
+use diacraft_doc::standin::StandIns;
 use diacraft_doc::{
-    Cell, CellExtra, CellName, Cells, ColorEntry, Connect, Connects, DocProps, Ext, FaceName, ForeignData, FormulaSlot, INHERIT_MARKER, Kept, Links,
+    Cell, CellExtra, CellName, Cells, ColorEntry, Connect, Connects, DocProps, Ext, FaceName, FormulaSlot, INHERIT_MARKER, Kept, Links,
     MAX_CELLS_PER_CONTAINER, MAX_NAME_BYTES, MAX_ROWS_PER_SECTION, MAX_SECTIONS_PER_SHEET, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE, Master, Media,
     NO_FORMULA_MARKER, Page, Passthrough, RawAttrs, RawElement, RawNode, Row, Rows, Section, SectionName, Shape, ShapeList, Sheet, Style, Text,
     TextPart, Theme, Value,
@@ -72,6 +74,8 @@ pub(crate) struct Dec<'b> {
     /// The blobs that content this build keeps without reading names (5.3), by number: the media type of its record and its bytes ([`Dec::hold_named_by_element`]).
     pub(in crate::model) kept_blobs: BTreeMap<u32, (String, Arc<[u8]>)>,
     media: HashMap<u32, Vec<Arc<Media>>>,
+    /// The PNGs that the file held beside the pictures read, for the document they are read into.
+    pub(in crate::model) stand_ins: StandIns,
     noted: HashSet<u32>,
     pub(super) unknown: u64,
     shapes: usize,
@@ -124,6 +128,7 @@ impl<'b> Dec<'b> {
             cache: HashMap::new(),
             kept_blobs: BTreeMap::new(),
             media: HashMap::new(),
+            stand_ins: StandIns::default(),
             noted: HashSet::new(),
             unknown: 0,
             shapes: 0,
@@ -200,7 +205,7 @@ impl<'b> Dec<'b> {
     /// hundreds of bytes for each (`PREFIX_BYTES`), and a part can declare millions.
     pub(in crate::model) fn enter(&mut self, sc: &Scope<Ours>, e: &El) -> Result<Scope<Ours>, CodecError> {
         if let Some(bytes) = frame_charge(e)? {
-            self.budget.charge_bytes(bytes)?;
+            self.budget.charge_passing(bytes)?;
         }
         Ok(sc.enter(e))
     }
@@ -961,6 +966,7 @@ impl<'b> Dec<'b> {
                     }
                     match child.local() {
                         l if l == el::CHARS => parts.push(TextPart::Chars(Self::arc(&self.text_node(child, &csc)?))),
+                        l if l == el::HIDDEN => parts.push(TextPart::Hidden(Self::arc(&self.text_node(child, &csc)?))),
                         l if l == el::CP => parts.push(TextPart::Cp(self.marker(child, &csc)?)),
                         l if l == el::PP => parts.push(TextPart::Pp(self.marker(child, &csc)?)),
                         l if l == el::TP => parts.push(TextPart::Tp(self.marker(child, &csc)?)),
@@ -986,11 +992,7 @@ impl<'b> Dec<'b> {
                                 parts.push(TextPart::NativeRaw(Box::new(node)));
                             }
                         }
-                        l if l == el::ODF_RAW => {
-                            if let Some(node) = self.wrapped_node(child, &csc)? {
-                                parts.push(TextPart::OdfRaw(Box::new(node)));
-                            }
-                        }
+                        l if l == el::ODF_RAW => parts.extend(self.wrapped_node(child, &csc)?.map(|node| TextPart::OdfRaw(Box::new(node)))),
                         // The first `ext` is the text's slot; another is not read.
                         l if l == el::EXT && ext_seen => self.unknown_el(child)?,
                         l if l == el::EXT => {
@@ -1039,60 +1041,6 @@ impl<'b> Dec<'b> {
         })?;
         self.children(e, sc, None, |_, _, _, _| Ok(false))?;
         Ok(ix)
-    }
-
-    fn foreign(&mut self, e: &El, sc: &Scope<Ours>) -> Result<ForeignData, CodecError> {
-        let (mut rel_id, mut text) = (None, None);
-        self.fields(e, sc, |_, n, v| {
-            match n {
-                at::REL_ID => rel_id = Some(Self::arc(&v)),
-                at::TEXT => text = Some(Self::arc(&v)),
-                _ => return Ok(false),
-            }
-            Ok(true)
-        })?;
-        let mut native = self.start_native(sc)?;
-        let mut picture = None;
-        let mut ext = Ext::default();
-        let mut rest = Rest::default();
-        self.children(e, sc, Some(&mut native.kept), |d, child, local, csc| {
-            match local {
-                el::PICTURE => picture = d.picture(child, csc)?,
-                el::EXT => d.ext_child(child, csc, &mut ext, |d, o, osc, k| d.odf_kept(o, osc, k))?,
-                _ => return d.rest_child(&mut rest, child, csc),
-            }
-            Ok(true)
-        })?;
-        set_native(&mut ext, native);
-        Ok(ForeignData { attrs: rest.raw, rel_id, picture, text, passthrough: rest.kept, ext })
-    }
-
-    fn picture(&mut self, e: &El, sc: &Scope<Ours>) -> Result<Option<Arc<Media>>, CodecError> {
-        let (mut part, mut content_type, mut blob) = (String::new(), String::new(), None);
-        self.fields(e, sc, |d, n, v| {
-            match n {
-                at::PART => part = v.into_owned(),
-                at::TYPE => content_type = v.into_owned(),
-                at::BLOB => blob = Some(d.u32(&v)?),
-                _ => return Ok(false),
-            }
-            Ok(true)
-        })?;
-        self.children(e, sc, None, |_, _, _, _| Ok(false))?;
-        let Some(blob) = blob else { return Err(self.bad("a picture with no blob")) };
-        let Some(bytes) = self.blob(blob)? else {
-            self.lost_picture(blob)?;
-            return Ok(None);
-        };
-        if let Some(shared) = self.media.get(&blob).and_then(|list| list.iter().find(|m| *m.part == *part && *m.content_type == *content_type)) {
-            return Ok(Some(Arc::clone(shared)));
-        }
-        let media = Arc::new(Media { part: Self::arc(&part), content_type: Self::arc(&content_type), bytes });
-        let list = self.media.entry(blob).or_default();
-        if list.len() < MEDIA_SHARED_PER_BLOB {
-            list.push(Arc::clone(&media));
-        }
-        Ok(Some(media))
     }
 
     // ------------------------------------------------------------------------------------------------------------ sheets
@@ -1263,7 +1211,7 @@ impl<'b> Dec<'b> {
         if e.attr(at::FP).is_some_and(|written| written != fp.text()) {
             return Ok(Named::Unnamed);
         }
-        self.budget.charge_bytes(DEF_ENTRY_BYTES.saturating_add(text_bytes(name.len())))?;
+        self.budget.charge_passing(DEF_ENTRY_BYTES.saturating_add(text_bytes(name.len())))?;
         let value = (self.share.mode != Sharing::Count).then(|| Arc::clone(made));
         self.defs.insert(name, T::named(Def { value, items, unknown, fp }));
         Ok(Named::Yes)
@@ -1327,7 +1275,7 @@ impl<'b> Dec<'b> {
         if self.footprint() == before && self.share.has_room::<T>(key, len) {
             let spent_items = items.saturating_sub(self.budget.items);
             // The entry, its stream, and the room of a chunk of streams the stream has to make: all of it before any of it is made.
-            self.budget.charge_bytes(SHARE_ENTRY_BYTES.saturating_add(len).saturating_add(self.share.chunk_slack::<T>(len)))?;
+            self.budget.charge_passing(SHARE_ENTRY_BYTES.saturating_add(len).saturating_add(self.share.chunk_slack::<T>(len)))?;
             let value = (self.share.mode == Sharing::Keep).then(|| Arc::clone(&made));
             let unit = Made { items: spent_items, unknown: self.unknown.saturating_sub(unknown), value };
             self.share.enter_walked::<T>(key, len, (e, sc), unit);
@@ -1380,8 +1328,8 @@ impl<'b> Dec<'b> {
         if let Some(shared) = self.orders.find(&self.order) {
             return Ok(shared);
         }
-        let entry = if self.orders.has_room() { ORDER_ENTRY_BYTES } else { 0 };
-        self.budget.charge_bytes(order_bytes(self.order.len()).saturating_add(entry))?;
+        self.budget.charge_bytes(order_bytes(self.order.len()))?;
+        self.budget.charge_passing(if self.orders.has_room() { ORDER_ENTRY_BYTES } else { 0 })?;
         let order = Arc::new(self.order.clone());
         self.orders.keep(&order);
         Ok(order)

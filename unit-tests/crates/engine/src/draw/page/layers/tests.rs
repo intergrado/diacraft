@@ -1,3 +1,5 @@
+use diacraft_doc::CellName;
+
 use super::*;
 use crate::draw::{page_mut, write_cells};
 

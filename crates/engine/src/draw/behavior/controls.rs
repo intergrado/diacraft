@@ -23,6 +23,8 @@ use diacraft_units::{Quantity, Unit};
 use serde_json::Value;
 
 use crate::draw::align_box;
+use crate::draw::callouts;
+use crate::draw::connectors::block;
 use crate::draw::read::Reader;
 use crate::draw::route::P;
 use crate::draw::{MAX_COORD, Problem, settle, units_per_inch};
@@ -244,9 +246,15 @@ pub fn move_control(doc: &mut Document, page: u32, id: u32, row: &RowAsk, to: To
     if !(asked.0.is_finite() && asked.1.is_finite() && asked.0.abs() <= limit && asked.1.abs() <= limit) {
         return Err(Problem::bad(format!("the place asked is not within {limit} inches of the page's origin")));
     }
+    if callouts::is_handle(doc, &crate::draw::require_shape(doc, page, id)?, &label) {
+        return drag_leader(doc, &before, &controls, &handle, asked);
+    }
     let target = controls.frame.to_local(asked).ok_or_else(|| Problem::failed(format!("shape {id} has no area on the page to drag a handle in")))?;
     if !(target.0.abs() <= limit && target.1.abs() <= limit) {
         return Err(Problem::bad(format!("the place asked is past {limit} inches in the shape's frame")));
+    }
+    if let Some(width) = block_width(doc, page, id, &label, target)? {
+        return drag_width(doc, &before, &controls, &handle, width);
     }
     let raw = (target.0 - handle.local.0, target.1 - handle.local.1);
     let mut guarded = Vec::new();
@@ -290,6 +298,35 @@ pub fn move_control(doc: &mut Document, page: u32, id: u32, row: &RowAsk, to: To
     let now = after.handles.get(handle.index).map_or((handle.local, handle.at), |h| (h.local, h.at));
     let changed = doc != &before;
     Ok(Moved { page, id, index: handle.index, row: label, changed, local: now.0, at: now.1, guarded, law })
+}
+
+/// The drag of the yellow handle `handle` at the end of a callout's leader to `asked`, in paper inches on the page: the callout is tied to the shape in front there, or its end put at
+/// the place. `before` is the document before the drag.
+fn drag_leader(doc: &mut Document, before: &Document, controls: &Controls, handle: &ControlHandle, asked: P) -> Result<Moved, Problem> {
+    let (page, id) = (controls.page, controls.id);
+    let per_inch = units_per_inch(doc, page);
+    let touched = callouts::drag_end(doc, page, id, (asked.0 * per_inch, asked.1 * per_inch))?;
+    settle(doc, before, page, &touched, &[])?;
+    let after = controls_of(doc, page, id)?;
+    let now = after.handles.get(handle.index).unwrap_or(handle);
+    let law = crate::stencil::builtin_of_shape(doc, page, id).map(|spec| spec.id);
+    Ok(Moved { page, id, index: handle.index, row: handle.label(), changed: doc != before, local: now.local, at: now.at, guarded: Vec::new(), law })
+}
+
+/// The width that a drag of the handle `label` of shape `id` to `target`, a place of the shape's frame, gives a wide arrow or a pair of lines; `None` for any other handle.
+fn block_width(doc: &Document, page: u32, id: u32, label: &str, target: P) -> Result<Option<f64>, Problem> {
+    let at = crate::draw::require_shape(doc, page, id)?;
+    Ok(block::width_at(&Reader::new(doc), &at, label, target))
+}
+
+/// The drag of the handle of a wide arrow's width: the row of the width takes it, and the handle goes where the outline then is.
+fn drag_width(doc: &mut Document, before: &Document, controls: &Controls, handle: &ControlHandle, width: f64) -> Result<Moved, Problem> {
+    let (page, id) = (controls.page, controls.id);
+    block::write_width(doc, SheetRef::Shape(crate::draw::require_shape(doc, page, id)?), width)?;
+    settle(doc, before, page, &[], &[])?;
+    let after = controls_of(doc, page, id)?;
+    let (local, at) = after.handles.get(handle.index).map_or((handle.local, handle.at), |h| (h.local, h.at));
+    Ok(Moved { page, id, index: handle.index, row: handle.label(), changed: doc != before, local, at, guarded: Vec::new(), law: None })
 }
 
 /// The writes a built-in master makes of the drag of its row `row` by `raw` (the local distance asked), with the master's id. `None` when the shape is no

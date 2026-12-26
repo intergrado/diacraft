@@ -8,8 +8,9 @@ use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use log::{LevelFilter, Log, Metadata, Record};
+use serde_json::{Map, Value, json};
 
-use super::{MAX_LINE, accept_each, read_bounded_line};
+use super::{Answer, MAX_LINE, accept_each, read_bounded_line, reply_line, write_line};
 
 /// How long a test waits for the loop to take a connection. It only ends a test whose loop is gone.
 const WAIT: Duration = Duration::from_secs(10);
@@ -130,4 +131,27 @@ fn a_line_over_the_limit_is_refused_without_waiting_for_another_byte() {
         let mut reader = std::io::BufReader::new(text.as_slice().chain(Silent));
         assert_eq!(read_bounded_line(&mut reader, &mut Vec::new(), 8), Err(refusal.to_owned()), "{sent} bytes");
     }
+}
+
+#[test]
+fn a_reply_line_holds_no_hidden_character_as_it_is_and_reads_back_the_same() {
+    let value = serde_json::json!({"name": "a\u{200b}\u{e0041}"});
+    let mut out = Vec::new();
+    write_line(&mut out, &value).expect("written");
+    let line = String::from_utf8(out).expect("UTF-8");
+    assert!(line.ends_with('\n') && line.contains("\\u200b") && line.contains("\\udb40\\udc41"), "{line:?}");
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&line).expect("JSON"), value);
+}
+
+/// What an error says to a program stands in the line beside its words, and never in the place of `id`, `ok` or `error`.
+#[test]
+fn a_reply_line_holds_the_fields_of_an_error_beside_its_words() {
+    let answered = |reply: Result<Value, String>, fields: Value| {
+        let error_fields: Map<String, Value> = fields.as_object().cloned().unwrap_or_default();
+        reply_line(json!(7), Answer { reply, error_fields })
+    };
+    let refused = answered(Err("no".to_owned()), json!({"reason": "into_start", "kind": "sequence", "from": 1, "to": null, "ok": true}));
+    assert_eq!(refused, json!({"id": 7, "ok": false, "error": "no", "reason": "into_start", "kind": "sequence", "from": 1, "to": null}));
+    assert_eq!(answered(Err("no".to_owned()), json!({})), json!({"id": 7, "ok": false, "error": "no"}));
+    assert_eq!(answered(Ok(json!({"page": 1})), json!({})), json!({"id": 7, "ok": true, "result": {"page": 1}}));
 }

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 98.43 102.36">
+  <path class="outline" d="M 6 50 L 16 27 L 49 3 L 82 27 L 92 50 V 99 H 6 Z" fill="white" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 1 51 L 13 25 L 49 1 L 85 25 L 97 51 L 92 53 L 81 29 L 49 7 L 17 29 L 6 53 Z" fill="white" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 29 60 H 69 V 99 H 29 Z" fill="white" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 29 60 L 69 99 M 69 60 L 29 99 M 49 60 V 99" fill="none" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 42 33 H 56 V 45 H 42 Z" fill="white" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

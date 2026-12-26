@@ -102,16 +102,27 @@ fn a_link_to_a_page_of_a_drawio_file_follows_a_rename_of_that_page() {
 }
 
 #[test]
-fn a_page_name_the_brackets_cannot_hold_as_it_is_is_written_in_quotes() {
+fn a_page_name_is_written_without_quotes_unless_the_brackets_cannot_hold_it() {
     let mut s = blank_session();
     run(&mut s, "page.add", json!({"name": "It's [1]"}));
-    run(&mut s, "page.add", json!({"name": "2024"}));
+    let year = run(&mut s, "page.add", json!({"name": "2024"}))["id"].clone();
+    run(&mut s, "page.add", json!({"name": "Bob's plan"}));
     let from = drop_shape(&mut s, "rectangle", 3.0, 3.0);
-    run(&mut s, "hyperlink.set", json!({"id": from, "links": [{"sub_address": "It's [1]"}, {"sub_address": "2024/Box"}]}));
+    run(
+        &mut s,
+        "hyperlink.set",
+        json!({"id": from, "links": [{"sub_address": "It's [1]"}, {"sub_address": "2024/Box"}, {"sub_address": "Bob's plan"}]}),
+    );
     assert_eq!(sub_address(doc(&s), from, "Row_1"), (Some("Pages['It''s [1]']!ThePage!PAGENAME()".to_owned()), Some("It's [1]".to_owned())));
-    assert_eq!(sub_address(doc(&s), from, "Row_2"), (Some("Pages['2024']!ThePage!PAGENAME()&\"/Box\"".to_owned()), Some("2024/Box".to_owned())));
+    assert_eq!(sub_address(doc(&s), from, "Row_2"), (Some("Pages[2024]!ThePage!PAGENAME()&\"/Box\"".to_owned()), Some("2024/Box".to_owned())));
+    assert_eq!(sub_address(doc(&s), from, "Row_3"), (Some("Pages[Bob's plan]!ThePage!PAGENAME()".to_owned()), Some("Bob's plan".to_owned())));
     let kinds: Vec<String> = listed(&mut s, from).iter().map(|l| l["kind"].as_str().unwrap().to_owned()).collect();
-    assert_eq!(kinds, ["page", "missing"], "the shape Box is not on the page");
+    assert_eq!(kinds, ["page", "missing", "page"], "the shape Box is not on the page");
+    // The name that is a number follows a rename of its page, and is DiaCraft's own to write anew.
+    run(&mut s, "page.rename", json!({"id": year, "name": "Last year"}));
+    assert_eq!(sub_address(doc(&s), from, "Row_2").1.as_deref(), Some("Last year/Box"));
+    run(&mut s, "hyperlink.set", json!({"id": from, "links": [{"name": "Row_1"}, {"name": "Row_2", "sub_address": "Last year"}, {"name": "Row_3"}]}));
+    assert_eq!(sub_address(doc(&s), from, "Row_2"), (Some("Pages[2024]!ThePage!PAGENAME()".to_owned()), Some("Last year".to_owned())));
 }
 
 /// The first test: a rename of the page, then a save and an open, in the drawing, as `.vsdx` and as `.diacraft`.

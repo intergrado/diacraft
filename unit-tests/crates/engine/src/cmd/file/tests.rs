@@ -1,3 +1,4 @@
+use super::fixtures::save_to;
 use super::*;
 use std::path::PathBuf;
 
@@ -21,7 +22,7 @@ fn wizard_host_installs_only_a_completed_diagram_from_the_builder() {
     let stencils = s.stencils().open_builtins().to_vec();
     // A key no master has: LDAP Objects holds a master named Unknown, and "unknown" would drop it.
     let refused = json!({"master":"no-such-master","page":1,"x":4,"y":8});
-    assert!(start_builtin(&mut s, "file.new", spec, Units::Metric, Some(Completion::Input(drop_shape, &refused))).is_err());
+    assert!(start_builtin(&mut s, "file.new", spec, Units::Metric, Some(Completion::Input(drop_shape, &refused)), Lang::EN).is_err());
     assert_eq!(s.document(), Some(&before));
     assert_eq!(s.revision(), revision);
     assert_eq!(s.stencils().open_builtins(), stencils);
@@ -29,7 +30,7 @@ fn wizard_host_installs_only_a_completed_diagram_from_the_builder() {
     // Exercise the builder boundary with a shipped operation that creates an editable
     // position. Only the template's own registered builder can be reached from JSON.
     let valid = json!({"master":"orgchart.executive","page":1,"x":4,"y":8});
-    let (_, made) = start_builtin(&mut s, "file.new", spec, Units::Metric, Some(Completion::Input(drop_shape, &valid))).unwrap();
+    let (_, made) = start_builtin(&mut s, "file.new", spec, Units::Metric, Some(Completion::Input(drop_shape, &valid)), Lang::EN).unwrap();
     assert!(made.unwrap()["id"].is_number());
     assert_eq!(s.document().unwrap().page(1).unwrap().shapes.len(), 1);
     assert_eq!(s.history().unwrap().undo_len(), 0);

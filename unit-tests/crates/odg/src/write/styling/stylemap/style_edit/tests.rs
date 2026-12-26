@@ -55,6 +55,10 @@ fn a_fill_backgrounds_transparency_is_written_only_beside_the_marks_of_a_hatch()
         line: Vec::new(),
         diamonds: Vec::new(),
         parent: None,
+        flat_cap: false,
+        words_break: None,
+        down: false,
+        own_cap: false,
     };
     let hatch = Some(Fill::Hatch(HatchKey { pattern: 4, rgb: 0x00a0_2010 }, 0x00ff_f0c0));
     let beside = |name: &'static str, v: Option<&str>| beside_fill(name, v, hatch);
@@ -150,6 +154,10 @@ fn the_four_margins_are_written_together_once_and_take_fo_padding_out() {
         line: Vec::new(),
         diamonds: Vec::new(),
         parent: None,
+        flat_cap: false,
+        words_break: None,
+        down: false,
+        own_cap: false,
     };
     let top = ops_for("TopMargin", edit.changes[0].1.as_ref(), &edit).unwrap();
     assert_eq!(top.iter().filter(|o| o.local.starts_with("padding-")).count(), 4);
@@ -171,6 +179,10 @@ fn a_colour_set_or_a_gradient_turned_off_states_the_fill_the_edit_decided_once()
         line: Vec::new(),
         diamonds: Vec::new(),
         parent: None,
+        flat_cap: false,
+        words_break: None,
+        down: false,
+        own_cap: false,
     };
     let ops = |cell: &'static str, e: &StyleEdit| ops_for(cell, e.changes.iter().find(|(n, _)| *n == cell).and_then(|(_, v)| v.as_ref()), e).unwrap();
     let fill = |kind: &str| {
@@ -213,6 +225,10 @@ fn a_line_end_number_or_size_class_that_is_not_a_whole_number_in_range_is_refuse
             line: vec![("EndArrowSize", class)],
             diamonds: Vec::new(),
             parent: None,
+            flat_cap: false,
+            words_break: None,
+            down: false,
+            own_cap: false,
         };
         ops_for("EndArrow", Some(&val(arrow)), &edit)
     };
@@ -245,6 +261,10 @@ fn a_line_end_number_or_size_class_that_is_not_a_whole_number_in_range_is_refuse
         line: Vec::new(),
         diamonds: Vec::new(),
         parent: None,
+        flat_cap: false,
+        words_break: None,
+        down: false,
+        own_cap: false,
     };
     assert!(ops_for("EndArrowSize", Some(&val("3")), &no_end).unwrap().is_empty());
     // The edge of the numbers: 45 is a number with art of its own, 0 is no end.

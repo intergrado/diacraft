@@ -3,16 +3,20 @@
 use diacraft_doc::{Shape, Sheet};
 
 use super::{num, view};
+use crate::read::styling::words::is_over_the_frame;
 use crate::write::elements::picture_words;
 
 /// The cells that give a text's block a size and a place of its own, each of which the reader makes of a rectangle, whatever the shape holds.
 pub(crate) const BLOCK_CELLS: [&str; 4] = ["TxtWidth", "TxtHeight", "TxtPinX", "TxtPinY"];
 
 /// The first `draw:text-areas` rectangle of a new shape whose text has a block of its own: one of a size or a place
-/// that is not the frame's, under words that are seen, or a turned one that says any of the four cells. Its coordinates describe the block *before* the text turn, so they may lie beyond the view box: a name below its
+/// that is not the frame's, under words that are seen, or a turned one that says any of the four cells. A block that the styles of a shape say has none. Its coordinates describe the block *before* the text turn, so they may lie beyond the view box: a name below its
 /// symbol, a title along a strip. The shape's mirrors also mirror its text area, so these coordinates stay in the shape's axes. The original cells and formulas travel beside this rectangle.
 pub(crate) fn block_text_area(shape: &Shape) -> Option<String> {
     let sheet: &Sheet = &shape.sheet;
+    if is_over_the_frame(sheet) {
+        return None;
+    }
     if is_turned(sheet) {
         return BLOCK_CELLS.iter().any(|name| sheet.cell(name).is_some()).then(|| text_area(sheet)).flatten();
     }
@@ -29,6 +33,9 @@ pub(crate) fn is_turned(sheet: &Sheet) -> bool {
 /// that is the whole frame (the block of a sheet that holds none of the four cells, or whose cells give the frame), which a custom shape has with no attribute. A face holds no DiaCraft data of
 /// its block: the group's entry and its master carry the cells, and the attribute is how another program sets the words where DiaCraft does.
 pub(crate) fn face_text_area(sheet: &Sheet) -> Option<String> {
+    if is_over_the_frame(sheet) {
+        return None;
+    }
     let length = |name: &str| sheet.cell(name)?.value.as_ref()?.number().filter(|v| v.is_finite());
     let (w, h) = (length("Width")?, length("Height")?);
     // A local pin that is not the middle of the block moves it, whatever its pin is.

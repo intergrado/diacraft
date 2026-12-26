@@ -33,6 +33,21 @@ impl Placed {
         Rect::from_min_size(cx.screen_at((top_left.x, top_left.y)), vec2((w * ppi) as f32, (h * ppi) as f32))
     }
 
+    /// How far the block and its lines reach across, in paper inches from the block's left side: a line that stands out of the block is part of the text.
+    pub(super) fn sides(&self) -> (f64, f64) {
+        let lines =
+            self.text.laid.lines.iter().map(|line| (line.x, line.x + line.width)).filter(|(left, right)| left.is_finite() && right.is_finite());
+        lines.fold((0.0, self.text.size.0), |(left, right), line| (left.min(line.0), right.max(line.1)))
+    }
+
+    /// The block on the screen with the lines that stand out of it at its sides: where a press is a press on the text.
+    pub fn text_area(&self, cx: &Cx) -> Rect {
+        let (block, (left, right)) = (self.block(cx), self.sides());
+        let ppi = cx.view.scale();
+        let at = |x: f64| block.left() + (x * ppi) as f32;
+        Rect::from_x_y_ranges(at(left)..=at(right), block.y_range())
+    }
+
     /// Redrawing the page here removes the old label even when the upright editor has moved or shrunk.
     pub(super) fn covered(&self) -> PaperRect {
         let edit = self.upright.transform_rect_bbox(self.extent);

@@ -440,7 +440,7 @@ fn the_proofing_page_sends_the_settings_that_changed() {
     let grammar = w.state().element("options.proofing.grammar").expect("drawn");
     assert!(!grammar.enabled);
     let autocorrect = w.state().element("options.proofing.autocorrect").expect("drawn");
-    assert!(!autocorrect.enabled);
+    assert!(autocorrect.enabled);
     assert!(w.state().element("options.proofing.hide_errors").unwrap().enabled);
     pick(&mut w, "options.proofing.check_as_you_type");
     assert!(!w.state().element("options.proofing.hide_errors").unwrap().enabled, "Hide spelling errors is part of checking as you type");

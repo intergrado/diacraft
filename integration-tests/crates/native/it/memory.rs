@@ -25,8 +25,9 @@ const DENY_CLEAR_REFS: &str = "NATIVE_MEMORY_DENY_CLEAR_REFS";
 /// The address space the children are held to, in kibibytes (`ulimit -v`): about 3 GB, which an abort for memory would pass.
 const ADDRESS_SPACE_KIB: u64 = 3_000_000;
 
-/// The peak a read of the manifest of 40,000 rows may reach (KiB): the code that cloned the rows measured 142,500 here and this code 104,300.
-const MANIFEST_PEAK_KIB: u64 = 123_000;
+/// What a read of the manifest of 40,000 rows may take beside what the process has at its start (KiB): this code takes about 99,000, and each copy of the rows is 40,000 more. The program
+/// itself is not counted: it grows with every test of the suite (22,000 to 25,000 in a debug build).
+const MANIFEST_PEAK_KIB: u64 = 117_000;
 
 /// The peak a save of a small drawing may reach beside a preview that inflates to 100 MiB (KiB): the code that inflated whatever the entry held measured 111,600 here and this code 10,700.
 const SAVE_PEAK_KIB: u64 = 60_000;
@@ -218,6 +219,7 @@ fn extra_read_peak() {
 
 // A manifest of 40,000 rows, each with a path of a thousand bytes, that name nothing (blob rows may): the plan the read makes of it is not a second copy.
 fn manifest_rows_peak() {
+    let start = peak_kib();
     let bytes = {
         let rows: Vec<(String, String, String)> = (0..40_000)
             .map(|i| (format!("b/{i:06}{}", "x".repeat(990)), "blob".to_owned(), String::new()))
@@ -238,7 +240,7 @@ fn manifest_rows_peak() {
     }
     let result = read(&bytes, &Limits::default());
     let notes = result.as_ref().map(|(_, o)| o.notes.len()).unwrap_or(0);
-    println!("RESULT {} notes={notes} peak={}", how(&result), peak_kib());
+    println!("RESULT {} notes={notes} peak={}", how(&result), peak_kib().saturating_sub(start));
 }
 
 // What the process holds before it does anything: the parent sets the room of the next child from it.
@@ -399,11 +401,12 @@ fn a_part_of_an_unknown_role_is_held_once_while_it_is_read_under_ulimit_v() {
 
 #[test]
 fn the_plan_of_a_manifest_of_forty_thousand_rows_holds_no_second_copy_of_them_under_ulimit_v() {
-    // The rows are indexed by their place, and not cloned (a path of a thousand bytes, 40,000 times, is 40 MB each time it is copied).
+    // The rows are indexed by their place, and not cloned (a path of a thousand bytes, 40,000 times, is 40 MB each time it is copied). The peak is where the rows are made and the parsed file is
+    // held still: a copy made there is seen here. One that is made when the parsed file is gone, and let go before the end, is under the peak and is not.
     let (ok, line) = run_child("manifest_rows_peak");
     assert!(ok, "the child aborted or failed");
     let Some(peak) = reported_peak(&line) else { return };
-    eprintln!("40,000 rows: peak {peak} KiB");
+    eprintln!("40,000 rows: {peak} KiB beside the program");
     assert!(peak < MANIFEST_PEAK_KIB, "the rows were copied: {peak} KiB");
 }
 

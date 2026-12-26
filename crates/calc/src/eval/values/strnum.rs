@@ -2,7 +2,8 @@
 //!
 //! **Culture.** `vDouble` names .NET's `Convert.ToDouble`, whose plain string form reads digits by the current culture.
 //! **Project rule:** the invariant culture, so a document reads the same on every machine: a sign,
-//! digits, one point, an exponent, and blanks round them; no digit group separator. To flip, change `parse_decimal` and nothing else.
+//! digits, one point, an exponent, and blanks round them; no digit group separator. A text of a drawing whose language writes another decimal mark is read with that mark too where
+//! the drawing is known (`reading/spelling.rs`).
 
 use diacraft_formula::Expr;
 use diacraft_units::{Quantity, Unit, parse_unit};

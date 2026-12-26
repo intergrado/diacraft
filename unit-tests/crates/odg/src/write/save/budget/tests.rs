@@ -1,6 +1,8 @@
+mod read_room;
+
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, CellName, Page, Row, Section, ShapeType, Value};
+use diacraft_doc::{Cell, CellName, Master, Page, Row, Section, ShapeType, Value};
 
 use super::*;
 use crate::write::write_counted;
@@ -106,6 +108,24 @@ fn a_member_of_a_group_is_counted_after_its_group_and_rows_of_shares_are_not_lis
     assert_eq!(polylines(&drawing(&[vec![shape(1, "LineTo", 0)]])), [(0, 1, 0)]);
 }
 
+/// The item of a shape says in a few words that its outline is the master's, and a read takes the master's for it: a package lists no such shape. A flat drawing has no item, and lists each.
+#[test]
+fn an_outline_that_is_the_masters_is_none_that_a_read_of_a_package_takes() {
+    let instance = |id: u32, points: usize| {
+        let mut shape = (*shape(id, "PolylineTo", points)).clone();
+        shape.master = Some(7);
+        Arc::new(shape)
+    };
+    // The third is an instance with an outline of its own, and the fourth of no master.
+    let mut doc = drawing(&[vec![instance(1, 100), instance(2, 100), instance(3, 50), shape(4, "PolylineTo", 100)]]);
+    let mut master = Master { id: 7, ..Master::default() };
+    master.shapes.push(shape(5, "PolylineTo", 100));
+    doc.masters.push(Arc::new(master));
+    let listed = |form: Form| polylines_to_read(&doc, form).iter().map(|shape| shape.1).collect::<Vec<_>>();
+    assert_eq!(listed(Form::Package), [3, 4]);
+    assert_eq!(listed(Form::Flat), [1, 2, 3, 4]);
+}
+
 /// A drawing surely fits while its points and three times its figures are within the read's items, less a sixteenth; the room is what a read of the rectangles left, and less by a sixty-fourth of the
 /// items where the outlines do not all fit it.
 #[test]
@@ -146,6 +166,75 @@ fn an_ordinary_drawing_is_written_once_and_a_big_one_is_measured_once() {
     let mut work = WriteWork::default();
     write_counted(&doc, None, &options, &mut work).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!((work.outline_trials, work.outline_reads), (1, 1), "one write of rectangles and one read of it");
+}
+
+/// A shape of [`framed`] with one point, and plain rows of data, of which a read takes little more than the figures say, and not three times as much.
+fn with_data(id: u32) -> Arc<Shape> {
+    data_on(&framed(id, f64::from(id) * 0.1, 1))
+}
+
+/// `shape` with sixty plain rows of data that no other shape has: rows that shapes say alike are charged once.
+fn data_on(shape: &Shape) -> Arc<Shape> {
+    let mut made = shape.clone();
+    let value = shape.id.to_string();
+    let mut section = Section::new("User", None);
+    for i in 0..60 {
+        let mut row = Row { name: Some(Arc::from(format!("R{i}"))), ..Row::default() };
+        row.cells.insert(CellName::new("Value"), cell(&value));
+        section.rows.push(Arc::new(row));
+    }
+    Arc::make_mut(&mut made.sheet).sections.push(Arc::new(section));
+    Arc::new(made)
+}
+
+/// Outlines that take no more than the rectangles for them decide nothing, as the flows of a page of thousands of Tasks do not: the drawing is written once, with them, and that file is the one read. The
+/// save has read it already, for its checks or for the places of its members, and reads it no second time: near the most a save holds there is no room for that read, and a good file would be thrown
+/// away for the want of it.
+#[test]
+fn a_big_drawing_of_few_outlines_is_written_once_and_that_file_is_read() {
+    is_written_once("shapes", &drawing(&[(1..=60).map(with_data).collect()]));
+    let mut group = (*grouped(60, 1)).clone();
+    group.children = diacraft_doc::SharedVec::from_vec(group.children.iter().map(|member| data_on(member)).collect());
+    is_written_once("the members of a group", &drawing(&[vec![Arc::new(group)]]));
+}
+
+/// `doc`, of 60 small outlines, is written once by a save whose items hold little more than a read of its file, with no read of the file but the save's own, and nothing of it is left out.
+fn is_written_once(case: &str, doc: &Document) {
+    let whole = write_with(doc, None, &WriteOptions::default()).unwrap_or_else(|e| panic!("{case}: {e}"));
+    let items = usize::try_from(read(&whole.bytes, &Limits::default()).unwrap().1.work.items).unwrap();
+    let options = WriteOptions { limits: limits(items + items / 50), ..WriteOptions::default() };
+    let shapes = polylines(doc);
+    assert_eq!(shapes.len(), 60, "{case}");
+    assert!(!surely_fits(doc, &shapes, &options.limits), "{case}: {} figures for {items} items", model_items(doc));
+    assert!(are_few(&shapes, &options.limits), "{case}: {shapes:?}");
+    let mut work = WriteWork::default();
+    let written = write_counted(doc, None, &options, &mut work).unwrap_or_else(|e| panic!("{case}: {e}"));
+    assert_eq!((work.outline_trials, work.outline_reads), (0, 0), "{case}: no write of rectangles and no read to measure");
+    assert_eq!((written.work.outline_reads, written.bytes == whole.bytes), (0, true), "{case}");
+    let left_out = |note: &SaveNote| matches!(note, SaveNote::OutlinesOverBudget { .. } | SaveNote::MemberPlacesNotRecorded);
+    assert!(!written.notes.iter().any(left_out), "{case}: {:?}", written.notes);
+}
+
+/// The open of a file counted what its drawing takes, so a save into it asks no read of the file made for that: a page near the cap is written once after a small edit.
+#[test]
+fn a_save_into_a_file_goes_by_what_its_read_counted() {
+    let doc = drawing(&[(1..=60).map(with_data).collect()]);
+    let bytes = write_with(&doc, None, &WriteOptions::default()).unwrap_or_else(|e| panic!("{e}")).bytes;
+    let (mut doc, report) = read(&bytes, &Limits::default()).unwrap_or_else(|e| panic!("{e}"));
+    let items = usize::try_from(report.work.items).unwrap();
+    let options = WriteOptions { limits: limits(items + items / 8), ..WriteOptions::default() };
+    let page = Arc::make_mut(doc.pages.get_mut(0).unwrap());
+    let sheet = Arc::make_mut(&mut Arc::make_mut(page.shapes.get_mut(0).unwrap()).sheet);
+    sheet.cells.insert(CellName::new("PinX"), cell("1.5"));
+    let shapes = polylines(&doc);
+    assert!(!shapes.is_empty() && !surely_fits(&doc, &shapes, &options.limits), "{} figures for {items} items", model_items(&doc));
+    let mut work = WriteWork::default();
+    let original = OriginalPackage { bytes: &bytes, index: &report.index };
+    let written = write_counted(&doc, Some(&original), &options, &mut work).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!((written.edited, work.outline_trials, work.outline_reads), (true, 0, 0), "one write, and no read to measure it");
+    // A drawing that has grown past the room is measured as before.
+    let grown = growth(&crate::figures::of(&doc), &report.index.read_cost().figures);
+    assert!(!surely_fits_the_file(&doc, report.index.read_cost(), &shapes, &limits(items)), "{items} items and {grown} bytes more");
 }
 
 /// A shape 2 by 1 inches at (`x`, 4) with its frame and one section of a polyline of `points` points back to its start.

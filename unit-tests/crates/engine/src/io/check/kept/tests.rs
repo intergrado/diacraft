@@ -35,6 +35,26 @@ fn nodes_in_the_same_order_are_kept_in_linear_steps_and_in_another_order_are_pai
     assert!(!nodes_kept(&before, &nodes(&["c", "b"]), &meter()));
 }
 
+/// The `draw:glue-point` elements a line kept of its file are written again from its rows, whose numbers they name: a row's own, or the one four past it. One that names no row is asked for, and so is
+/// every one of a shape with a box, whose rows hold their elements.
+#[test]
+fn a_glue_point_of_a_line_is_told_by_the_number_of_its_row() {
+    let element = |id: &str| {
+        let attrs = RawAttrs::from_pairs([("draw:id", id), ("svg:x", "1cm")]);
+        diacraft_doc::Placed { after: 0, node: RawNode::Element(RawElement { name: "draw:glue-point".into(), attrs, children: Vec::new() }) }
+    };
+    let kept = Kept { raw: RawAttrs::new(), kept: Passthrough::from_nodes(["0", "4", "5", "9", "none"].map(element).to_vec()) };
+    let mut sheet = Sheet::default();
+    let mut points = diacraft_doc::Section::new("Connection", None);
+    points.rows = (0..2).map(|ix| std::sync::Arc::new(diacraft_doc::Row { ix: Some(ix), del: ix == 1, ..diacraft_doc::Row::default() })).collect();
+    sheet.sections.push(std::sync::Arc::new(points));
+    let left = |sheet: &Sheet| without_row_glue_points(&kept, sheet, &meter()).kept.len();
+    assert_eq!(left(&sheet), 5, "a shape with a box");
+    sheet.cells.insert(diacraft_doc::CellName::new("BeginX"), diacraft_doc::Cell::constant(diacraft_doc::Value::from_text("0")));
+    assert_eq!(left(&sheet), 3, "the row 0 is named by 0 and by 4; the row 1 is deleted");
+    assert_eq!(without_row_glue_points(&kept, &sheet, &Meter::new(1)).kept.len(), 5, "with no room to look, everything is asked for");
+}
+
 #[test]
 fn a_comparison_past_its_budget_answers_kept_and_leaves_the_walk_to_stop() {
     let meter = Meter::new(8);
@@ -122,4 +142,38 @@ fn the_formatting_of_as_many_paragraphs_is_asked_for_as_a_text_has_and_held() {
         assert_eq!(paragraphs_asked(9, &text), wanted, "{:?}", text.parts);
         assert_eq!(paragraphs_asked(1, &text), 1, "{:?}", text.parts);
     }
+}
+
+/// A shape that holds no shadow cell takes its shadow from its master, its style sheet or its page, and a save writes the one it shows now: the shadow the file said before is not asked for. The one that
+/// the shape's own cells say is, and so is any other value.
+#[test]
+fn the_shadow_a_shape_takes_from_another_sheet_is_not_asked_for() {
+    let values = [held(HeldGroup::Shadow, &[("draw:shadow", "visible")]), held(HeldGroup::Line, &[("draw:stroke-linejoin", "round")])];
+    let asked = |shape: &Shape| without_followed_shadow(Cow::Borrowed(&values), shape, &meter()).iter().map(|held| held.group).collect::<Vec<_>>();
+    let mut shape = Shape::new(1);
+    assert_eq!(asked(&shape), [HeldGroup::Line]);
+    let sheet = std::sync::Arc::make_mut(&mut shape.sheet);
+    for name in ["ShdwPattern", "ShapeShdwType"] {
+        sheet.cells.insert(diacraft_doc::CellName::new(name), diacraft_doc::Cell::constant(diacraft_doc::Value::from_text("1")));
+    }
+    assert_eq!(asked(&shape), [HeldGroup::Shadow, HeldGroup::Line]);
+}
+
+/// What the writer makes of an outline from the cells is taken out of the geometry element, and nothing else of it, of the element beside it or of an element of another name.
+#[test]
+fn the_path_is_taken_out_of_the_geometry_element_and_the_rest_is_asked_for() {
+    let element = |name: &str, attrs: &[(&str, &str)]| {
+        let children = vec![RawNode::Text("child".into())];
+        Placed { after: 0, node: RawNode::Element(RawElement { name: name.into(), attrs: RawAttrs::from_pairs(attrs.iter().copied()), children }) }
+    };
+    let path = [("svg:viewBox", "0 0 21600 21600"), ("draw:type", "non-primitive"), ("draw:enhanced-path", "M 0 0 N"), ("draw:glue-points", "0 0")];
+    let rest = [("draw:modifiers", "5"), ("draw:extrusion", "true"), ("ext:note", "kept")];
+    let kept = |of: &[(&str, &str)]| Kept {
+        raw: RawAttrs::from_pairs([("draw:type", "kept")]),
+        kept: Passthrough::from_nodes(vec![element("draw:enhanced-geometry", of), element("svg:title", &path)]),
+    };
+    let whole = kept(&[&path[..], &rest[..]].concat());
+    assert_eq!(without_path_attributes(&whole, &meter()), kept(&rest));
+    assert_eq!(without_path_attributes(&kept(&rest), &meter()), kept(&rest));
+    assert_eq!(without_path_attributes(&whole, &Meter::new(1)), whole, "with no room to look, everything is asked for");
 }

@@ -330,6 +330,8 @@ fn a_callout_locked_against_deletion_stays_when_the_shape_it_is_tied_to_goes() {
         let c = callout_for(&mut s, t);
         run(&mut s, "sheet.set_cell", json!({"id": c, "cell": "LockDelete", "formula": "1"}));
         let answer = s.execute(command, &json!({"ids": [t]}));
+        assert!(answer.is_ok(), "{command} of the target was refused: {answer:?}");
+        assert!(doc(&s).find_shape(Owner::Page(1), t).is_none(), "{command} left the target: {answer:?}");
         assert!(doc(&s).find_shape(Owner::Page(1), c).is_some(), "{command} removed a callout that is locked against deletion: {answer:?}");
         check_session(&s).unwrap();
     }

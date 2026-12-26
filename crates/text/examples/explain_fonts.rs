@@ -158,6 +158,9 @@ fn main() -> std::process::ExitCode {
         let chosen = if wanted.iter().all(|c| named.draws(*c)) {
             println!("  route: the family's face draws it (no fallback search)");
             named.family().to_owned()
+        } else if named.builds(&wanted) {
+            println!("  route: the family's face builds it from its own letter and marks (no fallback search)");
+            named.family().to_owned()
         } else {
             explain_search(&db, &wanted, a.all).unwrap_or_else(|| {
                 println!("  no face draws it: the family's face keeps it, and the layout counts it as MissingGlyphs");

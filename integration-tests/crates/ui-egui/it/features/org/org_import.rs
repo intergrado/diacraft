@@ -1,14 +1,15 @@
 use crate::stencils::stencils::{Textures, paint, save_png};
 use crate::support::{Rest, TempDir, Window, fast_window_with, press};
-use diacraft_engine::Session;
+use diacraft_engine::{Session, startup_wizard::Prepared};
 use diacraft_ui_egui::{DiacraftApp, canvas::picture::REST_AFTER, render_worker::bundled_drawer};
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, mpsc::channel};
+use std::time::Duration;
 
 const HEADINGS: &str = "Identifier,Reports To,Name,Title,Team\n";
 const PEOPLE: &str = "A,,Mina,Director,Design\nB,A,Jae,Manager,Print\nC,B,Lou,Analyst,Print\nD,A,Ren,Editor,Design";
-fn choose_table(dir: &TempDir, filename: &str, contents: &str, ribbon: bool) -> (Window, Textures) {
+pub(crate) fn choose_table(dir: &TempDir, filename: &str, contents: impl AsRef<[u8]>, ribbon: bool) -> (Window, Textures) {
     let file = dir.file(filename);
     std::fs::write(&file, contents).unwrap();
     let mut session = Session::new();
@@ -45,14 +46,14 @@ fn choose_table(dir: &TempDir, filename: &str, contents: &str, ribbon: bool) -> 
 }
 
 fn start(dir: &TempDir, records: &str, ribbon: bool) -> (Window, Textures) {
-    let (mut w, textures) = choose_table(dir, "staff.csv", &format!("{HEADINGS}{records}"), ribbon);
+    let (mut w, textures) = choose_table(dir, "staff.csv", format!("{HEADINGS}{records}"), ribbon);
     next(&mut w);
     w.get_by_label("5 · Team").click();
     w.rest();
     (w, textures)
 }
 
-fn next(w: &mut Window) {
+pub(crate) fn next(w: &mut Window) {
     press(w, "wizard.finish");
     w.rest();
 }
@@ -99,6 +100,23 @@ fn org_import_pointer_txt_delimiter_comparison() {
             assert_eq!(doc.pages.len(), 1);
             let page = doc.first_foreground_page().unwrap();
             assert!(page.shapes.is_empty() && page.connects.is_empty());
+        }
+    }
+}
+
+/// A title past the limit of a value is cut, and the status bar says so, both for a chart that comes into the drawing and for a new drawing.
+#[test]
+fn an_import_that_cuts_a_title_says_so_in_the_status_bar() {
+    let dir = TempDir::new("org-import-cut");
+    let long = PEOPLE.replace("Editor", &"a".repeat(33_000));
+    for ribbon in [true, false] {
+        for (people, cut) in [(PEOPLE, false), (long.as_str(), true)] {
+            let (mut w, _) = start(&dir, people, ribbon);
+            next(&mut w);
+            next(&mut w);
+            assert_eq!(w.state().session().document().unwrap().page(1).unwrap().connects.len(), 6, "ribbon: {ribbon}");
+            let words = w.state().notice().unwrap_or_default();
+            assert_eq!(words.contains("1 value was longer than 32,768 characters and was cut."), cut, "ribbon: {ribbon}: {words}");
         }
     }
 }
@@ -187,7 +205,7 @@ fn org_import_pointer_duplicate_rejected_before_pagination() {
     let dir = TempDir::new("org-duplicate");
     let (mut w, _) = start(&dir, &PEOPLE.replace("D,A,Ren", "B,A,Ren"), true);
     next(&mut w);
-    w.get_by_label_contains("duplicate employee identifier 'B' in rows 2 and 4");
+    w.get_by_label_contains("Duplicate employee identifier 'B' in rows 2 and 4");
     w.get_by_label("Include in Shape Data");
     assert!(w.state().session().document().unwrap().page(1).unwrap().shapes.is_empty());
     press(&mut w, "wizard.cancel");
@@ -221,4 +239,33 @@ fn org_import_pointer_remaps_nonstandard_and_repeated_headings() {
     for (id, expected) in [(1, ["Ali", "Chief"]), (report, ["Bo", "Deputy"])] {
         assert_eq!(words(doc, 1, id), expected);
     }
+}
+
+#[test]
+fn stop_in_the_wizard_gives_the_chart_made_so_far_and_says_how_many_of_the_employees_it_holds() {
+    let dir = TempDir::new("org-stop");
+    let (mut w, _) = start(&dir, PEOPLE, false);
+    next(&mut w);
+    let (said, hears) = channel();
+    let (release, held) = channel::<()>();
+    let held = Mutex::new(held);
+    // The builder says a line and waits for the test, as a long import does between two positions.
+    assert!(w.state_mut().set_wizard_builder(move |params, progress, follow| {
+        progress.report("Placing position 1 of 4…", true);
+        let _ = said.send(());
+        let _ = held.lock().unwrap().recv();
+        Prepared::create(params, progress, follow)
+    }));
+    press(&mut w, "wizard.finish");
+    hears.recv_timeout(Duration::from_secs(60)).unwrap();
+    w.step();
+    w.get_by_label("Placing position 1 of 4…");
+    w.get_by_label("Stop").click();
+    w.step();
+    w.step();
+    w.get_by_label("Stopping…");
+    release.send(()).unwrap();
+    w.rest();
+    assert_eq!(w.state().notice(), Some("The import was stopped: 1 of 4 employees were placed."));
+    assert_eq!(w.state_mut().execute("orgchart.info", &json!({})).unwrap()["positions"], 1);
 }

@@ -1,6 +1,6 @@
 //! The releases that end a gesture before a drag goes on: handing the keyboard to the drawing, a text box, an added point, an AutoConnect arrow, a guide point let go and a click.
 
-use egui::Context;
+use egui::{Context, Pos2};
 
 use super::{Gesture, Mode};
 use crate::app::DiacraftApp;
@@ -14,6 +14,11 @@ impl DiacraftApp {
         if gesture.active {
             self.give_keyboard_to_drawing(ctx);
         }
+    }
+
+    /// Whether a shape dragged to `at` was let go on the row of tabs, which takes no drop: the shapes stay where they were.
+    pub(super) fn dropped_on_tabs(&self, gesture: &Gesture, at: Pos2) -> bool {
+        gesture.active && matches!(gesture.mode, Mode::Move { .. }) && self.drawings.row_holds(at)
     }
 
     /// The Text tool's press ends in a text box that is open, whether it was a click or a drag.
@@ -76,6 +81,10 @@ impl DiacraftApp {
             // A click of the Pointer Tool on empty paper (no shape, no guide: a press on either starts another drag): a Paste with nothing selected goes there.
             // Area Select's own click, and the other tools', leave none.
             super::OnClick::Nothing => {
+                // A click on the end of a path, where a drag would draw on from it, selects that vertex (`points.rs`).
+                if matches!(gesture.mode, Mode::Draw { onto: Some(_), .. }) {
+                    self.points_select_at(cx, gesture.origin);
+                }
                 if self.ui.edit.tool == Tool::Pointer && matches!(gesture.mode, Mode::Marquee { .. }) {
                     self.note_empty_click(cx, gesture.origin);
                 }

@@ -6,22 +6,29 @@
 //! minutes. A picture is copied into the model once however many shapes show it. A relationships part is parsed once and held as a map,
 //! since `Rels::get` is a scan and a masters index may hold 65,536 rows. Every one of these is bounded by the package's own size.
 
+mod live_pictures;
 mod media_cache;
+mod part_bytes;
 mod rel_map;
+mod source;
 
-pub(crate) use media_cache::MediaCache;
+pub(crate) use live_pictures::LivePictures;
+pub(crate) use media_cache::{KnownFallback, MediaCache};
+pub(crate) use part_bytes::PartBytes;
 pub(crate) use rel_map::RelMap;
+pub(crate) use source::Source;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use diacraft_doc::{Connects, Passthrough, ShapeList};
 use diacraft_opc::xml::{El, Node, XmlLimits};
-use diacraft_opc::{OpcError, Package, XmlError};
+use diacraft_opc::{OpcError, Package, PackageOnDemand, XmlError};
 use diacraft_sheetxml::SheetReader;
 
 use crate::error::{LimitKind, VsdxError};
 use crate::limits::{Caps, Limits};
+use crate::read::content_stream::is_streamed;
 use crate::read::cost::{GROWTH_BYTES, TREE_ITEM_BYTES, parse_fixed_bytes};
 use crate::report::Notes;
 
@@ -44,7 +51,9 @@ pub(crate) struct Parsed {
 
 /// Everything one read keeps.
 pub(crate) struct Reader<'p> {
+    /// The names of the parts, their content types and the package's warnings; their bytes are asked of `source` (`Reader::bytes_of`).
     pub pkg: &'p Package,
+    pub source: Source<'p>,
     pub limits: &'p Limits,
     pub caps: Caps,
     pub notes: Notes,
@@ -56,7 +65,7 @@ pub(crate) struct Reader<'p> {
     pub markers: usize,
     pub media: MediaCache,
     /// The `ID`s of the document's styles, once they are read (for the links that name none).
-    pub style_ids: HashSet<u32>,
+    pub style_ids: Arc<HashSet<u32>>,
     /// A master's `ID` to its place in the document's list, the first of a repeated `ID` winning (as `Document::master` does).
     pub master_index: HashMap<u32, usize>,
     /// What each master's part gave, in the order of the document's list (`None` for a master with no readable part).
@@ -85,6 +94,16 @@ pub(crate) struct Reader<'p> {
     pub look: Option<crate::ahead::Lookahead<'p>>,
     /// The drawing the file was written from, when it is read back to be checked (`twin.rs`).
     pub twin: Option<crate::read::twin::Twin<'p>>,
+    /// The steps the judge of the items DiaCraft's part carries may still take (`Limits::max_carry_steps`), over every call of it (`carry/read.rs`).
+    pub carry_steps_left: u64,
+    /// The pictures read back from the parts of DiaCraft's own (`carry/read/originals.rs`).
+    pub originals: crate::carry::Originals,
+    /// Which of those items this read judges, where the masters are read apart (`lazy/carried.rs`).
+    pub apart: crate::read::lazy::Apart,
+    /// What was charged, since a check last began a master, for what outlives the master ([`Reader::staying`]).
+    pub stays: u64,
+    /// How many master parts were read.
+    pub master_parts: u64,
 }
 
 impl<'p> Reader<'p> {
@@ -92,11 +111,34 @@ impl<'p> Reader<'p> {
     /// `Limits::max_memory` when the file, the package inflated and the room a growing list needs beside itself ([`GROWTH_BYTES`]) are counted** (`cost.rs`): a file
     /// and a package that are the whole of it leave a pool of nothing, and the first thing the read charges for is refused.
     pub(crate) fn new(pkg: &'p Package, limits: &'p Limits, file_bytes: usize) -> Reader<'p> {
-        let caps = Caps::of(limits);
         let package = pkg.parts().filter_map(|p| pkg.part(p)).map(|b| b.len() as u64).fold(0u64, u64::saturating_add);
-        let pool = limits.max_memory.saturating_sub(file_bytes as u64).saturating_sub(package).saturating_sub(GROWTH_BYTES);
+        Reader::with_source(pkg, Source::default(), limits, (file_bytes as u64).saturating_add(package))
+    }
+
+    /// A reader of `parts`, whose bytes are inflated as they are asked for. The pool is what is left when the file and the parts in hand at a time are counted: **one part is inflated at a time**, and
+    /// let go before the next, but for a master or page part that is read shape by shape, whose bytes are in hand while the pictures of its shapes are inflated. That is never more than the package,
+    /// which a whole read counts.
+    pub(crate) fn on_demand(parts: &'p PackageOnDemand, limits: &'p Limits) -> Reader<'p> {
+        let names = parts.names();
+        let (mut largest, mut second) = (0u64, 0u64);
+        for size in names.parts().filter_map(|name| parts.size_of(name)) {
+            second = second.max(size.min(largest));
+            largest = largest.max(size);
+        }
+        let streams = is_streamed(usize::try_from(largest).unwrap_or(usize::MAX));
+        let in_hand = if streams { largest.saturating_add(second) } else { largest };
+        let mut reader = Reader::with_source(names, Source::of(parts), limits, (parts.file_bytes() as u64).saturating_add(in_hand));
+        reader.media.live = Some(LivePictures::default());
+        reader
+    }
+
+    /// A reader whose pool is what is left of the budget beside `beside` bytes and the room of a growing list.
+    fn with_source(pkg: &'p Package, source: Source<'p>, limits: &'p Limits, beside: u64) -> Reader<'p> {
+        let pool = limits.max_memory.saturating_sub(beside).saturating_sub(GROWTH_BYTES);
+        let caps = Caps::of(limits);
         Reader {
             pkg,
+            source,
             limits,
             caps,
             notes: Notes::new(limits.max_report_entries),
@@ -105,7 +147,7 @@ impl<'p> Reader<'p> {
             shapes_left: caps.shapes,
             markers: 0,
             media: MediaCache::default(),
-            style_ids: HashSet::new(),
+            style_ids: Arc::default(),
             master_index: HashMap::new(),
             masters_parsed: Vec::new(),
             master_shape_ids: HashMap::new(),
@@ -123,6 +165,11 @@ impl<'p> Reader<'p> {
             current_part: None,
             look: None,
             twin: None,
+            carry_steps_left: limits.max_carry_steps,
+            originals: crate::carry::Originals::default(),
+            apart: crate::read::lazy::Apart::default(),
+            stays: 0,
+            master_parts: 0,
         }
     }
 
@@ -146,6 +193,15 @@ impl<'p> Reader<'p> {
         self.sheets.give_bytes(n);
     }
 
+    /// Runs `charge`, and notes what it charged as **outliving the master being read**: the rows a document holds beside its masters, a relationship a field says the whole of. A check that lets go of
+    /// a master gives back all that was charged since the master began but this (`lazy/checked_rows.rs`).
+    pub(crate) fn staying<T>(&mut self, charge: impl FnOnce(&mut Self) -> T) -> T {
+        let before = self.sheets.stats().bytes;
+        let out = charge(self);
+        self.stays = self.stays.saturating_add(self.sheets.stats().bytes.saturating_sub(before));
+        out
+    }
+
     /// The limits of the tree of a part about to be parsed (`bytes`): the container's, with no more items than the pool can hold at [`TREE_ITEM_BYTES`] each after what
     /// the parse holds besides them is taken out (the room the strings of the tree can take, twice the text, and the copy of it that a part in UTF-16 is decoded into,
     /// [`parse_fixed_bytes`]), so that **a tree that would not fit is refused as it is built and never made** (the bound was 224 an item, the dearest
@@ -159,13 +215,22 @@ impl<'p> Reader<'p> {
     /// The limits of the parse of `bytes` that **a read with no work ahead** has (the pool as it would be once what is set aside for the work ahead is back: `SheetReader::bytes_left_settled`): what the
     /// read is held to and refused by, and what a tree parsed ahead is taken by. It allocates nothing, and **no parse is made by it while the work ahead holds memory** ([`Reader::xml_limits`]).
     pub(crate) fn xml_limits_settled(&self, bytes: &[u8]) -> Result<XmlLimits, VsdxError> {
-        self.xml_limits_at(bytes, self.sheets.bytes_left_settled())
+        self.xml_limits_beside(parse_fixed_bytes(diacraft_opc::xml::parse_size(bytes)), self.sheets.bytes_left_settled())
     }
 
-    fn xml_limits_at(&self, bytes: &[u8], left: u64) -> Result<XmlLimits, VsdxError> {
-        let room = left
-            .checked_sub(parse_fixed_bytes(diacraft_opc::xml::parse_size(bytes)))
-            .ok_or(VsdxError::Limit { kind: LimitKind::Memory, max: self.limits.max_memory })?;
+    /// The limits of the next child of a part that is read child by child, of whose text `unread` bytes are left: those of [`Reader::xml_limits_settled`], for a tree whose strings are made of no
+    /// more than that text. (The copy of a part in UTF-16 is charged for as long as the part is read, and is no longer the parse's.) The child may be parsed: what the work ahead holds is let go of
+    /// first where the child could need it.
+    pub(crate) fn xml_limits_of_child(&mut self, unread: u64) -> Result<XmlLimits, VsdxError> {
+        let fixed = unread.saturating_mul(2);
+        let limits = self.xml_limits_beside(fixed, self.sheets.bytes_left_settled())?;
+        self.settle_beside(fixed, unread, &limits);
+        Ok(limits)
+    }
+
+    /// The limits of a parse that holds `fixed` bytes beside the items of its tree, in a pool that has `left`.
+    fn xml_limits_beside(&self, fixed: u64, left: u64) -> Result<XmlLimits, VsdxError> {
+        let room = left.checked_sub(fixed).ok_or(VsdxError::Limit { kind: LimitKind::Memory, max: self.limits.max_memory })?;
         let by_pool = usize::try_from(room / TREE_ITEM_BYTES).unwrap_or(usize::MAX);
         Ok(XmlLimits { max_nodes: self.limits.opc.xml.max_nodes.min(by_pool), ..self.limits.opc.xml.clone() })
     }
@@ -174,19 +239,24 @@ impl<'p> Reader<'p> {
     /// allocates by its limits, so it is made only where the memory it may use is free**. A tree has at most one item to two bytes of its part, so a parse within the least of the two limits
     /// cannot reach either: when the pool beside the work ahead has the items for that, nothing is ended and the parse is the same within either.
     pub(crate) fn settle_if_binding(&mut self, bytes: &[u8], limits: &XmlLimits) {
+        self.settle_beside(parse_fixed_bytes(diacraft_opc::xml::parse_size(bytes)), bytes.len() as u64, limits);
+    }
+
+    /// [`Reader::settle_if_binding`] for a parse of `written` bytes that holds `fixed` beside the items of its tree.
+    fn settle_beside(&mut self, fixed: u64, written: u64, limits: &XmlLimits) {
         if self.sheets.lookahead() == 0 {
             return;
         }
-        let most_items = (bytes.len() / 2).saturating_add(1);
-        let free = self.xml_limits_at(bytes, self.sheets.bytes_left());
+        let most_items = usize::try_from(written / 2).unwrap_or(usize::MAX).saturating_add(1);
+        let free = self.xml_limits_beside(fixed, self.sheets.bytes_left());
         if !free.is_ok_and(|free| free.max_nodes >= limits.max_nodes.min(most_items)) {
             self.sheets.settle_lookahead();
         }
     }
 
-    /// What a parse that failed says: a tree past the items the pool can hold is a read past the pool, not a part that is too complex.
-    pub(crate) fn xml_failure(&self, part: &str, error: XmlError, used: &XmlLimits) -> VsdxError {
-        if matches!(error, XmlError::TooManyNodes { .. }) && used.max_nodes < self.limits.opc.xml.max_nodes {
+    /// What a parse that failed says: a tree past the items the pool can hold (a limit under the container's) is a read past the pool, not a part that is too complex.
+    pub(crate) fn xml_failure(&self, part: &str, error: XmlError) -> VsdxError {
+        if matches!(error, XmlError::TooManyNodes { limit } if limit < self.limits.opc.xml.max_nodes) {
             return VsdxError::Limit { kind: LimitKind::Memory, max: self.limits.max_memory };
         }
         VsdxError::Xml { part: part.to_owned(), error }
@@ -238,3 +308,7 @@ impl<'p> Reader<'p> {
         Ok(self.sheets.pass_other(into, typed, node)?)
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../unit-tests/crates/vsdx/src/read/reader/tests.rs"]
+mod tests;

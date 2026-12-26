@@ -198,6 +198,51 @@ fn a_text_box_that_cannot_be_made_is_refused_in_words_and_changes_nothing() {
     assert!(matches!(empty.execute("text.box", &json!({"page": 1, "x": 3, "y": 4})), Err(EngineError::Disabled { .. })));
 }
 
+/// `box_formats` give the keys of `text.format` to all the text of the box, one entry after the other, before `formats` gives ranges theirs: the box and all
+/// of them are one undo step.
+#[test]
+fn box_formats_format_all_the_text_of_the_box_before_the_ranges_in_one_step() {
+    let mut s = blank_session();
+    let params = json!({
+        "page": 1, "x": 3, "y": 4, "text": "one\ntwo",
+        "box_formats": [{"bold": true, "align": "left"}, {"indent": "increase"}, {"indent": "increase"}, {"size": 18, "color": "#FF0000"}],
+        "formats": [{"start": 4, "end": 7, "bold": false}],
+    });
+    let id = id_of(&run(&mut s, "text.box", params));
+    let look = |s: &Session, from, to| diacraft_engine::formatting::look_of_range(doc(s), 1, &[id], from, to).unwrap().look;
+    let (first, second) = (look(&s, 0, 3), look(&s, 4, 7));
+    assert!(first.bold && !second.bold, "the range goes over the whole: {first:?} {second:?}");
+    for part in [first, second] {
+        assert_eq!((part.align, part.size), (diacraft_engine::formatting::Align::Left, 18.0));
+        assert_eq!(part.color, diacraft_engine::formatting::Rgb(255, 0, 0));
+        assert!((part.ind_left - 0.5).abs() < 1.0e-9, "two steps of the indent: {}", part.ind_left);
+    }
+    run(&mut s, "edit.undo", json!({}));
+    assert!(doc(&s).find_shape(Owner::Page(1), id).is_none(), "one step");
+}
+
+#[test]
+fn box_formats_that_cannot_be_taken_are_refused_in_words_and_make_nothing() {
+    let many = vec![json!({"bold": true}); 257];
+    let cases: Vec<(Json, &str)> = vec![
+        (json!({"bold": true}), "`box_formats` must be an array"),
+        (json!([5]), "must be an object"),
+        (json!([{}]), "names no format"),
+        (json!([{"start": 0, "bold": true}]), "not `start`"),
+        (json!([{"nonsense": true}]), "not `nonsense`"),
+        (json!([{"size": 5000}]), "size"),
+        (json!([{"bold": "yes"}]), "true or false"),
+        (json!(many), "at most 256"),
+    ];
+    for (box_formats, needle) in cases {
+        let mut s = blank_session();
+        let before = snapshot(&s);
+        let e = s.execute("text.box", &json!({"page": 1, "x": 3, "y": 4, "text": "a", "box_formats": box_formats})).unwrap_err();
+        assert!(bad_params_msg(&e).contains(needle), "{needle}: {e}");
+        assert_eq!(snapshot(&s), before, "{needle}: nothing changed");
+    }
+}
+
 #[test]
 fn lengths_are_paper_inches_whatever_the_pages_scale() {
     use diacraft_doc::{CellEdit, SheetRef, Value, WriteOrigin};
@@ -292,7 +337,7 @@ fn a_connector_is_glued_to_a_text_box_and_follows_it() {
     let mut s = blank_session();
     run(&mut s, "text.box", json!({"page": 1, "x": 2, "y": 2, "text": "from"}));
     let target = id_of(&run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 7, "y": 2})));
-    let connector = id_of(&run(&mut s, "connector.add", json!({"from": {"id": 1}, "to": {"id": target}})));
+    let connector = id_of(&crate::support::facing::join_points(&mut s, 1, 1, target));
     let begin = |s: &Session| route(doc(s), connector)[0];
     let at_a_point = |s: &Session| connection_points(doc(s), 1, 1).iter().any(|p| near_p((p.x, p.y), begin(s)));
     assert!(at_a_point(&s), "the connector starts at a connection point of the box");

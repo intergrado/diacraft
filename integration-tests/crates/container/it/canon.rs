@@ -11,6 +11,7 @@ pub(crate) mod canon_ignored;
 pub(crate) mod canon_memory;
 pub(crate) mod canon_ns;
 pub(crate) mod canon_order_parts;
+pub(crate) mod canon_ordered;
 pub(crate) mod canon_placed;
 pub(crate) mod canon_props;
 pub(crate) mod canon_scale;

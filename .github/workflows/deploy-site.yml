@@ -2,6 +2,11 @@
 # live sites between releases, with no release made: it builds the two sites as the `site` job of release.yml does (`cargo xtask site --web`: the pages for diacraft.dev and the app for
 # diacraft.app) and deploys both to Cloudflare Pages as the `deploy` job of release.yml does. It never builds a download, and it does not touch a release.
 #
+# Without an input it builds the head of main, and the web app's About says `dev-<commit>`. With the input `tag`, a release tag (v1.2.3), it builds the commit of that tag and names the
+# build as release.yml does, so that the About names the version. The first job checks the tag (packaging/deploy-site-source.sh): its form, that it exists, that its commit is on
+# main and that Cargo.toml there has its version. The later jobs take the commit from that job. The tools that build the app, the pins of Rust and of the language data, and the lock of
+# wrangler are main's: a tag that needs another version of a tool stops at the build.
+#
 # The links of the pages' download section are made from the version in Cargo.toml (`cargo xtask site`), so a site deployed from here points at the files of the release in Cargo.toml, as the
 # site of that release does. Run it on `main` only: any other branch stops at the first step.
 #
@@ -15,6 +20,12 @@ name: Deploy the website
 
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "A release tag (v1.2.3) to build and deploy. Empty: the head of main."
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -28,9 +39,45 @@ env:
   RUST_VERSION: 1.100.1
 
 jobs:
+  # What to build: the head of main, or the commit of the release tag that was given. The check runs before anything else uses the input, and the later jobs take the commit from here.
+  source:
+    name: Choose what to build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
+      name: ${{ steps.source.outputs.name }}
+      year: ${{ steps.source.outputs.year }}
+    steps:
+      # Main only. A run on another branch stops here, with a word, and builds and deploys nothing.
+      - name: Stop unless this is main
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          if [ "$REF" != refs/heads/main ]; then
+            echo "::error::this workflow deploys the live website and runs on main only; it was started on '$REF'"
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The whole history of main and every tag: the tag must exist and its commit must be on main.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Choose the commit to build
+        id: source
+        env:
+          TAG: ${{ inputs.tag }}
+        run: bash packaging/deploy-site-source.sh
+
   # The stencil files of the web app, made as the release makes them (release.yml, the job `stencils`, says why). The `site` job holds them to the index.
   stencils:
     name: Stencil files
+    needs: [source]
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     permissions:
@@ -49,6 +96,7 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.source.outputs.commit }}
           persist-credentials: false
 
       - name: Install Rust
@@ -60,6 +108,9 @@ jobs:
       - name: Write the stencil files
         run: cargo xtask stencils --out stencil-files
 
+      - name: Draw the pictures of the stencils for the website
+        run: cargo xtask stencils --sheets stencil-files/sheets
+
       - name: Keep the stencil files as an artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -70,7 +121,7 @@ jobs:
 
   site:
     name: Build the website and the web app
-    needs: [stencils]
+    needs: [source, stencils]
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     permissions:
@@ -78,6 +129,9 @@ jobs:
     env:
       CRAFT_I18N_DIR: ${{ github.workspace }}/craft-i18n
       CRAFT_I18N_REQUIRED: "1"
+      # The build's own identity (apps/diacraft/build_info.rs), as release.yml sets it: the tag, or `dev-` and the commit for main's head, and the year of the commit.
+      DIACRAFT_BUILD_GIT: ${{ needs.source.outputs.name }}
+      DIACRAFT_BUILD_YEAR: ${{ needs.source.outputs.year }}
       TRUNK_VERSION: 0.22.2
       TRUNK_SHA256: 26fca8a9952e46cd7d8b8b9a2e2c1786c090fc14b8e10b6678ab4d0f9f1a385f
       WASM_BINDGEN_VERSION: 0.2.130
@@ -98,18 +152,8 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.source.outputs.commit }}
           persist-credentials: false
-
-      # The build's own identity (apps/diacraft/build_info.rs): `dev-` and the commit, and the year of the commit, as a run by hand of release.yml names a build.
-      - name: Name the build
-        run: |
-          set -euo pipefail
-          year=$(git log -1 --format=%cs | cut -c1-4)
-          case $year in [0-9][0-9][0-9][0-9]) ;; *) echo "::error::cannot read the year of the commit"; exit 1 ;; esac
-          {
-            echo "DIACRAFT_BUILD_GIT=dev-${GITHUB_SHA::7}"
-            echo "DIACRAFT_BUILD_YEAR=$year"
-          } >>"$GITHUB_ENV"
 
       - name: Install Rust
         run: |
@@ -165,7 +209,7 @@ jobs:
 
   deploy:
     name: Deploy the websites
-    needs: [site]
+    needs: [source, site]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-26.04
     timeout-minutes: 45
@@ -176,6 +220,8 @@ jobs:
       group: deploy-site
       cancel-in-progress: false
     env:
+      # The commit that was built, which the deployment names.
+      COMMIT: ${{ needs.source.outputs.commit }}
       WRANGLER_VERSION: 4.172.0
       # wrangler sends Cloudflare a report of each command unless told not to.
       WRANGLER_SEND_METRICS: "false"
@@ -213,11 +259,11 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: wrangler pages deploy site-dist --project-name diacraft-site --branch main --commit-hash "$GITHUB_SHA" --commit-message "DiaCraft website, by hand" --commit-dirty=false
+        run: wrangler pages deploy site-dist --project-name diacraft-site --branch main --commit-hash "$COMMIT" --commit-message "DiaCraft website, by hand" --commit-dirty=false
 
       - name: Deploy the web app to Cloudflare Pages
         timeout-minutes: 15
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: wrangler pages deploy app-dist --project-name diacraft-app --branch main --commit-hash "$GITHUB_SHA" --commit-message "DiaCraft website, by hand" --commit-dirty=false
+        run: wrangler pages deploy app-dist --project-name diacraft-app --branch main --commit-hash "$COMMIT" --commit-message "DiaCraft website, by hand" --commit-dirty=false

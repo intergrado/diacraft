@@ -1,0 +1,27 @@
+{"command":"file.new","params":{"template":"drain_waste_vent_plan","units":"us"}}
+{"command":"page.auto_size","params":{"on":false}}
+{"command":"page.size","params":{"width":11,"height":10}}
+{"command":"shape.drop","params":{"master":"dwv-fittings.sanitary-tee","stencil":"dwv-fittings","page":1,"x":3.0,"y":6.9}}
+{"command":"shape.drop","params":{"master":"dwv-fittings.pipe","stencil":"dwv-fittings","page":1,"x":2.8918,"y":7.2281}}
+{"command":"shape.drop","params":{"master":"dwv-fittings.pipe","stencil":"dwv-fittings","page":1,"x":3.272,"y":6.9521}}
+{"command":"shape.drop","params":{"master":"dwv-fittings.p-trap","stencil":"dwv-fittings","page":1,"x":5.272,"y":6.9521}}
+{"command":"shape.drop","params":{"master":"dwv-fittings.pipe","stencil":"dwv-fittings","page":1,"x":2.8918,"y":6.5719}}
+{"command":"shape.drop","params":{"master":"dwv-fittings.sanitary-tee","stencil":"dwv-fittings","page":1,"x":2.8918,"y":4.5719}}
+{"command":"shape.drop","params":{"master":"dwv-fittings.pipe","stencil":"dwv-fittings","page":1,"x":3.272,"y":4.2958}}
+{"command":"shape.drop","params":{"master":"dwv-fittings.quarter-bend","stencil":"dwv-fittings","page":1,"x":5.272,"y":4.2958}}
+{"command":"shape.drop","params":{"master":"dwv-fittings.closet-flange","stencil":"dwv-fittings","page":1,"x":5.6522,"y":4.676}}
+{"command":"shape.drop","params":{"master":"dwv-fittings.pipe","stencil":"dwv-fittings","page":1,"x":2.8918,"y":3.9156}}
+{"command":"shape.drop","params":{"master":"dwv-fittings.quarter-bend","stencil":"dwv-fittings","page":1,"x":2.8918,"y":1.9156}}
+{"command":"shape.drop","params":{"master":"dwv-fittings.pipe","stencil":"dwv-fittings","page":1,"x":3.272,"y":1.5354}}
+{"command":"shape.drop","params":{"master":"dwv-fittings.cleanout","stencil":"dwv-fittings","page":1,"x":5.272,"y":1.5354}}
+{"command":"text.box","params":{"page":1,"x":1.9,"y":8.4,"width":0.9,"height":0.28,"text":"Vent"}}
+{"command":"text.box","params":{"page":1,"x":1.9,"y":6.9,"width":1.4,"height":0.28,"text":"Sanitary tee"}}
+{"command":"text.box","params":{"page":1,"x":1.9,"y":5.55,"width":0.9,"height":0.28,"text":"Stack"}}
+{"command":"text.box","params":{"page":1,"x":1.9,"y":4.25,"width":1.4,"height":0.28,"text":"Sanitary tee"}}
+{"command":"text.box","params":{"page":1,"x":1.9,"y":1.72,"width":1.4,"height":0.28,"text":"1/4 bend"}}
+{"command":"text.box","params":{"page":1,"x":5.7,"y":6.05,"width":1.2,"height":0.28,"text":"P-trap"}}
+{"command":"text.box","params":{"page":1,"x":5.65,"y":5.3,"width":1.6,"height":0.28,"text":"Closet flange"}}
+{"command":"text.box","params":{"page":1,"x":4.25,"y":1.0,"width":1.9,"height":0.28,"text":"Building drain"}}
+{"command":"text.box","params":{"page":1,"x":6.05,"y":1.535,"width":1.2,"height":0.28,"text":"Cleanout"}}
+{"command":"report.run","params":{"report":"inventory","place":true,"at":[8.2,4.6]}}
+{"command":"file.save_as","params":{"path":"drain-waste-vent.diacraft"}}

@@ -140,11 +140,11 @@ fn a_quick_style_is_undone_and_a_theme_changed_on_a_shape_of_a_style_based_on_th
 }
 
 /// **A text that an undo brings back after its edit was saved is saved again, with what no markup says**: a tab stop marker and cells of its rows, which the file of the edit has not. (The save was refused, and so was
-/// each one after it.) Another program shows the words plain, for the markup says nothing of the transparency; DiaCraft reads the cell back with the same value.
+/// each one after it.) Another program shows the words plain, for the markup says nothing of a transparency that is no share of 0 to 1; DiaCraft reads the cell back with the same value.
 #[test]
 fn a_text_that_an_undo_brings_back_keeps_what_no_markup_says() {
     const ROWS: &str =
-        "<Section N=\"Character\"><Row IX=\"0\"><Cell N=\"Style\" V=\"1\"/></Row><Row IX=\"1\"><Cell N=\"ColorTrans\" V=\"0.25\"/></Row></Section>";
+        "<Section N=\"Character\"><Row IX=\"0\"><Cell N=\"Style\" V=\"1\"/></Row><Row IX=\"1\"><Cell N=\"ColorTrans\" V=\"1.5\"/></Row></Section>";
     let text = format!("{ROWS}<Text><cp IX=\"0\"/><tp IX=\"0\"/>He<cp IX=\"1\"/>llo</Text>");
     for (themed_too, as_new) in [(false, false), (false, true), (true, false), (true, true)] {
         let what = format!("themed: {themed_too}, each save a new file: {as_new}");
@@ -164,7 +164,7 @@ fn a_text_that_an_undo_brings_back_keeps_what_no_markup_says() {
         };
         let was = held(&s);
         assert!(was.0 && was.1.len() == 1, "{what}: the file has them");
-        assert_eq!(was.1[0].value.as_ref().and_then(diacraft_doc::Value::number), Some(0.25), "{what}");
+        assert_eq!(was.1[0].value.as_ref().and_then(diacraft_doc::Value::number), Some(1.5), "{what}");
         for (at, (command, params)) in [
             ("shape.set_text", json!({ "page": 1, "id": 1, "text": "Bye" })),
             ("edit.undo", json!({})),

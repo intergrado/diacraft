@@ -4,6 +4,7 @@
 //! or drew by a stand-in ([`Skipped`]), counted and never dropped. A frame draws what the file saved and recalculates nothing
 //! (`read.rs`), so drawing never changes a document. Every frame has a budget ([`Limits`]), so a hostile page costs bounded time and
 //! memory, and a frame is the same bytes at any thread count ([`Parallel`]).
+//! [`print::Sheet::picture`] makes a sheet as large as a part of a page, for a picture of it.
 //!
 //! `docs/architecture.md`, "Rendering", gives the coordinates, what draws, the targets, the thin-line rule and the budgets; "Threads"
 //! gives a frame on several threads.
@@ -27,14 +28,16 @@ mod fault;
 #[cfg(not(test))]
 mod tally;
 
-pub use cells::design_sketch::{DECOR_ROW, design_mark, is_plain_ground};
+pub use cells::design_sketch::{DECOR_ROW, SKETCH_PAPER, design_mark, is_plain_ground, is_sketch_paper};
 pub use cells::geometry::{geom_rows, geom_rows_worked};
 pub use cells::own_drawing::OwnDrawing;
 pub use diacraft_fonts::Face;
-pub use diacraft_text::{GlyphRun, Laid, Line, PlacedGlyph};
+pub use diacraft_text::{Drawn, GlyphRun, Laid, Line, PlacedGlyph};
 pub use frames::clock::Clock;
 pub use lettering::face::{FaceReader, GenericFamily, generic_family, with_face_reader};
-pub use painting::fill::custom_pattern::{TilePicture, TileRepeat, fill_tile_picture};
+pub use lettering::glyph_sheet::{MAX_SHEET_CELLS, glyph_sheet};
+pub use lettering::handwriting::{HANDWRITING_ROW, is_handwritten};
+pub use painting::fill::custom_pattern::{PatternDashes, TilePicture, TileRepeat, fill_tile_picture};
 pub use painting::line::corners::round_corners;
 pub use painting::line::custom_end::{END_PAINT_OWN, END_PAINT_ROW, END_ROW};
 pub use painting::line::dash::line_pattern_lengths;
@@ -59,8 +62,10 @@ pub use lettering::text::{TextFit, TextMeasurer, with_text_measurer};
 pub use output::{export, print};
 pub use painting::effects::gray::gray_pixmap;
 pub use painting::effects::soft::{blurred_pixels, ink_bounds};
-pub use painting::picture::pixels_decode;
-pub use painting::target::{Gradient, GradientKind, GradientStop, Layer, LayerPixels, Paint, Refused, ShapeLabel, Target, TextRun, TextSource};
+pub use painting::picture::{Raw, pixels_decode, tiff_pixels};
+pub use painting::target::{
+    Gradient, GradientKind, GradientStop, ImageCell, Layer, LayerPixels, Paint, Refused, ShapeLabel, Target, TextCluster, TextRun, TextSource,
+};
 pub use vello_cpu::Pixmap;
 
 use crate::cells::read::eval_ctx;

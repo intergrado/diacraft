@@ -83,6 +83,15 @@ const NAMED: [&str; 5] = ["Bubble callout", "Oval callout", "Text callout", "Tex
 const CHANGED: [(&str, &str, &str); 3] =
     [("Bubble callout", "Fill Type", "None"), ("Circle callout", "Value Length", "3"), ("Heading 1", "Vertical Offset", "Down")];
 
+// ---- a long value in a Text callout ------------------------------------------------------------------------------------
+
+/// A value of sixty letters.
+const LONG: &str = "The harbour crew checks each berth before the early tide now";
+/// The height of a line of 8 point words as an item draws them, in inches: 1.25 times their size.
+const LINE_HIGH: f64 = 8.0 * 1.25 / 72.0;
+/// The room above and below the words of a callout, in inches.
+const FOOT_HIGH: f64 = 2.0 / 96.0;
+
 /// A Details list: each row's caption and the value a new item has.
 type List = &'static [(&'static str, &'static str)];
 
@@ -466,5 +475,67 @@ fn every_text_style_comes_back_from_a_diacraft_and_from_a_vsdx_file_with_its_det
         assert_eq!(after.len(), 24, "{name}");
         let again: Vec<Vec<String>> = after.iter().map(|m| signature(&opened, m)).collect();
         assert_eq!(again, drawn, "{name}: each style draws as it did");
+    }
+}
+
+/// The member of shape `host` that draws the item of the data graphic that reads `value`.
+fn member_reading(s: &Session, host: u32, value: &str) -> Shape {
+    let found = members(s, host).into_iter().find(|m| part(m, "tag").is_some_and(|p| shown_text(&p) == value));
+    found.unwrap_or_else(|| panic!("no member of shape {host} shows {value}"))
+}
+
+/// The part's box is inside its member's: the words of a part stand in the part's box.
+#[track_caller]
+fn part_inside(s: &Session, member: &Shape, name: &str, what: &str) {
+    let (left, bottom, right, top) = boxed(s, part(member, name).unwrap_or_else(|| panic!("{what}: no {name}")).id);
+    let (wide, high) = (num(s, member.id, "Width"), num(s, member.id, "Height"));
+    assert!(
+        left >= -1.0e-6 && bottom >= -1.0e-6 && right <= wide + 1.0e-6 && top <= high + 1.0e-6,
+        "{what}: {name} from {left},{bottom} to {right},{top} in a box {wide} by {high}"
+    );
+}
+
+#[test]
+fn a_long_value_makes_a_text_callout_as_high_as_its_words_and_the_items_below_move_along() {
+    assert_eq!(LONG.len(), 60);
+    let cases = [("0", "Left of Value"), ("1 in", "Left of Value"), ("1.5 in", "Left of Value"), ("0", "Above Value"), ("1 in", "Below Value")];
+    for (width, position) in cases {
+        let what = format!("Callout Width {width}, {position}");
+        let mut s = blank_session();
+        let a = drop_shape(&mut s, "rectangle", 3.0, 5.0);
+        let fields = json!([
+            {"label": "Status", "name": "Status", "type": "string", "value": "On"},
+            {"label": "Other", "name": "Other", "type": "string", "value": "Off"}
+        ]);
+        run(&mut s, "shapedata.define", json!({"id": a, "fields": fields}));
+        let first = item("Text callout", json!({"Callout Width": width, "Label Position": position}));
+        let second = json!({"type": "text", "field": "{Other}", "details": {"Callout Width": width, "Label Position": position}});
+        run(&mut s, "data_graphic.define", json!({"name": "Look", "items": [first, second]}));
+        run(&mut s, "data_graphic.apply", json!({"graphic": "Look", "ids": [a]}));
+        let lines = if position == "Left of Value" { 1.0 } else { 2.0 };
+        let one_line = lines * LINE_HIGH + 2.0 * FOOT_HIGH;
+        let (top_box, under_box) = {
+            let (first, under) = (member_reading(&s, a, "On"), member_reading(&s, a, "Off"));
+            close(num(&s, first.id, "Height"), one_line, &format!("{what}: one line is as before"));
+            (boxed(&s, first.id), boxed(&s, under.id))
+        };
+        close(under_box.3, top_box.1, &format!("{what}: the second item stands under the first"));
+
+        run(&mut s, "shapedata.set", json!({"id": a, "row": "Status", "value": LONG}));
+        check_session(&s).unwrap();
+        let (member, under) = (member_reading(&s, a, LONG), member_reading(&s, a, "Off"));
+        let words = num(&s, part(&member, "tag").unwrap().id, "Height");
+        assert!(words > LINE_HIGH * 2.5, "{what}: the words take several lines, the block is {words} high");
+        assert!(num(&s, member.id, "Height") > one_line + LINE_HIGH, "{what}: the callout follows");
+        part_inside(&s, &member, "tag", &what);
+        part_inside(&s, &member, "label", &what);
+        check_inside(&s, &member, &what);
+        close(boxed(&s, under.id).3, boxed(&s, member.id).1, &format!("{what}: the item below moves along"));
+
+        run(&mut s, "shapedata.set", json!({"id": a, "row": "Status", "value": "On"}));
+        check_session(&s).unwrap();
+        let (member, under) = (member_reading(&s, a, "On"), member_reading(&s, a, "Off"));
+        close(num(&s, member.id, "Height"), one_line, &format!("{what}: one line again"));
+        close(boxed(&s, under.id).3, under_box.3, &format!("{what}: the item below comes back"));
     }
 }

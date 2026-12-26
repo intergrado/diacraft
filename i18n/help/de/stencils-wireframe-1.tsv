@@ -1,0 +1,30 @@
+# DiaCraft's Help in German: the topic `stencils-wireframe-1`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the German style note of docs/translating.md
+# and by i18n/app/locales/de/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Wireframe stencils: C to M	Schablonen unter „Wireframe“: C bis M
+summary	Shapes for wireframes of web pages and phone apps: buttons, text boxes, menus, tab bars, cards, sliders, date pickers, media players, icons and gestures.	Formen für Wireframes von Webseiten und Handy-Apps: Schaltflächen, Textfelder, Menüs, Registerleisten, Karten, Schieberegler, Datumsauswahl, Mediaplayer, Icons und Gesten.
+keywords	wireframe, wireframes, mockup, mock-up, prototype, user interface, ui, web page, website, app, mobile, phone, screen, button, check box, text box, menu, tab bar, navigation, card, slider, date picker, search bar, video player, icon, cursor, gesture	wireframe, wireframes, mockup, prototyp, benutzeroberfläche, ui, webseite, website, app, mobil, handy, smartphone, bildschirm, schaltfläche, kontrollkästchen, textfeld, menü, registerleiste, navigation, karte, schieberegler, datumsauswahl, suchleiste, videoplayer, icon, mauszeiger, geste
+description	C to M: Every shape in DiaCraft's Wireframe stencils, for wireframes of screens and pages: a picture of each stencil and the names of all its shapes.	C bis M: Alle Formen der Schablonen unter „Wireframe“ in DiaCraft, für Wireframes von Bildschirmen und Seiten: ein Bild je Schablone und die Namen der Formen.
+para	Sketch a web page or a phone screen before anybody builds it. Start with the template **Wireframe - Website** or **Wireframe - Mobile App** in File, New: each opens the stencils you need, such as [Web Controls](stencil:wireframe-web-controls). [Draw wireframes of windows, web pages and phone screens](topic:wireframes) explains how to set the state of a control.	Skizzieren Sie eine Webseite oder einen Handybildschirm, bevor jemand daran baut. Beginnen Sie mit der Vorlage **Wireframe - Website** oder **Wireframe - mobile App** unter Datei, Neu: Jede öffnet die Schablonen, die Sie brauchen, zum Beispiel [Web Controls](stencil:wireframe-web-controls). Wie Sie den Zustand eines Steuerelements festlegen, steht unter [Wireframes von Fenstern und Seiten zeichnen](topic:wireframes).
+heading	Common Icons	Common Icons
+para	79 shapes. [Open this stencil](stencil:wireframe-common-icons)	79 Formen. [Diese Schablone öffnen](stencil:wireframe-common-icons)
+alt	Shapes of Common Icons	Formen der Schablone Common Icons
+heading	Cursors and Gestures	Cursors and Gestures
+para	26 shapes. [Open this stencil](stencil:wireframe-cursors-gestures)	26 Formen. [Diese Schablone öffnen](stencil:wireframe-cursors-gestures)
+alt	Shapes of Cursors and Gestures	Formen der Schablone Cursors and Gestures
+heading	Mobile Cards and Containers	Mobile Cards and Containers
+para	22 shapes. [Open this stencil](stencil:wireframe-mobile-cards-and-containers)	22 Formen. [Diese Schablone öffnen](stencil:wireframe-mobile-cards-and-containers)
+alt	Shapes of Mobile Cards and Containers	Formen der Schablone Mobile Cards and Containers
+heading	Mobile Controls	Mobile Controls
+para	20 shapes. [Open this stencil](stencil:wireframe-mobile-controls)	20 Formen. [Diese Schablone öffnen](stencil:wireframe-mobile-controls)
+alt	Shapes of Mobile Controls	Formen der Schablone Mobile Controls
+heading	Mobile Media	Mobile Media
+para	13 shapes. [Open this stencil](stencil:wireframe-mobile-media)	13 Formen. [Diese Schablone öffnen](stencil:wireframe-mobile-media)
+alt	Shapes of Mobile Media	Formen der Schablone Mobile Media
+heading	Mobile Navigation	Mobile Navigation
+para	15 shapes. [Open this stencil](stencil:wireframe-mobile-navigation)	15 Formen. [Diese Schablone öffnen](stencil:wireframe-mobile-navigation)
+alt	Shapes of Mobile Navigation	Formen der Schablone Mobile Navigation
+heading	Mobile Text and Annotations	Mobile Text and Annotations
+para	19 shapes. [Open this stencil](stencil:wireframe-mobile-text-and-annotations)	19 Formen. [Diese Schablone öffnen](stencil:wireframe-mobile-text-and-annotations)
+alt	Shapes of Mobile Text and Annotations	Formen der Schablone Mobile Text and Annotations

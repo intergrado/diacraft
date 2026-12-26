@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use diacraft_engine::doc::{Document, MAX_SHAPE_DEPTH, Owner, Shape, ShapeList, ShapeRef, ShapeType};
 use diacraft_engine::draw::layers::{Layer, read_layers};
+use diacraft_i18n::{context_text, tc};
 use diacraft_sort::SharedSort as _;
 
 use super::Branch;
@@ -85,7 +86,8 @@ impl Tree {
         for page in doc.pages.iter() {
             counts[if page.background { Branch::BackgroundPages } else { Branch::ForegroundPages }.at()] += 1;
         }
-        for master in doc.masters.iter() {
+        // A hidden master is neither counted nor listed (`master_order`).
+        for master in doc.masters.iter().filter(|m| !m.hidden()) {
             counts[Branch::of_master(master.pattern_flags).at()] += 1;
         }
         counts[Branch::Styles.at()] = doc.styles.len();
@@ -232,7 +234,7 @@ impl Tree {
         order
     }
 
-    /// The places in the document of the masters of the branch `kind`, sorted by name.
+    /// The places in the document of the masters of the branch `kind` that are not hidden, sorted by name.
     fn master_order(&mut self, doc: &Document, kind: Branch) -> Arc<Vec<usize>> {
         if let Some(order) = self.facts.masters.get(&kind) {
             return Arc::clone(order);
@@ -241,7 +243,7 @@ impl Tree {
             .masters
             .iter()
             .enumerate()
-            .filter(|(_, m)| Branch::of_master(m.pattern_flags) == kind)
+            .filter(|(_, m)| !m.hidden() && Branch::of_master(m.pattern_flags) == kind)
             .map(|(at, m)| (at, m.id, nonempty(m.name.as_deref(), m.name_u.as_deref())))
             .collect();
         work::count(|w| w.explorer_sorted += found.len());
@@ -299,24 +301,24 @@ impl Tree {
         self.facts.layers.get(&page)?.iter().find(|l| l.ix == ix).map(|l| l.name.as_str())
     }
 
-    /// The words of a row: built once for each revision, for the rows drawn alone.
+    /// The words of a row. A name is built once for each revision, for the rows drawn alone; a folder's words are the window's and follow the display language, so
+    /// they are not kept.
     pub fn caption(&mut self, doc: &Document, line: &Line) -> String {
+        match line.node {
+            Node::Branch(branch) => return format!("{} ({})", context_text("ribbon", branch.title()), self.facts.counts[branch.at()]),
+            Node::Shapes(_) | Node::Members { .. } => return tc!("ribbon", "Shapes").to_owned(),
+            Node::Layers(_) => return tc!("ribbon", "Layers").to_owned(),
+            _ => {}
+        }
         let key = (line.node, self.place_of(line));
         if let Some(words) = self.facts.captions.get(&key) {
             return words.clone();
         }
-        let words = match line.node {
-            Node::Branch(branch) => format!("{} ({})", branch.title(), self.facts.counts[branch.at()]),
-            Node::Shapes(_) | Node::Members { .. } => "Shapes".to_owned(),
-            Node::Layers(_) => "Layers".to_owned(),
-            node => full_name(self, doc, line).map_or_else(String::new, |name| {
-                let cut = if matches!(node, Node::Layer { .. }) { 64 } else { 48 };
-                diacraft_engine::shown(&name, cut)
-            }),
-        };
-        if !matches!(line.node, Node::Branch(_) | Node::Shapes(_) | Node::Members { .. } | Node::Layers(_)) {
-            work::count(|w| w.explorer_names += 1);
-        }
+        let words = full_name(self, doc, line).map_or_else(String::new, |name| {
+            let cut = if matches!(line.node, Node::Layer { .. }) { 64 } else { 48 };
+            diacraft_engine::shown(&name, cut)
+        });
+        work::count(|w| w.explorer_names += 1);
         self.facts.captions.insert(key, words.clone());
         words
     }
@@ -340,12 +342,13 @@ pub(super) fn full_name(tree: &Tree, doc: &Document, line: &Line) -> Option<Stri
     }
 }
 
-/// The name, else the universal name, when it holds any text.
+/// The name, else the universal name, whichever first holds any text.
 fn nonempty<'a>(name: Option<&'a str>, name_u: Option<&'a str>) -> Option<&'a str> {
-    name.or(name_u).filter(|n| !n.is_empty())
+    name.filter(|n| !n.is_empty()).or_else(|| name_u.filter(|n| !n.is_empty()))
 }
 
-fn name_of(shape: &Shape) -> Option<&str> {
+/// The name a shape is shown by: its name, else its universal name; none for one that has neither, which goes by `Sheet.<ID>`.
+pub(super) fn name_of(shape: &Shape) -> Option<&str> {
     nonempty(shape.name.as_deref(), shape.name_u.as_deref())
 }
 

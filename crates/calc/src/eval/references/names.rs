@@ -9,6 +9,8 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use diacraft_doc::MasterKeys;
+
 use crate::eval::Evaluator;
 use crate::rules::NAME_ENTRY_BYTES;
 
@@ -21,8 +23,10 @@ pub(crate) struct DocNames {
     pages_u: Option<Names>,
     /// A master by `NameU` or by `Name`.
     masters_any: Option<Names>,
-    /// A master by `NameU` or by its `UniqueID`.
+    /// A master by `NameU` or by its `UniqueID`, letter for letter.
     masters_theme: Option<Names>,
+    /// A master by `NameU` or by its `UniqueID` in any letter case, listed once a name is not found letter for letter.
+    masters_any_case: Option<MasterKeys>,
     /// A style by `NameU`.
     styles_u: Option<Names>,
     /// A font by its `NameU` in lower case (ASCII), to its place in the face list.
@@ -90,8 +94,11 @@ impl Evaluator<'_, '_> {
         self.names.masters_any.as_ref()?.get(name).copied()
     }
 
-    /// The id of the first master whose `NameU` or `UniqueID` is `name` (`THEME`'s custom scheme names a master by either).
+    /// The id of the master a `USE` of `name` finds (`Document::master_by_use`): `THEME`'s custom scheme names a master by its `NameU` or its `UniqueID`.
     pub(crate) fn master_named_or_unique(&mut self, name: &str) -> Option<u32> {
+        if name.is_empty() {
+            return None;
+        }
         let doc = self.doc;
         if self.names.masters_theme.is_none() {
             if !self.charge_listing(doc.masters.len()) {
@@ -105,7 +112,28 @@ impl Evaluator<'_, '_> {
             }
             self.names.masters_theme = Some(map);
         }
-        self.names.masters_theme.as_ref()?.get(name).copied()
+        if let Some(id) = self.names.masters_theme.as_ref()?.get(name) {
+            return Some(*id);
+        }
+        self.master_in_any_case(name)
+    }
+
+    /// The master whose `NameU` or `UniqueID` is `name` in any letter case. The list is made once, charged as the others are and by the bytes of its names; the name is charged by its
+    /// length, as it is folded to look up.
+    fn master_in_any_case(&mut self, name: &str) -> Option<u32> {
+        let doc = self.doc;
+        if self.names.masters_any_case.is_none() {
+            let bytes =
+                doc.masters.iter().flat_map(|m| [&m.name_u, &m.unique_id].into_iter().flatten()).fold(0_u64, |n, s| n.saturating_add(s.len() as u64));
+            if !(self.charge_listing(doc.masters.len()) && self.ctx.hold_bytes(bytes)) {
+                return None;
+            }
+            self.names.masters_any_case = Some(MasterKeys::of(doc.masters.iter()));
+        }
+        if !self.work(name.len()) {
+            return None;
+        }
+        self.names.masters_any_case.as_ref()?.find(name)
     }
 
     /// The id of the first style whose `NameU` is `name`.

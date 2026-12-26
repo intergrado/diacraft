@@ -1,19 +1,23 @@
 use super::*;
 
-/// A geometry the reader stops at before its glue points (a fontwork, `true` exactly; a view box with no width or height) is told by the values of two attributes
+/// A geometry the reader stops at before its glue points (a fontwork, `true` exactly; a view box with no width or height) is told by the values of three attributes
 /// (the writer counts the points a geometry lists that are rows of the model by it).
 #[test]
 fn a_geometry_the_reader_stops_at_before_its_glue_points_is_told_by_three_attributes() {
-    assert!(reads_no_glue_points(Some("true"), None));
-    assert!(reads_no_glue_points(None, Some("0 0 0 21600")));
-    assert!(reads_no_glue_points(None, Some("0,0,21600,0")));
-    assert!(reads_no_glue_points(Some("false"), Some("0 0 -5 21600")));
-    assert!(!reads_no_glue_points(None, None));
-    assert!(!reads_no_glue_points(Some("false"), Some("0 0 21600 21600")));
-    assert!(!reads_no_glue_points(Some("TRUE"), Some("0 0 21600 21600")), "`true` and `false` are the only booleans the reader reads");
-    assert!(!reads_no_glue_points(Some("1"), Some("0 0 21600 21600")), "`true` and `false` are the only booleans the reader reads");
-    assert!(!reads_no_glue_points(None, Some("0 0 21600")), "a view box of three numbers is unreadable and read as the default");
-    assert!(!reads_no_glue_points(None, Some("")));
+    assert!(reads_no_glue_points(Some("true"), None, None));
+    assert!(reads_no_glue_points(None, Some("0 0 0 21600"), None));
+    assert!(reads_no_glue_points(None, Some("0,0,21600,0"), None));
+    assert!(reads_no_glue_points(Some("false"), Some("0 0 -5 21600"), None));
+    assert!(!reads_no_glue_points(None, None, None));
+    assert!(!reads_no_glue_points(Some("false"), Some("0 0 21600 21600"), None));
+    assert!(!reads_no_glue_points(Some("TRUE"), Some("0 0 21600 21600"), None), "`true` and `false` are the only booleans the reader reads");
+    assert!(!reads_no_glue_points(Some("1"), Some("0 0 21600 21600"), None), "`true` and `false` are the only booleans the reader reads");
+    assert!(!reads_no_glue_points(None, Some("0 0 21600"), None), "a view box of three numbers is unreadable and read as the default");
+    assert!(!reads_no_glue_points(None, Some(""), None));
+    // A box of no size counts in the frame for a shape that came from DrawingML, and for no other.
+    assert!(!reads_no_glue_points(None, Some("0 0 0 0"), Some("ooxml-can")));
+    assert!(reads_no_glue_points(None, Some("0 0 0 0"), Some("non-primitive")));
+    assert!(reads_no_glue_points(None, Some("0 0 -5 21600"), Some("ooxml-can")));
 }
 
 #[test]
@@ -122,8 +126,9 @@ fn a_path_is_split_into_commands_and_parameters() {
             .join(" ")
     };
     assert_eq!(shown("M 0 0 L 1,2 Z N"), "[M] 0 0 [L] 1 2 [Z] [N]");
-    // A letter is a command at the start of a token only: a number runs to the next white space or comma.
-    assert_eq!(shown("M0 0L1 2Z"), "[M] 0 0L1 2Z");
+    // A command may stand against the number before it, and the name of an equation holds capital letters of its own.
+    assert_eq!(shown("M0 0L1 2Z"), "[M] 0 0 [L] 1 2 [Z]");
+    assert_eq!(shown("M0 ?f1L 2"), "[M] 0 ?f1L 2");
     assert_eq!(shown("M ?f0 $1 left"), "[M] ?f0 $1 left");
     assert_eq!(shown(""), "");
     for (c, n) in [
@@ -144,11 +149,15 @@ fn a_path_is_split_into_commands_and_parameters() {
         ('N', 0),
         ('F', 0),
         ('S', 0),
+        ('H', 0),
+        ('I', 0),
+        ('J', 0),
+        ('K', 0),
     ] {
         assert_eq!(arity(c), Some(n), "{c}");
     }
     assert_eq!(arity('m'), None);
-    assert_eq!(arity('K'), None);
+    assert_eq!(arity('D'), None);
 }
 
 #[test]

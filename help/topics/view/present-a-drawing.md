@@ -19,7 +19,7 @@ Do one of these:
 
 The mode starts on the page you are looking at, whether that is a page or a background page. Presentation Mode needs an open drawing, and it does not start from the File view or while a dialog is open. If you are typing a shape's text, F5 keeps what you typed and then starts the mode.
 
-The page is fitted whole to the screen and centred on a dark surround. It is drawn as it prints: the shapes of its background page are shown beneath its own shapes.
+The page is fitted whole to the screen and centered on a dark surround. It is drawn as it prints: the shapes of its background page are shown beneath its own shapes.
 
 Started on a page, the mode moves through the drawing's pages and never shows a background page alone. Started on a background page, it moves through the drawing's background pages instead.
 
@@ -32,20 +32,20 @@ Started on a page, the mode moves through the drawing's pages and never shows a 
 
 At the last page, going on does nothing; at the first page, going back does nothing. Space, Backspace, Enter, Home, End and the mouse wheel leave the page as it is. The pages come in the order of their tabs.
 
-Right-click the page, or press Shift+F10 or the Menu key, to open a menu with Previous Page, Next Page, Go To and Close. Previous Page and Next Page are quiet on the first and the last page. Go To shows any page you choose: see [Go to a page](#goto).
+Right-click the page, or press Shift+F10 or the Menu key, to open a menu with Previous Page, Next Page, Go To and Close. Previous Page is grayed on the first page, and Next Page on the last. Go To shows any page you choose: see [Go to a page](#goto).
 
 Zooming does not work while you present, and nothing on the page can be selected, moved or edited.
 
 ## Go to a page {#goto}
 
-In the right-click menu, Go To lists the pages and then the background pages, each numbered from 1, with a tick beside the one shown. Choose one to show it. Foreground and Background at the top are only labels.
+In the right-click menu, Go To lists the pages and then the background pages, numbered on from the last page, with a tick beside the one shown. Choose one to show it. Foreground and Background at the top are only labels.
 
 **Page...** opens the Page dialog: every page in one column, marked as a page or a background page, with a dot beside the page shown. The first page is selected, every time the dialog opens.
 
 1. Click a page, or use [Up](key:Up), [Down](key:Down), [Home](key:Home) and [End](key:End) to select one. [End](key:End) selects the last page in the list. [Tab](key:Tab) goes through the dialog and takes the list as one stop.
 2. Choose OK or press [Enter](key:Enter) to show it. A double-click on a page shows it at once. With the keyboard on one of the buttons, [Enter](key:Enter) presses that button: on Cancel it closes the dialog.
 
-OK is quiet while the page selected is the one shown. Cancel and Esc close the dialog, and you keep presenting; press Esc again to stop. Its Help button opens this topic, and the dialog stays open.
+OK is grayed while the page selected is the one shown. Cancel and Esc close the dialog, and you keep presenting; press Esc again to stop. Its Help button opens this topic, and the dialog stays open.
 
 After you show a background page, the mode moves through the background pages. The page shown last is the page on view when you stop.
 
@@ -59,7 +59,7 @@ To give a shape a link, select it and choose [Link](ctl:HyperlinkInsert) on the 
 
 ## Stop presenting {#stop}
 
-Press Esc or F5, or choose Close in the right-click menu. The window comes back exactly as it was: maximised, or at its size and place, or full screen if it was full screen before. The ribbon, the panes, the rulers and each page's zoom are as you left them. The page you were showing becomes the page on view.
+Press Esc or F5, or choose Close in the right-click menu. The window comes back exactly as it was: maximized, or at its size and place, or full screen if it was full screen before. The ribbon, the panes, the rulers and each page's zoom are as you left them. The page you were showing becomes the page on view.
 
 Closing the window while you present ends Presentation Mode first, then asks about unsaved changes as usual.
 

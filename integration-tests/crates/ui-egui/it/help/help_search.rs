@@ -284,6 +284,17 @@ fn print_is_first_and_the_help_row_follows() {
     assert!(!is_open(&w));
 }
 
+/// A word with one small typo lists the command, and Enter runs the first one as it runs any other.
+#[test]
+fn a_typo_lists_print_and_enter_runs_it() {
+    let (mut w, _) = rectangle();
+    open_with(&mut w, "pirnt");
+    assert_eq!(rows(&mut w)[0]["label"], "Print");
+    press(&mut w, Key::Enter);
+    assert_eq!(w.state().window_state()["backstage"], "Print");
+    assert!(!is_open(&w));
+}
+
 /// The keywords find Pictures though its label holds neither word.
 #[test]
 fn keywords_find_what_the_label_does_not_say() {
@@ -345,6 +356,20 @@ fn a_disabled_row_is_listed_with_its_reason_and_not_run() {
     assert_eq!(first["reason"], "Nothing is selected", "the engine's reason, capitalised: {first}");
     press(&mut w, Key::ArrowDown);
     press(&mut w, Key::Enter);
+    assert!(is_open(&w), "the list is still open");
+    assert_eq!(revision(&w), before);
+}
+
+/// A click on a greyed row runs nothing, and the status bar says why.
+#[test]
+fn a_click_on_a_greyed_row_says_why_in_the_status_bar() {
+    let (mut w, _) = rectangle();
+    click_at(&mut w, 9.0, 2.0);
+    let before = revision(&w);
+    open_with(&mut w, "group");
+    assert_eq!(rows(&mut w)[0]["enabled"], false);
+    click_on(&mut w, "search.row.0");
+    assert_eq!(w.state().notice(), Some("Nothing is selected"));
     assert!(is_open(&w), "the list is still open");
     assert_eq!(revision(&w), before);
 }

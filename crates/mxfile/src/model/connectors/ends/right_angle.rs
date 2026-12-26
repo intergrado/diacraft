@@ -10,10 +10,13 @@
 
 mod aim;
 mod boxes;
+mod drawn_route;
 mod middle;
 mod place;
 mod segments;
 mod terminal;
+
+pub use drawn_route::{EndBox, orthogonal_route};
 
 use super::Conn;
 use crate::model::connectors::route::has_edge_style;

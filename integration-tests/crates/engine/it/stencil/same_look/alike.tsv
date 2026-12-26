@@ -1,0 +1,342 @@
+rack-equipment	turn	dimensioning-horizontal dimensioning-vertical	-	-
+crime-scene-indoor	words	scale-label text-block	-	-
+crime-scene-indoor	size	circular-table oval-dining-table stool	-	-
+crime-scene-indoor	size	double-bed king-bed queen-bed	-	-
+crime-scene-indoor	size	toilet-1 toilet-2	-	-
+walls-shell-structure	words	space room-measurements	-	-
+walls-shell-structure	words	exterior-wall wall	-	-
+walls-shell-structure	report	door-schedule window-schedule	-	-
+kubernetes	words	api c-c-m c-m sched control-plane control	-	-
+kubernetes	words	k-proxy kubelet	-	-
+work-flow-diagram	words	international-division international-marketing international-sales	-	-
+web-site-map	hidden	home home-links	-	-
+web-site-map	hidden	html html-links	-	-
+web-site-map	hidden	website website-links	-	-
+web-site-map	hidden	search search-links	-	-
+web-site-map	hidden	image-map image-map-links	-	-
+web-site-map	hidden	style-sheet style-sheet-links	-	-
+web-site-map	hidden	script-client-side script-client-side-links	-	-
+web-site-map	hidden	script-server-side script-server-side-links	-	-
+web-site-map	hidden	web-services web-services-links	-	-
+web-site-map	hidden	xml xml-links	-	-
+web-site-map	hidden	rss rss-links	-	-
+web-site-map	hidden	graphic-bitmap graphic-bitmap-links	-	-
+web-site-map	hidden	graphic-vector graphic-vector-links	-	-
+web-site-map	hidden	audio audio-links	-	-
+web-site-map	hidden	video video-links	-	-
+web-site-map	hidden	multimedia multimedia-links	-	-
+web-site-map	hidden	applet applet-links	-	-
+web-site-map	hidden	plug-in plug-in-links	-	-
+web-site-map	hidden	program program-links	-	-
+web-site-map	hidden	archive archive-links	-	-
+web-site-map	hidden	text text-links	-	-
+web-site-map	hidden	document document-links	-	-
+web-site-map	hidden	spreadsheet spreadsheet-links	-	-
+web-site-map	hidden	presentation presentation-links	-	-
+web-site-map	hidden	project project-links	-	-
+web-site-map	hidden	diagram diagram-links	-	-
+web-site-map	hidden	publication publication-links	-	-
+web-site-map	hidden	database database-links	-	-
+web-site-map	hidden	file file-links	-	-
+web-site-map	hidden	generic generic-links	-	-
+web-site-map	hidden	ftp ftp-links	-	-
+web-site-map	hidden	mailto mailto-links	-	-
+web-site-map	hidden	newsgroup newsgroup-links	-	-
+web-site-map	hidden	telnet telnet-links	-	-
+web-site-map	hidden	gold-circle gold-circle-links	-	-
+web-site-map	hidden	purple-diamond purple-diamond-links	-	-
+web-site-map	hidden	blue-triangle blue-triangle-links	-	-
+web-site-map	hidden	green-square green-square-links	-	-
+cloud-compute	words	compute-optimised-instance website-power	-	-
+cloud-compute	words	general-purpose-instance instance	-	-
+connectors	turn	line-connector directed-line-1	-	-
+connectors	turn	curve-connect-2 curve-connect-3	-	-
+connectors	turn	hollow-connect-1 2-lines	-	-
+connectors	turn	bottom-to-side-1 bottom-to-side-2 bottom-to-side-3	-	-
+connectors	turn	dynamic-connector side-to-side-1	-	-
+workflow-actions	words	assign-a-task start-a-task-process	-	-
+workflow-actions	words	add-a-comment log-to-history-list	-	-
+workflow-actions	words	create-list-item update-list-item set-field-in-current-item delete-item check-in-item check-out-item discard-check-out-item	-	-
+workflow-actions	words	set-workflow-status set-workflow-variable	-	-
+workflow-actions	words	start-a-list-workflow start-a-site-workflow	-	-
+workflow-actions	words	pause-for-duration pause-until-date wait-for-event-in-list-item wait-for-field-change	-	-
+workflow-actions	words	add-time-to-date find-interval-between-dates set-time-portion-of-date-time-field	-	-
+workflow-actions	words	extract-substring-from-start-of-string extract-substring-from-end-of-string extract-substring-from-index-of-string extract-substring-of-string-from-index-with-length find-substring-in-string replace-substring-in-string trim-string	-	-
+workflow-actions	words	build-dictionary get-item-from-dictionary count-items-in-dictionary	-	-
+workflow-actions	words	create-a-project-from-current-item set-project-field set-project-stage-status wait-for-project-event set-status-field-in-idea-list	-	-
+ee-ic-components	turn	horizontal-extension vertical-extension	-	-
+garden-accessories	hidden	brick-pathway-five brick-pathway-four brick-pathway-one brick-pathway-six brick-pathway-three brick-pathway-two	-	-
+garden-accessories	size	cobblestone-pathway-four cobblestone-pathway-one cobblestone-pathway-three cobblestone-pathway-two	-	-
+workflow-actions-classic	words	assign-a-to-do-item start-approval-process start-custom-task-process start-feedback-process send-approval-for-document-set	-	-
+workflow-actions-classic	words	collect-data-from-a-user assign-a-form-to-a-group	-	-
+workflow-actions-classic	words	add-a-comment log-to-history-list	-	-
+workflow-actions-classic	words	create-list-item copy-list-item update-list-item set-field delete-item check-in-item check-out-item discard-check-out-item	-	-
+workflow-actions-classic	words	add-list-item-permissions inherit-list-item-permissions remove-list-item-permissions replace-list-item-permissions	-	-
+workflow-actions-classic	words	send-document-to-repository send-document-set-to-repository	-	-
+workflow-actions-classic	words	set-content-approval-status set-content-approval-status-for-document-set set-workflow-status set-workflow-variable	-	-
+workflow-actions-classic	words	add-time-to-date set-time	-	-
+workflow-actions-classic	words	pause-for-duration pause-until-date wait-for-field-change	-	-
+flowchart-misc	size	sort sort-2	-	-
+cloud-security	words	data-encryption-key key-management-service	-	-
+cloud-networking	words	networking-and-content-delivery network-manager	-	-
+cloud-networking	words	dns-zone public-ip-address	-	-
+me-fasteners-1	notation	panhead-top roundhead-top countersunk-top raised-ck-top fillister-top cheese-head-top	-	-
+pe-valves-fittings	size	flanged-bolted electrically-insulated	-	-
+cloud-management	words	diagnostics-settings service-diagnostics	-	-
+cloud-management	words	infrastructure-templates template	-	-
+office-furniture	size	casual-table round-table stool	-	-
+office-furniture	size	corner-table table	-	-
+site-accessories	size	bench table	-	-
+office-furniture-classic	size	round-table stool	-	-
+office-furniture-classic	size	corner-table table work-surface	-	-
+office-furniture-classic	size	desk-chair chair	-	-
+tqm	fill	operation fabrication connector-tqm	-	-
+tqm	fill	inspection-measurement inspection text-block-8pt	-	-
+tqm	fill	storage store	-	-
+tqm	turn	effect category cause-1 cause-2 cause-3	-	-
+charting	notation	vertical-text-3-d-bar horizontal-text-3-d-bar	-	-
+charting	words	graph-line x-axis y-axis z-axis column-header	-	-
+charting	words	text-block-8pt text-block-10pt text-block-12pt	-	-
+cloud-storage	words	storage volume	-	-
+cloud-storage	words	archive archive-storage storage-account	-	-
+cloud-storage	words	managed-file-systems shared-file-system	-	-
+building-core	size	corner-landing stair-landing	-	-
+pin-marking	words	diamond-1 diamond-4	-	-
+timeline	hidden	line-milestone cylindrical-milestone	-	-
+timeline	hidden	square-bracket-interval bracket-interval-2	-	-
+timeline	hidden	curly-bracket-interval bracket-interval-1	-	-
+timeline	hidden	block-interval elapsed-time	-	-
+furniture	size	stool circular-table oval-dining-table	-	-
+furniture	size	double-bed king-bed queen-bed	-	-
+blocks	size	box auto-height-box auto-size-box	-	-
+blocks	size	circle concentric-center	-	-
+blocks	notation	1d-single 2d-single	-	-
+blocks	fill	1d-double 2d-double	-	-
+blocks	notation	1d-single-open 2d-single-open	-	-
+blocks	size	concentric-layer-1 concentric-layer-3	-	-
+marketing	notation	3-d-matrix 3-d-matrix-with-labels	-	-
+marketing	words	market-share circle	-	-
+marketing	words	3-d-box colored-block	-	-
+me-fluid-power-equipment	notation	pump-motor-1 pump-motor-2	-	-
+electrical-telecom	size	lum-ceiling-mount surface-ceiling-light	-	-
+electrical-telecom	size	modular-fluores troffer-fluores	-	-
+electrical-telecom	size	multi-light-bar track-light	-	-
+electrical-telecom	size	office-fluores surface-fluores	-	-
+dimensioning-engineering	turn	horizontal vertical aligned-even	-	-
+dimensioning-engineering	turn	horizontal-outside vertical-outside aligned-out-even	-	-
+dimensioning-engineering	turn	horizontal-baseline vertical-baseline	-	-
+dimensioning-engineering	turn	ordinate-horizontal ordinate-vertical	-	-
+bpmn	line	start-event end-event	-	-
+bpmn	line	sub-process call-activity	-	-
+title-blocks	size	title-block-large title-block-small	-	-
+title-blocks	size	continuation-sheet-large continuation-sheet-small	-	-
+title-blocks	size	revision-zone-large revision-zone-small	-	-
+title-blocks	size	revision-large revision-small	-	-
+title-blocks	words	title description date drawn-by revised scale page-number filename file-path	-	-
+dimensioning-architectural	turn	dimensioning-engineering.horizontal dimensioning-engineering.vertical dimensioning-engineering.aligned-even	-	-
+dimensioning-architectural	turn	dimensioning-engineering.horizontal-outside dimensioning-engineering.vertical-outside dimensioning-engineering.aligned-out-even	-	-
+dimensioning-architectural	turn	horizontal-baseline dimensioning-engineering.vertical-baseline	-	-
+dimensioning-architectural	turn	dimensioning-engineering.ordinate-horizontal dimensioning-engineering.ordinate-vertical	-	-
+shop-floor-storage	size	freestanding-shelf standard-shelf	-	-
+vehicles	size	compact-car full-size-car limousine mid-size-car	-	-
+vehicles	size	compact-pickup full-size-pickup	-	-
+vehicles	size	large-semitrailer small-semitrailer	-	-
+vehicles	size	large-tractor med-tractor small-tractor	-	-
+vehicles	size	bus-turn large-semi-turn small-semi-turn truck-turn x-large-semi-turn	-	-
+office-accessories	size	flowering large-flowering	-	-
+office-accessories	size	foliage large-foliage	-	-
+office-accessories	size	marker-board tackboard	-	-
+office-accessories	size	man-standing woman-standing	-	-
+office-accessories	size	man-working woman-working	-	-
+office-accessories	size	man-walking woman-walking	-	-
+vehicles-classic	size	compact-car full-size-car limousine mid-size-car	-	-
+vehicles-classic	size	compact-pickup full-size-pickup	-	-
+vehicles-classic	size	large-semitrailer small-semitrailer	-	-
+vehicles-classic	size	large-tractor med-tractor small-tractor	-	-
+vehicles-classic	size	bus-turn large-semi-turn small-semi-turn truck-turn x-large-semi-turn	-	-
+building-core-classic	size	corner-landing stair-landing	-	-
+callouts	size	custom-callout-1 custom-callout-2	-	-
+fill-patterns-unscaled	size	dashed-lines-iso-03 trans	-	-
+fill-patterns-unscaled	size	line grate	-	-
+fill-patterns-unscaled	size	hexagons honeycomb	-	-
+orgchart	words	executive manager position assistant consultant vacancy	-	-
+orgchart	words	title title-date	-	-
+orgchart	line	dotted-line-report direct-additional-manager	-	-
+cloud-databases	words	managed-relational-database table	-	-
+arrows	line	straight-line dotted-line	-	-
+site-accessories-classic	size	bench table	-	-
+parking-roads	turn	end-island-1 end-island-2	-	-
+cabinets-classic	size	base-1 base-2 utility-cabinet-2	-	-
+cabinets-classic	size	wall-blind-corner-1 wall-blind-corner-2 wall-blind-peninsula	-	-
+cabinets-classic	size	base-peninsula-1 base-peninsula-2	-	-
+cabinets-classic	size	wall-peninsula-1 wall-peninsula-2	-	-
+cabinets-classic	size	wall-1 wall-2	-	-
+annotations	size	12pt-text 8pt-text 6pt-text	-	-
+annotations	words	info-line drawing-scale	-	-
+annotations	size	section-2 section-3	-	-
+office-equipment	size	pc terminal	-	-
+process-steps	fill	chevron-step chevron-step-colored	-	-
+process-steps	fill	vertical-chevron-step vertical-chevron-colored	-	-
+bath-kitchen	size	wall-hung-sink-1 wall-hung-sink-2	-	-
+bath-kitchen	size	toilet-1 toilet-2	-	-
+bath-kitchen	size	medicine-cabinet-1 medicine-cabinet-2	-	-
+furniture-classic	size	sofa couch	-	-
+furniture-classic	size	stool circular-table oval-dining-table circular-dining-table	-	-
+furniture-classic	size	rect-table square-table	-	-
+drawing-tools	turn	horizontal-measure vertical-measure	-	-
+drawing-tools	notation	circle-ellipse circle-3-point	-	-
+drawing-tools	notation	rectangle diagonal-rectangle	-	-
+cabinets	size	base-1 base-2	-	-
+cabinets	size	wall-blind-corner-1 wall-blind-corner-2 wall-blind-peninsula	-	-
+cabinets	size	base-peninsula-1 base-peninsula-2	-	-
+cabinets	size	wall-peninsula-1 wall-peninsula-2	-	-
+cabinets	size	wall-1 wall-2	-	-
+transportation-shapes	notation	smart-road-1 smart-road-2 smart-road-3	-	-
+wireframe-mobile-cards-and-containers	fill	16-9-frame 3-2-frame 5-3-frame	-	-
+wireframe-mobile-cards-and-containers	words	list-item profile-card-1	-	-
+wireframe-mobile-cards-and-containers	words	image-and-text-card-1 media-tile	-	-
+office-equipment-classic	size	pc terminal	-	-
+value-stream	line	pull-arrow-1 manual-information	-	-
+value-stream	size	pull-arrow-2 pull-arrow-4	-	-
+appliances-classic	size	refrg-1 refrg-2 refrg-3	-	-
+appliances-classic	size	range cooker-1 cooker-2 cooker-3	-	-
+blocks-perspective	notation	left-right-arrow 1d-left-right-arrow	-	-
+blocks-perspective	notation	up-down-arrow 1d-up-down-arrow	-	-
+blocks-perspective	fill	wireframe-block-1 wireframe-block-2	-	-
+parking-roads-classic	size	end-island-1 end-island-2	-	-
+step-infographic	fill	isometric-block smart-isometric-block	-	-
+bath-kitchen-classic	size	pedestal-sink-2 basin	-	-
+bath-kitchen-classic	size	medicine-cabinet-1 medicine-cabinet-2	-	-
+crime-scene-outdoor	words	scale-label text-block	-	-
+sdl	size	decision-1 decision-2	-	-
+appliances	size	speaker woofer	-	-
+wireframe-mobile-controls	words	percentage-range-slider number-range-slider	-	-
+wireframe-web-controls	words	percentage-range-slider number-range-slider	-	-
+uml-deployment	words	node node-instance	-	-
+uml-deployment	words	artifact artifact-instance	-	-
+uml-deployment	words	deployment-spec deployment-spec-instance	-	-
+uml-deployment	words	component component-instance	-	-
+uml-deployment	line	directed-association dependency	-	-
+uml-deployment	words	manifest deploy	-	-
+cubicles	size	large-l-shaped-workstation small-l-shaped-workstation	-	-
+cubicles	line	susp-open-shelf suspended-lateral-file	-	-
+cubicles-classic	fill	work-surface panel-post	-	-
+cubicles-classic	line	susp-open-shelf suspended-lateral-file	-	-
+cubicles-classic	size	l-workstation l-shaped-workstation	-	-
+uml-class	words	interface enumeration	-	-
+uml-class	line	directed-association dependency	-	-
+uml-class	line	generalization realization	-	-
+line-patterns	size	border border2 borderx2	-	-
+line-patterns	size	center center2 centerx2	-	-
+line-patterns	size	dashdot dashdotx2	-	-
+line-patterns	size	dashed dashedx2	-	-
+line-patterns	size	divide dividex2	-	-
+line-patterns	size	dot dotx2	-	-
+line-patterns	size	phantom phantom2	-	-
+legend	words	priority-1 priority-2 priority-3	-	-
+icon-sets	notation	traffic-signal-2 traffic-signal-3	-	-
+walls-doors-windows	words	space room-measurements	-	-
+cycle	size	concentric-layer-1 concentric-layer-2 concentric-layer-3	-	-
+cycle	size	partial-layer-1 partial-layer-2 partial-layer-3	-	-
+orgchart-spacious	fill	executive manager position assistant consultant vacancy	-	-
+orgchart-spacious	words	title title-date	-	-
+orgchart-spacious	line	dotted-line-report direct-additional-manager	-	-
+decorative	turn	vertical-scroll horizontal-scroll	-	-
+decorative	turn	curved-down-ribbon curved-up-ribbon	-	-
+decorative	turn	down-ribbon ribbon	-	-
+orgchart-raised	fill	executive position assistant consultant manager vacancy	-	-
+orgchart-raised	words	title title-date	-	-
+orgchart-raised	line	dotted-line-report direct-additional-manager	-	-
+orgchart-tab	words	executive manager position assistant consultant vacancy	-	-
+orgchart-tab	words	title title-date	-	-
+orgchart-tab	line	dotted-line-report direct-additional-manager	-	-
+orgchart-underline	fill	executive manager position assistant consultant vacancy	-	-
+orgchart-underline	words	title title-date	-	-
+orgchart-underline	line	dotted-line-report direct-additional-manager	-	-
+orgchart-split	words	executive manager position assistant consultant vacancy	-	-
+orgchart-split	words	title title-date	-	-
+orgchart-split	line	dotted-line-report direct-additional-manager	-	-
+orgchart-shaded	words	executive manager position assistant consultant vacancy	-	-
+orgchart-shaded	words	title title-date	-	-
+orgchart-shaded	line	dotted-line-report direct-additional-manager	-	-
+orgchart-stack	words	position assistant consultant executive manager vacancy	-	-
+orgchart-stack	words	title title-date	-	-
+orgchart-stack	line	dotted-line-report direct-additional-manager	-	-
+wireframe-mobile-text-and-annotations	words	bullet-list paragraph-text subtitle tag-cloud text text-hyperlink title	-	-
+wireframe-mobile-text-and-annotations	words	form-entry password	-	-
+wireframe-mobile-text-and-annotations	words	logo text-box	-	-
+orgchart-side-bar	words	executive manager position assistant consultant vacancy	-	-
+orgchart-side-bar	words	title title-date	-	-
+orgchart-side-bar	line	dotted-line-report direct-additional-manager	-	-
+ui-controls	words	label hyperlink list-box-item	-	-
+orgchart-round	words	position assistant consultant vacancy executive manager	-	-
+orgchart-round	words	title title-date	-	-
+orgchart-round	line	dotted-line-report direct-additional-manager	-	-
+pe-annotations	words	callout-4 6-pt-text-and-line 8-pt-text-and-line 10-pt-text-and-line	-	-
+pe-annotations	size	6-pt-text 8-pt-text 10-pt-text	-	-
+pe-instruments	fill	pid-data pid-mechanical	-	-
+conceptual-web-site	line	web-page main-object	-	-
+conceptual-web-site	words	page-group page-element-group	-	-
+uml-sequence	words	loop-fragment optional-fragment other-fragment	-	-
+uml-sequence	line	async-message reply-message	-	-
+ui-dialogs	words	status-bar-item status-bar-icon	-	-
+data-flow	size	data-process state oval-process	-	-
+data-flow	size	external-interactor entity-1	-	-
+data-flow	line	multiple-process stop-state multi-state	-	-
+matrix	words	basic-matrix-2x2 swot-1	-	-
+workflow-conditions-classic	words	compare-data-source compare-document-field title-contains-keywords created-by created-in-date-span modified-by modified-in-date-span file-size file-type check-user-permission check-exact-user-permissions compound-condition custom-condition	-	-
+wireframe-web-text-and-annotations	words	bullet-list paragraph-text subtitle tag-cloud text text-hyperlink title	-	-
+wireframe-web-text-and-annotations	words	logo text-box	-	-
+road-shapes	words	road-square thin-road	-	-
+com-ole	line	reference weak-reference	-	-
+com-ole	words	boundary object-hierarchy	-	-
+c4	words	software-system container component boundary deployment-node	-	-
+c4	words	infrastructure-node title	-	-
+gantt	words	non-working-time text-entry pri-scale-cell sec-scale-cell	-	-
+gantt	words	title text-block-8pt text-block-10pt text-block-12pt	-	-
+uml-activity	notation	decision merge-node	-	-
+uml-activity	notation	fork-node join-node	-	-
+uml-activity	size	swimlane-list phase-list	-	-
+uml-activity	hidden	cff-container swimlane-vertical	-	-
+uml-component	line	directed-association dependency	-	-
+venn	words	2-sets-venn-diagram 2-sets-venn-with-caption union-of-2-sets intersection-of-2-sets difference-of-2-sets	-	-
+venn	words	3-sets-venn-diagram 3-sets-venn-with-caption	-	-
+sticky-notes	fill	yellow peach cherry pink purple indigo blue lime pistachio green grey charcoal	-	-
+office-accessories-classic	size	marker-board tackboard	-	-
+irrigation	turn	lateral-line main-line	-	-
+workflow-conditions	words	if-any-value-equals-value created-by-a-specific-person created-in-a-specific-date-span modified-by-a-specific-person modified-in-a-specific-date-span title-field-contains-keywords person-is-a-valid-site-user skip-project-stage custom-condition	-	-
+data-legend	fill	outer-list text-item	-	-
+language-level	fill	function-subroutine function-with-invocation flowchart-shapes	-	-
+cause-effect	turn	effect category-1 category-2 primary-cause-1 primary-cause-2 secondary-cause-1 secondary-cause-2 secondary-cause-3 secondary-cause-4 secondary-cause-5 secondary-cause-6	-	-
+pyramid	size	basic-pyramid-with-caption pyramid-with-labels	-	-
+uml-usecase	words	include extend	-	-
+metro-shapes	words	metro-line stop-callout	-	-
+chen	line	attribute key-attribute derived-attribute	-	-
+space-plan-resources	report	asset-report move-report space-report	-	-
+epc	words	xor or and	-	-
+object-relational	line	entity view	-	-
+object-relational	notation	parent-to-category category-to-child	-	-
+fill-patterns-scaled	size	brick-running-bond brick block-8x16-stretcher-bond	-	-
+idef0	turn	boundary-arrow solid-arrow	-	-
+cross-functional	size	xfunc.lane-list xfunc.phase-list	-	-
+todo-list	words	task-list task-list-2	-	-
+uml-database	notation	primary-key-attribute attribute	-	-
+drill-down	words	pivot-breakdown pivot-info pivot-title	-	-
+orgchart-compact	words	executive manager assistant consultant staff vacancy	-	-
+fault-tree	words	or-gate voting-gate	-	-
+fault-tree	size	basic-event conditional-event	-	-
+crows-foot	size	entity entity-with-attributes	-	-
+crows-foot	size	attribute primary-key-attribute	-	-
+idef1x	notation	primary-key-attribute attribute	-	-
+pe-pipelines	line	major-pipeline minor-pipeline	-	-
+pe-pipelines	line	major-pipeline-r minor-pipeline-r	-	-
+pe-pipelines	line	major-pipeline-l minor-pipeline-l	-	-
+entity-relationship	line	entity view	-	-
+entity-relationship	notation	parent-to-category category-to-child	-	-
+entity-relationship	words	watermark-title tracking-text	-	-
+uml-state	notation	state state-with-internal-behavior	-	-
+basic	size	circle ellipse	-	-
+basic	size	rectangle square	-	-
+basic	notation	round_corner_rectangle rounded_rectangle	-	-
+basic	size	semi_circle semi_ellipse	-	-
+uml-communication	turn	message return-message	-	-

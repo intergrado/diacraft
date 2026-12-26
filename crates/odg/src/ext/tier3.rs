@@ -9,8 +9,11 @@
 //! ([`stale_look`](stale_look::stale_look)). [`needs()`] says which natives to make.
 mod framed;
 mod held;
+mod markup_cell;
+mod native;
 mod natives;
 mod needs;
+mod of_master;
 mod pin_place;
 mod route;
 mod segment_drawn;
@@ -24,20 +27,23 @@ use std::sync::Arc;
 use diacraft_doc::{Cell, Section, SectionKey, Sheet, Value};
 
 use super::fingerprint::{
-    Fp, Key, OutlineKind, apart_fp, cell_fp, is_custom_end, is_fingerprinted_cell, is_grid_cell, is_shadow_cell, join_outline, name_fp, picture_fp,
-    plain_of, text_fp, vsdx_fp,
+    Fp, Key, OutlineKind, apart_fp, cell_fp, is_custom_end, is_fingerprinted_cell, is_grid_cell, is_shadow_cell, join_outline, name_fp,
+    other_marker_fp, picture_fp, plain_of, text_fp, vsdx_fp,
 };
 use super::names::Gone;
 use super::payload::Tier2;
 use crate::paper::of_paper;
 use held::Held;
+pub(crate) use markup_cell::MarkupCell;
+use native::Native;
 pub(crate) use natives::Natives;
 pub(crate) use needs::Needs;
 use pin_place::{carried_place, is_gone};
 pub(crate) use pin_place::{lacks_a_place, old_middle, place_value};
 pub(crate) use route::{route_fp, stamp_encoded, stamp_route, take_route_stamps};
-use segment_drawn::segment_stale;
-use stale_gradient::stale_gradient;
+pub(crate) use segment_drawn::segment_sheet;
+use segment_drawn::{points_in_markup, segment_stale};
+use stale_gradient::{shows_gradient, stale_gradient};
 use stale_look::stale_look;
 use stale_pose::{refresh_places, stale_pose};
 
@@ -72,16 +78,6 @@ pub(crate) const TURN_TOLERANCE: f64 = 1.75e-4;
 /// shape data was lost).
 pub(crate) const INHERITED_SECTIONS: [&str; 2] = [crate::sections::PROPERTY, crate::sections::USER];
 
-/// The kind of judgement a key is given.
-enum Native {
-    /// The fingerprint of the outputs now.
-    Now(Fp),
-    /// The outputs are gone (the element has no outline any more).
-    Gone,
-    /// This build does not judge the key.
-    NotJudged,
-}
-
 /// What a judgement found.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Verdict {
@@ -104,6 +100,8 @@ pub(crate) struct Written<'a> {
     pub display: &'a [(&'static str, Option<Cell>)],
     /// The cells that get no fingerprint, and are never judged stale (`native::Display::unjudged`).
     pub unjudged: &'a [&'static str],
+    /// The line ends with another program's marker (`native::Display::other_ends`).
+    pub other_ends: &'a [&'static str],
     /// The shadow the style written says, as the reader will make it (`native::Display::shadow`): what the items of the shadow's cells are stamped by, carried or removed.
     pub shadow: Option<&'a Sheet>,
 }
@@ -122,32 +120,6 @@ pub(crate) enum OutlineNow {
     Whole(Fp),
 }
 
-fn native_of(key: &Key, natives: &Natives) -> Native {
-    match key {
-        Key::Text => natives.text.map_or(Native::NotJudged, Native::Now),
-        Key::Format => natives.format.map_or(Native::NotJudged, Native::Now),
-        Key::Vsdx => natives.name.map_or(Native::NotJudged, |name| Native::Now(vsdx_fp(name, natives.outline.map(|o| o.whole)))),
-        Key::Foreign => natives.foreign.map_or(Native::NotJudged, Native::Now),
-        Key::Name => natives.name.map_or(Native::NotJudged, Native::Now),
-        Key::Master => outline_native(natives),
-        Key::Section(k) if k.name.as_str() == OUTLINE_SECTION => outline_native(natives),
-        Key::Section(_) => Native::NotJudged,
-        Key::Cell(name) if is_fingerprinted_cell(name) || is_shadow_cell(name) => {
-            natives.cells.get(name).copied().map_or(Native::NotJudged, Native::Now)
-        }
-        Key::Cell(_) => Native::NotJudged,
-    }
-}
-
-/// The outline now: its fingerprint, or gone when the element has none (`natives` is made for the keys [`needs`] names, which asks for the outline when a key rests
-/// on it).
-fn outline_native(natives: &Natives) -> Native {
-    match natives.outline {
-        Some(parts) => Native::Now(parts.whole),
-        None => Native::Gone,
-    }
-}
-
 /// The natives a tier 2 needs: those of every item it holds that rests on a native output, whether its fingerprint is there or not (the fingerprints present are judged
 /// by them, and the natives themselves are kept for the writer, which stamps the fingerprints that are missing from them: `restamp`). A key this build does not judge
 /// asks for nothing.
@@ -163,7 +135,7 @@ pub(crate) fn needs(t: &Tier2) -> Needs {
             }
             Key::Foreign => n.foreign = true,
             Key::Name => n.name = true,
-            Key::Master => n.outline = true,
+            Key::Master | Key::AsMaster => n.outline = true,
             Key::Section(k) if k.name.as_str() == OUTLINE_SECTION => n.outline = true,
             Key::Section(_) => {}
             Key::Cell(name) if is_fingerprinted_cell(name) || is_shadow_cell(name) => n.cells.push(name.clone()),
@@ -212,11 +184,13 @@ pub(crate) fn carries_segment(t: &Tier2) -> bool {
 }
 
 /// The keys of every item a segment's polyline stands for: the frame cells (the carried ones and those said gone), the `Geometry` sections, which go stale together, since the geometry is in
-/// the frame's own axes, and the link to the master whose line it is.
-fn segment_keys(t: &Tier2) -> Vec<Key> {
+/// the frame's own axes, the connection points that the markup says itself (`native`: they are in those axes too), and the link to the master whose line it is.
+fn segment_keys(t: &Tier2, native: &Sheet) -> Vec<Key> {
     let mut keys: Vec<Key> = crate::write::elements::own::POSE_CELLS.iter().map(|name| Key::Cell((*name).to_owned())).collect();
     if t.master.is_some() || t.master_shape.is_some() {
         keys.push(Key::Master);
+    } else if t.as_master.is_some() {
+        keys.push(Key::AsMaster);
     }
     let carried = t.sections.iter().filter(|s| s.name.as_str() == OUTLINE_SECTION).map(|s| s.ix);
     let gone = t.gone.iter().filter_map(|g| match g {
@@ -229,6 +203,7 @@ fn segment_keys(t: &Tier2) -> Vec<Key> {
             keys.push(Key::Section(SectionKey::new(OUTLINE_SECTION, ix)));
         }
     }
+    keys.extend(points_in_markup(t, native).then(|| Key::Section(SectionKey::new("Connection", None))));
     keys
 }
 
@@ -331,12 +306,7 @@ pub(crate) fn judge(t: &mut Tier2, natives: &Natives, sheet: &Sheet) -> Verdict 
             if !held.holds(&key) {
                 continue;
             }
-            let stale = match native_of(&key, natives) {
-                Native::Now(now) => now != written,
-                Native::Gone => true,
-                Native::NotJudged => false,
-            };
-            if stale {
+            if Native::of(&key, natives).is_another(written) {
                 verdict.stale.push(key);
             }
         }
@@ -345,7 +315,8 @@ pub(crate) fn judge(t: &mut Tier2, natives: &Natives, sheet: &Sheet) -> Verdict 
     if verdict.stale.contains(&Key::Text) {
         verdict.stale.retain(|k| *k != Key::Format);
     }
-    let by_value = stale_pose(t, sheet).into_iter().chain(stale_look(t, sheet)).chain(stale_gradient(t, sheet));
+    let of_no_gradient = if shows_gradient(natives) { Vec::new() } else { stale_gradient(t, sheet) };
+    let by_value = stale_pose(t, sheet).into_iter().chain(stale_look(t, sheet)).chain(of_no_gradient);
     verdict.stale.extend(by_value.map(|name| Key::Cell(name.to_owned())));
     // **A segment written as an outline is judged by what it draws, and is stale as a whole**: the box and the points of the polyline are compared with those the carried cells
     // draw ([`segment_stale`]), and no fingerprint of the outline's text judges it (another program that only saves the file writes the points and the view box in its own form). Its geometry is
@@ -355,16 +326,19 @@ pub(crate) fn judge(t: &mut Tier2, natives: &Natives, sheet: &Sheet) -> Verdict 
         let outlined = sheet.sections.iter().any(|s| s.name.as_str() == OUTLINE_SECTION);
         let stale = if outlined { segment_stale(t, sheet) } else { framed::is_moved(t, sheet) };
         if stale {
-            for key in segment_keys(t) {
+            for key in segment_keys(t, sheet) {
                 if !verdict.stale.contains(&key) {
                     verdict.stale.push(key);
                 }
             }
             t.connects.clear();
         } else if outlined {
-            verdict.stale.retain(|k| !matches!(k, Key::Master | Key::Vsdx) && !matches!(k, Key::Section(s) if s.name.as_str() == OUTLINE_SECTION));
+            verdict.stale.retain(|k| {
+                !matches!(k, Key::Master | Key::AsMaster | Key::Vsdx) && !matches!(k, Key::Section(s) if s.name.as_str() == OUTLINE_SECTION)
+            });
         }
     }
+    of_master::join_link(t, &mut verdict.stale);
     if verdict.stale.contains(&Key::Master) {
         verdict.master_link = Some((t.master, t.master_shape));
     }
@@ -381,7 +355,6 @@ fn take_out(t: &mut Tier2, keys: &[Key]) {
     let mut text = false;
     let mut name = false;
     let (mut vsdx, mut foreign) = (false, false);
-    let mut master = false;
     let mut sections: HashSet<(&str, Option<u32>)> = HashSet::new();
     let mut cells: HashSet<&str> = HashSet::new();
     for key in keys {
@@ -390,7 +363,7 @@ fn take_out(t: &mut Tier2, keys: &[Key]) {
             Key::Text => (text, t.text_end) = (true, false),
             Key::Format => text = true,
             Key::Name => name = true,
-            Key::Master => master = true,
+            Key::Master | Key::AsMaster => {}
             Key::Vsdx => vsdx = true,
             Key::Foreign => foreign = true,
             Key::Section(k) => {
@@ -408,10 +381,7 @@ fn take_out(t: &mut Tier2, keys: &[Key]) {
         t.name = None;
         t.name_u = None;
     }
-    if master {
-        t.master = None;
-        t.master_shape = None;
-    }
+    of_master::take_out(t, keys);
     if vsdx {
         t.vsdx = None;
     }
@@ -463,8 +433,9 @@ pub(crate) fn stamp_new(
             Key::Vsdx => Some(vsdx_fp(name_fp(name), outline)),
             Key::Foreign => Some(picture_fp(picture)),
             Key::Name => Some(name_fp(name)),
-            Key::Master | Key::Section(_) => outline,
+            Key::Master | Key::AsMaster | Key::Section(_) => outline,
             Key::Cell(cell) if unjudged.contains(&cell.as_str()) => None,
+            Key::Cell(cell) if cells.other_ends.contains(&cell.as_str()) => Some(other_marker_fp(cell)),
             Key::Cell(cell) if is_shadow_cell(cell) || is_grid_cell(cell) => apart_fp(cell, &t.cells, written, cells.shadow),
             Key::Cell(cell) => t.cells.get(cell.as_str()).map(|c| {
                 // The custom end is drawn as number 4's marker, which the reader rebuilds as the cell 4; a cell with a formula whose value the style says (`written`) is rebuilt as
@@ -557,7 +528,7 @@ pub(crate) fn restamp(t: &mut Tier2, was: &Tier2, natives: Option<&Natives>, out
                 },
                 Key::Foreign => natives.and_then(|n| n.foreign).map(Fp::text).or(if unchanged { kept } else { None }),
                 Key::Name => natives.and_then(|n| n.name).map(Fp::text).or(if unchanged { kept } else { None }),
-                Key::Master | Key::Section(_) => {
+                Key::Master | Key::AsMaster | Key::Section(_) => {
                     let file = natives.and_then(|n| n.outline);
                     match outline {
                         OutlineNow::File => file.map(|o| o.whole.text()).or(if unchanged { kept } else { None }),
@@ -568,7 +539,9 @@ pub(crate) fn restamp(t: &mut Tier2, was: &Tier2, natives: Option<&Natives>, out
                         OutlineNow::Whole(whole) => Some(whole.text()),
                     }
                 }
-                Key::Cell(name) if unchanged => natives.and_then(|n| n.cells.get(name)).map(|fp| fp.text()).or(kept),
+                Key::Cell(name) if unchanged => {
+                    natives.and_then(|n| n.cells.get(name)).map(|said| said.stamp(kept.as_deref().and_then(Fp::parse)).text()).or(kept)
+                }
                 Key::Cell(_) => None,
             };
             if let Some(fp) = fp {

@@ -1,7 +1,7 @@
 //! The card for a save the engine refused because the drawing holds a macro project and the type chosen cannot hold one:
 //! "Leave the macros out?" with Save without and Cancel. The words are the engine's refusal (`EngineError::MacrosNotAllowed`); Save without runs the same
-//! `file.save_as` again with `drop_macros`; Cancel leaves the drawing and its file as they were and ends what was waiting on the save (a New, an Open or a close
-//! does not happen).
+//! `file.save_as` again with `drop_macros`; Cancel leaves the drawing and its file as they were and ends what was waiting on the save (a close does not
+//! happen).
 //!
 //! Only `file.save_as` is refused for this reason on main (`file.save` keeps the type, so it never drops a project), and no engine command refuses a save
 //! for embedded objects with a parameter to leave them out (no `drop_objects`), so there is no card for objects.
@@ -21,6 +21,7 @@ use serde_json::json;
 use crate::edit::text::editing::key;
 use crate::files::fixture;
 use crate::files::saving::ctrl_shift;
+use crate::files::stencil_close::{ask_to_close, closes, press_to_the_end};
 use crate::support::{Rest, TempDir, Window, call, click, commands, fast_window, press, run_command, window};
 
 const VBA_REL: &str = "http://schemas.microsoft.com/office/2006/relationships/vbaProject";
@@ -228,17 +229,17 @@ fn a_close_that_saves_waits_for_the_answer_about_the_macros() {
     }
 }
 
-/// A New that was to follow the save does not happen at Cancel.
+/// A close that was to follow the save does not happen at Cancel.
 #[test]
-fn cancelling_the_card_cancels_the_new_that_waited_for_the_save() {
+fn cancelling_the_card_cancels_the_close_that_waited_for_the_save() {
     let dir = TempDir::new("macros-new");
     let (mut w, _) = window_on(&dir, "plan.vstm", &with_macros(TEMPLATE_WITH_MACROS), dir.file("out.vsdx"));
     run_command(&mut w, "shape.move", json!({"ids": [1], "dx": 1.0, "dy": 0.0}));
-    key(&mut w, Key::N, crate::files::saving::ctrl());
+    ask_to_close(&mut w);
     press(&mut w, "prompt.save");
     w.rest();
     assert!(w.state().macros_prompt_open());
-    press(&mut w, "macros.cancel");
+    assert!(!closes(&press_to_the_end(&mut w, "macros.cancel")));
     assert!(!w.state().macros_prompt_open() && !w.state().prompt_open());
     assert!(w.state().is_dirty() && w.state().session().path().is_none(), "still the template's drawing, unsaved");
     assert!(!dir.file("out.vsdx").exists());
@@ -270,14 +271,14 @@ fn the_choice_to_overwrite_a_changed_file_is_kept_when_the_macros_are_asked_abou
     assert!(!w.state().is_dirty());
 }
 
-/// A Cancel ends what was waiting on the save for good: a later save that works does not bring the New back.
+/// A Cancel ends what was waiting on the save for good: a later save that works does not bring the close back.
 #[test]
 fn what_waited_on_a_cancelled_save_does_not_come_back_with_a_later_one() {
     let dir = TempDir::new("macros-later");
     let chooser = picker_answering(vec![dir.file("out.vsdx"), dir.file("kept.vstm")]);
     let (mut w, _) = window_choosing(&dir, "plan.vstm", &with_macros(TEMPLATE_WITH_MACROS), chooser);
     run_command(&mut w, "shape.move", json!({"ids": [1], "dx": 1.0, "dy": 0.0}));
-    key(&mut w, Key::N, crate::files::saving::ctrl());
+    file_close(&mut w);
     press(&mut w, "prompt.save");
     w.rest();
     assert!(w.state().macros_prompt_open());
@@ -285,7 +286,7 @@ fn what_waited_on_a_cancelled_save_does_not_come_back_with_a_later_one() {
     // Save As to a type that holds the macros: it works, and nothing else happens after it.
     save_as(&mut w);
     assert!(!w.state().macros_prompt_open() && dir.file("kept.vstm").exists());
-    assert_eq!(w.state().window_title(), "kept.vstm - DiaCraft", "the drawing was saved and not replaced by a new one");
+    assert_eq!(w.state().window_title(), "kept.vstm - DiaCraft", "the drawing was saved and not closed");
 }
 
 /// A close the desktop asks for while the card is up is held back and not asked about on top of it.
@@ -323,6 +324,13 @@ fn a_file_that_changes_under_the_card_is_asked_about_and_the_choice_about_the_ma
     assert!(!w.state().changed_prompt_open() && !w.state().macros_prompt_open(), "not asked about the macros again");
     assert!(w.state().open_error().is_none(), "{:?}", w.state().open_error());
     assert!(!parts(&own).iter().any(|p| p.to_ascii_lowercase().contains("vba")));
+}
+
+/// File > Close: the question about the drawing in front comes, and the drawing goes after its answer.
+fn file_close(w: &mut Window) {
+    run_command(w, "window.backstage", json!({"page": "Home"}));
+    press(w, "backstage.Close");
+    w.rest();
 }
 
 // ---- the drawing under the card is replaced ----------------------------------------------------------------------------
@@ -379,23 +387,23 @@ fn a_file_opened_by_a_program_closes_the_card() {
     assert_eq!(w.state().window_title(), "other.vsdx - DiaCraft");
 }
 
-/// What waited on the save goes with the card: a later save that works does not bring back the New (or the close) the old question was asked for.
+/// What waited on the save goes with the card: a later save that works does not bring back the close the old question was asked for.
 #[test]
 fn what_waited_on_the_save_goes_when_the_drawing_is_replaced_under_the_card() {
     let dir = TempDir::new("macros-replaced-after");
     let (mut w, tx, _) = controlled_on_macros(&dir, ("plan.vstm", TEMPLATE_WITH_MACROS), vec![dir.file("out.vsdx"), dir.file("kept.vsdx")]);
     run_command(&mut w, "shape.move", json!({"ids": [1], "dx": 1.0, "dy": 0.0}));
-    key(&mut w, Key::N, crate::files::saving::ctrl());
+    file_close(&mut w);
     press(&mut w, "prompt.save");
     w.rest();
-    assert!(w.state().macros_prompt_open(), "the save met the macros, and the New waits for it");
+    assert!(w.state().macros_prompt_open(), "the save met the macros, and the close waits for it");
     call(&mut w, &tx, "engine.execute", json!({"command": "file.new", "params": {}})).unwrap();
     assert_no_macros_card(&mut w, &dir, "file.new");
     let title = w.state().window_title();
-    // The new drawing is saved by the person, to a name the dialog gives: it is saved, and no other new drawing follows it.
+    // The new drawing is saved by the person, to a name the dialog gives: it is saved, and stays open.
     save_as(&mut w);
     assert!(dir.file("kept.vsdx").exists(), "the second answer of the dialog was used");
-    assert_eq!(w.state().window_title(), "kept.vsdx - DiaCraft", "saved, and not replaced by a New that waited for the old save (it was {title})");
+    assert_eq!(w.state().window_title(), "kept.vsdx - DiaCraft", "saved, and not closed by the close that waited for the old save (it was {title})");
 }
 
 /// A save that fails after the choice is told in the banner, and the card is not asked a second time.

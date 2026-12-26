@@ -52,14 +52,15 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             None,
             "report: text, the id of a report that report.list gives or its name in any letter case, as report.run reads it; path: text, the file to \
              write, whose name must end in .csv in any letter case. Another type is refused before anything is read, and so is the drawing's own file, and \
-             the file is written whole or not at all; scope: text, optional. With page (the default) it reads one page, and with all every foreground page \
-             in order with a Page column first and no background page; page: whole number, optional, only with scope page. The id of the page read \
+             the file is written whole or not at all; scope: text, optional. With page (the default) it reads one page, and with all every page, the foreground \
+             pages in order and then the background pages, with a Page column first; page: whole number, optional, only with scope page. The id of the page read \
              (default: the first page that is not a background); separator: text, optional, comma (the default), semicolon or tab. Answers {report, name, \
              path, bytes, scope, pages, matched, rows, read, cut, notes, message}. Its bytes is the file's size, pages the pages read and matched the \
              shapes of the report's class. Its rows are the records written under a heading record (for inventory one for each kind of shape, and with \
              scope all one for each page and kind). Its read is the shapes the scan read, and cut whether a cap stopped it (at most 20000 shapes read on a \
              page and 200000 in all, 100000 records and 64 MiB). Its notes are the caps met, the fields that got a quote before them because a spreadsheet \
-             would run them and the fields cut at 32767 characters, never written into the file. The columns are report.run's, so the heading of a process \
+             would run them, the fields cut at 32767 characters and the values of Shape Data longer than 32768 characters that were cut as they \
+             were read, never written into the file. The columns are report.run's, so the heading of a process \
              list's file starts with Displayed Text. A run that matches nothing answers matched 0 and message (inventory's goes on to say what it counts \
              when the scan read shapes) and writes no file. It changes nothing in the drawing and records no undo step",
             has_document,
@@ -108,6 +109,7 @@ pub(in crate::cmd) fn optional_point(p: &Value, key: &str, cmd: &str) -> Result<
 fn run(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "report.run";
     let key = required_text(p, "report", ID)?;
+    // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
     let report = report::find(key).ok_or_else(|| bad(ID, format!("there is no report `{}`; report.list names them", shown(key))))?;
     let named = optional_whole(p, "page", ID)?;
     let place = optional_bool(p, "place", ID)?.unwrap_or(false);
@@ -125,12 +127,12 @@ fn run(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 /// Whether `path` names a file that ends in `.csv`, in any letter case.
-fn is_csv_name(path: &Path) -> bool {
+pub(in crate::cmd) fn is_csv_name(path: &Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("csv"))
 }
 
 /// What `scope` and `page` say a run reads.
-fn scope_of(s: &Session, p: &Value, cmd: &str) -> Result<Scope> {
+pub(in crate::cmd) fn scope_of(s: &Session, p: &Value, cmd: &str) -> Result<Scope> {
     let page = optional_whole(p, "page", cmd)?;
     match optional_text(p, "scope", cmd)? {
         None | Some("page") => {
@@ -153,6 +155,7 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
         return Err(failed(ID, format!("`{ID}` cannot run inside a batch or other undo group")));
     }
     let key = required_text(p, "report", ID)?;
+    // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
     let report = report::find(key).ok_or_else(|| bad(ID, format!("there is no report `{}`; report.list names them", shown(key))))?;
     let text = required_text(p, "path", ID)?;
     let path = Path::new(text);
@@ -222,9 +225,13 @@ pub(in crate::cmd) fn run_report(s: &mut Session, report: &'static Report, page:
     }
     if let Some(at) = place {
         let (x, y) = at.unwrap_or(centre);
-        let above = s.id_floor(page);
-        let placed =
-            s.edit("Shape report", |doc| report::place(doc, page, report, &scanned, (x * k, y * k), k, above).map_err(|e| e.into_engine(cmd)))?;
+        let (above, follow) = (s.id_floor(page), s.apply_theme_to_new_shapes());
+        let placed = s.edit("Shape report", |doc| {
+            let placed = report::place(doc, page, report, &scanned, (x * k, y * k), k, above).map_err(|e| e.into_engine(cmd))?;
+            // The table takes the page's theme, or keeps its own look.
+            crate::theme::new_shapes(doc, page, &[placed.id], follow).map_err(|e| e.into_engine(cmd))?;
+            Ok(placed)
+        })?;
         s.note_id(page, placed.highest);
         out["id"] = json!(placed.id);
         out["width"] = json!(placed.width);

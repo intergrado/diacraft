@@ -4,6 +4,10 @@
 //! relationship when the drawing was read** ([`diacraft_doc::package::NamedLeads`]), and by nothing of the part: a relationship that a shape named then and none names now was let go, and one that
 //! no shape named is the file's own. With the relationship goes each part that only it led to, and what only those lead to. In doubt a part stays.
 
+mod unshown;
+
+pub use unshown::{Unshown, UnshownKind, UnshownRow, unshown, without_unshown};
+
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -51,6 +55,28 @@ impl<'d> Graph<'d> {
         }
         found
     }
+
+    /// The parts that the relationships part `rels`, held as the bytes it is, leads to; `None` when it does not read.
+    fn held_targets(&self, rels: &Part) -> Option<Vec<usize>> {
+        let targets = parts_led_to(&fold(&rels.name), &rels.bytes)?;
+        crate::work::let_go_steps(targets.len());
+        Some(targets.iter().filter_map(|target| self.by_name.get(target).copied()).collect())
+    }
+
+    /// The parts of `candidates` that `roots` lead to, those that these lead to, and so on. `as_bytes` are the relationships parts of candidates that are held as bytes: those of a part that stays count
+    /// too, and one of them that does not read may lead to any part (`None`). Each part is looked at once.
+    fn kept(&self, roots: Vec<usize>, candidates: &HashSet<usize>, as_bytes: &HashMap<usize, Vec<&Part>>) -> Option<HashSet<usize>> {
+        let mut kept: HashSet<usize> = HashSet::new();
+        let mut open = roots;
+        while !open.is_empty() {
+            let more = self.reached(std::mem::take(&mut open), |at| candidates.contains(&at) && !kept.contains(&at));
+            for rels in more.iter().filter_map(|at| as_bytes.get(at)).flatten() {
+                open.extend(self.held_targets(rels)?);
+            }
+            kept.extend(more);
+        }
+        Some(kept)
+    }
 }
 
 /// `doc` as a file is to hold it, or `None` when nothing of it was let go. Every list that does not change is shared with `doc`.
@@ -61,12 +87,17 @@ pub fn let_go(doc: &Document) -> Option<Document> {
     let held = doc.vsdx.as_deref()?;
     let rows = rows_let_go(doc, held)?;
     let parts = parts_let_go(doc, held, &rows);
+    Some(removed(doc, held, &rows, &parts))
+}
+
+/// `doc` without the relationships at the places `rows` and the parts with the folded names `parts`, with their content types.
+fn removed(doc: &Document, held: &VsdxHeld, rows: &HashSet<usize>, parts: &HashSet<String>) -> Document {
     let mut out = doc.clone();
     let rels = held.rels.iter().enumerate().filter(|(at, _)| !rows.contains(at)).map(|(_, row)| row.clone()).collect();
     let goes = |row: &ContentTypeRow| matches!(row, ContentTypeRow::Override { part, .. } if parts.contains(&fold(&lenient_decode(part))));
     let content_types = held.content_types.iter().filter(|row| !goes(row)).cloned().collect();
-    out.vsdx = Some(Arc::new(VsdxHeld { rels, content_types, ..VsdxHeld::clone(held) }));
-    let left_without = pictures_lost(doc, held, &rows, &parts);
+    out.vsdx = held.left_with(rels, content_types);
+    let left_without = pictures_lost(doc, held, rows, parts);
     if !parts.is_empty() || !left_without.is_empty() {
         let stays = |part: &Part| part.format != Format::Vsdx || !parts.contains(&fold(&part.name));
         let given = |part: &Arc<Part>| {
@@ -75,7 +106,7 @@ pub fn let_go(doc: &Document) -> Option<Document> {
         };
         out.parts = SharedVec::from_vec(doc.parts.iter().filter(|part| stays(part)).map(given).collect());
     }
-    Some(out)
+    out
 }
 
 /// The held parts that the relationships `rows` lead to, and those that these lead to, and so on, in the order `doc` holds them: what a copy of a shape needs of its object. Nothing of a macro
@@ -139,19 +170,26 @@ fn rows_let_go(doc: &Document, held: &VsdxHeld) -> Option<HashSet<usize>> {
     if leads.is_empty() {
         return None;
     }
-    let ids = leads.iter().map(|(_, row)| row.id.to_ascii_lowercase()).collect();
+    let ids = leads.iter().map(|(_, row)| row.id.to_string()).collect();
     let names = LeadNames::of(doc, &ids, Care::MayBe)?;
     // An `Id` names the first relationship that has it, as the reader takes it: another one of the `Id` is the file's own.
     let mut seen: HashSet<(String, String)> = HashSet::new();
     let mut gone = |row: &Rel| {
-        let first = seen.insert((fold(&row.source), row.id.to_ascii_lowercase()));
-        !names.has(&row.source, &row.id) && ((first && note.holds(&row.source, &row.id)) || !names.has_part(&row.source))
+        let first = seen.insert((fold(&row.source), row.id.to_string()));
+        was_let_go(names.has(&row.source, &row.id), first && note.holds(&row.source, &row.id), names.has_part(&row.source))
     };
     let rows: HashSet<usize> = leads.into_iter().filter(|(_, row)| gone(row)).map(|(at, _)| at).collect();
     (!rows.is_empty()).then_some(rows)
 }
 
-/// The folded names of the parts that go with the relationships `rows`: those that only these led to, and what only those lead to. The parts are walked twice, however they lead to one another.
+/// Whether a relationship of a page or master was let go by the person: nothing names it now (`named`), and a shape did when the drawing was read
+/// (`noted`) or its page or master is gone (`page_there`).
+fn was_let_go(named: bool, noted: bool, page_there: bool) -> bool {
+    !named && (noted || !page_there)
+}
+
+/// The folded names of the parts that go with the relationships `rows`: those that only these led to, and what only those lead to. None goes when the relationships of a part that stays do not read, for
+/// they may lead to any. The parts are walked twice, however they lead to one another.
 fn parts_let_go(doc: &Document, held: &VsdxHeld, rows: &HashSet<usize>) -> HashSet<String> {
     let graph = Graph::of(doc);
     let (gone, stay): (Vec<_>, Vec<_>) = held.rels.iter().enumerate().partition(|(at, _)| rows.contains(at));
@@ -161,25 +199,26 @@ fn parts_let_go(doc: &Document, held: &VsdxHeld, rows: &HashSet<usize>) -> HashS
     }
     let macros = macro_names(doc);
     let mut roots: Vec<usize> = stay.iter().filter_map(|(_, row)| graph.target(row)).collect();
+    // The relationships of a part that could not be read are held as the bytes they are. Those of a candidate count when it stays.
+    let mut of_candidates: HashMap<usize, Vec<&Part>> = HashMap::new();
     for (at, part) in graph.parts.iter().enumerate() {
         let name = fold(&part.name);
         if !candidates.contains(&at) {
-            // The relationships of a part that could not be read are held as the bytes they are. Those of a part that stays may lead to anything, and then no part goes.
             if is_rels_part(&name) {
-                let of_a_candidate =
-                    rels_source(&name).is_some_and(|source| graph.by_name.get(&fold(&source)).is_some_and(|at| candidates.contains(at)));
-                if of_a_candidate {
+                let source = rels_source(&name).and_then(|source| graph.by_name.get(&fold(&source)).copied());
+                if let Some(source) = source.filter(|source| candidates.contains(source)) {
+                    of_candidates.entry(source).or_default().push(part);
                     continue;
                 }
-                let Some(targets) = parts_led_to(&name, &part.bytes) else { return HashSet::new() };
-                roots.extend(targets.iter().filter_map(|target| graph.by_name.get(target).copied()));
+                let Some(targets) = graph.held_targets(part) else { return HashSet::new() };
+                roots.extend(targets);
             }
             roots.extend(part.rels.iter().filter_map(|row| graph.target(row)));
         } else if macros.contains(&name) {
             roots.push(at);
         }
     }
-    let kept = graph.reached(roots, |at| candidates.contains(&at));
+    let Some(kept) = graph.kept(roots, &candidates, &of_candidates) else { return HashSet::new() };
     let mut names: HashSet<String> = candidates.difference(&kept).filter_map(|at| graph.parts.get(*at)).map(|part| fold(&part.name)).collect();
     // The relationships of a part that goes, held as bytes, go with it.
     let theirs: Vec<String> = graph
@@ -208,7 +247,7 @@ pub(crate) fn macro_names(doc: &Document) -> HashSet<String> {
 /// it was of was deleted from that page, and the part of the page is written without it, while the copy finds it to have one of its own.
 pub(crate) fn by_source<'d>(doc: &Document, rels: &'d [Rel]) -> impl Iterator<Item = (&'d Rel, String)> + use<'d> {
     let noted = |row: &&Rel| is_lead(&row.kind) && doc.named_leads.holds(&row.source, &row.id);
-    let ids: HashSet<String> = rels.iter().filter(noted).map(|row| row.id.to_ascii_lowercase()).collect();
+    let ids: HashSet<String> = rels.iter().filter(noted).map(|row| row.id.to_string()).collect();
     let names = if ids.is_empty() { None } else { LeadNames::of(doc, &ids, Care::MayBe) };
     let away: HashSet<usize> = match names {
         Some(names) => rels.iter().enumerate().filter(|(_, row)| noted(row) && names.only_said(&row.source, &row.id)).map(|(at, _)| at).collect(),
@@ -224,3 +263,7 @@ pub(crate) fn by_source<'d>(doc: &Document, rels: &'d [Rel]) -> impl Iterator<It
 pub(crate) fn away_from(source: &str) -> String {
     format!("{source}{AWAY}")
 }
+
+#[cfg(kani)]
+#[path = "../../../kani-tests/crates/vsdx/src/let_go/kani_proofs.rs"]
+mod kani_proofs;

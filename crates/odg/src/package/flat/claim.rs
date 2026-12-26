@@ -12,9 +12,9 @@ pub(crate) enum Claim {
     Template,
     /// The media type of another kind of ODF document (a text, a spreadsheet, a presentation...): refused.
     Other(String),
-    /// No `office:mimetype`: read as a drawing, with the warning, word `absent`.
+    /// No `office:mimetype`: read as a drawing, with the warning, which says that the file names no kind of document.
     Absent,
-    /// Another value, such as `…graphics-flat-xml`: read as a drawing, with the warning, word `unrecognised`.
+    /// Another value, such as `…graphics-flat-xml`: read as a drawing, with the warning, which says that DiaCraft does not know the kind.
     Unrecognised,
 }
 

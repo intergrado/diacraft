@@ -24,7 +24,7 @@ use crate::write::styling::styles::starved;
 
 use crate::write::elements::shapes::Parents;
 
-use crate::write::paragraphs::runs::Props;
+use crate::write::paragraphs::runs::{ColouredStyles, Props};
 
 use diacraft_container::Work;
 
@@ -50,6 +50,8 @@ pub(crate) struct StyleBook {
     /// The references by place: where a delete finds those inside the unit it removes.
     pub(super) refs: Vec<(usize, u32)>,
     pub(super) removed: Vec<bool>,
+    /// The names that something in the part as it was gives for a style, and that no automatic style of the part has.
+    pub(super) missing: HashSet<String>,
     pub names: Names,
     /// The styles the save made.
     pub written: Vec<Written>,
@@ -59,6 +61,8 @@ pub(crate) struct StyleBook {
     /// The paragraph styles the file's shapes named for their text (`draw:text-style-name`): each is written once, at the end of the part, unless the text writer
     /// wrote one of that name (`WrittenStyles::texts`), which says more.
     pub held_paragraphs: HeldParagraphs,
+    /// The paragraph style that the new shapes of the part name for their texts, by the common style that the texts are on.
+    pub plain_text_styles: HashMap<Option<String>, String>,
     /// The kept styles of the model's automatic graphic family by name (their place in `OdfDoc::styles`), made when a shape of the file first asks for what its style kept: the attributes of the
     /// graphic properties no cell reads.
     pub remainders: Option<HashMap<String, usize>>,
@@ -72,6 +76,8 @@ pub(crate) struct StyleBook {
     /// The kept styles of the model's automatic paragraph and text families by family (`true` for text) and name (their place in `OdfDoc::styles`), and the namespaces the root of
     /// the part bound as read: made when the first such style written under its own name asks for what it kept that no cell reads, charged once.
     pub text_remainders: Option<TextRemainders>,
+    /// The styles of the file that give the letters under them a colour, found when letters of the automatic colour are first written.
+    pub coloured: Option<Arc<ColouredStyles>>,
     /// The inputs the automatic graphic style written under each name the file's shapes held was made from (its parent, the attributes its cells write and DiaCraft's own): a shape that names
     /// it with the same inputs names the style made, and no byte is copied for it.
     pub held_inputs: HashMap<String, StyleInputs>,
@@ -137,12 +143,13 @@ impl StyleBook {
         // The names of the common styles are taken, and count for no series: a new automatic style never has the name of a common one.
         names.avoid(common);
         let (total, refs, dangling) = count_refs(bytes, &defs, &names.prefixes(), limits, work)?;
-        names.taken.extend(dangling);
+        names.taken.extend(dangling.iter().cloned());
         let mut by_name: HashMap<String, Vec<usize>> = HashMap::new();
         by_name.try_reserve(defs.len()).map_err(|_| starved("the automatic styles of a part", defs.len()))?;
         for (i, d) in defs.iter().enumerate() {
             by_name.entry(d.name.clone()).or_default().push(i);
         }
+        let missing = dangling.into_iter().filter(|name| !by_name.contains_key(name)).collect();
         let live = total.iter().map(|n| i64::from(*n)).collect();
         let removed = vec![false; defs.len()];
         Ok(StyleBook {
@@ -154,31 +161,48 @@ impl StyleBook {
             live,
             refs,
             removed,
+            missing,
             names,
             written: Vec::new(),
             held_styles: HashMap::new(),
             held_paragraphs: HeldParagraphs::default(),
+            plain_text_styles: HashMap::new(),
             remainders: None,
             remainder_bound: None,
             remainder_cache: HashMap::new(),
             text_remainders: None,
+            coloured: None,
             held_inputs: HashMap::new(),
             said_elements: HashMap::new(),
             tier2: HashMap::new(),
         })
     }
 
-    /// The automatic graphic style called `name`, when there is exactly one style of that name (a name two families share is no style to edit).
+    /// The automatic graphic style called `name`: the first of that name in the family, which is the one a reader finds. A name that a style of another family has too counts what names either, so such a
+    /// style is edited in place only where nothing else can name it.
     pub(super) fn graphic(&self, name: &str) -> Option<usize> {
-        match self.by_name.get(name).map(Vec::as_slice) {
-            Some([only]) if self.defs.get(*only).is_some_and(|d| d.family == Fam::Graphic) => Some(*only),
-            _ => None,
-        }
+        self.find_def(name, Fam::Graphic)
     }
 
     /// The automatic style of `family` called `name`, by its place among the definitions.
     pub(crate) fn find_def(&self, name: &str, family: Fam) -> Option<usize> {
-        self.by_name.get(name)?.iter().copied().find(|i| self.defs.get(*i).is_some_and(|d| d.family == family))
+        self.places(name, family).next()
+    }
+
+    /// The places of the automatic styles of `family` called `name` among the definitions: the first is the one that a name finds.
+    pub(crate) fn places(&self, name: &str, family: Fam) -> impl Iterator<Item = usize> {
+        let places = self.by_name.get(name).map(Vec::as_slice).unwrap_or_default();
+        places.iter().copied().filter(move |i| self.defs.get(*i).is_some_and(|d| d.family == family))
+    }
+
+    /// Whether something in the part as it was names a style called `name` that the part does not have. A style that a save writes under such a name would be the style of everything that names it.
+    pub(crate) fn is_missing(&self, name: &str) -> bool {
+        self.missing.contains(name)
+    }
+
+    /// Whether this save has written a style of `family` called `name`, or changed the one that the part has.
+    pub(super) fn is_written(&self, name: &str, family: Fam) -> bool {
+        self.written.iter().any(|written| written.family == family && written.name == name)
     }
 
     /// How many things name the style at `i` now: those of the file as it was, less what an edit took out, plus what it put in.
@@ -198,11 +222,6 @@ impl StyleBook {
         if let Some(slot) = self.live.get_mut(i) {
             *slot -= 1;
         }
-    }
-
-    /// Whether `name` is the name of some automatic style, of any family.
-    pub(super) fn is_automatic(&self, name: &str) -> bool {
-        self.by_name.contains_key(name)
     }
 
     /// A unit from `from` to `to` is taken out of the part: the references inside it go, and a style nothing then names is an orphan.
@@ -280,7 +299,8 @@ pub(crate) fn count_refs(
     }
     let longest = defs.iter().map(|d| d.name.len()).max().unwrap_or(0);
     // Names of the form a new style's name takes (a prefix of a series and a number) that some attribute holds, whatever style it names or none: a
-    // new name is never one of them, or the elements that name it, a style the file lacks, would come to name the new style.
+    // new name is never one of them, or the elements that name it, a style the file lacks, would come to name the new style. With them, the names of any form that an attribute for the name of a
+    // style holds and none of `defs` has.
     let mut dangling: HashSet<String> = HashSet::new();
     let mut total = vec![0u32; defs.len()];
     let mut refs: Vec<(usize, u32)> = Vec::new();
@@ -313,11 +333,18 @@ pub(crate) fn count_refs(
                 dangling.try_reserve(1).map_err(|_| starved("the names the part holds", dangling.len()))?;
                 dangling.insert(String::from_utf8_lossy(raw).into_owned());
             }
-            if !has_reference && raw.len() > longest {
+            let names_a_style = bytes.get(a.name.0..a.name.1).is_some_and(|n| n.ends_with(b"style-name"));
+            if !has_reference && raw.len() > longest && !names_a_style {
                 continue;
             }
             let text = if has_reference { crate::package::unescape(raw) } else { String::from_utf8_lossy(raw).into_owned() };
-            let Some(hits) = by_name.get(text.as_str()) else { continue };
+            let Some(hits) = by_name.get(text.as_str()) else {
+                if names_a_style && !dangling.contains(&text) {
+                    dangling.try_reserve(1).map_err(|_| starved("the names the part holds", dangling.len()))?;
+                    dangling.insert(text);
+                }
+                continue;
+            };
             for &i in hits {
                 // The `style:name` of the definition is no reference to it.
                 if defs.get(i as usize).is_some_and(|d| d.name_value == a.value) {

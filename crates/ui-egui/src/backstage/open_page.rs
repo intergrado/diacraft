@@ -6,6 +6,7 @@
 //! Ctrl+O opens the File view here with Recent chosen and the first row focused (`window.openView`). The browser version has no Open page: its rail's
 //! Open is the page's chooser.
 
+use diacraft_i18n::{n_, tc, text, tl};
 use egui::{CornerRadius, Rect, Sense, Stroke, Ui, UiBuilder, pos2, vec2};
 
 use crate::app::DiacraftApp;
@@ -34,7 +35,7 @@ impl DiacraftApp {
     pub(crate) fn open_page(&mut self, ui: &mut Ui, t: &Tokens, body: Rect) {
         self.read_recent_for_file_view();
         ui.scope_builder(UiBuilder::new().max_rect(body), |ui| {
-            ui.label(egui::RichText::new("Open").font(theme::font(26.0)).color(t.text));
+            ui.label(egui::RichText::new(tc!("command", "Open")).font(theme::font(26.0)).color(t.text));
             ui.add_space(12.0);
             let top = ui.cursor().top();
             let column = (body.width() * 0.28).clamp(MIN_PLACES_W, PLACES_W);
@@ -50,9 +51,9 @@ impl DiacraftApp {
 
     fn places(&mut self, ui: &mut Ui, t: &Tokens, column: Rect) {
         let entries = [
-            ("Recent", "open.place.Recent", Icon::of(Base::Pages), Place::Show(OpenPlace::Recent)),
-            ("This PC", "open.place.ThisPC", Icon::of(Base::Window), Place::Show(OpenPlace::ThisPc)),
-            ("Browse", "open.place.Browse", Icon::of(Base::FolderOpen), Place::Browse),
+            (n_!("Recent"), "open.place.Recent", Icon::of(Base::Pages), Place::Show(OpenPlace::Recent)),
+            (n_!("This PC"), "open.place.ThisPC", Icon::of(Base::Window), Place::Show(OpenPlace::ThisPc)),
+            (n_!("Browse"), "open.place.Browse", Icon::of(Base::FolderOpen), Place::Browse),
         ];
         let mut y = column.top();
         for (n, (label, name, icon, place)) in entries.into_iter().enumerate() {
@@ -68,8 +69,9 @@ impl DiacraftApp {
                 Place::Show(_) => true,
             };
             let chosen = place == Place::Show(self.ui.open_place);
+            let shown = text(label);
             let resp = ui.interact(r, ui.scope_id().with(("open_place", name)), if enabled { Sense::click() } else { Sense::hover() });
-            widgets::name_toggle(&resp, enabled, chosen, label);
+            widgets::name_toggle(&resp, enabled, chosen, shown);
             if chosen {
                 ui.painter().rect_filled(r, CornerRadius::same(4), t.accent_soft);
                 ui.painter().vline(r.left() + 1.5, r.y_range().shrink(6.0), Stroke::new(3.0, t.accent));
@@ -78,13 +80,13 @@ impl DiacraftApp {
             }
             icons::paint(ui.painter(), Rect::from_center_size(pos2(r.left() + 22.0, r.center().y), vec2(22.0, 22.0)), icon, t, enabled);
             let colour = if enabled { t.text } else { t.text_disabled };
-            ui.painter().text(pos2(r.left() + 42.0, r.center().y), egui::Align2::LEFT_CENTER, label, theme::font(size::TAB), colour);
+            ui.painter().text(pos2(r.left() + 42.0, r.center().y), egui::Align2::LEFT_CENTER, shown, theme::font(size::TAB), colour);
             self.keytips_row(name, resp.id, enabled);
             self.note(name, r, enabled);
             let tip = match place {
-                Place::Browse => "Browse for a drawing with the Open dialog (Ctrl+F12)",
-                Place::Show(OpenPlace::Recent) => "The drawings you opened and saved last",
-                Place::Show(OpenPlace::ThisPc) => "Drawings on this computer",
+                Place::Browse => tl!("Browse for a drawing with the Open dialog (Ctrl+F12)"),
+                Place::Show(OpenPlace::Recent) => tl!("The drawings you opened and saved last"),
+                Place::Show(OpenPlace::ThisPc) => tl!("Drawings on this computer"),
             };
             if resp.menu_tip(widgets::tip(tip, enabled)).clicked() {
                 match place {
@@ -101,25 +103,25 @@ impl DiacraftApp {
     /// The Recent place: its Drawings tab, with the favourites under a heading of their own above the recent rows (DiaCraft until RQ7 answers), by file
     /// name, and the recent rows newest first (the Options number caps them), in a list that scrolls.
     fn open_recent_place(&mut self, ui: &mut Ui, t: &Tokens) {
-        self.list_tabs(ui, t, "open", &[(ListTab::Recent, "Drawings")], ListTab::Recent);
+        self.list_tabs(ui, t, "open", &[(ListTab::Recent, n_!("Drawings"))], ListTab::Recent);
         ui.add_space(6.0);
         let favorites = self.recent_rows(ListTab::Favorites, usize::MAX);
         let rows = self.recent_rows(ListTab::Recent, usize::MAX);
         let focus_first = std::mem::take(&mut self.ui.recent_focus_first);
         if rows.is_empty() && favorites.is_empty() {
-            self.list_words(ui, t, NO_RECENT, "open.recent.empty");
+            self.list_words(ui, t, text(NO_RECENT), "open.recent.empty");
             ui.add_space(10.0);
             self.browse_button(ui, t);
             return;
         }
         egui::ScrollArea::vertical().id_salt("open_recent_scroll").auto_shrink([false, false]).show(ui, |ui| {
             if !favorites.is_empty() {
-                let heading = ui.label(egui::RichText::new("Favorites").font(theme::font(size::TAB)).color(t.text_dim));
+                let heading = ui.label(egui::RichText::new(tl!("Favorites")).font(theme::font(size::TAB)).color(t.text_dim));
                 self.note("open.favorites.heading", heading.rect, false);
                 self.recent_list(ui, t, &favorites, "open.favorites", false);
                 ui.add_space(10.0);
                 if !rows.is_empty() {
-                    let heading = ui.label(egui::RichText::new("Recent").font(theme::font(size::TAB)).color(t.text_dim));
+                    let heading = ui.label(egui::RichText::new(tl!("Recent")).font(theme::font(size::TAB)).color(t.text_dim));
                     self.note("open.recent.heading", heading.rect, false);
                 }
             }

@@ -74,11 +74,7 @@ impl SchemeRecipe {
         colours[1] = Rgba::WHITE;
         let def = ThemeDef {
             name: self.name.to_owned(),
-            // The GUID of the catalogue's pattern (`catalogue.rs`), which no reader looks at.
-            scheme: SchemeId {
-                scheme_enum: self.number,
-                scheme_guid: Some(Arc::from(format!("{{D1AC4AF7-0000-4000-8000-{:012X}}}", self.number).as_str())),
-            },
+            scheme: SchemeId::ours(self.number),
             colours,
             major_font: "Liberation Sans".to_owned(),
             minor_font: "Liberation Sans".to_owned(),

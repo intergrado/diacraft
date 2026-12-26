@@ -66,6 +66,7 @@ pub(super) fn run_passes<'a>(
             markers: &state.needs,
             orphans: &state.orphans,
             styles: &super::super::super::styles::newstyles::Plan::default(),
+            followed: &Default::default(),
             layers: &[],
             layer_flags: &[],
             layer_set: &[],

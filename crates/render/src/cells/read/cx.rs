@@ -4,12 +4,13 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use diacraft_calc::{CellAddress, CellError, EvalCtx, Evaluator, Value as Calc};
+use diacraft_calc::{CellAddress, CellError, EvalCtx, Evaluator, PageWords, Value as Calc};
 use diacraft_color::Rgba;
 use diacraft_doc::lang::{self, Tag};
-use diacraft_doc::{CellAddr, Document, Reading, Resolved, Resolver, RowKey, SheetRef};
+use diacraft_doc::{CellAddr, Document, Master, MasterKeys, Reading, Resolved, Resolver, RowKey, ShapeRef, SheetRef};
 
-use crate::cells::worked::WorkedCache;
+use crate::cells::layers::LayerTable;
+use crate::cells::worked::{Key, WorkedCache};
 use crate::frames::limits::{MAX_THEME_STEPS_PER_SHAPE, MAX_UNSAVED_STEPS_PER_SHAPE};
 use crate::frames::skips::{SkipKind, Skips};
 
@@ -20,7 +21,7 @@ const BIG: f64 = 1.0e15;
 
 /// The reading context of one frame: the resolver, the evaluator for themed values, and what the frame has to report.
 ///
-/// **The three `RefCell`s are private, and each is borrowed only inside one method here, for a call that reaches no other of them.** A
+/// **The `RefCell`s are private, and each is borrowed only inside one method here, for a call that reaches no other of them.** A
 /// reading (`val`) may borrow `themed`, `ev` and `skips` one after the other; nothing outside this file can hold one open while it
 /// reads (a caller that held `skips` across a read panicked on the second borrow, and 11 of 12 real files drew a blank page). The
 /// frame reports through [`Cx::note`] and [`Cx::note_n`], which borrow the list for the length of the count and no longer.
@@ -36,6 +37,10 @@ pub(crate) struct Cx<'a, 'c> {
     quiet: Cell<u32>,
     /// The language the drawing is read in (`lang::reading_language`), read the first time a run asks for it.
     document_language: OnceCell<Tag>,
+    /// The masters listed by their names, the first time a `USE` name is looked up.
+    masters: OnceCell<MasterKeys>,
+    /// The layers of the page whose groups' words were asked for last ([`Cx::layers_of`]).
+    layers: RefCell<Option<(u32, Arc<LayerTable>)>>,
     /// The context the cells with a formula and no saved value are worked out in, with steps of its own (`unsaved`). Read operands as worked out.
     own: RefCell<EvalCtx>,
     /// What the earlier frames of this document worked out, when the caller keeps them ([`WorkedCache`]): asked before a cell is worked out, and added to after.
@@ -44,11 +49,19 @@ pub(crate) struct Cx<'a, 'c> {
     allowed: Allowance,
     /// The steps not given out yet, of the themed cells and of those `own` is for: each shape has a bound of its own ([`Cx::next_shape`]).
     later: Cell<(u64, u64)>,
+    /// Whether a shape before this one took all the steps it may have of those `own` is for.
+    ran_out: Cell<bool>,
+    /// The shape a reading that is no walk reads now ([`Cx::reads_shape`]).
+    reads: RefCell<Option<ShapeRef>>,
+    /// Whether a layer is shown by its `Print` cell and not by its `Visible` cell: a file that is published ([`crate::Renderer::set_layers_by_print`]).
+    pub layers_by_print: bool,
 }
 
 impl<'a, 'c> Cx<'a, 'c> {
     pub(crate) fn new(doc: &'a Document, ctx: &'c mut EvalCtx) -> Cx<'a, 'c> {
         let allowed = Allowance::of_reading();
+        let own = allowed.unsaved_ctx();
+        let later = allowed.unsaved_steps.saturating_sub(own.steps_left());
         Cx {
             doc,
             res: Resolver::new(doc),
@@ -58,11 +71,27 @@ impl<'a, 'c> Cx<'a, 'c> {
             skips: RefCell::new(Skips::default()),
             quiet: Cell::new(0),
             document_language: OnceCell::new(),
-            own: RefCell::new(allowed.unsaved_ctx()),
+            masters: OnceCell::new(),
+            layers: RefCell::new(None),
+            own: RefCell::new(own),
             kept: None,
             allowed,
-            later: Cell::new((0, 0)),
+            later: Cell::new((0, later)),
+            ran_out: Cell::new(false),
+            reads: RefCell::new(None),
+            layers_by_print: false,
         }
+    }
+
+    /// The master a `USE` name finds (`Document::master_by_use`). The masters are listed once in a reading: a page of many lines that name a master does not search them for each.
+    pub(crate) fn master_by_use(&self, name: &str) -> Option<&Master> {
+        self.masters.get_or_init(|| MasterKeys::of(self.doc.masters.iter())).master(name).map(|m| &**m)
+    }
+
+    /// This reading with its layers shown by their `Print` cells when `on`.
+    pub(crate) fn with_layers_by_print(mut self, on: bool) -> Cx<'a, 'c> {
+        self.layers_by_print = on;
+        self
     }
 
     /// This reading with the answers the frames of the document worked out kept in `cache`, **if the cache is for this very document** ([`WorkedCache::is_for`]): the cache
@@ -94,7 +123,7 @@ impl<'a, 'c> Cx<'a, 'c> {
     }
 
     /// Another shape begins, and the frame has looked at its clock: the evaluator of the themed cells has [`MAX_THEME_STEPS_PER_SHAPE`] for it, and the other [`MAX_UNSAVED_STEPS_PER_SHAPE`], or what
-    /// is left. One that ran out stays out.
+    /// is left. The first stays out once it ran out. **The other is the shape's own**: one shape whose formulas take all of it leaves the next as much as if it had not been there.
     ///
     /// The cells that `own` has worked out are let go of once they take half of its memory: a shape reads its own cells and those of a few others, and a page of any length must not run out of memory
     /// for the shapes it is past.
@@ -107,23 +136,40 @@ impl<'a, 'c> Cx<'a, 'c> {
         if themed == 0 && unsaved == 0 {
             return;
         }
-        let part = |out: bool, most: u64, have: u64, later: u64| if out { 0 } else { most.saturating_sub(have).min(later) };
         let (mut ev, mut own) = (self.ev.borrow_mut(), self.own.borrow_mut());
-        let for_themed = part(ev.exhausted(), MAX_THEME_STEPS_PER_SHAPE, ev.steps_left(), themed);
-        let for_unsaved = part(own.stats.budget_exhausted, MAX_UNSAVED_STEPS_PER_SHAPE, own.steps_left(), unsaved);
+        let for_themed = if ev.exhausted() { 0 } else { given(MAX_THEME_STEPS_PER_SHAPE, ev.steps_left(), themed) };
+        let for_unsaved = given(MAX_UNSAVED_STEPS_PER_SHAPE, own.steps_left(), unsaved);
         ev.grant_steps(for_themed);
-        own.grant_steps(for_unsaved);
+        if own.stats.budget_exhausted && for_unsaved > 0 {
+            self.ran_out.set(true);
+            ev.allot(&mut own, for_unsaved);
+        } else {
+            own.grant_steps(for_unsaved);
+        }
         self.later.set((themed.saturating_sub(for_themed), unsaved.saturating_sub(for_unsaved)));
+    }
+
+    /// This reading, which is no walk of a page and is asked for a shape at a time, reads the shape `at` from here on: as [`Cx::next_shape`] where it is another than the last.
+    pub(crate) fn reads_shape(&self, at: &ShapeRef) {
+        if self.reads.borrow().as_ref() != Some(at) {
+            self.next_shape();
+            *self.reads.borrow_mut() = Some(at.clone());
+        }
     }
 
     /// Whether a share of a walk had too little of anything that [`Allowance`] names, and the walk in order could answer more, or spend fewer steps or more. **Where no share did, the walk in order lets
     /// go of nothing either**: what the shares hold together is less than half of what it may.
     pub(crate) fn fell_short(&self) -> bool {
         let ev = self.ev.borrow();
-        ev.exhausted() || ev.theme_answers_full() || self.unsaved_exhausted() || self.let_go.get() || self.allowed.is_half_full(&self.own.borrow())
+        ev.exhausted()
+            || ev.theme_answers_full()
+            || self.unsaved_exhausted()
+            || self.ran_out.get()
+            || self.let_go.get()
+            || self.allowed.is_half_full(&self.own.borrow())
     }
 
-    /// Whether the steps for the cells with no saved value ran out in this reading.
+    /// Whether the steps that this shape has for the cells with no saved value ran out.
     pub(crate) fn unsaved_exhausted(&self) -> bool {
         self.own.borrow().stats.budget_exhausted
     }
@@ -218,6 +264,42 @@ impl<'a, 'c> Cx<'a, 'c> {
         answer.filter(|v| !matches!(v, Calc::Unsupported(_)))
     }
 
+    /// The layers of the page `page`, read once for all the groups on it: a page may hold tens of thousands.
+    pub(crate) fn layers_of(&self, page: u32) -> Arc<LayerTable> {
+        let known = self.layers.borrow().clone();
+        if let Some((_, table)) = known.filter(|(of, _)| *of == page) {
+            return table;
+        }
+        let table = Arc::new(LayerTable::read(self, &SheetRef::Page(page)));
+        *self.layers.borrow_mut() = Some((page, Arc::clone(&table)));
+        table
+    }
+
+    /// The colours that a group's words may take on the page `page`, where it selects a theme of DiaCraft's.
+    pub(crate) fn page_words(&self, page: &SheetRef) -> Option<PageWords> {
+        self.ev.borrow_mut().page_words(page)
+    }
+
+    /// What `work` finds, once in this reading and once for the document where the frames keep their answers. `key` names an address that no cell has, so that no cell's answer is taken for it. An
+    /// answer that the steps ran out on is kept for this reading alone.
+    pub(crate) fn once(&self, key: Key, work: impl FnOnce() -> Val) -> Val {
+        // Each borrow ends in the statement that takes it: none is open while `work` reads cells.
+        let known = self.themed.borrow().get(&key).cloned();
+        if let Some(known) = known {
+            return known;
+        }
+        if let Some(kept) = self.kept.as_ref().and_then(|cache| cache.get(&key)) {
+            self.keep(key, &kept);
+            return kept;
+        }
+        let val = work();
+        if let Some(cache) = self.kept.as_ref().filter(|_| !self.unsaved_exhausted()) {
+            cache.put(key.clone(), val.clone());
+        }
+        self.keep(key, &val);
+        val
+    }
+
     /// Whether the value of the cell is the theme's: it holds the marker `Themed`, or a call of `THEMEVAL` and no saved value.
     pub(crate) fn reads_theme(&self, at: &SheetRef, addr: &CellAddr) -> bool {
         self.res.resolve(at, addr).is_some_and(|found| found.reads_theme())
@@ -254,7 +336,7 @@ impl<'a, 'c> Cx<'a, 'c> {
     /// **The cost.** The answer is asked for, in order, of the frame's own table, of the cache of the document ([`WorkedCache`]) and of the formula;
     /// one that was worked out is put in the cache for the frames that follow, so a page is worked out once for as long as the document is the same. The formula is worked
     /// out in a context with steps of its own, and **when those run out the cell is read as it was before, the frame says so
-    /// ([`SkipKind::UnsavedUnanswered`]) and nothing is kept of it**: a later frame, with steps of its own, works it out.
+    /// ([`SkipKind::UnsavedUnanswered`]) and nothing is kept of it**: a later frame, with steps of its own, works it out. That holds for the shape whose steps they were: the next has its own.
     fn unsaved(&self, at: &SheetRef, addr: &CellAddr, found: &Resolved<'_>) -> Val {
         let key = (at.clone(), addr.clone());
         // Each borrow ends in the statement that takes it: none is open while the next is taken, or while `val_found` runs.
@@ -480,6 +562,11 @@ impl Drop for Cx<'_, '_> {
             cache.spend(self.allowed.unsaved_steps.saturating_sub(self.later.get().1).saturating_sub(own.steps_left()));
         }
     }
+}
+
+/// The steps a context with `have` left is given when another shape begins: what brings it to `most`, or all of the `later` that are not given out yet.
+fn given(most: u64, have: u64, later: u64) -> u64 {
+    most.saturating_sub(have).min(later)
 }
 
 /// What a formula's result reads as, or `None` for one that is no value of a drawing: an error, a function `calc` lacks, a kind no cell of a picture holds. `#N/A` is the theme's answer that it

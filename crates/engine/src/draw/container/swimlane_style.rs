@@ -15,14 +15,19 @@ pub use crate::stencil::swimlane::{
 pub(crate) use crate::stencil::swimlane::FILL_INK;
 use diacraft_doc::{CellAddr, Document, Lookup, RowKey, ShapeRef, SheetRef};
 
-use super::lists::{Anchor, Role, Trigger, direction, is_pool, own_role, relayout, right_to_left};
+use super::lists::{self, Anchor, Role, Trigger, direction, is_pool, own_role, right_to_left};
+use super::outline::calls::{self, is_all_from_before};
 use super::page::Page;
 use super::settings::{length_cell, number_cell, put as put_row, text_cell};
 use super::{restyle, restyling};
 use crate::draw::{Problem, Reader, layers, shape_mut};
+use crate::stencil::Units;
 use crate::stencil::container::{BAND_ROW, STYLE_ROW};
-use crate::stencil::container::{BAR_TEXT, Bars, FRAME_BAR_EDGE_STYLE, FRAME_BAR_STYLE, LANE_BAR_STYLE, Side, colour, find_style};
-use crate::stencil::swimlane::FLOWCHART_STYLE_ROW;
+use crate::stencil::container::{
+    BAR_TEXT, FRAME_BAR_EDGE_STYLE, FRAME_BAR_STYLE, GRADIENT, LANE_BAR_STYLE, Side, colour, fills_its_bar, find_style, words_on_a_bar,
+};
+use crate::stencil::swimlane::{FLOWCHART_STYLE_ROW, as_before, lane_strip_inches};
+use crate::stencil::theme_call::{Asks, call};
 
 /// The size of the drawing [`sample`] makes, in inches.
 pub const SAMPLE_WIDTH: f64 = 3.6;
@@ -59,7 +64,7 @@ fn put_cell(doc: &mut Document, page: u32, at: usize, addr: &CellAddr, cell: dia
     Ok(())
 }
 
-/// The words on a filled bar are white: the first `Character` row's `Color`, **on a shape that shows words**. A shape with none (a frame with no title, a lane whose label was cleared) is given no
+/// The words on a filled bar are white, or the theme's for the bar ([`words_on_a_bar`]): the first `Character` row's `Color`, **on a shape that shows words**. A shape with none (a frame with no title, a lane whose label was cleared) is given no
 /// format, which no character would carry: an `.odg` holds no format of a text with no character, and a save in place refuses one. Its words take the colour of the row they are typed
 /// with.
 fn white_words(doc: &mut Document, page: u32, at: usize) -> Result<(), Problem> {
@@ -70,9 +75,7 @@ fn white_words(doc: &mut Document, page: u32, at: usize) -> Result<(), Problem> 
     if !shows {
         return Ok(());
     }
-    // A constant, as a text's colour is held: an `.odg` saved in place writes no formula of a run's cell (tier 2).
-    let white = diacraft_doc::Cell::constant(diacraft_doc::Value::from_text(&BAR_TEXT.hex()));
-    put_cell(doc, page, at, &CellAddr::in_row("Character", None, RowKey::Ix(0), "Color"), white)
+    put_cell(doc, page, at, &CellAddr::in_row("Character", None, RowKey::Ix(0), "Color"), words_on_a_bar())
 }
 
 /// Whether the look the shape's own style row names fills a bar. The row is read as the picture reads it: a formula with no saved value is worked out (a file may hold one).
@@ -82,13 +85,13 @@ fn fills_a_bar(doc: &Document, at: &ShapeRef) -> bool {
     let addr = CellAddr::in_row("User", None, RowKey::name(STYLE_ROW), "Value");
     let found = reader.resolver().resolve(&sheet, &addr);
     let style = found.and_then(|found| reader.worked().text_of(&sheet, &addr, &found)).and_then(|id| find_style(id.trim()));
-    style.is_some_and(|style| style.bars != Bars::None)
+    style.is_some_and(fills_its_bar)
 }
 
 /// (DiaCraft's reading, the style's text colour: R260 leaves the title's colour open). **The words typed on a part whose look fills its bar** (a
 /// cross-functional frame's title bar, a lane's label strip: a look whose `Bars` are some) **are white**, as [`white_words`] makes the words of a part a style is put on. A style puts no colour on a
 /// part with no words, and a new structure wears Style No Fill 1 from the start, when its frame has none: so the colour goes on when the words come. A text set on such a part
-/// (`draw::text_edit`'s `set_text` and `set_text_range`, in the same edit) whose first `Character` row holds no colour of its own takes [`BAR_TEXT`], a constant as `white_words` writes it; a
+/// (`draw::text_edit`'s `set_text` and `set_text_range`, in the same edit) whose first `Character` row holds no colour of its own takes [`words_on_a_bar`], as `white_words` writes it; a
 /// colour the person gave stays, and a part with no bar (a phase, a frame with no style) is not touched. The row is one its characters use, so an `.odg` saved in place
 /// writes it.
 pub(crate) fn words_on_bars(doc: &mut Document, page: u32, at: &ShapeRef) -> Result<(), Problem> {
@@ -98,18 +101,24 @@ pub(crate) fn words_on_bars(doc: &mut Document, page: u32, at: &ShapeRef) -> Res
     if !shows || !matches!(shape.sheet.lookup(&colour_at), Lookup::Missing) || !fills_a_bar(doc, at) {
         return Ok(());
     }
+    // On a bar that asks no theme the words are plain white.
+    let asks = shape.sheet.cell("FillForegnd").and_then(|cell| cell.formula.text()).is_some_and(|text| text.contains("THEMEVAL"));
+    let words = if asks { words_on_a_bar() } else { diacraft_doc::Cell::constant(diacraft_doc::Value::from_text(&BAR_TEXT.hex())) };
     let shape = shape_mut(doc, page, &at.path).ok_or_else(|| Problem::failed("the shape went away"))?;
-    let white = diacraft_doc::Cell::constant(diacraft_doc::Value::from_text(&BAR_TEXT.hex()));
-    shape.counted_sheet().set_cell(&colour_at, white).map_err(|e| Problem::failed(e.to_string()))?;
-    Ok(())
+    shape.counted_sheet().set_cell(&colour_at, words).map_err(|e| Problem::failed(e.to_string()))?;
+    if !asks {
+        return Ok(());
+    }
+    // The call holds the colour it has with no theme: it is worked out at once, so that a part on a page with a theme holds the theme's.
+    crate::draw::drop_scale::recalculate(doc, page, vec![(SheetRef::Shape(at.clone()), colour_at)])
 }
 
-/// The line of every edge of the frame and the lanes, #0C445E (every style's); a style whose row says none keeps the look's own ink (`restyle` wrote it).
+/// The line of every edge of the frame and the lanes, #0C445E (every style's) where no theme gives one; a style whose row says none keeps the look's own ink (`restyle` wrote it).
 fn edge_line(doc: &mut Document, page: u32, at: usize, style: &FlowchartStyle) -> Result<(), Problem> {
     if !style.edge_line {
         return Ok(());
     }
-    put_cell(doc, page, at, &CellAddr::direct("LineColor"), colour(EDGE_INK))
+    put_cell(doc, page, at, &CellAddr::direct("LineColor"), call(Asks::Line, EDGE_INK))
 }
 
 /// [`restyle()`] that keeps the shape's own `LineWeight`: the parts of a cross-functional flowchart hold the specification's (0.75 pt), which a look's own weight would replace.
@@ -151,11 +160,12 @@ fn lanes_behind_phases(doc: &mut Document, page: u32, lanes: u32, phases: &[u32]
     if moved { Ok(()) } else { Err(Problem::failed("the list of lanes could not be put behind the phases")) }
 }
 
-/// The inside's fill on the list of lanes or of phases at `at` of the page's list: none for a No Fill style.
+/// The inside's fill on the list of lanes or of phases at `at` of the page's list: none for a No Fill style. A theme leaves it, and holds no gradient over it.
 fn fill_inside(doc: &mut Document, page: u32, at: usize, style: &FlowchartStyle) -> Result<(), Problem> {
     put_cell(doc, page, at, &CellAddr::direct("FillPattern"), number_cell(if style.fill { 1.0 } else { 0.0 }))?;
     if style.fill {
         put_cell(doc, page, at, &CellAddr::direct("FillForegnd"), colour(FILL_INK))?;
+        put_cell(doc, page, at, &CellAddr::direct(GRADIENT), number_cell(0.0))?;
     }
     Ok(())
 }
@@ -174,9 +184,9 @@ fn style_lanes(doc: &mut Document, page: u32, lanes: &[u32], style: &FlowchartSt
     Ok(())
 }
 
-/// The thickness of a lane's title band of `style`, in drawing units where a paper inch is `inch` of them.
-fn lane_band(style: &FlowchartStyle, inch: f64) -> f64 {
-    style.lane_band_mm / 25.4 * inch
+/// The thickness of a lane's title band of `style` in a drawing in `units`, in drawing units where a paper inch is `inch` of them.
+fn lane_band(style: &FlowchartStyle, units: Units, inch: f64) -> f64 {
+    lane_strip_inches(units, style.wide_lane_band) * inch
 }
 
 /// Puts the style `style` on the structure that `target` is a part of (the page's first when none): its frame, its lists and its lanes, and lays it out
@@ -235,6 +245,12 @@ pub(super) fn apply_in_unit(doc: &mut Document, page: u32, target: Option<u32>, 
         white_words(doc, page, r.at)?;
         edge_line(doc, page, r.at, style)?;
     }
+    let parts_beside: Vec<Vec<u32>> = {
+        let p = Page::read(doc, page)?;
+        phases.iter().filter_map(|id| p.shape_ref(*id)).map(|at| at.path).collect()
+    };
+    // The phases have no look of the style's, and take the calls of the theme with the rest where an earlier version drew them.
+    calls::take(doc, page, &parts_beside)?;
     // The inside: the lists' fill.
     let places: Vec<usize> = {
         let p = Page::read(doc, page)?;
@@ -245,14 +261,24 @@ pub(super) fn apply_in_unit(doc: &mut Document, page: u32, target: Option<u32>, 
     }
     // Each lane: its label strip filled, on the side it has.
     if !lanes.is_empty() {
+        let units = Units::of_page(doc, page);
         // A styled structure's strips are scaled from those it has, which keeps the unit it was drawn at; one with no style takes `inch`.
         style_lanes(doc, page, &lanes, style, |now| match was {
-            Some(was) if now.is_finite() && now > 0.0 => now * style.lane_band_mm / was.lane_band_mm,
-            _ => lane_band(style, inch),
+            Some(was) if now.is_finite() && now > 0.0 => now * lane_band(style, units, 1.0) / lane_band(was, units, 1.0),
+            _ => lane_band(style, units, inch),
         })?;
     }
-    relayout(doc, page, &s, Trigger::Lanes, Anchor::List)?;
-    Ok(())
+    // The least size of a lane and the band of the phases are measured in `inch` as well, so a drop within the range of eight or on a page with no scale keeps the master's size.
+    let planned = {
+        let mut p = Page::read(doc, page)?;
+        p.k = inch;
+        lists::plan(&p, &s, Trigger::Lanes, Anchor::List)?
+    };
+    if let Some(planned) = planned {
+        lists::apply(doc, page, planned)?;
+    }
+    // On a page with a theme the parts show its colours at once.
+    crate::theme::work_out(doc, page, &written)
 }
 
 /// The style of the structure `target` is a part of (the page's first when none), as its frame names it: what `swimlane.style` compares with the style asked for, so that the style a structure has
@@ -270,7 +296,7 @@ pub(crate) fn style_of_structure(doc: &Document, page: u32, target: Option<u32>)
 /// person made them. A new lane takes the lane look, with the strip `strip` it was given from the lane beside it (the style's own at the page's scale when there is no lane to take one from); a new
 /// list of phases takes the inside's fill; a new phase takes nothing. Nothing for a structure with no style.
 pub(super) fn follow(doc: &mut Document, page: u32, part: u32, strip: Option<f64>) -> Result<(), Problem> {
-    let (style, role, at) = {
+    let (style, role, at, before) = {
         let p = Page::read(doc, page)?;
         let Some(s) = super::lists::structure_of(&p, part)? else { return Ok(()) };
         let Some(frame) = s.frame else { return Ok(()) };
@@ -278,12 +304,19 @@ pub(super) fn follow(doc: &mut Document, page: u32, part: u32, strip: Option<f64
             return Ok(());
         }
         let Some(style) = style_of(&p, frame)? else { return Ok(()) };
-        (style, super::lists::role(&p, part)?, p.at(part))
+        (style, super::lists::role(&p, part)?, p.at(part), is_all_from_before(&p, &s)?)
     };
     match role {
         Role::Lane => {
-            let band = strip.unwrap_or_else(|| lane_band(style, crate::draw::units_per_inch(doc, page)));
-            style_lanes(doc, page, &[part], style, |_| band)
+            let band = strip.unwrap_or_else(|| lane_band(style, Units::of_page(doc, page), crate::draw::units_per_inch(doc, page)));
+            style_lanes(doc, page, &[part], style, |_| band)?;
+            // A lane beside lanes that no theme has reached keeps the colours alone, as they do.
+            if let Some(index) = at.filter(|_| before).and_then(|at| u32::try_from(at).ok())
+                && let Some(shape) = shape_mut(doc, page, &[index])
+            {
+                as_before(shape);
+            }
+            Ok(())
         }
         Role::Phases => at.map_or(Ok(()), |at| fill_inside(doc, page, at, style)),
         _ => Ok(()),

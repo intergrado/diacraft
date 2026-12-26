@@ -3,14 +3,15 @@
 use std::collections::HashMap;
 
 use diacraft_engine::stencil::store::LoadState;
-use egui::{Rect, Sense, Stroke, Ui, pos2, vec2};
+use diacraft_i18n::{reason, tl};
+use egui::{Rect, Sense, Ui, pos2, vec2};
 use serde_json::json;
 
 use super::scrollbar;
-use super::{GUTTER, PAD, Section, TILE_GAP, TILE_SIDE, fold_results, gallery_message, name_counts, sections, single_line, tile_grid};
+use super::{GUTTER, PAD, Section, TILE_GAP, TILE_SIDE, gallery_message, name_counts, tile_grid};
 use crate::app::DiacraftApp;
 use crate::stencils::{Kind, MasterInfo, StencilInfo};
-use crate::window::theme::{self, Tokens};
+use crate::window::theme::Tokens;
 
 #[derive(Clone, Copy)]
 struct TileGrid {
@@ -50,12 +51,7 @@ impl DiacraftApp {
     /// The results are not narrowed by name: they matched on words of the names and of the search words.
     pub(super) fn gallery_layout<'a>(&mut self, ui: &Ui, width: f32, stencil: &'a StencilInfo) -> GalleryLayout<'a> {
         let query = if stencil.kind == Kind::Search { String::new() } else { self.ui.stencils.filter.to_lowercase() };
-        let mut parts = sections(stencil, &query);
-        if stencil.kind == Kind::Search
-            && let Some(found) = &self.ui.stencils.search
-        {
-            fold_results(&mut parts, &found.more);
-        }
+        let parts = self.gallery_sections(stencil, &query);
         let total: usize = parts.iter().map(|p| p.masters.len()).sum();
         let names = name_counts(&stencil.masters);
         let height = ui.available_height().max(0.0);
@@ -80,19 +76,25 @@ impl DiacraftApp {
         let GalleryLayout { parts, total, names, area, scroll } = gallery;
         let mut rows_top = area.top();
         let notes: Vec<String> = match (stencil.kind, self.ui.stencils.search.as_ref()) {
-            (Kind::Search, Some(found)) => found.notes.clone(),
+            (Kind::Search, Some(found)) => found.notes.iter().map(|note| reason(note).into_owned()).collect(),
             _ => Vec::new(),
         };
         let mut zones: Option<crate::state::Zones> = None;
         let gallery = scroll.show(ui, |ui| {
             rows_top = ui.cursor().top();
+            // A press on the empty place beside the tiles, which are drawn over it, ends the selection, and with it the master the Connector tool draws.
+            if ui.interact(area.intersect(ui.clip_rect()), ui.scope_id().with("shapes_empty"), Sense::CLICK).clicked() {
+                self.ui.stencils.pane.selection.clear();
+            }
             ui.add_space(PAD);
             if self.session.document().is_none() {
-                gallery_message(ui, width, "Create or open a drawing to place shapes.", t);
+                gallery_message(ui, width, tl!("Create or open a drawing to place shapes."), t);
                 ui.add_space(GUTTER);
             }
             if parts.iter().all(|p| p.masters.is_empty() && p.hint.is_none()) {
-                self.empty_gallery(ui, t, width, stencil, &notes);
+                if stencil.kind != Kind::Search || !self.rest_of_search(ui, t, width) {
+                    self.empty_gallery(ui, t, width, stencil, &notes);
+                }
                 return;
             }
             let inset = PAD.min(width.max(0.0) * 0.5);
@@ -107,7 +109,7 @@ impl DiacraftApp {
             let top = ui.cursor().top();
             let mut quick = QuickMark::default();
             for part in &parts {
-                self.gallery_part_header(ui, t, width, inset, part, &mut quick);
+                self.gallery_part_header(ui, t, width, inset, part, &mut quick.end);
                 if part.masters.is_empty() {
                     continue;
                 }
@@ -115,6 +117,9 @@ impl DiacraftApp {
                 if let Some(stencil) = part.more {
                     self.more_results_row(ui, t, width, inset, stencil);
                 }
+            }
+            if stencil.kind == Kind::Search {
+                self.rest_of_search(ui, t, width);
             }
             for note in &notes {
                 gallery_message(ui, width, note, t);
@@ -141,39 +146,6 @@ impl DiacraftApp {
                 self.ui.stencils.pane.gallery_jump = asked;
                 ui.ctx().request_repaint();
             }
-        }
-    }
-
-    fn gallery_part_header(&mut self, ui: &mut Ui, t: &Tokens, width: f32, inset: f32, part: &Section<'_>, quick: &mut QuickMark) {
-        if part.divider {
-            // The divider between the Quick Shapes and the rest: a thin line, with room above and below.
-            let (area, _) = ui.allocate_exact_size(vec2(width, 13.0), Sense::hover());
-            ui.painter().hline(area.left() + inset..=area.right() - inset, area.center().y, Stroke::new(1.0, t.separator));
-            self.note("shapes.quickDivider", area, true);
-            quick.end = Some(area.center().y);
-        }
-        if let Some(heading) = part.heading {
-            let (area, _) = ui.allocate_exact_size(vec2(width, 22.0), Sense::hover());
-            single_line(
-                ui,
-                Rect::from_min_max(area.min + vec2(inset, 3.0), pos2(area.right() - inset, area.bottom() - 1.0)),
-                heading,
-                theme::font_strong(11.5),
-                t.text_dim,
-            );
-            self.note(format!("shapes.group.{heading}"), area, true);
-        }
-        if let Some(hint) = part.hint {
-            let (area, _) = ui.allocate_exact_size(vec2(width, 22.0), Sense::hover());
-            single_line(
-                ui,
-                Rect::from_min_max(area.min + vec2(inset, 3.0), pos2(area.right() - inset, area.bottom() - 1.0)),
-                hint,
-                theme::font(12.0),
-                t.text_dim,
-            );
-            self.note("shapes.quickHint", area, true);
-            self.illustration(ui, crate::Asset::EmptyQuickShapes, 64.0, t);
         }
     }
 
@@ -243,7 +215,7 @@ impl DiacraftApp {
             return on_floating;
         };
         if let Err(e) = result {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
         }
         true
     }

@@ -1,11 +1,12 @@
 //! Containers: `container.add`, `container.style`, `container.heading`, `container.margin`, `container.fit`, `container.auto_resize`, `container.lock`,
-//! `container.disband`, `container.select_contents`, `container.add_member`, `container.attach_edge` and the queries `container.styles` and `container.info`. The rules are in
+//! `container.disband`, `container.select_contents`, `container.add_member`, `container.remove_member`, `container.attach_edge` and the queries `container.styles` and `container.info`. The rules are in
 //! `draw/container` and `docs/commands/containers.md` ("Containers").
 //! Lengths are paper inches, as every command's are.
 
 use serde_json::{Value, json};
 
 use crate::Session;
+use crate::cmd::bpmn::attach::{ATTACH_EVENT, note_attached, place_of};
 use crate::cmd::params::{
     optional_bool, optional_number, optional_whole, page_for, page_scale, required_ids, required_number, target_page, units_per_inch,
 };
@@ -146,7 +147,7 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             None,
             "ids: array of whole numbers, the containers. A cross-functional flowchart's frame among them refuses the call whole, as its Lock \
              Container is fixed; locked: true or false, optional, left out it toggles from the first container's setting. A locked container takes \
-             and loses no member. A member moves inside it, cannot be moved out of it, deleted or cut, also with another container that holds it, and \
+             and loses no member. A member that is moved out of it stays its member. It cannot be deleted or cut, also with another container that holds it, and \
              a shape dropped over it does not join; page: whole number, optional. The id of the page (default: the first page holding all the shapes)",
             has_document,
             lock
@@ -156,7 +157,7 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             "Disband Container",
             ["Container Format", "Membership"],
             None,
-            "ids: array of whole numbers, the containers. Each frame is deleted and the shapes it held stay (members of the container that held the frame, when one did), and a locked container, one with LockDelete and one that a locked container holds are refused; \
+            "ids: array of whole numbers, the containers. Each frame is deleted and the shapes it held stay (members of the container that held the frame, when one did), and a locked container (a cross-functional frame aside), one with LockDelete and one that a locked container holds are refused; \
              page: whole number, optional. The id of the page (default: the first page holding all the shapes)",
             has_document,
             disband
@@ -182,11 +183,23 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
             add_member
         ),
         cmd!(
+            "container.remove_member",
+            "Remove from Container",
+            ["Container", "Remove from Container"],
+            None,
+            "ids: array of whole numbers, the shapes. Each leaves the container that container.info names for it, in a lane the list of lanes and the phase too. A connector glued to two shapes stays in what holds both, \
+             a locked container loses no member, and the call fails when no shape would leave; page: whole number, optional, the id of the page (default: the first page holding all the shapes)",
+            has_document,
+            remove_member
+        ),
+        cmd!(
             "container.attach_edge",
             "Attach to Container Edge",
             ["Container", "Attach to Container Edge"],
             None,
-            "id: whole number, the shape; container: whole number, the container; edge: text, left, right, top or bottom. The shape becomes a member whose middle is on that edge, and stays there as the container is moved or resized. One that LockMoveX or LockMoveY keeps off the edge is refused; \
+            "id: whole number, the shape; container: whole number, the container; edge: text, left, right, top or bottom. The shape becomes a member whose middle is on that edge, and stays there as the container is moved or resized. One that LockMoveX or LockMoveY keeps off the edge is refused. \
+             For a BPMN event it may also be a task or a collapsed sub-process. The event is then glued to it by its pin and follows it, and the answer adds attached_to {activity, edge, along, point}; along: number, optional. How far along the edge the middle goes, in inches from its left or its bottom end, held to the edge \
+             (default: the place of the edge nearest the shape); \
              page: whole number, optional, the id of the page (default: the first page holding both shapes)",
             has_document,
             attach_edge
@@ -229,7 +242,7 @@ fn info(s: &mut Session, p: &Value) -> Result<Value> {
     for id in &ids {
         named.require(*id).map_err(|e| e.into_engine(ID))?;
     }
-    let (found, held_by) = container::describe(doc, page, &ids).map_err(|e| e.into_engine(ID))?;
+    let (found, held_by, blocked) = container::describe_with_menu(doc, page, &ids).map_err(|e| e.into_engine(ID))?;
     let containers: Vec<Value> = found
         .iter()
         .map(|c| {
@@ -252,8 +265,11 @@ fn info(s: &mut Session, p: &Value) -> Result<Value> {
             })
         })
         .collect();
-    let held_by: Vec<Value> = held_by.iter().map(|(id, containers)| json!({ "id": id, "containers": containers })).collect();
-    Ok(json!({ "page": page, "containers": containers, "held_by": held_by }))
+    let held_by: Vec<Value> =
+        held_by.iter().map(|(id, named, containers)| json!({ "id": id, "container": named, "containers": containers })).collect();
+    Ok(
+        json!({ "page": page, "containers": containers, "held_by": held_by, "add_member_blocked": blocked.add, "remove_member_blocked": blocked.remove }),
+    )
 }
 
 /// Adds a container → `{page, id, members, style, inside, fitted}`.
@@ -473,21 +489,35 @@ fn add_member(s: &mut Session, p: &Value) -> Result<Value> {
     })
 }
 
-/// Attach to Container Edge → `{page, moved, locked?, says?}`: the shape when it moved, and, when a move lock kept it a little off the edge, the shape and why.
+/// Remove from Container → `{page, removed: [{shape, container}], resized}`.
+fn remove_member(s: &mut Session, p: &Value) -> Result<Value> {
+    const ID: &str = "container.remove_member";
+    let ids = required_ids(p, "ids", ID)?;
+    let page = target_page(s, p, &ids, ID)?;
+    s.edit("Remove from container", |doc| {
+        let (removed, fitted) = container::remove_member(doc, page, &ids).map_err(|e| e.into_engine(ID))?;
+        let list: Vec<Value> = removed.iter().map(|r| json!({ "shape": r.shape, "container": r.container })).collect();
+        let mut out = json!({ "page": page, "removed": list, "resized": fitted.resized });
+        note_locked(doc, page, &fitted.locked, &mut out).map_err(|e| e.into_engine(ID))?;
+        Ok(out)
+    })
+}
+
+/// Attach to Container Edge → `{page, moved, locked?, says?, attached_to?}`: the shape when it moved, when a move lock kept it a little off the edge, the shape and why, and where an event is
+/// attached to a task or a collapsed sub-process.
 fn attach_edge(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "container.attach_edge";
     let id = required_u32(p, "id", ID)?;
     let container_id = required_u32(p, "container", ID)?;
     let page = target_page(s, p, &[id, container_id], ID)?;
-    let word = optional_text(p, "edge", ID)?.ok_or_else(|| bad(ID, "missing `edge`"))?;
-    let edge = ["left", "right", "top", "bottom"]
-        .iter()
-        .position(|w| *w == word)
-        .ok_or_else(|| bad(ID, format!("`edge` is left, right, top or bottom, not `{}`", crate::error::shown(word))))?;
-    s.edit("Attach to container edge", |doc| {
-        let done = container::attach_edge(doc, page, id, container_id, edge).map_err(|e| e.into_engine(ID))?;
+    let (side, along) = place_of(p, ID)?;
+    let along = along.map(|along| along * page_scale(s, page));
+    let is_event = s.document().is_some_and(|doc| draw::attached::is_event(doc, page, id));
+    s.edit(if is_event { ATTACH_EVENT } else { crate::step!("Attach to container edge") }, |doc| {
+        let done = draw::attached::attach_to_side(doc, page, id, container_id, side, along).map_err(|e| e.into_engine(ID))?;
         let mut out = json!({ "page": page, "moved": if done.moved > 0 { vec![id] } else { Vec::new() } });
         crate::cmd::shape::note_move_locks(&done.locked, &mut out);
+        note_attached(doc, page, id, &mut out);
         Ok(out)
     })
 }

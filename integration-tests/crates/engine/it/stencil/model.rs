@@ -13,3 +13,6 @@ pub(crate) mod master_update_faults;
 pub(crate) mod master_uses;
 pub(crate) mod stencil_meta;
 pub(crate) mod stencil_xfunc;
+pub(crate) mod text_blocks;
+pub(crate) mod text_rows;
+pub(crate) mod word_places;

@@ -106,6 +106,30 @@ fn v3_moving_the_rail_takes_the_pinned_shape_along_with_both_connections_and_und
     assert_eq!(rows(doc(&s)), pin_rows());
 }
 
+/// A growth on the left and at the bottom carries the shape that is glued to. The one glued by its pin goes with it by the formulas that it had, and not by numbers in their place.
+#[test]
+fn a_page_that_grows_carries_a_shape_glued_by_its_pin_by_the_formulas_of_the_pin() {
+    let dir = Dir::new();
+    for (id, glued) in [(20, pinned()), (30, offset())] {
+        let mut s = opened(&dir, &[rectangle(), rail(), glued]);
+        run(&mut s, "page.auto_size", json!({ "page": PAGE, "on": true }));
+        let formulas = |s: &Session| {
+            let sheet = &doc(s).shape(&doc(s).find_shape(Owner::Page(PAGE), id).unwrap()).unwrap().sheet;
+            ["PinX", "PinY", "Angle"].map(|name| sheet.cell(name).and_then(|cell| cell.formula.text().map(str::to_owned)))
+        };
+        let (made, records) = (formulas(&s), rows(doc(&s)));
+        let (was, rail_was) = (pin(doc(&s), id), pin(doc(&s), 10));
+        run(&mut s, "shape.move", json!({ "page": PAGE, "ids": [1], "dx": -9.0, "dy": -9.0 }));
+        let (now, rail_now) = (pin(doc(&s), id), pin(doc(&s), 10));
+        let by = [rail_now.0 - rail_was.0, rail_now.1 - rail_was.1];
+        assert!(by[0] > 1.0 && by[1] > 1.0, "the page grew on both sides: {by:?}");
+        near(&[now.0 - was.0, now.1 - was.1], &by, "the glued shape goes as far as the rail");
+        assert_eq!((formulas(&s), rows(doc(&s))), (made, records), "and is glued to it as it was");
+        run(&mut s, "shape.move", json!({ "page": PAGE, "ids": [10], "dx": 0.0, "dy": 1.0 }));
+        near(&[pin(doc(&s), id).0, pin(doc(&s), id).1], &[now.0, now.1 + 1.0], "so that it follows the rail");
+    }
+}
+
 #[test]
 fn the_glue_a_connector_query_gives_is_the_derived_record_s() {
     let dir = Dir::new();

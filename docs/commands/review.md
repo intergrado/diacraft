@@ -4,13 +4,13 @@
 | Id | Label | Menu | Shortcut | Parameters | Kind |
 | --- | --- | --- | --- | --- | --- |
 | `comment.add` | New Comment | Review > Comments |  | text: text, the comment: at most 65536 bytes, not blank, no control character but a line break or a tab; id: whole number, optional, the shape the comment is on (default: the page); page: whole number, optional. The id of the page (default: the first page with the shape, else the first page that is not a background). The author is the one `comment.author` says, and the date and time are those of the call, in UTC. A comment on a shape stays with it when it moves, and adding one turns the markers on. A drawing holds at most 100000 comments and 32 MiB of their text. One undo step | edit |
-| `comment.author` | Comment Author | Review > Comments |  | name: text, optional. The author's name that comments added are given (not blank, at most 255 characters, no control character); initials: text, optional. The author's initials (at most 8 characters; default: the first letters of the words of the name, at most three, in capitals). It is a setting of the session and not of the drawing: it says what it is, and the name is written into a drawing only by a comment | query |
+| `comment.author` | Comment Author | Review > Comments |  | name: text, optional. The author's name that comments added are given (not blank, at most 255 characters, no control character); initials: text, optional. The author's initials (at most 8 characters, default: the first letters of the words of the name, at most three, in capitals). It is a setting of the session and not of the drawing: it says what it is, and the name is written into a drawing only by a comment | query |
 | `comment.delete` | Delete Comment | Review > Comments |  | comment: whole number, the comment or reply to take away. The replies to a comment go with it. One undo step | edit |
 | `comment.edit` | Edit Comment | Review > Comments |  | comment: whole number, the comment or reply to change; text: text, the text that replaces it, as for comment.add. Its edit date is the call's, and at least a second after the date the comment was written. One undo step | edit |
 | `comment.list` | Comments | Review > Comments |  | page: whole number, optional, only the comments of this page; id: whole number, optional, only the comments on this shape (with page, else the first page holding it); details: true or false, optional (default false). With true it adds each comment's `anchor` ({x, y}: where its marker is, in paper inches) and `shape_text` (the head of its card: the start of the shape's text). It also adds `shape_gone` (the shape is not on the page: the marker is the page's); after: whole number, optional. Only the comments after this one in the list; limit: whole number, optional, from 1 to 10000 (default 1000), at most this many. Says `markers` (whether the markers show), `total` (how many match) and `more` | query |
 | `comment.markers` | Show Markup | Review > Comments |  | show: true or false, optional, whether the comments' markers show on the page (default: the other of what it is). It is a setting of the drawing and no undo step, as the View settings are | edit |
-| `comment.next` | Next Comment | Review > Comments |  | from: whole number, optional, the comment to step from (a reply stands for its thread; default: before the first). Answers the next thread's first comment, by page order and then by number, and `wrapped` when it went round from the last to the first. The window shows its page and shape. `comment` is null when the drawing has none | query |
-| `comment.previous` | Previous Comment | Review > Comments |  | from: whole number, optional, the comment to step from (a reply stands for its thread; default: after the last). Answers the previous thread's first comment, as comment.next does | query |
+| `comment.next` | Next Comment | Review > Comments |  | from: whole number, optional, the comment to step from (a reply stands for its thread, default: before the first). Answers the next thread's first comment, by page order and then by number, and `wrapped` when it went round from the last to the first. The window shows its page and shape. `comment` is null when the drawing has none | query |
+| `comment.previous` | Previous Comment | Review > Comments |  | from: whole number, optional, the comment to step from (a reply stands for its thread, default: after the last). Answers the previous thread's first comment, as comment.next does | query |
 | `comment.reply` | Reply | Review > Comments |  | comment: whole number, the comment to answer (a reply to a reply joins the thread of the comment it answers); text: text, as for comment.add. The reply sits where its comment sits. Its date is the call's, in UTC, and at least a second after the latest comment of that place, as a file that holds no thread orders its comments by their dates. One undo step | edit |
 | `drawing.compare` | Compare Drawings | Review > Compare |  | other: text, the path of the other drawing, any file that file.open reads, which is read in a session of its own and is never changed; this_is: text, optional. It is newer (the default: this drawing is the newer of the two and the answer says what was changed in it). It may be older: it is the older one and the answer says what was changed in the other; pages: array of whole numbers, optional. The ids of the pages of this drawing to compare (default: every page); kinds: array of text, optional. The ids of the kinds of change to keep, such as moved, text or shape_added (default: every kind); formulas: true or false, optional. Whether a formula that gives the same value is a change of the kind formula (default false); limit: whole number, optional, from 1 to 10000. It is the most items to list (default 10000, and counts holds every change that was found); scope: text, optional. It is drawing (the default) or org, where only the positions of an organization chart are compared, with the kinds position_added, position_removed, name, title, data, reports_to and position_type; results: text, optional. The path of a file that ends in .csv, which the listed items are also written to as CSV, with the header `Page, Shape ID, Shape name, Shape text, Kind, Item, Was, Now`. Its `Was` is always the older drawing's value. It is written whole or not at all, and never over a link, a folder or a file the folder rules do not let a program write. Answers {this, other, this_is, same, total, counts, items, cut, notes}. Its this and other are {name, pages, shapes}, same is true when nothing differs, total is the number of changes found and counts the number of each kind. Its items are at most limit of `{kind, words, page, shape, other, item, was, now}` in the page order and the shape order of this drawing, then the shapes only the other drawing holds. In them `was` is the older drawing's value and `now` the newer one's as plain text. Its cut says whether the walk or the list stopped at a limit, and notes what a person is told besides. It changes nothing in either drawing, records no undo step and opens no dialog | query |
 | `master.alt_text` | Master Alt Text | Developer > Shape Design |  | id: whole number, the id of the master, whose shape carries the alt text its instances inherit; shape: whole number, optional. The id of a shape of the master (default: the master's one top-level shape, and a master with none or several is refused naming them); title: text, optional, the title. It is at most 32768 characters, kept character for character, and the empty text clears it; description: text, optional, the longer description, as title; clear: true or false, optional. It sets both texts to the empty text, and is not given with a title or a description. With no title, description or clear the call only reads. The master's page sheet is not read or written. Answers {kind, id, shape, title, description, title_from, description_from, title_master, description_master, title_length, description_length, title_formula, description_formula, title_protected, description_protected, has_alt_text, changed}, as shape.alt_text | edit |
@@ -99,24 +99,28 @@ chart's scope has `position_added`, `position_removed`, `name`, `title`, `data`,
 * A renamed layer is one `layer_list` item, with its older name and its newer name. The shapes on it are not listed for it: their layers follow
   the page's, which is the cause.
 * The drawing's title is one of its `properties`, with the fields of the Properties dialog.
+* A property, and a position's name or title, is compared as a whole. An item shows at most 160 characters of it. Blanks at its ends
+  make no difference, and a control character counts as a blank.
 * The cells of the document's own sheet are `properties` too, one item each under the cell's name, such as `User.Tint`. A shape that
   follows such a cell (`TheDoc!User.Tint`) has a derived value, so the item of the document's cell is the one listed.
 * What the drawing holds beside its pages, masters and style sheets is listed as items of kind `other`, one for each thing that changed:
   * **Header and footer** (the printed one), **Shape data sets** and **Check Diagram rule sets**;
-  * **Data sets** (the imported ones), with their columns' order, width and visibility and the time of their last refresh;
+  * **Data sets** (the imported ones), with their columns' order, width and visibility;
   * **Snap & Glue options**, **Dynamic Grid** and **Default styles** (the styles a drawn shape takes, by name);
   * **Themes** and **Protect Document**.
 * **View and bookkeeping are no change:**
   * the selection, the zoom, the open windows and the page on view;
   * Show Markup, and the document sheet's `ViewMarkup`, `AddMarkup`, `LockPreview`, `PreviewQuality` and `PreviewScope` cells;
   * the thumbnail and the results of the last check;
-  * the dates a file was saved or printed, who saved it last, and the program that did.
+  * the dates a file was saved or printed, who saved it last, and the program that did;
+  * the time a data set was last imported or refreshed. A refresh that brings the same rows is no change.
 
 The walk is **charged in steps**, before the work is done, against the budget of the check after a save for the
 two drawings.
 
 * Every lookup of a pair costs one probe in a table made once, so no input makes it quadratic.
-* A name that many shapes follow (a layer's, a style's, a master's) is charged as long as it is each time a shape reads it.
+* A name that many shapes follow (a layer's, a style's, a master's) is charged as long as it is each time a shape reads it. So is a
+  position's name or title, which it may take from its master.
 * Past the budget it stops, with `cut` true and a note in words.
 * At most `limit` (10,000) items are listed, and `counts` holds every change that was found.
 * The other file is held to `file.open`'s limits, and the reader refuses a hostile file.
@@ -133,8 +137,8 @@ Page,Shape ID,Shape name,Shape text,Kind,Item,Was,Now
   formula guard.
 * The file is the items the answer lists: `limit` cuts it as it cuts the list. It is made whole in memory (at most 64 MiB, else
   `failed` in words and no file), and written whole or not at all, by a temporary file in its folder and then a rename.
-* A name that does not end in `.csv`, a link, a folder, and a path the folder roots in force do not let a program write are refused in
-  words **before the other drawing is read**.
+* Some paths are refused in words **before the other drawing is read**. They are a name that does not end in `.csv`, a link, a folder
+  and the file of either drawing. So is a path the folder roots in force do not let a program write.
 * The pane's Save Results adds `.csv` to a name that lacks it, and asks before it replaces a file of that name.
   The question goes when the pane is closed or another drawing replaces the one compared.
 * So the drawing's own file and the other drawing, whose types are none of them `.csv`, are never written. A comparison that fails
@@ -159,7 +163,7 @@ Page,Shape ID,Shape name,Shape text,Kind,Item,Was,Now
   pane closes.
 
 Org Chart, Organization Data, **Compare** opens the same dialog, titled *Compare Organization Data*, with the
-reference application's two Compare type sentences. It runs `drawing.compare` with `scope: "org"`.
+same two Compare type choices as Compare Drawings. It runs `drawing.compare` with `scope: "org"`.
 
 * Only the positions of org charts are compared, and the connectors are no items.
 * `name` and `title` are the position's Shape Data `Name` and `Title`, `reports_to` the position's manager told by name, and
@@ -243,7 +247,8 @@ its **top-level shapes** in drawing order. DiaCraft's own.
 
 **The five rules.** DiaCraft's own.
 
-* `alt_text_missing_on_shape` and `alt_text_missing_on_page` are errors: no alt text.
+* `alt_text_missing_on_shape` and `alt_text_missing_on_page` are errors: no alt text. The description that a multi-instance lane
+  of a pool has by itself does not count as one.
 * `alt_text_is_file_name` is an error, with one finding for each sheet, its `field` saying `title`, `description` or `both`. It finds a
   word of the title or the description that begins with `http://`, `https://`, `ftp://`, `file:` or `www.`. It also finds one that
   ends in a dot and a file type, with a character before the dot.
@@ -420,7 +425,7 @@ own.
 * The text is not blank, holds no control character but a line break or a tab, and is at most 65,536 bytes.
 * A drawing holds at most 100,000 comments, 10,000 authors and 32 MiB of comment text.
 * The shape must be on the page.
-* The date is the session's clock in UTC (`2031-03-07T20:05:09Z`), as fields are.
+* The date is the session's clock in UTC (`2031-03-07T20:05:09Z`), as files keep every time.
 * A comment's edit date is its date when it is made, and its kind the plain one (`AutoCommentType` 0), as the reference application
   writes them.
 
@@ -445,6 +450,10 @@ A comment taken away takes its replies. DiaCraft's own.
   comments.** A file's comment entry that names a removed page or shape is removed with it. Undo brings them back.
 * A shape that goes some other way (an ungroup) leaves its comments, which then show as the page's (`shape_gone`).
 * A copy of a page does not copy its comments.
+* **A saved file, and the recovery copy, hold no author whom a deletion left with no comment**, name and initials alike, and an author
+  that the opened file listed with no comment stays. **With the drawing's last comment the whole comments part goes**, with its
+  relationship, its content type and every author, and no file of any format holds a comment list. The session keeps the list, so that
+  Undo brings a comment back with its author.
 
 Comments show only while markup display is on, which adding one turns on. Show Markup is `ShowCommentTags` of
 the comments part, and absent means shown.
@@ -458,6 +467,10 @@ the comments part, and absent means shown.
 The author comes from a setting: there is no account. DiaCraft's own.
 
 * The author is the session's: `Author`, with the initial `A`, until `comment.author` sets a name and initials.
+* The window gives its session the name and initials of File, Options, General at its start and when OK changes them
+  ([window commands](window.md)). With no name the author stays `Author` and `A`. The window does not read the name of the
+  system's account. A later drawing of the window has the same author. A `comment.author` of a program changes the session
+  alone, and nothing keeps it.
 * A name is not blank, and at most 255 characters. Initials are at most 8; when none are given, they are the first letters of the
   name's words, at most three.
 * The same name and initials are one author of the file.
@@ -511,12 +524,15 @@ A card is headed by the text of the shape it belongs to: its first 80 characters
 * **A save into the file** takes out only the annotations the reader took as comments, which its index says. It writes the page's
   comments at the end of the page when they differ from what the file read as.
 * A page whose comments are as the file has them keeps their bytes, and an annotation the model cannot hold stays where it is.
+* **A file that lacks the declaration of DiaCraft's prefix is read as if it had it.** DiaCraft 0.2.8 could write a comment on a second
+  page under `diacraft:` without `xmlns:diacraft`. The comment is there again when the file is opened. A save without an edit is the
+  file's own bytes, and the first save of an edit declares the prefix on the root of the part, so other programs can read the file.
 * **A shape a comment is on is named by its number.** A shape the model made keeps its `ID` in the file, as a shape another shape
   names does. A shape of the file is tied by the number the reader will give it.
-* A save that renumbers a page's shapes writes the comment of a shape that has no `ID` of its own as a comment of the page, so a tie is
-  never to another shape.
-* A later save in the same session that leaves the numbers alone ties it again. Once the file is closed and opened again, it is a
-  comment of the page, and stays one.
+* A save that renumbers a page's shapes writes the `ID` of each commented shape of the file, as for a shape a formula names.
+  A shape with no comment gets none.
+* A group's `ID` goes in its entry of DiaCraft's document file, which a flat `.fodg` has none of. There, a save that renumbers a page
+  writes the comment of a group as a comment of the page, and says so (`comments_on_groups`).
 
 ### What the window does with comments
 
@@ -534,17 +550,21 @@ page. Post sends `comment.add`.
 * Escape cancels the box a comment, a reply or an edit is typed in (what the Cancel button does), and leaves the drawing's selection as
   it was.
 * A box that holds text stays open: an unposted comment or reply that is not blank, or a change to a comment's text. `New Comment`,
-  `Reply` or `Edit` then brings it into view with the keyboard and opens no other box. Filter by goes back to All when it hides that
-  card. Another drawing forgets what was typed.
+  `Reply` or `Edit` then brings it into view with the keyboard and opens no other box. Filter by goes back to All when the entry
+  itself does not list the comment of that box. Another drawing forgets what was typed.
+* Collapsed, Expanded and an author's entry do not take such a box off the pane: its card stays listed. Page hides the card of another
+  page.
 * A frame draws in full the cards near the view and the cards that hold a box. A card out of view keeps the height it was last drawn
   with.
 
 **Filter by** is a drop-down. The choice is the window's: no command, no undo step, not saved.
 
 * **All**, chosen at first; **Page**, the page on view; **Recent**, every thread, and choosing it selects the page of the latest
-  comment or reply.
-* **Collapsed**, none, as no thread counts as collapsed; **Expanded**, every thread.
-* Then one entry for each author, in the order they first wrote, which lists the comments and replies that author wrote.
+  comment or reply. A page that comes into view so is a step of its own, Go To Page.
+* **Collapsed**, the comment whose card has had Expand Comment, its button reading Collapse Comment (one card at a time);
+  **Expanded**, every other comment and reply, each reply on its own.
+* Then one entry for each author, in the order they first wrote, which lists the comments and replies that author wrote, a reply without
+  the comment it answers.
 * The elements are `comments.filter` and `comments.filter.<entry>`: `all`, `page`, `recent`, `collapsed`, `expanded`, `author.<n>`.
 
 **The Review tab.** The Comments Pane split button toggles the pane. Its menu has two items: Comments Pane (`window.pane`, as the

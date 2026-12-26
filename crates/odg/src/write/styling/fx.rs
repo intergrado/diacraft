@@ -309,7 +309,7 @@ pub(crate) fn shadow_on(sheet: &Sheet) -> bool {
 
 /// The value `ShdwPattern` is written with for a shadow that is hidden in the file whatever the cell says (an inner shadow).
 pub(crate) fn hidden_shadow() -> CellVal {
-    CellVal { text: "0".to_owned(), number: Some(0.0), unit: None }
+    CellVal { text: "0".to_owned(), number: Some(0.0), unit: None, automatic: false }
 }
 
 /// **The blur of a visible shadow, as the file says it**: `loext:shadow-blur`, the one attribute LibreOffice reads for it (measured: 26.8.2.2 reads no `draw:shadow-blur`), under the
@@ -355,6 +355,11 @@ pub(crate) fn display_of(sheet: &Sheet, ops: &[Op], read: bool) -> Display {
             // The reader makes the solid pattern, and the fill colour is the ground (`draw:fill-color`): the marks' colour is the hatch's.
             display.unjudged.push("FillPattern");
             display.native.push(("FillForegnd", text("fill-color").map(|c| Cell::constant(Value::from_text(c)))));
+            // Over its ground the one opacity is the ground's too, whether the style or a parent states it: a ground the model has none of is taken out in DiaCraft's data.
+            let shared = text("opacity").is_some() || sheet.links.fill.is_some_and(|parent| parent != 0);
+            if text("fill-hatch-solid") == Some("true") && shared && !sheet.cells.contains_key("FillBkgndTrans") {
+                display.adds.push("FillBkgndTrans");
+            }
         }
         // A stipple is the solid fill of its flat colour: the reader gives the solid pattern and that colour as the fill's, which the model's own cells are carried against.
         Some("solid") => {

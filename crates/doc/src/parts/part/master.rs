@@ -16,7 +16,7 @@ pub struct Master {
     pub name_u: Option<Arc<str>>,
     /// `UniqueID`: the GUID naming the master in this drawing.
     pub unique_id: Option<Arc<str>>,
-    /// `PatternFlags`: 1 and 65 line patterns, 2 and 1026 line ends, 4100 and 20484 fill patterns; other numbers are kept.
+    /// `PatternFlags`, read by its bits: 1 a line pattern, 2 a line end, 4 a fill pattern; the other bits say how it covers, and are kept.
     pub pattern_flags: Option<u32>,
     /// The `r:id` of the `Rel` naming the master's part, kept for the writer. `None` for a master with no part.
     pub rel_id: Option<Arc<str>>,
@@ -39,6 +39,11 @@ pub struct Master {
 }
 
 impl Master {
+    /// Whether the master is kept out of the user interface: its `Hidden` is 1 or true. It stays in the file.
+    pub fn hidden(&self) -> bool {
+        matches!(self.raw.get("Hidden"), Some("1" | "true"))
+    }
+
     /// The master as a part of another drawing's package: it names no part and no relationship of the package it was read from (`part_name`, `rel_id`, what the `Rel` of its row held, and
     /// what the root of its part held: the spelling of the package it came from), and the package of the drawing it goes to gives it its own, so that two masters never name one part. What is
     /// the master's own stays: the nodes its `Shapes` and its `Connects` hold beside the shapes and the rows (unknown content survives, AGENTS.md; an `.odg` carries them in its document file,

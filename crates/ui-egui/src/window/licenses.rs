@@ -9,6 +9,7 @@
 
 use std::sync::Arc;
 
+use diacraft_i18n::{n_, tl};
 use egui::{Context, FontId, Id, Key, Label, Modifiers, RichText, ScrollArea, TextWrapMode, vec2};
 use serde_json::{Value, json};
 
@@ -25,9 +26,13 @@ pub const TEXT: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../
 /// What the window says over the list. The desktop programs' file comes in every download; the web build's is the file of the repository that the website
 /// links beside the app (the web build is no download).
 pub const INTRO: &str = if cfg!(target_arch = "wasm32") {
-    "The libraries the web version of DiaCraft is built from and the licences they are under. The same text is THIRD-PARTY-LICENSES-WEB.txt, which the website links beside the app."
+    n_!(
+        "The libraries the web version of DiaCraft is built from and the licenses they are under. The same text is THIRD-PARTY-LICENSES-WEB.txt, which the website links beside the app."
+    )
 } else {
-    "The libraries DiaCraft is built from and the licences they are under. The same text is THIRD-PARTY-LICENSES.txt, which comes in the download."
+    n_!(
+        "The libraries DiaCraft is built from and the licenses they are under. The same text is THIRD-PARTY-LICENSES.txt, which comes in the download."
+    )
 };
 
 /// The columns a row of the list is broken at.
@@ -41,7 +46,7 @@ const MOST_ROWS: usize = 200_000;
 const FONT_SIZE: f32 = 11.0;
 
 /// What the window says in the place of the list while the list is on its way, and when it could not be had.
-pub(crate) const WAIT: &str = "Loading the list of licences\u{2026}";
+pub(crate) const WAIT: &str = n_!("Loading the list of licenses\u{2026}");
 
 /// The rows the window lists: waiting for the text, made from it, or why not.
 #[derive(Clone)]
@@ -77,6 +82,7 @@ impl Listing {
             Fetch::Failed(error) => Err(error),
             Fetch::Ready(bytes) => match std::str::from_utf8(bytes.as_slice()) {
                 Ok(text) => Ok(Arc::from(wrap_rows(text, COLUMNS))),
+                // i18n: words = the list of third-party licenses
                 Err(_) => Err(format!("{} is not text", Asset::Licenses.words())),
             },
         };
@@ -139,7 +145,7 @@ impl DiacraftApp {
     /// The card over the drawing area: its fixed size, the list or the notice in its place, the Close button and Escape. Returns the number of rows,
     /// a row's height, the list's height and whether the window should close.
     fn licenses_card(&mut self, ctx: &Context, t: Tokens, window: &mut LicensesWindow) -> (usize, f32, f32, bool) {
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 60.0).clamp(280.0, 780.0);
         // A fixed height: a window that finds its size from its list takes frames to settle in the middle of the screen.
         let list_h = (screen.height() - 190.0).clamp(100.0, 560.0);
@@ -153,12 +159,12 @@ impl DiacraftApp {
         let mut close = false;
         let mut seen: Vec<(&'static str, egui::Rect)> = Vec::new();
         let mut row_h = FONT_SIZE;
-        let modal = egui::Modal::new(Id::unique("licenses_window")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("licenses_window")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
-            let title = ui.label(RichText::new("Third-party licences").font(theme::font(size::TAB + 1.0)).color(t.text));
+            let title = ui.label(RichText::new(tl!("Third-party licenses")).font(theme::font(size::TAB + 1.0)).color(t.text));
             seen.push(("licenses.title", title.rect));
             ui.add_space(4.0);
-            ui.add(Label::new(RichText::new(INTRO).font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
+            ui.add(Label::new(RichText::new(diacraft_i18n::text(INTRO)).font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
             ui.add_space(8.0);
             row_h = ui.fonts_mut(|f| f.row_height(&mono)).max(1.0);
             ui.style_mut().spacing.scroll = egui::style::ScrollStyle::solid();
@@ -186,7 +192,7 @@ impl DiacraftApp {
                 ui.painter().rect_stroke(place, 0.0, egui::Stroke::new(1.0, t.ribbon_border), egui::StrokeKind::Inside);
                 let words = match &listing {
                     Rows::Failed(error) => failed_words(error),
-                    _ => WAIT.to_owned(),
+                    _ => diacraft_i18n::text(WAIT).to_owned(),
                 };
                 let galley = ui.painter().layout(words, theme::font(size::LABEL), t.text_dim, (width - 24.0).max(40.0));
                 let at = place.center() - galley.size() / 2.0;
@@ -197,7 +203,7 @@ impl DiacraftApp {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 crate::window::widgets::dialog_help(ui, "licenses_window", None);
-                let button = ui.add(egui::Button::new(RichText::new("Close").font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
+                let button = ui.add(egui::Button::new(RichText::new(tl!("Close")).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
                 seen.push(("licenses.close", button.rect));
                 close = button.clicked();
             });
@@ -238,9 +244,10 @@ fn scroll_licenses_with_keys(ctx: &Context, rows: usize, row_h: f32, list_h: f32
 
 /// What the window says in the place of the list when it could not be had: the reason (which names the list), a way to try again, and where else the text is.
 pub(crate) fn failed_words(reason: &str) -> String {
-    let said = capitalised(reason.trim());
-    let said = if said.is_empty() { "The list of third-party licences could not be had".to_owned() } else { said };
-    format!("{said}. Reload the page to try again; the same text is the file the website links beside the app.")
+    let said = capitalised(&diacraft_i18n::reason(reason.trim()));
+    let said = if said.is_empty() { tl!("The list of third-party licenses could not be had").to_owned() } else { said };
+    // i18n: {reason}: why the list of licences could not be had, a sentence without its full stop.
+    tl!("{reason}. Reload the page to try again; the same text is the file the website links beside the app.").replace("{reason}", &said)
 }
 
 /// Breaks `text` into rows of at most `columns` characters (between 8 and 1,000): each line of the text is a row, or, when it is longer, a row for each piece of it,
@@ -251,7 +258,7 @@ pub(crate) fn wrap_rows(text: &str, columns: usize) -> Vec<String> {
     let mut rows = Vec::new();
     for line in text.lines() {
         if rows.len() >= MOST_ROWS {
-            rows.push("(the rest of the text is not shown)".to_owned());
+            rows.push(tl!("(the rest of the text is not shown)").to_owned());
             break;
         }
         let clean: String =

@@ -20,6 +20,7 @@ use kurbo::{Affine, BezPath, Rect, Stroke};
 use vello_cpu::Pixmap;
 
 use crate::frames::par::PIECES_PER_STEP;
+use crate::painting::line::points::without_points;
 use crate::painting::target::{Layer, Paint, Target};
 
 /// Pixels past a shape's geometry that anti-aliasing can still colour. A step's box is widened by this much so that a step is never left
@@ -46,6 +47,8 @@ pub enum Op {
         path: BezPath,
         stroke: Stroke,
         paint: Paint,
+        /// Moves the paint's own geometry before the view's ([`Target::stroke_with_paint_transform`]).
+        paint_transform: Affine,
     },
     Image {
         image: Arc<Pixmap>,
@@ -251,12 +254,16 @@ impl Target for Recorder {
         self.put(Node { bbox, op: Op::FillWithPaintTransform { path, paint: paint.clone(), even_odd, paint_transform } });
     }
 
-    fn stroke(&mut self, path: &BezPath, stroke: &Stroke, paint: &Paint) {
+    fn stroke_with_paint_transform(&mut self, path: &BezPath, stroke: &Stroke, paint: &Paint, paint_transform: Affine) {
+        let path = without_points(path);
+        if path.is_empty() {
+            return;
+        }
         // A join can reach `miter_limit` half-widths from the path, a square cap a little over one.
         let reach = stroke.width.abs() * 0.5 * stroke.miter_limit.max(1.5);
-        let bbox = self.bbox_of(path, if reach.is_finite() { reach } else { 0.0 });
-        let path = self.hold(path);
-        self.put(Node { bbox, op: Op::Stroke { path, stroke: stroke.clone(), paint: paint.clone() } });
+        let bbox = self.bbox_of(&path, if reach.is_finite() { reach } else { 0.0 });
+        let path = self.hold(&path);
+        self.put(Node { bbox, op: Op::Stroke { path, stroke: stroke.clone(), paint: paint.clone(), paint_transform } });
     }
 
     fn blurred<F: FnOnce(&mut Self)>(&mut self, sigma: f64, draw: F) {
@@ -332,6 +339,10 @@ impl Target for Recorder {
         self.close();
     }
 
+    fn shares_images(&self) -> bool {
+        true
+    }
+
     fn image(&mut self, image: &Arc<Pixmap>, place: Affine) {
         self.put_image(image, place, false);
     }
@@ -368,7 +379,7 @@ pub(crate) fn replay_within<T: Target>(nodes: &[Node], within: Option<Rect>, tar
             Op::FillWithPaintTransform { path, paint, even_odd, paint_transform } => {
                 target.fill_with_paint_transform(path, paint, *even_odd, *paint_transform);
             }
-            Op::Stroke { path, stroke, paint } => target.stroke(path, stroke, paint),
+            Op::Stroke { path, stroke, paint, paint_transform } => target.stroke_with_paint_transform(path, stroke, paint, *paint_transform),
             Op::Image { image, place, gray: false } => target.image(image, *place),
             Op::Image { image, place, gray: true } => target.gray_image(image, *place),
             Op::Transform { transform, inner } => {

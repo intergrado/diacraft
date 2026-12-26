@@ -16,6 +16,12 @@ pub(super) fn page_landscape(pen: &Pen<'_>) {
     pen.acc_rect((0.2, 0.6), (0.4, 0.66));
 }
 
+/// Two bars: a run that is held.
+pub(super) fn pause(pen: &Pen<'_>) {
+    pen.rect((0.2, 0.16), (0.42, 0.84), pen.fill);
+    pen.rect((0.58, 0.16), (0.8, 0.84), pen.fill);
+}
+
 pub(super) fn printer(pen: &Pen<'_>) {
     pen.rect((0.28, 0.1), (0.72, 0.36), pen.fill);
     pen.rect((0.1, 0.34), (0.9, 0.7), pen.fill);

@@ -2,6 +2,7 @@
 //! version on a server of their own. The app here is not the app: each file is a few bytes with the name of the real one, which is all the script looks at.
 
 use std::collections::BTreeSet;
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -35,9 +36,9 @@ const HOST_FILES: [&str; 5] = ["_headers", ".well-known/mcp-registry-auth", "rob
 /// What the download adds to the app: the README of a server's owner and the licences (the web version's list of libraries, not the desktop's).
 const ADDED: [&str; 6] = ["README.txt", "LICENSE-MIT", "LICENSE-APACHE", "NOTICE", "ATTRIBUTION.md", "THIRD-PARTY-LICENSES-WEB.txt"];
 
-/// The files of the stand-in app that its manifest names as assets, as (key, path from the app's folder): the splash picture and help of [`APP_FILES`], a translation catalog, and the
-/// four pairs of English dictionaries.
-const ASSET_FILES: [(&str, &str); 11] = [
+/// The files of the stand-in app that its manifest names as assets, as (key, path from the app's folder): the splash picture and help of [`APP_FILES`], a translation catalog, the
+/// four pairs of English dictionaries, the faces for Japanese and Chinese, and the handwriting face.
+const ASSET_FILES: [(&str, &str); 14] = [
     ("splash", "assets/diacraft-splash-0123456789abcdef.png"),
     ("help-en", "assets/help-en-0123456789abcdef.md"),
     ("catalog-da", "assets/catalog-da-0123456789abcdef.tsv"),
@@ -49,6 +50,9 @@ const ASSET_FILES: [(&str, &str); 11] = [
     ("dict-en-ca-dic", "assets/dict-en-ca-fedcba9876543210.dic"),
     ("dict-en-au-aff", "assets/dict-en-au-0123456789abcdef.aff"),
     ("dict-en-au-dic", "assets/dict-en-au-fedcba9876543210.dic"),
+    ("face-ja", "assets/noto-sans-jp-0123456789abcdef.otf"),
+    ("face-zh-hans", "assets/noto-sans-sc-0123456789abcdef.otf"),
+    ("face-handwriting", "assets/caveat-0123456789abcdef.ttf"),
 ];
 
 /// One case of [`smoke_refuses`]: what is wrong, the change to the app's folder that makes it so, and the words the smoke test must say.
@@ -330,6 +334,8 @@ fn served_app(dir: &TempDir) {
             "tsv" => "# a test catalog\n\tHome\tHjem\n",
             "aff" => "SET UTF-8\nTRY abc\n",
             "dic" => "2\nword/A\nother\n",
+            "otf" => "OTTO a test face\n",
+            "ttf" => "\u{0}\u{1}\u{0}\u{0} a test face\n",
             _ => continue,
         };
         dir.write(&format!("app/{file}"), text);
@@ -339,15 +345,38 @@ fn served_app(dir: &TempDir) {
 }
 
 fn smoke(dir: &TempDir, wasm_type: &str) -> Output {
+    smoke_with(dir, wasm_type, "/usr/bin:/bin")
+}
+
+fn smoke_with(dir: &TempDir, wasm_type: &str, path: &str) -> Output {
     let archive = dir.path().join("out/diacraft-dev-test-web.zip");
     Command::new("bash")
-        .env("PATH", "/usr/bin:/bin")
+        .env("PATH", path)
         .env("DIACRAFT_STENCIL_INDEX", dir.path().join("index"))
         .args([xtask::root().join("packaging/web-smoke.sh").to_str().unwrap(), "--no-browser", "--wasm-type", wasm_type])
         .arg(&archive)
         .arg(dir.path().join("work"))
         .output()
         .unwrap()
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn the_smoke_test_reads_the_names_python_prints_when_its_lines_end_as_on_windows() {
+    if !smoke_tools() {
+        return;
+    }
+    let dir = TempDir::new("web-smoke-windows");
+    served_app(&dir);
+    let made = package("dev-test", &dir.path().join("out"), &dir.path().join("app"));
+    assert!(made.status.success(), "{}", say(&made));
+    dir.write("windows/python3", "#!/bin/bash\nexec /usr/bin/python3 \"$@\" > >(sed -u 's/$/\\r/')\n");
+    std::fs::set_permissions(dir.path().join("windows/python3"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:/usr/bin:/bin", dir.path().join("windows").display());
+    let out = smoke_with(&dir, "application/wasm", &path);
+    let text = say(&out);
+    assert!(out.status.success(), "{text}");
+    assert!(text.contains("web-smoke: every check passed"), "{text}");
 }
 
 #[test]
@@ -372,6 +401,9 @@ fn the_smoke_test_serves_the_zip_from_a_folder_and_finds_every_file_the_loader_n
         "/tools/diacraft/assets/catalog-da-0123456789abcdef.tsv answered 200, text/tab-separated-values",
         "/tools/diacraft/assets/dict-en-us-0123456789abcdef.aff answered 200, text/plain",
         "/tools/diacraft/assets/dict-en-au-fedcba9876543210.dic answered 200, text/plain",
+        "/tools/diacraft/assets/noto-sans-jp-0123456789abcdef.otf answered 200, font/otf",
+        "/tools/diacraft/assets/noto-sans-sc-0123456789abcdef.otf answered 200, font/otf",
+        "/tools/diacraft/assets/caveat-0123456789abcdef.ttf answered 200, font/ttf",
         "manifest.json names all four pairs of English dictionaries",
         "the root of the site holds nothing",
         "the web app manifest starts at ./ and has the scope ./ and no id",
@@ -498,7 +530,7 @@ fn the_smoke_test_refuses_an_asset_that_is_not_the_one_the_manifest_names() {
     );
 }
 
-/// A file of the three new kinds is held to what its reader takes of it, even when its size and SHA-256 are the manifest's; and a kind the check does not know is still refused.
+/// A file of the four new kinds is held to what its reader takes of it, even when its size and SHA-256 are the manifest's; and a kind the check does not know is still refused.
 #[test]
 fn the_smoke_test_refuses_an_asset_its_reader_would_not_take_and_a_kind_it_does_not_know() {
     if !smoke_tools() {
@@ -507,6 +539,7 @@ fn the_smoke_test_refuses_an_asset_its_reader_would_not_take_and_a_kind_it_does_
     let catalog = "assets/catalog-da-0123456789abcdef.tsv";
     let affix = "assets/dict-en-us-0123456789abcdef.aff";
     let words = "assets/dict-en-us-fedcba9876543210.dic";
+    let face = "assets/noto-sans-jp-0123456789abcdef.otf";
     let written = |dir: &TempDir, file: &str, bytes: &[u8]| {
         dir.write_bytes(&format!("app/{file}"), bytes);
         write_manifest(dir);
@@ -533,6 +566,12 @@ fn the_smoke_test_refuses_an_asset_its_reader_would_not_take_and_a_kind_it_does_
                 &[catalog, "its first row is not a context, a source text and a translation"],
             ),
             ("a catalog that is not text", &|dir: &TempDir| written(dir, catalog, b"\tHome\t\xff\n"), &[catalog, "it is not UTF-8 text"]),
+            ("a face that is a page", &|dir: &TempDir| written(dir, face, b"<!DOCTYPE html>\n"), &[face, "it is not an OpenType font"]),
+            (
+                "a handwriting face that is a page",
+                &|dir: &TempDir| written(dir, "assets/caveat-0123456789abcdef.ttf", b"<!DOCTYPE html>\n"),
+                &["assets/caveat-0123456789abcdef.ttf", "it is not a TrueType font"],
+            ),
             (
                 "an asset of a kind the check does not know",
                 &|dir: &TempDir| {
@@ -677,7 +716,7 @@ fn the_smoke_test_fails_in_words_for_a_zip_whose_stencil_files_are_not_the_index
 fn the_smoke_tests_words_for_a_missing_stencil_file_are_the_engines() {
     let engine = crate::module_text("crates/engine/src/stencil/store");
     assert!(
-        engine.contains("Why::Server(status) => return write!(f, \"{} could not be loaded: the server answered {status}.\", self.title)"),
+        engine.contains("Why::Server(status) => write!(f, \"{title} could not be loaded: the server answered {status}.\")"),
         "the engine's words changed"
     );
     let script = std::fs::read_to_string(xtask::root().join("packaging/web-smoke.sh")).unwrap();

@@ -859,3 +859,25 @@ fn the_copies_of_the_line_ends_of_a_page_are_counted_together() {
     let pic = draw(&with_ends(lines, vec![("Tick", 2, sectioned(1, u32::try_from(MAX_END_ROWS).unwrap()))]));
     assert_eq!(pic.r.count(SkipKind::CustomLineEnd), 2, "{:?}", pic.r.skipped);
 }
+
+#[test]
+fn a_line_end_named_in_other_letters_is_drawn_from_its_master() {
+    // No master has the name letter for letter, so the one whose `NameU` or `UniqueID` is it in any case is meant.
+    let guid = "{ABCDEF01-2345-6789-ABCD-EF0123456789}";
+    for name in ["FILLED DIAMOND", "filled diamond", "{abcdef01-2345-6789-abcd-ef0123456789}"] {
+        let mut doc = with_ends(vec![line_ending_in(1, 2.0, 0.05, "EndArrow", name, 2)], vec![("Filled Diamond", 2, diamond_shape())]);
+        if let Some(master) = doc.masters.get_mut(0) {
+            Arc::make_mut(master).unique_id = Some(Arc::from(guid));
+        }
+        // A GUID stands in braces with no quotes.
+        if name.starts_with('{') {
+            let shape = doc.pages.get_mut(0).and_then(|p| Arc::make_mut(p).shapes.get_mut(0)).map(Arc::make_mut).unwrap();
+            Arc::make_mut(&mut shape.sheet)
+                .cells
+                .insert(diacraft_doc::CellName::new("EndArrow"), Cell::with_formula(&format!("USE({name})"), Some(Value::from_text("254"))));
+        }
+        let pic = draw(&doc);
+        assert_eq!(pic.r.count(SkipKind::CustomLineEnd), 0, "{name}: {:?}", pic.r.skipped);
+        assert!(pic.is_dark(3.0, 2.2) && pic.is_dark(3.0, 1.8), "{name}: inside the diamond at its widest");
+    }
+}

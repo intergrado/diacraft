@@ -10,15 +10,17 @@ use diacraft_engine::{EngineError, Session};
 use serde_json::json;
 
 use crate::draw::container::container::{MARGIN, add_container, assert_box, boxed, info, members, near, ties, two_in_a_container};
+use crate::draw::container::lanes::lane_ties::assert_kept;
 use crate::draw::protect::protect::{clipboard_now, locked_container_words, on_page, put_ties, refused};
 use crate::draw::shapeops::shapeops::{rect, session_with};
 use crate::draw::shapes::edit::{doc, drop_shape, num};
+use crate::support::facing::join_points;
 use crate::{bad_params_msg, blank_session, run, snapshot};
 
 #[test]
-fn a_locked_container_takes_no_member_and_a_member_cannot_leave_it_or_be_deleted() {
+fn a_locked_container_takes_and_loses_no_member_and_a_member_is_not_deleted() {
     // Lock Container: shapes cannot be added or removed, though they can move inside, and dropped shapes do not become members.
-    let (mut s, a, _b, c) = two_in_a_container();
+    let (mut s, a, b, c) = two_in_a_container();
     assert_eq!(run(&mut s, "container.lock", json!({"ids": [c], "locked": true}))["locked"], true);
     let inside = drop_shape(&mut s, "rectangle", 4.5, 4.0);
     assert!(!members(&mut s, c).contains(&inside), "a shape dropped over a locked container does not join");
@@ -26,12 +28,18 @@ fn a_locked_container_takes_no_member_and_a_member_cannot_leave_it_or_be_deleted
     let before_a = boxed(doc(&s), a);
     run(&mut s, "shape.move", json!({"ids": [a], "dx": 0.1, "dy": 0.0}));
     assert!(near(boxed(doc(&s), a).0, before_a.0 + 0.1));
-    // It cannot be moved out, and the refusal is in words, with nothing changed.
-    let before = snapshot(&s);
-    let e = s.execute("shape.move", &json!({"ids": [a], "dx": 0.0, "dy": 5.0})).unwrap_err();
-    assert!(e.to_string().contains("locked container") && e.to_string().contains("moved out of it"), "{e}");
-    assert_eq!(snapshot(&s), before);
+    // Moved out of it, it is a member still, and the answer says so. The container stays as it was.
+    let (was, held, names) = (boxed(doc(&s), c), members(&mut s, c), ties(doc(&s), a));
+    let answer = run(&mut s, "shape.move", json!({"ids": [a], "dx": 0.0, "dy": 5.0}));
+    assert_kept(&answer, a);
+    assert!(near(boxed(doc(&s), a).1, before_a.1 + 5.0), "it moved");
+    assert_eq!((members(&mut s, c), ties(doc(&s), a)), (held, names));
+    assert_box("the container", boxed(doc(&s), c), was);
+    // A member that moves inside it later does not make it reach for the one outside.
+    run(&mut s, "shape.move", json!({"ids": [b], "dx": 0.05, "dy": 0.0}));
+    assert!(boxed(doc(&s), c).3 < was.3 + 1.0, "the container is sized for what stands in it: {:?}", boxed(doc(&s), c));
     // It cannot be deleted, nor the container disbanded.
+    let before = snapshot(&s);
     let e = s.execute("shape.delete", &json!({"ids": [a]})).unwrap_err();
     assert!(e.to_string().contains("locked container") && e.to_string().contains("deleted"), "{e}");
     let e = s.execute("container.disband", &json!({"ids": [c]})).unwrap_err();
@@ -67,7 +75,7 @@ fn a_shape_that_a_going_container_holds_is_not_taken_out_of_another_locked_conta
         let (mut s, x, c1, c2) = held_by_two();
         let z = drop_shape(&mut s, "rectangle", 9.0, 1.0);
         if glued {
-            run(&mut s, "connector.add", json!({"from": {"id": c1}, "to": {"id": z}}));
+            join_points(&mut s, 1, c1, z);
         }
         run(&mut s, "edit.copy", json!({"ids": [z], "page": 1}));
         let held = clipboard_now(&s);
@@ -326,7 +334,7 @@ fn a_shape_attached_to_an_edge_sits_on_it_and_follows_the_container_when_it_is_r
     run(&mut s, "container.attach_edge", json!({"id": a, "container": c, "edge": "left"}));
     let d = doc(&s);
     assert!(near(num(d, a, "PinX"), 2.25), "its middle is on the container's left edge: {}", num(d, a, "PinX"));
-    assert_eq!(ties(d, a), format!("SUM(DEPENDSON(7,Sheet.{c}!SheetRef()))"));
+    assert_eq!(ties(d, a), format!("SUM(DEPENDSON(4,Sheet.{c}!SheetRef()),DEPENDSON(7,Sheet.{c}!SheetRef()))"), "in it, and on its left edge");
     assert_eq!(ties(d, c), format!("SUM(DEPENDSON(1,Sheet.{a}!SheetRef()))"));
     // Resized by hand: the shape stays on the edge it is on.
     run(&mut s, "shape.resize", json!({"id": c, "x": 1.25, "y": 4.0, "width": 6.0, "height": 3.0}));
@@ -578,8 +586,9 @@ fn a_group_takes_no_member_out_of_a_container_on_a_locked_layer() {
     run(&mut s, "layer.add", json!({"name": "Held"}));
     run(&mut s, "layer.assign", json!({"ids": [c], "layers": ["Held"]}));
     run(&mut s, "layer.set", json!({"layer": "Held", "lock": true}));
-    let answer = s.execute("shape.group", &json!({"ids": [a, b]}));
-    assert_eq!(members(&mut s, c), [a, b], "{answer:?}");
+    let words = s.execute("shape.group", &json!({"ids": [a, b]})).unwrap_err().to_string();
+    assert!(words.contains("\"Held\""), "{words}");
+    assert_eq!(members(&mut s, c), [a, b], "{words}");
 }
 
 /// A disband deletes the frame, and `LockDelete` holds a frame against every command that would.

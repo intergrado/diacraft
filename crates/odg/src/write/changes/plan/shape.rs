@@ -1,7 +1,13 @@
 //! The phases of applying one shape's changes to its element.
 
-use super::super::compare::{Flip, FrameChange, PageDiff, ShapeDiff};
+use std::sync::Arc;
+
+use diacraft_doc::{Cells, Section};
+
+use super::super::compare::{FrameChange, PageDiff, ShapeDiff, WORDS_TURNED_GLUE, read_unflipped, turned_glue_refused};
 use crate::ext::fingerprint::Fp;
+use crate::ext::member_positions::AXES;
+use crate::ext::native::segment_on_page;
 use crate::read::Affine;
 use crate::write::elements::frame::Editor;
 use crate::write::elements::geometry::PageWindow;
@@ -57,7 +63,10 @@ impl ShapeEdit<'_, '_, '_> {
         };
         self.rewritten = rewritten;
         self.made = ScanShape { kind: if self.rewritten.is_some() { Kind::Custom } else { self.shape.kind }, ..*self.shape };
-        super::check_turned_glue(self.change, self.made.kind, self.rewritten.is_some(), self.form)?;
+        // A turn that would leave a glued point elsewhere than the model's row is refused in words.
+        if turned_glue_refused(self.change, self.made.kind, self.rewritten.is_some(), self.form) {
+            return Err(WriteError::Unsupported(WORDS_TURNED_GLUE));
+        }
         Ok(())
     }
 
@@ -69,20 +78,26 @@ impl ShapeEdit<'_, '_, '_> {
         Ok(())
     }
 
-    /// The `draw:name` of a shape the person renamed.
+    /// The `draw:name` of a shape or a group the person renamed.
     fn name(&mut self) -> Result<(), WriteError> {
+        if let Some(name) = &self.change.group_name {
+            return match name {
+                Some(name) => self.ed.set_name(self.shape, name),
+                None => self.ed.take_name(self.shape),
+            };
+        }
         if let Some(name) = self.change.tier2.as_ref().and_then(|t| t.delta.draw_name.as_deref()) {
             self.ed.set_name(self.shape, name)?;
         }
         Ok(())
     }
 
-    /// The outline of a segment the file holds as a polyline is written from the model when its ends or its geometry changed: the box, the view box and the data. The tier 2 that carries the
+    /// The outline of a segment the file holds as a polyline is written from the model when its ends, its flips or its geometry changed: the box, the view box and the data. The tier 2 that carries the
     /// segment's frame is made again from the model with it, and the fingerprint of the outline written is stamped.
     fn outline(&mut self) -> Result<(), WriteError> {
         let mut written_outline: Option<Fp> = None;
         if self.poly1d {
-            if !matches!(self.change.frame, FrameChange::None) || self.change.geo.is_some() {
+            if !matches!(self.change.frame, FrameChange::None) || self.change.geo.is_some() || mirrored_in_place(self.change) {
                 written_outline = Some(super::write_segment(self.ed, self.shape, self.change, self.diff.height)?);
             }
         } else {
@@ -127,7 +142,7 @@ impl ShapeEdit<'_, '_, '_> {
             match self.base {
                 Some(t) if self.written_outline.is_some() || in_group => {
                     let mut edit = super::segment_edit(t, self.written_outline);
-                    on_page(&mut edit.delta, &self.change.outer);
+                    on_page(&mut edit.delta, self.change);
                     self.segment = Some(edit);
                 }
                 Some(t) if !t.rebuilt.is_empty() => self.segment = Some(super::whole_frame(t)),
@@ -143,23 +158,37 @@ impl ShapeEdit<'_, '_, '_> {
         Ok(())
     }
 
-    /// What the save writes of a connector's path, for the stamp of the rows carried beside it: `None` when it writes none, so that the file's stamp stays, and for a figure.
-    fn path_of_route(&self) -> Option<elements::own::OutlineWrite> {
-        let routed = self.change.connector && !self.poly1d && route::is_routed(&self.change.sheet);
-        let Some(Route::Path(segs)) = self.change.route.as_ref().filter(|_| routed) else { return None };
-        let (path, _) = route::text(segs, self.diff.height)?;
-        Some(elements::own::OutlineWrite::Route(crate::ext::tier3::route_fp(&path).filter(|_| !self.ed.legacy)))
+    /// What the save writes of a connector's path, for the stamp of the rows carried beside it: `None` when it writes none and carries no rows, so that the file's stamp stays, and for a figure.
+    /// **Rows that the save puts beside a path it keeps are stamped with that path**: it draws no line jump, and another program that routes the connector anew writes another.
+    fn path_of_route(&mut self) -> Result<Option<elements::own::OutlineWrite>, WriteError> {
+        if !self.change.connector || self.poly1d {
+            return Ok(None);
+        }
+        if let Some(Route::Path(segs)) = &self.change.route {
+            let written = route::text(segs, self.diff.height).filter(|_| route::is_routed(&self.change.sheet));
+            let stamp = |path: &str| crate::ext::tier3::route_fp(path).filter(|_| !self.ed.legacy);
+            return Ok(written.map(|(path, _)| elements::own::OutlineWrite::Route(stamp(&path))));
+        }
+        if !self.base.is_some_and(|edit| edit.delta.sections.iter().any(is_outline)) {
+            return Ok(None);
+        }
+        let path = self.ed.path_held(self.shape)?;
+        Ok(Some(elements::own::OutlineWrite::Route(path.as_deref().and_then(crate::ext::tier3::route_fp))))
     }
 
     /// The rows carried beside a path this save wrote are stamped with the text written (tier 3), and all of them are carried where a read of the path does not make a section for each.
-    fn stamps(&mut self) {
-        let route = self.path_of_route();
+    fn stamps(&mut self) -> Result<(), WriteError> {
+        let route = self.path_of_route()?;
         let outlined = {
             let edit = current(self.base, &self.segment, &self.flipped, &self.outlined, &self.stamped, &self.carried_onto);
             let wrote = self.path_written.is_some() || self.whole_written.is_some() || self.path_subpaths.is_some() || route.is_some();
             edit.filter(|_| wrote).map(|edit| {
                 let mut edit = edit.clone();
                 if let Some(route) = route {
+                    // Rows with nothing to stamp them with would stand over every later route: they stay out, and the file draws its own.
+                    if route == elements::own::OutlineWrite::Route(None) && !matches!(self.change.route, Some(Route::Path(_))) {
+                        edit.delta.sections.retain(|section| !is_outline(section));
+                    }
                     edit.outline = route;
                 }
                 if let Some(subpaths) = self.path_subpaths {
@@ -182,6 +211,7 @@ impl ShapeEdit<'_, '_, '_> {
             edit.zip(self.extruded.as_ref()).map(|(edit, done)| super::stamped_edit(edit, done))
         };
         self.stamped = stamped;
+        Ok(())
     }
 
     /// Only the ends glued to a shape the save writes as a connector are carried in the data: an end glued to another shape is written with its glue, as before.
@@ -190,7 +220,7 @@ impl ShapeEdit<'_, '_, '_> {
             let edit = current(self.base, &self.segment, &self.flipped, &self.outlined, &self.stamped, &self.carried_onto);
             edit.filter(|edit| !edit.onto.is_empty()).map(|edit| {
                 let mut edit = edit.clone();
-                edit.onto.retain(|glue| self.ed.onto_targets.contains(&(glue.to_sheet, glue.to_part == Some(3))));
+                edit.onto.retain(|glue| glue.to_part.is_some_and(|part| self.ed.onto_targets.contains(&(glue.to_sheet, part))));
                 edit
             })
         };
@@ -201,6 +231,7 @@ impl ShapeEdit<'_, '_, '_> {
     fn style_extras(&mut self) -> Result<(), WriteError> {
         let mut extra: Vec<Op> = self.mirror.take().into_iter().collect();
         extra.extend(self.extruded.take().and_then(|done| done.colour).map(styling::stylemap::secondary_colour));
+        extra.extend(self.base.filter(|_| self.rewritten.is_some()).and_then(|edit| edit.block.wrap_of_custom()));
         let tier2 = current(self.base, &self.segment, &self.flipped, &self.outlined, &self.stamped, &self.carried_onto);
         if (self.change.style.is_some() || self.grow || tier2.is_some() || !extra.is_empty())
             && let Some(carried) = self.ed.restyle(
@@ -217,7 +248,7 @@ impl ShapeEdit<'_, '_, '_> {
         Ok(())
     }
 
-    /// The paragraphs an edit of the text changed, or the first ones of an element that holds none ([`ShapeEdit::first_content`]).
+    /// The paragraphs an edit of the text changed, or the first ones of an element that holds none ([`ShapeEdit::first_content`]), or the look of the empty one where a format was set on no words.
     fn text(&mut self) -> Result<(), WriteError> {
         if let Some(edit) = &self.change.text {
             let done = if let Some(image) = self.ed.image_without_words(self.shape) {
@@ -235,17 +266,19 @@ impl ShapeEdit<'_, '_, '_> {
             if !done.expect.is_empty() {
                 self.ed.zero.push((self.change.ord, done.expect));
             }
+        } else if let Some(edit) = self.change.tier2.as_ref().filter(|edit| paragraphs::text::has_a_look(Some(*edit))) {
+            self.ed.dress_empty_paragraph(self.shape, &edit.model.sheet)?;
         }
         Ok(())
     }
 
-    /// The connection points the model changed, as glue points of the file. A rewritten element's are written with it (`flip::Editor::rewrite_element`).
-    /// An element that says no flips of its own keeps the glue point elements it has through a flip that changes no row.
+    /// The connection points the model changed, and those a turn, a flip or a resize moved, as glue points of the file. A rewritten element's are written with it
+    /// (`flip::Editor::rewrite_element`). An element that says no flips of its own has its points in the frame it says, and keeps the elements it has through a flip that changes no row.
     fn glue(&mut self) -> Result<(), WriteError> {
-        let kept_points = |glue: &super::super::compare::PointsEdit| {
-            self.form.is_data() && self.change.flip.as_ref().is_some_and(Flip::changed) && glue.now == glue.was
-        };
-        if let Some(glue) = self.change.glue_rows.as_ref().filter(|glue| self.rewritten.is_none() && !kept_points(glue)) {
+        let Some(glue) = self.change.glue_rows.as_ref().filter(|_| self.rewritten.is_none()) else { return Ok(()) };
+        let unflipped = if self.form.is_data() { Some(read_unflipped(glue, (false, self.ed.transform_flips(self.shape)?))) } else { None };
+        let glue = unflipped.as_ref().unwrap_or(glue);
+        if glue.moved || glue.now != glue.was {
             let wrote = self.ed.glue_edit(self.scan, self.shape, self.change.ord, glue)?;
             if !wrote.attributes.is_empty() {
                 self.ed.kid_edits.push((self.change.ord, wrote.attributes));
@@ -280,7 +313,15 @@ impl ShapeEdit<'_, '_, '_> {
         let written = match route {
             Some(Route::Path(segs)) => match route::text(segs, self.diff.height) {
                 Some((path, view_box)) => {
-                    self.ed.set_route(self.shape, &path, &view_box, self.who)?;
+                    // An end glued anew has no name yet: the skew follows it (`write_glued_now`). No connector gets one, and none waits, where the caller told nothing of the ends.
+                    let glue = &self.diff.glue;
+                    let mut of_it =
+                        glue.iter().skip(glue.partition_point(|edit| edit.ord < self.change.ord)).take_while(|edit| edit.ord == self.change.ord);
+                    let waits = !self.ed.work.route_ends.is_empty() && of_it.any(|edit| edit.to.is_some());
+                    if waits {
+                        self.ed.skew_waits.insert(self.change.ord);
+                    }
+                    self.ed.set_route(self.shape, (&path, &view_box), self.who, (!waits).then_some((segs.as_slice(), self.diff.height)))?;
                     true
                 }
                 None => {
@@ -322,7 +363,7 @@ impl ShapeEdit<'_, '_, '_> {
     /// Says that the connector's route is not written, and whether the file holds a path of its own for it.
     fn note_unwritten_route(&mut self) -> Result<(), WriteError> {
         let (page, shape) = (self.diff.page_at, self.change.id);
-        let held = self.ed.holds_path(self.shape)?;
+        let held = self.ed.path_held(self.shape)?.is_some();
         self.ed.notes.push(if held { SaveNote::RouteNotWritten { page, shape } } else { SaveNote::RouteNotWrittenNoPath { page, shape } });
         Ok(())
     }
@@ -340,6 +381,11 @@ impl ShapeEdit<'_, '_, '_> {
         }
         Ok(())
     }
+}
+
+/// Whether `section` is one of the shape's outline.
+fn is_outline(section: &Arc<Section>) -> bool {
+    section.name.as_str() == "Geometry"
 }
 
 /// The tier-2 edit in force after the phases that carried one.
@@ -392,7 +438,7 @@ pub(super) fn apply(ed: &mut Editor<'_, '_>, scan: &ScanPage, diff: &PageDiff, c
     edit.auto_grow();
     edit.style_and_data()?;
     edit.segment_style()?;
-    edit.stamps();
+    edit.stamps()?;
     edit.carried_ends();
     edit.style_extras()?;
     edit.text()?;
@@ -419,20 +465,27 @@ fn segment(change: &ShapeDiff, shape: &ScanShape) -> Result<bool, WriteError> {
     Ok(poly1d)
 }
 
-/// Carries the places of a segment's pin and ends as the page has them, in a group too: its element does not move when a group takes it or leaves it, and a read measures them
-/// from the group's corner with what the markup says of the other members. What a read gives is the model's cells, which the check of the file made compares.
-fn on_page(data: &mut Tier2Delta, outer: &Affine) {
-    // (A turned or flipped group has no such measure: the cells stay, and the check of the file made refuses what does not read back.)
-    if *outer == Affine::IDENTITY || [outer.a, outer.b, outer.c, outer.d] != [1.0, 0.0, 0.0, 1.0] {
+/// Whether the flips of a segment changed, which mirror its outline where its ends stay, as those of an arc that is flipped over the line between them do.
+fn mirrored_in_place(change: &ShapeDiff) -> bool {
+    let says = |data: &Tier2Delta, flip: &str| data.cells.contains_key(flip) || data.removed_cells.iter().any(|name| name == flip);
+    change.tier2.as_ref().is_some_and(|edit| ["FlipX", "FlipY"].iter().any(|flip| says(&edit.delta, flip)))
+}
+
+/// Carries the places of a segment's pin and ends, its turn and its flips as the page has them, in a group too ([`segment_on_page`]): its element does not move when a group takes it or leaves it, and a read
+/// measures it from the group's frame once it has held the outline against them. What a read gives is the model's cells, which the check of the file made compares.
+fn on_page(data: &mut Tier2Delta, change: &ShapeDiff) {
+    if change.outer == Affine::IDENTITY {
         return;
     }
-    for (names, by) in [(["PinX", "BeginX", "EndX"], outer.e), (["PinY", "BeginY", "EndY"], outer.f)] {
-        for name in names {
-            let Some(cell) = data.cells.get_mut(name) else { continue };
-            let Some(value) = cell.value.as_ref().and_then(diacraft_doc::Value::number) else { continue };
-            data.read_as.insert(diacraft_doc::CellName::new(name), cell.clone());
-            cell.value = Some(crate::read::values::cells::number(value + by));
-        }
+    let of_the_pose = |name: &str| AXES.contains(&name) || ["Angle", "FlipX", "FlipY"].contains(&name);
+    let model: Cells = data.cells.iter().filter(|(name, _)| of_the_pose(name.as_str())).map(|(name, cell)| (name.clone(), cell.clone())).collect();
+    let mut shown = model.clone();
+    segment_on_page(&mut shown, (&change.outer, change.outer_turn));
+    for (name, cell) in shown {
+        data.removed_cells.retain(|gone| gone != name.as_str());
+        // (A turn that the groups alone give the line reads back as none of its own.)
+        data.read_as.insert(name.clone(), model.get(&name).cloned().unwrap_or_else(|| crate::read::values::cells::plain(0.0)));
+        data.cells.insert(name, cell);
     }
 }
 

@@ -216,10 +216,10 @@ fn an_icon_set_shows_the_icon_its_row_names_and_change_icon_opens_the_row() {
 fn a_measure_tool_shows_the_length_between_its_ends_in_the_pages_unit() {
     let mut s = drawing("metric");
     let id = drop_at(&mut s, "drawing-tools.measure-tool", AT);
-    assert_eq!(shown(&s, id), "30.00mm");
+    assert_eq!(shown(&s, id), "30 mm.");
     let end_x = cell(&s, id, "BeginX") + 60.0 / 25.4;
     run(&mut s, "shape.set_end", json!({"id": id, "end": "end", "x": end_x}));
-    assert_eq!(shown(&s, id), "60.00mm");
+    assert_eq!(shown(&s, id), "60 mm.");
 }
 
 #[test]

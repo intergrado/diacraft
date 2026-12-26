@@ -10,7 +10,7 @@ use std::sync::Arc;
 use craft_snap as cs;
 use kurbo::Rect as KRect;
 
-use super::{Axis, Call, Hit, Opts, OutlineMode, Query, Snapped, Target, Use, rank_of, with_marks_of};
+use super::{Axis, Call, Hit, Opts, Part, Query, Snapped, Target, Use, rank_of, with_marks_of};
 use crate::snap::SnapMark;
 use crate::snap::rooms::Chosen;
 
@@ -59,7 +59,7 @@ impl Call<'_> {
     pub(super) fn with_room(&mut self, query: &Query<'_>, asked: &cs::Query<'_>, opts: Opts, room: &RoomCall, main: Snapped) -> Snapped {
         // A place (a connection point, a vertex, a handle, a crossing, a guide point) pulls both axes and outranks every line, the room's too. The outlines asked apart are no answer
         // for a line. And the room's question is one of the call's [`MAX_LIBRARY_QUERIES`](crate::snap::MAX_LIBRARY_QUERIES): where they are spent the page's answer stands.
-        if main.hits.iter().any(Hit::is_place) || opts.outline == OutlineMode::Alone || !self.queries_left() {
+        if main.hits.iter().any(Hit::is_place) || opts.part == Part::Outlines || !self.queries_left() {
             return main;
         }
         let ask = cs::Query { lattices: &[], view: None, budget: self.spent.budget(), ..asked.clone() };

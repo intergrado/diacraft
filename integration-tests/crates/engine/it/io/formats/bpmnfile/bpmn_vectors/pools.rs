@@ -1,6 +1,7 @@
 //! Pools and lanes: where a diagram puts them, and where a layout does.
 
 use super::*;
+use crate::draw::container::pool_mark::bars;
 
 const DROP: f64 = 7.2677;
 
@@ -57,6 +58,23 @@ fn v15_a_pool_is_where_the_diagram_puts_it_with_its_lanes() {
     o.doc().validate().unwrap();
 }
 
+/// A participant that stands for two or more marks each lane of its pool as multi-instance, and the lanes show the mark; those of another pool do not.
+#[test]
+fn a_participant_with_a_multiplicity_shows_the_mark_on_its_lanes() {
+    let model = r#"<bpmn:collaboration id="col"><bpmn:participant id="P1" name="Shops" processRef="p"><bpmn:participantMultiplicity minimum="2" maximum="5"/></bpmn:participant>
+        <bpmn:participant id="P2" name="Bank" processRef="q"/></bpmn:collaboration><bpmn:process id="p"><bpmn:laneSet><bpmn:lane id="L1" name="Sales"/><bpmn:lane id="L2" name="Stock"/></bpmn:laneSet>
+        <bpmn:task id="a"/></bpmn:process><bpmn:process id="q"><bpmn:task id="b"/></bpmn:process>"#;
+    let mut o = open(&defs(model));
+    let pools = o.pools();
+    let marked = |pool: &Value| {
+        let ids = lanes(pool).into_iter().map(|lane| u32::try_from(lane.0).unwrap());
+        ids.map(|id| (o.data(id, "BpmnMultiInstance"), bars(o.doc(), id).len())).collect::<Vec<_>>()
+    };
+    let told = |row: &str, count: usize| (row.to_owned(), count);
+    assert_eq!((marked(&pools[0]), marked(&pools[1])), (vec![told("1", 3), told("1", 3)], vec![told("0", 0)]));
+    o.doc().validate().unwrap();
+}
+
 #[test]
 fn v16_a_pool_that_is_not_horizontal_has_its_lanes_side_by_side() {
     let mut o = v15(r#"isHorizontal="false""#, "");
@@ -66,10 +84,15 @@ fn v16_a_pool_that_is_not_horizontal_has_its_lanes_side_by_side() {
     assert!(near(boxes[0][2], boxes[1][0]) && near(boxes[0][1], boxes[1][1]) && near(boxes[0][3], boxes[1][3]), "{boxes:?}");
 }
 
+/// The flow names no message, so its envelope has no text and no id.
 #[test]
-fn v37_the_envelope_of_a_message_is_counted() {
+fn v37_the_envelope_of_a_message_flow_stands_on_the_middle_of_it() {
     let o = v15(r#"isHorizontal="true""#, r#"messageVisibleKind="initiating""#);
-    o.assert_noted("bpmn_message_decorator_dropped", 1, &["m"]);
+    let envelope = o.page_shapes(0).last().unwrap().id;
+    assert_eq!((o.master(envelope), o.data(envelope, "BpmnInitiating")), ("Message".to_owned(), "1".to_owned()));
+    assert_eq!((o.data(envelope, "BpmnId"), o.shape(envelope).text.is_none()), (String::new(), true));
+    assert_all_near("the envelope", &[o.num(envelope, "PinX"), o.num(envelope, "PinY")], &[2.0625, 1.505_208_3]);
+    assert_eq!(o.classes(), ["bpmn_units_used"]);
 }
 
 /// One participant `P` of the process `p`, whose body is `body`.
@@ -120,6 +143,10 @@ fn v41_lanes_with_no_participant_get_a_pool() {
     assert_eq!(pools.len(), 1);
     let frame = u32::try_from(pools[0]["frame"].as_u64().unwrap()).unwrap();
     assert_eq!(o.data(frame, "BpmnName"), "Claims");
+    // The id is the process's. The file has no participant, so the frame has none of its own.
+    assert_eq!([o.data(frame, "BpmnId"), o.cell(frame, &user_row("bpmn_process_id"))], ["", "p"]);
+    let first = u32::try_from(lanes(&pools[0])[0].0).unwrap();
+    assert_eq!([o.data(first, "BpmnPoolId"), o.data(first, "BpmnPoolName")], ["", "Claims"]);
     assert_eq!(lanes(&pools[0]).into_iter().map(|lane| lane.1).collect::<Vec<_>>(), ["A", "B"]);
     o.assert_noted("bpmn_pool_added", 1, &["p"]);
 }
@@ -134,7 +161,7 @@ fn v42_a_process_with_a_participant_is_laid_out_in_its_one_lane() {
     assert_eq!(held.iter().map(|lane| lane.1.as_str()).collect::<Vec<_>>(), [""]);
     let mut members = o.members(held[0].0);
     members.sort_unstable();
-    assert_eq!(members, ["s", "t", "e"].map(|of| u64::from(o.of(of))));
+    assert_eq!(members, ["s", "t", "e", "f1", "f2"].map(|of| u64::from(o.of(of))), "the steps, and the flows between two of them");
     let [s, t, e] = ["s", "t", "e"].map(|of| o.nums(of, ["PinX"])[0]);
     assert!(s < t && t < e, "{s} {t} {e}");
     assert_eq!((o.ends("f1"), o.ends("f2")), (o.whole("s", "t"), o.whole("t", "e")));
@@ -211,4 +238,67 @@ fn a_pool_that_holds_nothing_is_as_long_as_the_longest() {
     assert!(found[0] > DROP + 1.0 && near(found[0], found[1]), "{found:?}");
     let path = crate::draw::shapes::edit::route(long.doc(), long.of("m"));
     assert!(path.iter().all(|at| near(at.0, path[0].0)), "the message goes straight down: {path:?}");
+}
+
+/// The strip the shape `id` draws: its heading's text block.
+fn strip_of(o: &Opened, id: u64) -> f64 {
+    o.num(u32::try_from(id).unwrap(), "TxtHeight")
+}
+
+/// A pool of a file with no diagram has strips of half an inch, and its first step stands after the two of them.
+#[test]
+fn a_pool_of_a_file_without_a_diagram_has_strips_of_half_an_inch() {
+    let mut o = open(&shop(
+        r#"<bpmn:laneSet><bpmn:lane id="L1" name="One"><bpmn:flowNodeRef>a</bpmn:flowNodeRef></bpmn:lane><bpmn:lane id="L2" name="Two"/></bpmn:laneSet><bpmn:task id="a"/>"#,
+    ));
+    let pool = o.pools().remove(0);
+    let (frame, rect) = (pool["frame"].as_u64().unwrap(), numbers(&pool["rect"]));
+    assert_near("the pool's strip", strip_of(&o, frame), 0.5);
+    for lane in pool["lanes"].as_array().unwrap() {
+        assert_near("a lane's strip", strip_of(&o, lane["id"].as_u64().unwrap()), 0.5);
+        assert_near("the lane after the pool's strip", numbers(&lane["rect"])[0] - rect[0], 0.5);
+    }
+    let [x, width] = o.nums("a", ["PinX", "Width"]);
+    assert_near("the step after the two strips and the space", x - width / 2.0 - rect[0], 1.25);
+}
+
+/// A pool of a file with a diagram keeps the file's strip through a move and a new layout, its lanes their own, and a saved and reopened drawing keeps the boxes.
+#[test]
+fn a_pool_of_a_file_with_a_diagram_keeps_the_files_strip_and_boxes() {
+    let mut o = v15(r#"isHorizontal="true""#, "");
+    let pool = o.pools().remove(0);
+    let (frame, rect) = (pool["frame"].as_u64().unwrap(), numbers(&pool["rect"]));
+    let held = |o: &mut Opened| {
+        let pool = o.pools().remove(0);
+        let boxes: Vec<Vec<f64>> =
+            pool["lanes"].as_array().unwrap().iter().map(|lane| numbers(&lane["rect"])).chain([numbers(&pool["rect"])]).collect();
+        boxes
+    };
+    run(&mut o.s, "shape.move", json!({"ids": [frame], "dx": 0.25, "dy": 0.0}));
+    assert_near("the file's strip, after a move", strip_of(&o, frame), 0.3125);
+    let moved = held(&mut o);
+    assert_all_near("the pool moved", &moved[2], &[rect[0] + 0.25, rect[1], rect[2] + 0.25, rect[3]]);
+    assert_near("the lanes start one file's strip in", moved[0][0] - moved[2][0], 0.3125);
+    // A lane added lays the pool out again.
+    run(&mut o.s, "swimlane.insert", json!({"lane": pool["lanes"][1]["id"]}));
+    assert_near("the file's strip, laid out again", strip_of(&o, frame), 0.3125);
+    let laid = held(&mut o);
+    assert_near("the pool's left edge stays", laid[3][0], rect[0] + 0.25);
+    for lane in pool["lanes"].as_array().unwrap() {
+        assert_near("a lane's own strip", strip_of(&o, lane["id"].as_u64().unwrap()), 0.5);
+    }
+    for extension in ["vsdx", "diacraft"] {
+        let dir = Dir::new();
+        let path = dir.path(&format!("saved.{extension}"));
+        run(&mut o.s, "file.save_as", json!({"path": path, "force": true}));
+        let mut s = Session::isolated();
+        let result = run(&mut s, "file.open", json!({"path": path}));
+        let mut again = Opened { s, result, _dir: dir };
+        let found = held(&mut again);
+        assert_eq!(found.len(), laid.len(), "{extension}: {found:?}");
+        for (now, was) in found.iter().zip(&laid) {
+            assert_all_near(extension, now, was);
+        }
+        assert_near("the file's strip, reopened", strip_of(&again, frame), 0.3125);
+    }
 }

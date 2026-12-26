@@ -32,7 +32,7 @@ fn a_data_bar_gives_a_sample_and_the_other_types_give_theirs() {
     let bar = Item::new(ItemType::DataBar, "{Progress}");
     assert_eq!(entries_of(&bar), [EntryPlan { mark: Mark::Bar, label: "75".to_owned() }], "a data bar gives a sample that reads 75");
     let text = Item::new(ItemType::Text, "{Status}");
-    assert_eq!(entries_of(&text), [EntryPlan { mark: Mark::Text, label: "Text callout".to_owned() }]);
+    assert!(entries_of(&text).is_empty(), "a Text item gives no entry");
     let mut colours = Item::new(ItemType::ColorByValue, "{Status}");
     colours.assignments = vec![Assignment { matches: Matches::Value("On".to_owned()), fill: "#00aa00".to_owned(), text_color: None }];
     assert_eq!(entries_of(&colours), [EntryPlan { mark: Mark::Swatch("#00aa00".to_owned()), label: "On".to_owned() }]);

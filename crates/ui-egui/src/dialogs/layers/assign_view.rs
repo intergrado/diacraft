@@ -1,6 +1,7 @@
 //! The sections and keys of the Assign to Layer dialog.
 
-use egui::{Context, CornerRadius, Key, Modifiers, RichText, Sense, Ui, vec2};
+use diacraft_i18n::{filled, tc, tl};
+use egui::{Context, CornerRadius, RichText, Sense, Ui, vec2};
 
 use super::{AssignDialog, NewLayer, Tri, layer_box, tri_of};
 use crate::app::DiacraftApp;
@@ -35,7 +36,7 @@ impl DiacraftApp {
 
 /// The list of the page's layers with their boxes. A locked layer's box is greyed: a locked layer takes no new shapes.
 pub(super) fn assign_layers(ui: &mut Ui, t: &Tokens, d: &mut AssignDialog, list_h: f32, seen: &mut Vec<(String, egui::Rect, bool)>) {
-    ui.label(RichText::new("On layer(s):").font(theme::font(size::LABEL)).color(t.text_dim));
+    ui.label(RichText::new(tl!("On layer(s):")).font(theme::font(size::LABEL)).color(t.text_dim));
     let scroll =
         egui::ScrollArea::vertical().id_salt("assign_layer_list").min_scrolled_height(list_h).max_height(list_h).auto_shrink([false, false]).show(
             ui,
@@ -64,7 +65,7 @@ pub(super) fn assign_layers(ui: &mut Ui, t: &Tokens, d: &mut AssignDialog, list_
                         tri_of(row.now),
                         enabled,
                     );
-                    let label = if row.locked { format!("{} (locked)", row.name) } else { row.name.clone() };
+                    let label = if row.locked { filled(tl!("{layer} (locked)"), &[("layer", &row.name)]) } else { row.name.clone() };
                     painter.text(
                         egui::pos2(rect.left() + 26.0, rect.center().y),
                         egui::Align2::LEFT_CENTER,
@@ -88,7 +89,8 @@ pub(super) fn assign_actions(ui: &mut Ui, d: &mut AssignDialog, seen: &mut Vec<(
     ui.add_space(6.0);
     let listed = !d.rows.is_empty();
     ui.horizontal(|ui| {
-        for (label, key) in [("All", "assign.all"), ("None", "assign.none"), ("New...", "assign.new")] {
+        let actions = [(tc!("dialog.layers", "All"), "assign.all"), (tc!("dialog.layers", "None"), "assign.none"), (tl!("New..."), "assign.new")];
+        for (label, key) in actions {
             // All and None have nothing to tick while the list is empty.
             let enabled = listed || key == "assign.new";
             let b = ui.add_enabled(enabled, egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(64.0, 24.0)));
@@ -107,7 +109,7 @@ pub(super) fn assign_actions(ui: &mut Ui, d: &mut AssignDialog, seen: &mut Vec<(
 /// Preserve group member layers, the error and the buttons.
 pub(super) fn assign_footer(ui: &mut Ui, t: &Tokens, d: &mut AssignDialog, press: &mut Pressed, seen: &mut Vec<(String, egui::Rect, bool)>) {
     ui.add_space(4.0);
-    let r = ui.checkbox(&mut d.preserve, RichText::new("Preserve group member layers").font(theme::font(size::LABEL)).color(t.text));
+    let r = ui.checkbox(&mut d.preserve, RichText::new(tl!("Preserve group member layers")).font(theme::font(size::LABEL)).color(t.text));
     seen.push(("assign.preserve".to_owned(), r.rect, true));
     if let Some(error) = &d.error {
         ui.add_space(4.0);
@@ -117,7 +119,7 @@ pub(super) fn assign_footer(ui: &mut Ui, t: &Tokens, d: &mut AssignDialog, press
     ui.add_space(6.0);
     ui.horizontal(|ui| {
         crate::window::widgets::dialog_help(ui, "assign_layer", None);
-        for (label, key) in [("OK", "assign.ok"), ("Cancel", "assign.cancel")] {
+        for (label, key) in [(tl!("OK"), "assign.ok"), (tl!("Cancel"), "assign.cancel")] {
             let b = ui.add(egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
             seen.push((key.to_owned(), b.rect, true));
             if b.clicked() {
@@ -128,13 +130,13 @@ pub(super) fn assign_footer(ui: &mut Ui, t: &Tokens, d: &mut AssignDialog, press
 }
 
 /// Escape and Enter, when New Layer is not over the dialog.
-pub(super) fn assign_keys(ctx: &Context, typing: bool, d: &AssignDialog, press: &mut Pressed) {
+pub(super) fn assign_keys(ctx: &Context, typing: bool, list_was_open: bool, d: &AssignDialog, press: &mut Pressed) {
     // With New Layer over it the keys are New Layer's.
     let own_keys = d.new_layer.is_none() && !egui::Popup::is_any_open(ctx);
-    if own_keys && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+    if own_keys && crate::window::widgets::take_escape(ctx, list_was_open) {
         press.cancel = true;
     }
-    if own_keys && !typing && crate::window::widgets::take_default_enter(ctx) {
+    if own_keys && !typing && crate::window::widgets::take_default_enter(ctx, list_was_open) {
         press.ok = true;
     }
 }

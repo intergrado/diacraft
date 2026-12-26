@@ -13,11 +13,11 @@ The Design tab works on the page you are looking at. It sets how big the page is
 
 ## Themes and Variants {#themes}
 
-[Themes](ctl:ThemesGallery) gives the page one of DiaCraft's five themes, or none. [Variants](ctl:ThemeVariantsGallery) picks one of the theme's four variants, and its menu changes the colours, the effects, the connectors or the embellishment alone. See [Apply a theme and its variants](topic:themes). To take the theme off chosen shapes only, use [Remove Theme](topic:quick-styles#remove-theme) on the Home tab.
+[Themes](ctl:ThemesGallery) gives the page one of DiaCraft's five themes, or none. [Variants](ctl:ThemeVariantsGallery) picks one of the theme's four variants, and its menu changes the colors, the effects, the connectors or the embellishment alone. See [Apply a theme and its variants](topic:themes). To take the theme off chosen shapes only, use [Remove Theme](topic:quick-styles#remove-theme) on the Home tab.
 
 ## Backgrounds {#backgrounds}
 
-[Backgrounds](ctl:BackgroundsGallery) puts a background design behind the page and colours it, and [Borders & Titles](ctl:BordersAndTitlesGallery) frames the page with a border that holds a title. See [Page backgrounds, borders and titles](topic:page-backgrounds-and-borders).
+[Backgrounds](ctl:BackgroundsGallery) puts a background design behind the page and colors it, and [Borders & Titles](ctl:BordersAndTitlesGallery) frames the page with a border that holds a title. See [Page backgrounds, borders and titles](topic:page-backgrounds-and-borders).
 
 ## Layout {#layout}
 
@@ -25,6 +25,6 @@ The Design tab works on the page you are looking at. It sets how big the page is
 
 [Connectors](ctl:ConnectorsGallery) chooses right-angle, straight or curved connectors and turns line jumps on and off. See [Connector styles and line jumps](topic:connectors-and-line-jumps).
 
-## When a control is greyed {#greyed}
+## When a control is grayed {#greyed}
 
-Most of the tab needs a drawing to be open. Variants also needs a theme on the page: apply a theme first. Re-Layout Page needs shapes to lay out. Rest the pointer on a greyed control to read why it cannot be used now.
+Most of the tab needs a drawing to be open. Variants also needs a theme on the page: apply a theme first. Re-Layout Page needs shapes to lay out. Rest the pointer on a grayed control to read why it cannot be used now.

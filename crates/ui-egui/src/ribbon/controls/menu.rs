@@ -9,7 +9,8 @@ use crate::features::format::Pressed;
 use crate::ribbon::pickers;
 use crate::ribbon::spec::{Body, Ctl, Kind, Press, Sample};
 use crate::window::icons;
-use crate::window::widgets::{self, label_colour, menu_scroll, paint_button_bg};
+use crate::window::widgets::menu_scroll::{self, Keys};
+use crate::window::widgets::{self, label_colour, paint_button_bg};
 use crate::window::widgets::{BoxMark, paint_check_box};
 
 /// A row after its frame and leading mark are drawn.
@@ -20,6 +21,14 @@ pub(super) struct Row {
     enabled: bool,
     words: &'static str,
     key: Option<String>,
+}
+
+/// The rows under a menu's gallery: the pages of Link to Existing, then the control's own items.
+pub(super) fn item_rows(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, control: &Ctl) {
+    crate::features::subprocess::rows::body(app, ui, cx, control.body);
+    for item in control.items {
+        super::menu_row(app, ui, cx, item);
+    }
 }
 
 /// Draws the line between two groups of rows, recorded under the row's name.
@@ -78,7 +87,13 @@ pub(super) fn row_opens_menu(item: &Ctl) -> bool {
     !item.items.is_empty()
         || matches!(
             item.body,
-            Body::VariantColours | Body::ThemeEffects | Body::ThemeConnectors | Body::RuleSets | Body::RuleSources | Body::LinkedRows
+            Body::VariantColours
+                | Body::ThemeEffects
+                | Body::ThemeConnectors
+                | Body::RuleSets
+                | Body::RuleSources
+                | Body::LinkedRows
+                | Body::SubprocessPages
         )
         || item.palette.is_some()
 }
@@ -138,6 +153,7 @@ pub(super) fn finish(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, item: &Ctl, row
                 (Body::VariantColours, _) => crate::ribbon::color_sets::WIDTH,
                 (Body::ThemeEffects | Body::ThemeConnectors, _) => crate::ribbon::scheme_tiles::WIDTH,
                 (Body::RuleSets | Body::RuleSources, _) => crate::ribbon::rule_rows::WIDTH,
+                (Body::SubprocessPages, _) => crate::features::subprocess::rows::WIDTH,
                 (Body::LinkedRows, _) => crate::ribbon::linked_rows::width(ui, &crate::ribbon::linked_rows::read(app)),
                 (_, Some(_)) => crate::ribbon::palette::WIDTH,
                 _ => 0.0,
@@ -157,7 +173,7 @@ pub(super) fn finish(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, item: &Ctl, row
                 // As tall as its rows, up to `height`. Not cut to the room under the row the menu opened from (what the popup's last size leaves it): a
                 // list taller than that is moved up to fit the window, as any menu is.
                 let height = submenu_height(ui.ctx().content_rect().height());
-                egui::ScrollArea::vertical().max_height(height).min_scrolled_height(height).auto_shrink([true, true]).show(ui, |ui| {
+                menu_scroll::bounded(ui, "submenu", Keys::Own, height, |ui| {
                     if item.body == Body::VariantColours {
                         crate::ribbon::design::colour_rows(app, ui, cx);
                         ui.separator();
@@ -171,6 +187,7 @@ pub(super) fn finish(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, item: &Ctl, row
                         Body::RuleSets => crate::ribbon::rule_rows::sets(app, ui, cx),
                         Body::RuleSources => crate::ribbon::rule_rows::sources(app, ui, cx),
                         Body::LinkedRows => crate::ribbon::linked_rows::rows(app, ui, cx),
+                        Body::SubprocessPages => crate::features::subprocess::rows::body(app, ui, cx, item.body),
                         _ => {}
                     }
                     if let Some(palette) = item.palette {
@@ -179,8 +196,6 @@ pub(super) fn finish(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, item: &Ctl, row
                     for sub in item.items {
                         super::menu_row(app, ui, cx, sub);
                     }
-                    // The arrow keys bring the row the focus comes to into view.
-                    menu_scroll::follow_focus(ui);
                 });
             });
             ui.style_mut().right_to_left = native;
@@ -188,6 +203,8 @@ pub(super) fn finish(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, item: &Ctl, row
     } else if row.resp.clicked() && row.enabled {
         app.keep_split_choice(item);
         app.run_ribbon_command(ui.ctx(), item);
-        chosen(app, ui);
+        if !DiacraftApp::quick_access_keeps_menu(item) {
+            chosen(app, ui);
+        }
     }
 }

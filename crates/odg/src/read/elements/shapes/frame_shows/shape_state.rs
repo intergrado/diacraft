@@ -4,13 +4,15 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use diacraft_container::xml::El;
-use diacraft_doc::{Kept, Row, Shape, Sheet};
+use diacraft_doc::{Kept, RawElement, Row, Shape, Sheet};
 
 use super::super::super::alt;
 use super::super::super::connectors;
+use super::super::super::custom;
 use super::super::super::extrude;
 use super::super::super::text;
 use super::super::{Bounds, Built, Cx, Kindof, MemberPositions, PageCx, Scope, ShapeStyle, Transform, turned};
+use super::master_outline::OfMaster;
 use super::{FaceWords, FrameShows, Units};
 use crate::ext::docfile::Binding;
 use crate::read::values::names::{Attrs, Names};
@@ -59,22 +61,32 @@ pub(super) struct Work<'t> {
     pub(super) extra_glue: Vec<Arc<Row>>,
     pub(super) standard_glue: bool,
     pub(super) has_connector_path: bool,
+    /// The route that the file's path draws beside the rows of DiaCraft's data ([`Built::file_route`]).
+    pub(super) file_route: Option<Box<crate::index::FileRoute>>,
     pub(super) boxed: connectors::Boxed,
     pub(super) text_turn: Option<f64>,
+    /// The first rectangle of a custom shape's `draw:text-areas`.
+    pub(super) text_area: Option<custom::TextArea>,
     pub(super) place: connectors::Place,
     pub(super) shown_image: Option<&'t El>,
     pub(super) text_paragraphs: Vec<text::ParaOdf>,
     pub(super) bare_text: bool,
     /// The shape's text has no characters: the model holds none.
     pub(super) empty_text: bool,
+    /// The rows of the shape's text are those its empty paragraph gave.
+    pub(super) empty_rows: bool,
     /// What stands in the element of the text beside its paragraphs, for the text's own data.
     pub(super) beside_text: Kept,
+    /// The box of what DiaCraft's data carries of that, for a custom shape, which has no place for it.
+    pub(super) carried_box: Option<RawElement>,
     /// The children of the shape's own element among them.
     pub(super) among_text: Vec<&'t El>,
     pub(super) alt: alt::Alt<'t>,
     pub(super) carries_tier2: bool,
     /// The shape's link to a master and the rows its carried `User` section was given for the title and the description of its element, when it has both.
     pub(super) given_alt: Option<(crate::index::MasterLink, Vec<&'static str>)>,
+    /// DiaCraft's data says that the words are those of the shape's master ([`Built::master_words`]).
+    pub(super) master_words: bool,
     pub(super) positions: Option<Box<MemberPositions>>,
     pub(super) frame_formulas: Vec<(diacraft_doc::CellName, diacraft_doc::Cell)>,
     pub(super) group_ends: Option<Box<super::EndCells>>,
@@ -86,7 +98,11 @@ pub(super) struct Work<'t> {
     pub(super) carried: turned::Carried,
     pub(super) line_place: Option<crate::ext::line_place::LinePlace>,
     pub(super) own_turn: Option<f64>,
+    /// Nothing in the markup says where the group is ([`Built::nowhere`]).
+    pub(super) nowhere: bool,
     pub(super) geometry_carried: bool,
+    /// What came of the item that says the shape's geometry is its master's; none for a shape with no such item.
+    pub(super) of_master: Option<OfMaster>,
     pub(super) apart: crate::read::kept::apart::Apart,
     pub(super) extruded: Option<extrude::Judged>,
 }
@@ -109,18 +125,23 @@ pub(super) fn new_work<'t>() -> Box<Work<'t>> {
         extra_glue: Vec::new(),
         standard_glue: true,
         has_connector_path: false,
+        file_route: None,
         boxed: connectors::Boxed::Frame,
         text_turn: None,
+        text_area: None,
         place: connectors::Place { angle: 0.0, flip: (false, false), boxed: connectors::Boxed::Frame },
         shown_image: None,
         text_paragraphs: Vec::new(),
         bare_text: false,
         empty_text: false,
+        empty_rows: false,
         beside_text: Kept::default(),
+        carried_box: None,
         among_text: Vec::new(),
         alt: alt::Alt::default(),
         carries_tier2: false,
         given_alt: None,
+        master_words: false,
         positions: None,
         frame_formulas: Vec::new(),
         group_ends: None,
@@ -132,7 +153,9 @@ pub(super) fn new_work<'t>() -> Box<Work<'t>> {
         carried: turned::Carried::default(),
         line_place: None,
         own_turn: None,
+        nowhere: false,
         geometry_carried: false,
+        of_master: None,
         apart: Default::default(),
         extruded: None,
     })

@@ -1,11 +1,13 @@
-//! What a click meets (the pointer's `Scene`): the text of a shape and the label of a group are there to be clicked, whatever the shape paints.
+//! What a click meets (the pointer's `Scene`): the fill, the outline, the text of a shape and the label of a group.
 //!
-//! A shape's geometry that is hidden (`NoShow`) is absent to a hit test (`Shape.HitTest`), so the markers a BPMN gateway hides are passed over. **Geometry that is shown and
-//! paints nothing is still the shape's** (a path with neither fill nor line is neither hidden nor absent): the text box of the Text tool, a shape with no line and no fill and
-//! the box a group's name is typed in are met inside their outlines, and a paint that is clear still finds the click. **A shape that shows text and has no geometry
-//! shown is met in its text block.** These tests hold that for the Text tool's box, for shapes of every no-paint kind, for the label of every group the engine has and for a connector's text.
+//! A shape's geometry that is hidden (`NoShow`) is absent to a hit test (`Shape.HitTest`), so the markers a BPMN gateway hides are passed over. **A path the page does not fill is met
+//! by its line alone**, and a fill of any transparency is a fill. **Geometry that is shown and paints nothing is still the shape's** (a path with
+//! neither fill nor line is neither hidden nor absent): the text box of the Text tool, a shape with no line and no fill and the box a group's name is typed in are met on their outlines and in
+//! their text blocks. **A shape that shows text and has no geometry shown is met in its text block.** These tests hold that for the Text tool's box, for shapes of every no-paint kind, for the
+//! label of every group the engine has and for a connector's text.
 
 use diacraft_engine::Session;
+use diacraft_testkit_base::parts::Part;
 use serde_json::json;
 
 use super::*;
@@ -89,7 +91,7 @@ fn a_shape_that_holds_text_and_paints_nothing_is_met_anywhere_in_its_text_block(
 }
 
 /// The same shapes with no text are another thing: a shape whose geometry is all hidden and that shows nothing is passed over, and one with shown geometry that paints nothing is met
-/// in its outline.
+/// on its outline and not inside it, where it is not filled.
 #[test]
 fn a_shape_with_no_text_is_passed_over_when_its_geometry_is_hidden_and_met_when_it_is_shown_and_paints_nothing() {
     let (mut s, page) = drawing();
@@ -100,7 +102,9 @@ fn a_shape_with_no_text_is_passed_over_when_its_geometry_is_hidden_and_met_when_
     }
     set_cell(&mut s, page, hidden, "Geometry1.NoShow", "1");
     let scene = scene_of(&s, page);
-    assert_eq!(scene.hit((2.0, 2.0), 0.02).map(|i| i.id), Some(clear));
+    let on_the_outline = scene.get(clear).unwrap().outline[0][0];
+    assert_eq!(scene.hit(on_the_outline, 0.02).map(|i| i.id), Some(clear));
+    assert!(scene.hit((2.0, 2.0), 0.02).is_none(), "its empty inside");
     assert!(scene.hit((5.0, 2.0), 0.02).is_none());
     // Text typed into the hidden one makes it met again, in its text block.
     s.execute("shape.set_text", &json!({"id": hidden, "page": page, "text": "Now it says something"})).unwrap();
@@ -191,10 +195,12 @@ fn label_problem(master: &crate::stencils::MasterInfo) -> Result<usize, String> 
     let (mut s, page) = drawing();
     let id = dropped(&mut s, page, &master.id, 5.0, 4.0);
     let first = scene_of(&s, page);
-    let labelled: Vec<u32> = first.items.iter().chain(&first.members).filter(|m| !m.hidden && m.kind == Kind::Shape).map(|m| m.id).collect();
+    let labelled: Vec<u32> = first.items.iter().chain(first.members.iter()).filter(|m| !m.hidden && m.kind == Kind::Shape).map(|m| m.id).collect();
     for member in labelled {
         if plain_text(s.document().unwrap(), page, member).is_empty() {
-            s.execute("shape.set_text", &json!({"id": member, "page": page, "text": "Label"})).unwrap();
+            // As the engine writes its own words: a program may not type on a member whose text is locked.
+            s.edit("test: a label", |d| diacraft_engine::draw::set_text(d, page, member, "Label").map_err(|problem| problem.into_engine("test")))
+                .unwrap();
         }
     }
     let holders = text_holders(s.document().unwrap(), page, id);
@@ -202,6 +208,10 @@ fn label_problem(master: &crate::stencils::MasterInfo) -> Result<usize, String> 
     let top = scene.get(id).ok_or("the dropped shape is not in the scene")?;
     let mut clicks = 0;
     for holder in &holders {
+        // A label inside a path the page does not fill is not met: the click passes by it to what lies behind.
+        if scene.get(*holder).is_some_and(|shape| shape.text_blocks.is_empty()) {
+            continue;
+        }
         let corners = block(&mut s, page, *holder);
         let entered = *holder != id && top.select_mode != 0 && top.kind == Kind::Group;
         let mut ended_at_text = !entered;
@@ -279,27 +289,29 @@ fn drawn_group_in_front(scene: &Scene, top: u32, at: u32, holder: u32, p: P) -> 
 
 /// Every master the engine has, dropped: a click on its label, wherever the label lies, selects the shape, and for a group the clicks after it reach the member that holds the text, one
 /// level for each click (a band that holds the name of an org chart position takes one more click). The BPMN, UML and
-/// C4 groups put their names in a member with no line and no fill, which is what a click must find; a label that sits outside its shape's frame is found by its text block.
-#[test]
-fn every_label_of_every_master_is_met_in_its_text_block_and_the_clicks_after_it_reach_the_member_that_holds_it_level_by_level() {
+/// C4 groups put their names in a member with no line and no fill, which is what a click must find; a label that sits outside its shape's frame is found by its text block. The masters are
+/// shared among parts that run beside each other, and each part holds its share of the clicks that the whole must reach.
+fn every_label_of_every_master_is_met_in_its_text_block_and_the_clicks_after_it_reach_the_member_that_holds_it_level_by_level(share: Part) {
     let masters = crate::stencils::render_agreement::every_builtin_master();
     let (mut failed, mut looked) = (Vec::new(), 0);
     // A Separator on a bare page is refused: it has no drop to click on.
     // A report master places no shape of its own but a report's table.
-    for master in masters.iter().filter(|m| {
+    let droppable = masters.iter().filter(|m| {
         !m.id.starts_with("xfunc.separator")
             && !crate::stencils::runs_report(m)
             && !diacraft_engine::schedule::seams::follows_another(&m.id)
             && !diacraft_engine::test_support::builds_on_drop(&m.id)
-    }) {
+    });
+    for master in share.of(droppable) {
         match label_problem(master) {
             Ok(n) => looked += n,
             Err(why) => failed.push(format!("{}: {why}", master.id)),
         }
     }
-    assert!(looked > 100, "{looked} clicks on labels in {} masters", masters.len());
+    assert!(looked > 25, "{looked} clicks on labels in this part of {} masters", masters.len());
     assert!(failed.is_empty(), "{} of {} masters:\n{}", failed.len(), masters.len(), failed.join("\n"));
 }
+diacraft_testkit_base::in_parts!(every_label_of_every_master_is_met_in_its_text_block_and_the_clicks_after_it_reach_the_member_that_holds_it_level_by_level: part_1, part_2, part_3, part_4);
 
 /// A connector's text is clicked where it is: the middle of its text block, which is the middle of the line for a connector that is made with its text.
 #[test]
@@ -445,4 +457,59 @@ fn a_themed_shape_paints_its_paths_as_the_picture_does() {
         assert!(!item.painted.is_empty() && item.painted.iter().all(|painted| *painted), "{master}: {:?}", item.painted);
         assert_eq!(item.painted_paths().count(), item.outline.len(), "{master}: a preview draws its outline");
     }
+}
+
+/// Glue and a drop on a shape take it inside its outline, filled or not, where the pointer does not.
+#[test]
+fn the_box_a_drop_and_a_glued_end_go_by_is_the_outline_whatever_the_fill() {
+    let (mut s, page) = drawing();
+    let id = dropped(&mut s, page, "rectangle", 4.0, 3.0);
+    set_cell(&mut s, page, id, "FillPattern", "0");
+    let scene = scene_of(&s, page);
+    assert!(scene.hit((4.0, 3.0), 0.02).is_none(), "the pointer passes by the empty inside");
+    assert_eq!(scene.covering_where((4.0, 3.0), 0.02, |_| true).map(|i| i.id), Some(id), "a drop and a glued end do not");
+    assert!(scene.covering_where((4.0, 3.0), 0.02, |_| false).is_none(), "but a shape that is not taken");
+}
+
+/// A section the page fills, whose runs stop short of one another and close only all together (a side left out of the line), is met inside.
+#[test]
+fn a_filled_section_drawn_in_open_runs_that_close_as_one_is_met_inside() {
+    let mut shape = diacraft_testkit::build::ShapeBuilder::new(1)
+        .cell("PinX", "1")
+        .cell("PinY", "1")
+        .cell("Width", "2")
+        .cell("Height", "2")
+        .cell("LocPinX", "1")
+        .cell("LocPinY", "1")
+        .cell("FillPattern", "1")
+        .cell("LinePattern", "1");
+    let rows = [("MoveTo", 0.0, 0.0), ("LineTo", 2.0, 0.0), ("LineTo", 2.0, 2.0), ("MoveTo", 0.0, 2.0), ("LineTo", 0.0, 0.0)];
+    for (at, (kind, x, y)) in rows.into_iter().enumerate() {
+        let key = diacraft_doc::RowKey::Ix(u32::try_from(at + 1).unwrap());
+        shape = shape.row_type("Geometry", Some(0), key.clone(), kind).row_cell("Geometry", Some(0), key.clone(), "X", &x.to_string()).row_cell(
+            "Geometry",
+            Some(0),
+            key,
+            "Y",
+            &y.to_string(),
+        );
+    }
+    let doc = diacraft_testkit::build::DocBuilder::new().page(1, diacraft_testkit::build::PageBuilder::new().shape(shape)).build();
+    let scene = Scene::build(&doc, 1, 0).unwrap();
+    assert_eq!(scene.get(1).unwrap().filled, [Fill::Joined(2), Fill::Open]);
+    assert_eq!(scene.hit((1.5, 1.0), 0.02).map(|i| i.id), Some(1), "inside the fill");
+    assert!(scene.hit((2.5, 1.0), 0.02).is_none());
+}
+
+/// A click asks each top-level shape once at the most: the members of a group are not asked, the group holds what it is met by.
+#[test]
+fn a_click_on_nothing_asks_each_top_level_shape_once_whatever_it_holds() {
+    let (mut s, page) = drawing();
+    let ids: Vec<u32> = (0..4).map(|k| dropped(&mut s, page, "rectangle", 2.0 + 2.0 * f64::from(k), 4.0)).collect();
+    s.execute("shape.group", &json!({"ids": &ids[..3], "page": page})).unwrap();
+    let scene = scene_of(&s, page);
+    crate::test_support::edit::reset_hit_asks();
+    assert!(scene.hit((9.5, 7.5), 0.02).is_none());
+    assert_eq!(crate::test_support::edit::hit_asks(), scene.items.len());
+    assert!(!scene.members.is_empty(), "there are members that are not asked");
 }

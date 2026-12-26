@@ -26,6 +26,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use diacraft_container::xml::{El, Node};
+use diacraft_doc::standin::StandIns;
 use diacraft_doc::{Document, MAX_MASTERS, MAX_PAGES, Master, Page, Section, Shape, Sheet, Style};
 use diacraft_sort::SharedSort as _;
 
@@ -72,7 +73,7 @@ fragment!(
 );
 
 /// The children of which an element holds at most one, by local name: a second is not read (see [`Dec::children`]).
-const ONCE: [&str; 19] = [
+const ONCE: [&str; 21] = [
     el::PROPS,
     el::SHEET,
     el::SOLUTION,
@@ -82,6 +83,7 @@ const ONCE: [&str; 19] = [
     el::FOREIGN,
     el::TEXT,
     el::PICTURE,
+    el::STAND_IN,
     el::MANIFEST,
     el::PROPS_REST,
     el::EXTRA,
@@ -92,6 +94,7 @@ const ONCE: [&str; 19] = [
     el::LAYOUT_PROPS,
     el::UNITS,
     el::UNMAPPED,
+    el::TEXT_LINKS,
 ];
 
 /// A unit of a sheet that the decoder can read: a sheet or a section.
@@ -284,7 +287,7 @@ pub fn decode_document_part(
 }
 
 /// One master part of a package from its bytes, read as [`decode_from`] reads it (a stream of the children of its root), with nothing shared with any
-/// other part: the master whose `ID` the list gives as `id`.
+/// other part: the master whose `ID` the list gives as `id`, and the PNGs the file holds beside its pictures.
 pub fn decode_master_part(
     bytes: &[u8],
     id: u32,
@@ -292,12 +295,13 @@ pub fn decode_master_part(
     blobs: &dyn BlobSource,
     budget: &mut Budget,
     notes: &mut Vec<DecodeNote>,
-) -> Result<Master, CodecError> {
+) -> Result<(Master, StandIns), CodecError> {
     let mut dec = Dec::new(budget, notes, blobs);
     dec.records = Some(Arc::clone(&context.records));
     let master = dec.read_master_bytes(bytes, id)?;
+    let stand_ins = std::mem::take(&mut dec.stand_ins);
     finish(dec)?;
-    Ok(master)
+    Ok((master, stand_ins))
 }
 
 /// [`decode_master_part`], for a page part.
@@ -400,8 +404,10 @@ fn decode_parts<S: PartSource>(
     dec.budget.release_tree(held_back);
     let have: HashSet<u32> = doc.parts.iter().filter_map(|p| p.kept_blob()).collect();
     let held = dec.kept_blob_parts(|number| have.contains(&number));
+    let stand_ins = std::mem::take(&mut dec.stand_ins);
     finish(dec)?;
     if keep {
+        doc.stand_ins = stand_ins;
         doc.pages = page_list.into_iter().collect();
         doc.masters = master_list.into_iter().collect();
         for part in held {

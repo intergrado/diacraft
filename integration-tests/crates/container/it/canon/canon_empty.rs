@@ -13,7 +13,7 @@ const KEY: &[Name] = &[Name { ns: "", local: "n" }];
 
 /// `e` of `urn:e` and `f` in no namespace are listed; `k` is listed and keyed; `text:p` is a paragraph.
 const RULES: Rules = Rules {
-    keyed: &[Keyed { child: K, key: KEY, fold: KeyFold::Exact }],
+    keyed: &[Keyed { child: K, key: KEY, fold: KeyFold::Exact, ordered: false }],
     paragraphs: &[Name { ns: ODF_TEXT_NAMESPACE, local: "p" }],
     absent_when_empty: &[E, F, K],
     ..Rules::NONE

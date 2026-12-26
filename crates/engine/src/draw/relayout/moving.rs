@@ -10,6 +10,7 @@ use crate::draw::move_lock::MoveLock;
 use crate::draw::route::P;
 use crate::draw::settle::settle_forced;
 use crate::draw::{MAX_COORD, Problem, callouts, container, shapes};
+use crate::snap::DEFAULT_ZOOM;
 
 /// The shapes to move, each with where it is and how far it goes: only those that go. A place past `MAX_COORD` is refused in words.
 pub(super) fn moves_of(scope: &Scope, places: &[(f64, f64)]) -> Result<Vec<(u32, ShapeRef, P)>, Problem> {
@@ -40,7 +41,7 @@ pub(super) fn carry_out(
     force_settle: bool,
 ) -> Result<Vec<u32>, Problem> {
     let touched = move_all(doc, page, paths, true)?;
-    let passed = arrive(doc, page, paths)?;
+    let passed = arrive(doc, before, page, paths)?;
     if !touched.is_empty() || !forced.is_empty() || force_settle {
         settle_forced(doc, before, page, &touched, &[], forced)?;
     }
@@ -48,10 +49,10 @@ pub(super) fn carry_out(
 }
 
 /// The shapes moved by name (not those that went along) join or leave containers, which are fitted, before the routes are settled. A member a
-/// locked container holds cannot leave it, in the words of `shape.move`. → the containers on a locked layer passed over.
-pub(super) fn arrive(doc: &mut Document, page: u32, paths: &[(u32, ShapeRef, P)]) -> Result<Vec<u32>, Problem> {
+/// locked container holds cannot leave it, in the words of `shape.move`. `before` is the drawing before the moves. → the containers on a locked layer passed over.
+pub(super) fn arrive(doc: &mut Document, before: &Document, page: u32, paths: &[(u32, ShapeRef, P)]) -> Result<Vec<u32>, Problem> {
     let named: Vec<u32> = paths.iter().map(|(id, _, _)| *id).collect();
-    Ok(container::arrive(doc, page, &named)?.locked)
+    Ok(container::arrive_moved(doc, before, page, &named, &HashSet::new(), DEFAULT_ZOOM)?.locked)
 }
 
 /// Moves the shapes with what follows them (callouts, a container's members), writing the cells and nothing else. A layout carries a member of a container whole; with `held`, for a command of the

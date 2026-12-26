@@ -1,6 +1,7 @@
-use diacraft_engine::Session;
+use diacraft_engine::{EngineError, Session};
 
 use super::*;
+use crate::commands::refusal::refusal_reason;
 
 #[test]
 fn a_fault_is_marked_from_its_byte_to_the_end_of_its_token_and_the_last_character_when_the_text_ended_early() {
@@ -54,15 +55,15 @@ fn the_footers_words_say_what_a_commit_did() {
 #[test]
 fn a_refusal_is_said_without_the_commands_name() {
     let bad = EngineError::BadParams { cmd: "sheet.set_cell".to_owned(), msg: "the cell Width is guarded".to_owned() };
-    assert_eq!(refusal_words(&bad), "the cell Width is guarded");
+    assert_eq!(refusal_reason(&bad), "the cell Width is guarded");
     let failed = EngineError::Failed { cmd: "x".to_owned(), msg: "no document open".to_owned() };
-    assert_eq!(refusal_words(&failed), "no document open");
+    assert_eq!(refusal_reason(&failed), "no document open");
 }
 
 #[test]
 fn a_refusal_past_the_steps_is_said_as_any_other_refusal_is() {
     let past = EngineError::PastSteps { cmd: "sheet.set_cell".to_owned(), msg: "the page is too large to recalculate".to_owned() };
-    assert_eq!(refusal_words(&past), "the page is too large to recalculate");
+    assert_eq!(refusal_reason(&past), "the page is too large to recalculate");
 }
 
 #[test]

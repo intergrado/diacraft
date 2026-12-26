@@ -6,11 +6,12 @@
 
 use diacraft_engine::draw::data_graphic::definition;
 use diacraft_engine::{EngineError, Result, shown};
+use diacraft_i18n::tl;
 use egui::{Context, Id, Key, Modifiers, RichText, TextEdit, vec2};
 use serde_json::json;
 
 use crate::app::DiacraftApp;
-use crate::dialogs::shape_data::words;
+use crate::commands::refusal::refusal_words;
 use crate::insert::links::heading;
 use crate::window::theme::{self, Tokens, size};
 
@@ -61,7 +62,7 @@ impl DiacraftApp {
             Ok(_) => self.close_rename_data_graphic(),
             Err(e) => {
                 if let Some(d) = self.ui.data_graphics.renaming.as_mut() {
-                    d.error = Some(words(&e));
+                    d.error = Some(refusal_words(&e));
                     d.focus_frames = FOCUS_FRAMES;
                 }
             }
@@ -83,14 +84,14 @@ impl DiacraftApp {
             d.focus_frames -= 1;
             ctx.request_repaint();
         }
-        let width = (ctx.content_rect().width() - 60.0).clamp(280.0, 380.0);
+        let width = (crate::dialog_room(ctx).width() - 60.0).clamp(280.0, 380.0);
         let (mut ok, mut cancel) = (false, false);
         let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("rename_data_graphic_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("rename_data_graphic_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
-            ui.label(RichText::new("Rename Data Graphic").font(theme::font(size::TAB + 1.0)).color(t.text));
+            ui.label(RichText::new(tl!("Rename Data Graphic")).font(theme::font(size::TAB + 1.0)).color(t.text));
             ui.add_space(8.0);
-            heading(ui, &t, "Name");
+            heading(ui, &t, tl!("Name"));
             let name = ui.add(
                 TextEdit::singleline(&mut d.name)
                     .id(name_id())
@@ -99,7 +100,7 @@ impl DiacraftApp {
                     .desired_width(ui.available_width())
                     .char_limit(definition::MAX_DETAIL_NAME_CHARS),
             );
-            name.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Name"));
+            name.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, tl!("Name")));
             seen.push(("dgrename.name".to_owned(), name.rect, true));
             if name.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                 ok = true;
@@ -112,7 +113,7 @@ impl DiacraftApp {
             ui.add_space(10.0);
             ui.horizontal(|ui| {
                 crate::window::widgets::dialog_help(ui, "rename_data_graphic", None);
-                for (label, key, is_ok) in [("OK", "dgrename.ok", true), ("Cancel", "dgrename.cancel", false)] {
+                for (label, key, is_ok) in [(tl!("OK"), "dgrename.ok", true), (tl!("Cancel"), "dgrename.cancel", false)] {
                     let button = ui.add(egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
                     seen.push((key.to_owned(), button.rect, true));
                     if button.clicked() {

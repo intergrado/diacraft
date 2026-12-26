@@ -5,8 +5,8 @@ use std::path::Path;
 use diacraft_native::Kind as NativeKind;
 use diacraft_vsdx::Variant;
 
-use crate::file::{DrawioImage, EXCALIDRAW_SAVE_TYPE, drawio_extension};
-use crate::nativefile;
+use crate::file::{BPMN_SAVE_TYPE, DrawioImage, EXCALIDRAW_SAVE_TYPE, drawio_extension};
+use crate::{mermaidfile, nativefile};
 
 use super::odg_variant_of_extension;
 
@@ -25,6 +25,10 @@ pub(crate) enum Target {
     DrawioImage(DrawioImage),
     /// An Excalidraw scene, `.excalidraw`. (A scene inside a picture is an export only.)
     Excalidraw,
+    /// A BPMN 2.0 process model, `.bpmn`.
+    Bpmn,
+    /// A Mermaid flowchart, `.mmd` or `.mermaid`: an export only.
+    Mermaid,
     /// A name that is no type of any of them.
     Other,
 }
@@ -52,6 +56,10 @@ impl Target {
             Target::Drawio
         } else if extension.eq_ignore_ascii_case(EXCALIDRAW_SAVE_TYPE) {
             Target::Excalidraw
+        } else if extension.eq_ignore_ascii_case(BPMN_SAVE_TYPE) {
+            Target::Bpmn
+        } else if mermaidfile::is_extension(extension) {
+            Target::Mermaid
         } else {
             Variant::from_extension(extension).map_or(Target::Other, Target::Vsdx)
         }

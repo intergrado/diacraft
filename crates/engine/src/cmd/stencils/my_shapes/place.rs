@@ -1,16 +1,16 @@
 //! The place a file of My Shapes has among the files a session reads: no path of the disk, but a name the session's store answers for.
 //!
 //! The file commands (`stencil.open`, `stencil.edit`, `stencil.save`, `stencil.save_as`) name a file by its path, so a stencil that came from My Shapes stands on `my-shapes:/<name>`. The one read of a
-//! file (`load_for_read`) and the one write of a save (`Made::commit`) ask the session's store whenever a path is such a place, so that the folder, the browser's storage and the memory store serve
+//! file (`load_for_read`) and the one write of a save (`cmd/file/made.rs`) ask the session's store whenever a path is such a place, so that the folder, the browser's storage and the memory store serve
 //! the same commands and no other code knows the difference.
 
 use std::path::{Path, PathBuf};
 
-use diacraft_prefs::MyShapesName;
+use diacraft_prefs::{MyShapesError, MyShapesName};
 
 use crate::Session;
 use crate::error::{Result, bad};
-use crate::file::FileStamp;
+use crate::file::{FileStamp, OpenFile};
 use crate::file_access::{self, Access, Refusal};
 
 /// What the place of a file of My Shapes begins with.
@@ -39,6 +39,21 @@ pub(crate) fn stamp_now(s: &Session, name: &MyShapesName) -> Option<FileStamp> {
         return FileStamp::of_path(&dir.join(name.as_str()));
     }
     store.list().ok()?.iter().find(|file| file.name == *name).map(|file| FileStamp::sized(file.bytes))
+}
+
+/// Whether the file `name` holds other bytes than `read` was read or written with: a folder store's file is read from the disk, as any file is, and any other store's through the store. `false` when
+/// it cannot be read now.
+pub(crate) fn holds_other_bytes(s: &Session, name: &MyShapesName, read: &OpenFile) -> bool {
+    let store = s.my_shapes_store();
+    if let Some(dir) = store.folder() {
+        return read.differs_on_disk(&dir.join(name.as_str()));
+    }
+    // A file longer than the one that was read is another file, and is refused by the limit.
+    match store.read(name, u64::try_from(read.bytes().len()).unwrap_or(u64::MAX)) {
+        Ok(Some(now)) => read.differs_from(&now),
+        Err(MyShapesError::TooLarge { .. }) => true,
+        Ok(None) | Err(_) => false,
+    }
 }
 
 /// A file name a command was given as it is, with its type: the words of the rule when it is none.

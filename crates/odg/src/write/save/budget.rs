@@ -5,20 +5,27 @@
 //! ([`ends_by_value`]), which are rectangles too without the room. A drawing with neither is written as it was.
 //!
 //! **Two steps, so that an ordinary save pays nothing.** A drawing that is well within a read by a pessimistic count ([`surely_fits`]) is written once, every outline real. Only a drawing above
-//! that is measured: written once with every polyline outline a rectangle, that file read, and written again with the outlines that fit beside what the read took ([`past_the_room`]). A read that refuses
+//! that is measured: written once with every polyline outline a rectangle, that file read, and written again with the outlines that fit beside what the read took ([`past_the_room`]). Where the outlines
+//! are few ([`are_few`]) the file with them is the one that is read, and it is the save. A read that refuses
 //! the real outlines all the same, or a limit of the save met in writing them ([`past_what_a_save_may_take`]), gives the rectangles, which is the file the writer made before it wrote `PolylineTo` rows.
 
 mod share_texts;
 
 use std::collections::HashSet;
+use std::sync::Arc;
 
-use diacraft_doc::{Cell, Document, Row, Shape, Sheet};
+use diacraft_container::XmlError;
+use diacraft_doc::{Cell, Document, Owner, Resolver, Row, Section, Shape, ShapeList, ShapeRef, Sheet};
 use diacraft_geom::Polyline as Vertices;
 
+use crate::ext::native::as_master::MasterOutlines;
+use crate::read::scope::Scope;
 use crate::read::{ITEM_BYTES, ITEMS_PER_CELL, cost};
 use crate::write::elements::geometry::shown::ends_by_value;
+use crate::write::save::counted_read::read_made_by;
+use crate::write::save::gate::growth;
 use crate::write::{PAST_A_LIMIT, WALK_BYTES, WriteError, WriteWork};
-use crate::{Form, LimitKind, Limits, WriteOptions, index};
+use crate::{Form, LimitKind, Limits, OdgError, WriteOptions, index};
 use share_texts::ShareTexts;
 
 /// What a read charges for one point of a path beside its formulas: the row it makes and its two cells (`read::cost::ROW` and twice `read::ITEMS_PER_CELL`: 21 and 8, the 29 the reader's refusal
@@ -49,18 +56,67 @@ pub(crate) type Polyline = (usize, u32, usize);
 /// The shapes with `PolylineTo` rows or rows written by their values, pages in order, each page's shapes in order and a group before its members: the order a save writes them in, and a read
 /// meets their texts in.
 pub(crate) fn polylines(doc: &Document) -> Vec<Polyline> {
+    polylines_but(doc, |_, _| HashSet::new())
+}
+
+/// [`polylines`] as a read of a file of the form `form` takes them. **An outline that is the master's costs the read of a package nothing**: the item on the shape's style says whose it is, and the
+/// read takes the master's in the place of the points of the path. A flat drawing has no such item.
+pub(crate) fn polylines_to_read(doc: &Document, form: Form) -> Vec<Polyline> {
+    if form == Form::Flat {
+        return polylines(doc);
+    }
+    let (resolver, mut outlines) = (Resolver::new(doc), MasterOutlines::default());
+    polylines_but(doc, |at, shape| {
+        // (An item is of a box, and a line has none.)
+        if (shape.master.is_none() && shape.master_shape.is_none()) || shape.sheet.cell("BeginX").is_some() {
+            return HashSet::new();
+        }
+        let step = resolver.master_step(at).ok().flatten();
+        let master = step.and_then(|step| resolver.shape(&step.shape));
+        master.map_or_else(HashSet::new, |master| outlines.of_the_master(shape, master))
+    })
+}
+
+/// [`polylines`] without the outlines that `but` names by their numbers for a shape at its place.
+fn polylines_but(doc: &Document, mut but: impl FnMut(&ShapeRef, &Shape) -> HashSet<Option<u32>>) -> Vec<Polyline> {
     let mut shapes: Vec<Polyline> = Vec::new();
     let mut texts = ShareTexts::default();
     for (page_at, page) in doc.pages.iter().enumerate() {
-        let mut stack: Vec<&Shape> = page.shapes.iter().rev().map(|s| &**s).collect();
-        while let Some(shape) = stack.pop() {
-            if let Some(items) = path_items(&shape.sheet, &mut texts) {
+        let mut stack = below(&page.shapes, &[]);
+        while let Some((shape, path)) = stack.pop() {
+            stack.extend(below(&shape.children, &path));
+            if !holds_such_a_row(&shape.sheet, &HashSet::new()) {
+                continue;
+            }
+            let of_the_master = but(&ShapeRef { owner: Owner::Page(page.id), path }, shape);
+            if let Some(items) = path_items(&shape.sheet, &of_the_master, &mut texts) {
                 shapes.push((page_at, shape.id, items));
             }
-            stack.extend(shape.children.iter().rev().map(|s| &**s));
         }
     }
     shapes
+}
+
+/// The shapes of a list with their places on the page, the last first; `path` is the place of what holds the list.
+fn below<'d>(list: &'d ShapeList, path: &[u32]) -> Vec<(&'d Shape, Vec<u32>)> {
+    let place = |at: usize| path.iter().copied().chain(u32::try_from(at)).collect();
+    let mut shapes: Vec<(&Shape, Vec<u32>)> = list.iter().enumerate().map(|(at, shape)| (&**shape, place(at))).collect();
+    shapes.reverse();
+    shapes
+}
+
+/// The outlines of a sheet but for those that `of_the_master` names by their numbers.
+fn outlines<'s>(sheet: &'s Sheet, of_the_master: &HashSet<Option<u32>>) -> impl Iterator<Item = &'s Arc<Section>> {
+    sheet.sections.iter().filter(|section| section.name.as_str() == "Geometry" && !of_the_master.contains(&section.ix))
+}
+
+fn is_polyline(row: &Row) -> bool {
+    row.row_type.as_deref() == Some("PolylineTo")
+}
+
+/// Whether one of the outlines has a `PolylineTo` row or one written by its value.
+fn holds_such_a_row(sheet: &Sheet, of_the_master: &HashSet<Option<u32>>) -> bool {
+    outlines(sheet, of_the_master).flat_map(|section| section.rows.iter()).any(|row| is_polyline(row) || ends_by_value(row))
 }
 
 /// The cheap, pessimistic count: whether the points of `shapes` and [`SURELY_TIMES`] times the drawing's figures are within the items a read may take, less a sixteenth.
@@ -68,6 +124,19 @@ pub(crate) fn surely_fits(doc: &Document, shapes: &[Polyline], limits: &Limits) 
     let outlines = shapes.iter().map(|s| s.2).fold(0, usize::saturating_add);
     let need = outlines.saturating_add(model_items(doc).saturating_mul(SURELY_TIMES));
     need <= limits.max_items.saturating_sub(limits.max_items / 16)
+}
+
+/// [`surely_fits`] for a save into the file whose read took `cost`: that read counted the drawing, so only what has come to it since is taken for [`SURELY_TIMES`] its figures.
+pub(crate) fn surely_fits_the_file(doc: &Document, cost: &index::ReadCost, shapes: &[Polyline], limits: &Limits) -> bool {
+    let grown = growth(&crate::figures::of(doc), &cost.figures).div_ceil(index::ITEM_BYTES).saturating_mul(SURELY_TIMES as u64);
+    let outlines = shapes.iter().map(|shape| shape.2).fold(0, usize::saturating_add);
+    let need = cost.items.saturating_add(grown).saturating_add(outlines as u64);
+    need <= limits.max_items.saturating_sub(limits.max_items / 16) as u64
+}
+
+/// Whether the outlines are few beside what a read may take: all of them within the margin that is kept beside a measure ([`MARGIN_PART`]), as those of the flows of a page of thousands of Tasks are.
+pub(crate) fn are_few(shapes: &[Polyline], limits: &Limits) -> bool {
+    shapes.iter().map(|shape| shape.2).fold(0, usize::saturating_add) <= limits.max_items / MARGIN_PART
 }
 
 /// The shapes of `shapes` whose outlines are past a read of the file, where a read of the same drawing with every polyline outline a rectangle took `rectangles` items. None is when all of them fit
@@ -101,39 +170,68 @@ pub(crate) fn items_of_a_read(bytes: &[u8], limits: &Limits, work: &mut WriteWor
         return None;
     }
     work.charge_scan(bytes.len(), limits).ok()?;
-    let held = measuring_limits(bytes, work.memory_room.checked_sub(len)?, limits, work)?;
+    let held = measuring_limits(bytes, work.room_of_a_read().checked_sub(len)?, limits, work)?;
     work.outline_reads = work.outline_reads.saturating_add(1);
-    crate::read::read_unscaled(bytes, &held).ok().map(|(_, report)| report.work.items)
+    // Each shape is charged and let go of: no more of the drawing is asked for than what it costs.
+    let (read, report) = read_made_by(bytes, &held, &|_, _| Scope::Note, work);
+    read.ok().map(|_| report.work.items)
 }
 
 /// The limits of the read that measures `bytes`, with `room` bytes of memory for all it holds at once ([`read_limits`]). The parts it inflates and the other files are held whole, whatever the media
 /// budget, since a read inflates every picture the drawing names before it looks at that budget (`package::Inflate`). A flat drawing is one part, with its pictures in it, and its pictures are decoded
 /// within the budget. `None` when the parts and pictures are past the room, or the package does not open.
 fn measuring_limits(bytes: &[u8], room: u64, limits: &Limits, work: &mut WriteWork) -> Option<Limits> {
-    let (parts, pictures) = if Form::of(bytes) == Form::Flat {
-        (bytes.len() as u64, (bytes.len() as u64).min(limits.max_media_bytes))
-    } else {
-        let opened = crate::package::open(bytes, limits, &mut work.package).ok()?;
-        opened.archive.entries().iter().filter(|e| !e.folder).fold((0u64, 0u64), |(parts, pictures), e| {
-            if e.name.ends_with(".xml") { (parts.saturating_add(e.size), pictures) } else { (parts, pictures.saturating_add(e.size)) }
-        })
-    };
+    let (parts, pictures) = inflated(bytes, limits, work).ok()?;
     let held = read_limits(parts.saturating_add(pictures), room, limits)?;
     Some(Limits { max_media_bytes: pictures.min(limits.max_media_bytes), ..held })
 }
 
-/// What a read is held to with `room` bytes of memory, `held` of them taken by the parts and the pictures it inflates. The parsed tree has what it may take at the reader's own cap, and at most half
-/// of the rest; the model has what is left. Equal thirds would leave a model of the largest drawings no room, with a third held for pictures they do not have. `None` when what it inflates is past the
-/// room.
+/// The items that a read of a file made from `doc` is likely to take ([`SURELY_TIMES`]).
+pub(super) fn likely_items(doc: &Document) -> u64 {
+    model_items(doc).saturating_mul(SURELY_TIMES) as u64
+}
+
+/// The limits of a read of `bytes`, a file the save made, with `room` bytes of memory for all it holds at once ([`read_limits`]) and the caller's own media budget. `None` when what it inflates is past
+/// the room, and an error when the package does not open.
+pub(crate) fn limits_in(bytes: &[u8], room: u64, limits: &Limits, work: &mut WriteWork) -> Result<Option<Limits>, OdgError> {
+    let (parts, pictures) = inflated(bytes, limits, work)?;
+    Ok(read_limits(parts.saturating_add(pictures), room, limits))
+}
+
+/// Whether `e` refused a read over a cap that [`read_limits`] lowered: the read does not fit the memory it was given, which is no fault of the file. A tree is refused at what there was room for when it
+/// was parsed, and the items at the cap that they passed: a refusal at the caller's own cap is the file's.
+pub(crate) fn is_a_lowered_cap(e: &OdgError, lowered: &Limits, limits: &Limits) -> bool {
+    let holds_less = lowered.max_held_items < limits.max_held_items;
+    match e {
+        OdgError::Xml { error: XmlError::TooManyNodes { limit }, .. } => {
+            let own = limits.max_read_xml_nodes.min(limits.container.xml.max_nodes);
+            (holds_less || lowered.max_read_xml_nodes < limits.max_read_xml_nodes) && *limit < own
+        }
+        OdgError::Limit { kind: LimitKind::Items, max } => {
+            lowered.max_items < limits.max_items || (holds_less && *max == lowered.max_held_items as u64 && *max != limits.max_items as u64)
+        }
+        _ => false,
+    }
+}
+
+/// What a read is held to with `room` bytes of memory, `held` of them taken by the parts and the pictures it inflates: **the trees and the drawing share the rest, and each takes what the file has of
+/// it**. A tree is weighed when it is parsed, with no more nodes than there is room for, and the drawing item by item beside it ([`Limits::max_held_items`]), so that a file of little markup has nearly all
+/// of the rest for its drawing and one of nothing else has it for its tree. Nothing is taken from what the file says of its own size. `None` when what it inflates is past the room.
 pub(crate) fn read_limits(held: u64, room: u64, limits: &Limits) -> Option<Limits> {
     let rest = room.checked_sub(held)?;
-    let tree = (limits.max_read_xml_nodes as u64).saturating_mul(index::TREE_NODE_BYTES).min(rest / 2);
-    let count = |n: u64| usize::try_from(n).unwrap_or(usize::MAX);
-    Some(Limits {
-        max_items: limits.max_items.min(count((rest - tree) / index::ITEM_BYTES)),
-        max_read_xml_nodes: limits.max_read_xml_nodes.min(count(tree / index::TREE_NODE_BYTES)),
-        ..limits.clone()
-    })
+    let items = usize::try_from(rest / index::ITEM_BYTES).unwrap_or(usize::MAX);
+    Some(Limits { max_items: limits.max_items.min(items), max_held_items: limits.max_held_items.min(items), ..limits.clone() })
+}
+
+/// The bytes of the parts that a read of `bytes` inflates and those of its pictures and other files, at the sizes the package states. A flat drawing is one part, with its pictures in it.
+fn inflated(bytes: &[u8], limits: &Limits, work: &mut WriteWork) -> Result<(u64, u64), OdgError> {
+    if Form::of(bytes) == Form::Flat {
+        return Ok((bytes.len() as u64, (bytes.len() as u64).min(limits.max_media_bytes)));
+    }
+    let opened = crate::package::open(bytes, limits, &mut work.package)?;
+    Ok(opened.archive.entries().iter().filter(|e| !e.folder).fold((0u64, 0u64), |(parts, pictures), e| {
+        if e.name.ends_with(".xml") { (parts.saturating_add(e.size), pictures) } else { (parts, pictures.saturating_add(e.size)) }
+    }))
 }
 
 /// The options of a write that has `bytes` of another file held beside it, and for each of `shapes` what a save holds for a shape element: it may hold that much less.
@@ -160,13 +258,13 @@ pub(crate) fn items_refusal(e: &WriteError) -> bool {
 
 /// The items a read takes for the path of a shape with `PolylineTo` rows or rows written by their values, more than for the rectangle that stands for it ([`STAND_IN`]): each section of its
 /// `Geometry`, all of which the rectangle stands for, and a point for each vertex of a constructor and for the end of each row. `None` for a shape with no such row. A row the writer refuses for its constructor has no vertices in the file.
-fn path_items(sheet: &Sheet, texts: &mut ShareTexts) -> Option<usize> {
-    let is_polyline = |row: &Row| row.row_type.as_deref() == Some("PolylineTo");
-    let sections = || sheet.sections.iter().filter(|s| s.name.as_str() == "Geometry");
-    let rows = || sections().flat_map(|s| s.rows.iter());
-    if !rows().any(|row| is_polyline(row) || ends_by_value(row)) {
+/// The outlines that `of_the_master` names are left out.
+fn path_items(sheet: &Sheet, of_the_master: &HashSet<Option<u32>>, texts: &mut ShareTexts) -> Option<usize> {
+    if !holds_such_a_row(sheet, of_the_master) {
         return None;
     }
+    let sections = || outlines(sheet, of_the_master);
+    let rows = || sections().flat_map(|s| s.rows.iter());
     let size = ["Width", "Height"].map(|name| number(sheet.cell(name)).filter(|v| *v > 0.0));
     let mut items = sections().count().saturating_mul(SECTION);
     for row in rows() {
@@ -216,3 +314,7 @@ fn model_items(doc: &Document) -> usize {
 #[cfg(test)]
 #[path = "../../../../../unit-tests/crates/odg/src/write/save/budget/tests.rs"]
 mod tests;
+
+#[cfg(kani)]
+#[path = "../../../../../kani-tests/crates/odg/src/write/save/budget/kani_proofs.rs"]
+mod kani_proofs;

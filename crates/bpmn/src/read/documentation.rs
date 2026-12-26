@@ -2,6 +2,7 @@
 
 use diacraft_container::xml::El;
 
+use crate::names::Names;
 use crate::text::Gathered;
 
 /// The notes of an element, joined by a line end.
@@ -15,11 +16,11 @@ impl Documentation {
         Documentation { gathered: Gathered::new(), is_first: true }
     }
 
-    pub(super) fn add(&mut self, el: &El) {
+    pub(super) fn add<'a>(&mut self, el: &'a El, names: &mut Names<'a>) {
         if !self.is_first {
             self.gathered.push("\n");
         }
         self.is_first = false;
-        self.gathered.push_text_of(el);
+        self.gathered.push_text_of(el, names);
     }
 }

@@ -1,4 +1,4 @@
-//! The cells that read what a write gave a style or a master, and the names a formula finds them by (the last three cases of gap F40):
+//! The cells that read what a write gave a style or a master, and the names a formula finds them by, in three cases:
 //! (1) a cell that reads a value its sheet takes from a style, (2) a number written to the document's sheet or to a style that only the sheets no page
 //! holds read, and (3) a master or a style that is renamed, added or taken away. Each is held to what no change may break: a full evaluation changes no
 //! cell after the command, and undo and redo give the drawing back exactly.

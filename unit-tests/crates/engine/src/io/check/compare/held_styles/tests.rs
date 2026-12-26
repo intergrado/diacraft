@@ -57,3 +57,24 @@ fn a_style_that_kept_markup_or_nothing_names_is_a_loss() {
     assert_eq!(lost("unused:paragraph", &with_markup(naming(false))), 1);
     assert_eq!(lost("unused:paragraph", &Document::new_blank()), 1);
 }
+
+/// A drawing opened from an `.odg` of some two hundred BPMN Tasks holds two thousand styles, and so does its file: each is looked for among those of its name, and the check of a save is not given up.
+#[test]
+fn thousands_of_styles_are_compared_in_steps_that_follow_their_number() {
+    let steps = |count: usize| {
+        let mut doc = Document::new_blank();
+        let styles = (0..count).map(|at| KeptStyle {
+            family: Arc::from("unused:graphic"),
+            name: Arc::from(format!("gr{at}")),
+            element: Arc::new(element("style:name")),
+        });
+        doc.ext.make_mut().odf.styles = styles.collect();
+        let file = doc.clone();
+        let mut walk = super::super::Compare::new(&doc, &file, false, super::super::MAX_STEPS);
+        assert_eq!(walk.run(), Ok(()), "{count} styles");
+        assert_eq!(walk.tally.count(Class::StyleContent), 0);
+        super::super::MAX_STEPS - walk.meter.left()
+    };
+    let (small, large) = (steps(1_000), steps(4_000));
+    assert!(large <= small * 5, "{small} steps for 1,000 styles and {large} for 4,000");
+}

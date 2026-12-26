@@ -21,5 +21,7 @@ impl Policy {
         turned_sides: false,
         points_to_guides: false,
         room_lines: false,
+        boxes_meet_no_points: false,
+        guides_first: false,
     };
 }

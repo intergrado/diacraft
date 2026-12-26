@@ -286,6 +286,7 @@ impl Parser<'_> {
             }
             let raw_start = self.pos;
             self.pos += end;
+            self.note_blanks(raw_start + raw.len()..self.pos);
             match raw.bytes().all(|b| b.is_ascii_digit()).then(|| raw.parse::<u32>().ok()).flatten() {
                 Some(row) => {
                     digits = Some(raw_start..raw_start + raw.len());

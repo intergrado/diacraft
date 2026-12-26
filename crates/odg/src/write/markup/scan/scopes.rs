@@ -1,7 +1,8 @@
 //! The namespace declarations of a part, as the shapes see them ([`Scopes`]).
 
-use crate::read::values::names::Ns;
+use crate::read::values::names::{LOEXT_URI, Ns};
 use crate::write::markup::scan::HolderNames;
+use crate::write::markup::scan::LOEXT_PREFIX;
 use crate::write::markup::scan::ODF_NAMESPACES;
 use crate::write::markup::scan::odf_kind;
 use crate::write::markup::scan::starved;
@@ -12,10 +13,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 /// each prefix of its attribute names stands for, and the least prefix in force bound to ODF's own `drawing` and `svg` namespaces.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub(super) struct Snapshot {
-    /// The namespace each prefix stands for, and whether its URI is one of the two W3C ones the reader folds into ODF's:
-    /// two attributes in the same folded namespace are one name only when they are in the same URI.
+    /// The namespace each prefix stands for, and whether its URI is told apart from the others of that namespace: one of the two W3C ones the reader folds into ODF's, or LibreOffice's extension among the foreign ones. Two attributes in the same folded namespace are one name only when they are in the same URI.
     pub(super) prefixes: BTreeMap<String, (Ns, bool)>,
-    /// The least prefix in force bound to each of ODF's own namespaces, by [`odf_kind`]: `draw`, `svg`, `fo`, `style`, `text`, DiaCraft's, `dr3d`.
+    /// The least prefix in force bound to each of ODF's own namespaces, by [`odf_kind`]: `draw`, `svg`, `fo`, `style`, `text`, DiaCraft's, `dr3d`, LibreOffice's extension.
     pub(super) odf: [Option<String>; ODF_NAMESPACES],
 }
 
@@ -33,6 +33,10 @@ pub(crate) struct Scopes {
     pub(super) declared: HashSet<String>,
     /// The fresh prefix chosen for a base (`fresh_prefix`).
     fresh: HashMap<String, String>,
+    /// An element of the part binds `loext` to another URI than LibreOffice's extension: the prefix is not free for it.
+    pub(super) loext_elsewhere: bool,
+    /// The prefix an attribute of LibreOffice's extension was written under that the part's root is to declare ([`Scopes::loext_for`]).
+    root_loext: Option<String>,
     /// The bindings in force on the element that holds the pages, the first `office:drawing` of `content.xml` or `office:master-styles` of `styles.xml`, by prefix (`""` the default
     /// namespace), when the part has one and the scan is the model path's: the namespaces a shape's kept markup was read in, as far as the model knows them ([`super::super::kept`]).
     pub(super) holder: Option<HashMap<String, String>>,
@@ -58,9 +62,9 @@ impl Scopes {
         self.ns_of_prefix_exact(scope, prefix, work).0
     }
 
-    /// [`Scopes::ns_of_prefix`], and whether the prefix is bound to one of the W3C URIs the reader reads as ODF's: the
-    /// namespace and that flag together say the URI. A tag may hold `svg:x` and a prefix bound to the W3C's SVG namespace with an `x`
-    /// of its own, which are two names though the reader folds them.
+    /// [`Scopes::ns_of_prefix`], and whether the prefix is bound to a URI told apart from the others of that namespace (one of the W3C URIs the reader reads as ODF's,
+    /// or LibreOffice's extension): the namespace and that flag together say which of them. A tag may hold `svg:x` and a prefix bound to the W3C's SVG
+    /// namespace with an `x` of its own, which are two names though the reader folds them.
     pub(crate) fn ns_of_prefix_exact(&self, scope: u32, prefix: &str, work: &mut WriteWork) -> (Ns, bool) {
         if prefix == "xml" {
             return (Ns::Xml, false);
@@ -98,6 +102,22 @@ impl Scopes {
         }
         let snapshot = self.snapshots.get(scope as usize)?;
         snapshot.odf.get(odf_kind(uri)?).cloned().flatten()
+    }
+
+    /// The prefix to write an attribute of LibreOffice's extension under where the namespaces in `scope` are in force: the one the place binds to it, or one that the
+    /// part's root is to declare, which is noted ([`Scopes::root_loext`]).
+    pub(crate) fn loext_for(&mut self, scope: u32, work: &mut WriteWork) -> String {
+        if let Some(bound) = self.prefix_for(scope, LOEXT_URI, work) {
+            return bound;
+        }
+        let prefix = if self.loext_elsewhere { self.fresh_prefix(LOEXT_PREFIX, work) } else { LOEXT_PREFIX.to_owned() };
+        self.root_loext = Some(prefix.clone());
+        prefix
+    }
+
+    /// The prefix the part's root is to declare for LibreOffice's extension, when an attribute was written under one that the place does not bind.
+    pub(crate) fn root_loext(&self) -> Option<&str> {
+        self.root_loext.as_deref()
     }
 
     /// A prefix starting with `base` and ending in a number that no element of the part declares: `svg1`, or the next number up when that is
@@ -140,13 +160,13 @@ impl Scopes {
         let text = |r: &(usize, usize)| bytes.get(r.0..r.1).and_then(|b| std::str::from_utf8(b).ok());
         let answers = |s: &Snapshot| {
             s.odf.iter().zip(odf.iter()).all(|(a, b)| a.as_deref() == *b)
-                && used.iter().all(|(r, ns, w3c)| text(r).is_some_and(|p| s.prefixes.get(p) == Some(&(*ns, *w3c))))
+                && used.iter().all(|(r, ns, apart)| text(r).is_some_and(|p| s.prefixes.get(p) == Some(&(*ns, *apart))))
         };
         if let Some(at) = last.filter(|at| self.snapshots.get(*at as usize).is_some_and(answers)) {
             return Ok(at);
         }
         let snapshot = Snapshot {
-            prefixes: used.iter().filter_map(|(r, ns, w3c)| text(r).map(|p| (p.to_owned(), (*ns, *w3c)))).collect(),
+            prefixes: used.iter().filter_map(|(r, ns, apart)| text(r).map(|p| (p.to_owned(), (*ns, *apart)))).collect(),
             odf: odf.map(|p| p.map(str::to_owned)),
         };
         if let Some(at) = self.by_value.get(&snapshot) {

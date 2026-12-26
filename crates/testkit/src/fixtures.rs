@@ -3,9 +3,13 @@
 // panicking (AGENTS.md, Never crash) is for code that runs for users.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, reason = "test support: a broken fixture must fail the test that builds it")]
 
+mod bpmn_page;
+
+pub use bpmn_page::BpmnPage;
+
 use std::sync::Arc;
 
-use diacraft_doc::{CellName, Document};
+use diacraft_doc::{Cell, CellName, Document, FormulaSlot, Master, Page, Shape, ShapeList, Sheet, Style};
 use diacraft_engine::Session;
 use serde_json::json;
 
@@ -77,6 +81,49 @@ pub fn without_page_margins(mut doc: Document) -> Document {
     doc
 }
 
+/// `doc` with the saved value taken out of every cell of its styles, masters, pages and shapes that has a formula, its own or an inherited one: a drawing as a program writes it that leaves the
+/// answers to its reader. A constant keeps its value, which is all it holds.
+pub fn without_saved_values(mut doc: Document) -> Document {
+    doc.sheet = bare_sheet(&doc.sheet);
+    doc.styles = doc.styles.iter().map(|style| Arc::new(Style { sheet: bare_sheet(&style.sheet), ..Style::clone(style) })).collect();
+    doc.masters = doc
+        .masters
+        .iter()
+        .map(|master| Arc::new(Master { sheet: bare_sheet(&master.sheet), shapes: bare_shapes(&master.shapes), ..Master::clone(master) }))
+        .collect();
+    doc.pages = doc
+        .pages
+        .iter()
+        .map(|page| Arc::new(Page { sheet: bare_sheet(&page.sheet), shapes: bare_shapes(&page.shapes), ..Page::clone(page) }))
+        .collect();
+    doc
+}
+
+fn bare_shapes(shapes: &ShapeList) -> ShapeList {
+    let bare =
+        |shape: &Arc<Shape>| Arc::new(Shape { sheet: bare_sheet(&shape.sheet), children: bare_shapes(&shape.children), ..Shape::clone(shape) });
+    shapes.iter().map(bare).collect()
+}
+
+fn bare_sheet(sheet: &Sheet) -> Arc<Sheet> {
+    let mut sheet = Sheet::clone(sheet);
+    bare_cells(sheet.cells.values_mut());
+    for section in &mut sheet.sections {
+        let section = Arc::make_mut(section);
+        bare_cells(section.cells.values_mut());
+        for row in section.rows.iter_mut() {
+            bare_cells(Arc::make_mut(row).cells.values_mut());
+        }
+    }
+    Arc::new(sheet)
+}
+
+fn bare_cells<'c>(cells: impl Iterator<Item = &'c mut Cell>) {
+    for cell in cells.filter(|cell| matches!(cell.formula, FormulaSlot::Local(_) | FormulaSlot::Inherit)) {
+        cell.value = None;
+    }
+}
+
 /// A session whose document is blank: `file.new` has run, so it has one page, no undo steps and a
 /// one-entry journal.
 pub fn blank_session() -> Session {
@@ -102,4 +149,14 @@ pub fn landscape_session_on(budget: diacraft_engine::memory::Budget) -> Session 
 /// [`landscape_session_on`] with no print margins ([`without_page_margins`]).
 pub fn borderless_session_on(budget: diacraft_engine::memory::Budget) -> Session {
     Session::with_test_document_on(budget, without_page_margins(diacraft_engine::snap::blank_drawing())).expect("a fixed landscape test page")
+}
+
+/// The two commands that put the stencil's Rectangle on page 1 between two opposite corners as shape `id` (the `ID` the drop makes), dropped at their
+/// middle and sized to them. It holds connection points, which a drawn rectangle does not: 0 bottom, 1 right, 2 top, 3 left and 4 the centre.
+pub fn stencil_box_steps(id: u32, [[x0, y0], [x1, y1]]: [[f64; 2]; 2]) -> [(&'static str, serde_json::Value); 2] {
+    let (left, bottom, width, height) = (x0.min(x1), y0.min(y1), (x1 - x0).abs(), (y1 - y0).abs());
+    [
+        ("shape.drop", json!({"page": 1, "master": "rectangle", "x": left + width / 2.0, "y": bottom + height / 2.0})),
+        ("shape.resize", json!({"page": 1, "id": id, "x": left, "y": bottom, "width": width, "height": height})),
+    ]
 }

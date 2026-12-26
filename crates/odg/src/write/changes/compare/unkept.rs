@@ -5,7 +5,8 @@ use std::collections::HashMap;
 use super::{Changes, Home, NewShape, Nodes};
 use crate::index::PageShapes;
 use crate::read::Affine;
-use crate::write::elements::groups::{Span, extent, frame_is_box};
+use crate::write::elements::groups::{Span, frame_is_box};
+use crate::write::elements::hidden_text::hides_text;
 use crate::write::elements::own::{self, PageTurn};
 use crate::write::{GroupFigures, WriteWork, elements};
 
@@ -68,7 +69,7 @@ pub(super) fn fold_to_parents(nodes: &Nodes<'_>, (changed_own, below): (&[bool],
         work.group_boxes = work.group_boxes.saturating_add(1);
         let Some(parent) = node.parent else { continue };
         let span = if node.shape.children.is_empty() {
-            extent(node.shape).map_or(Span::Unreadable, Span::Box)
+            Span::of_leaf(node.shape)
         } else {
             inside.get(i).copied().unwrap_or(Span::Empty).carried(own::local_to_parent(&node.shape.sheet))
         };
@@ -117,7 +118,12 @@ pub(super) fn collect(
         // A group with a face keeps its frame all the same: the face is written on it, and the reader puts the group back on it. A turned or flipped
         // group whose turn has no place in the file is told too, whatever its frame is (the plan keeps the note off a group whose entry keeps its turn).
         if (!frame_is_box(&node.shape.sheet, pose.size, b) || !node.own_turn.is_some_and(PageTurn::is_upright))
-            && elements::groups::face_of(node.shape, figures.get(&(page_id, node.id)).map(|f| &**f)).is_none()
+            && elements::groups::face_of(
+                node.shape,
+                figures.get(&(page_id, node.id)).map(|f| &**f),
+                hides_text(node.shape, &work.hidden_text, Some(page_id)),
+            )
+            .is_none()
         {
             out.push(node.id);
         }

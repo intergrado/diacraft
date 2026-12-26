@@ -6,7 +6,7 @@ use std::sync::Arc;
 use diacraft_color::Rgba;
 use diacraft_doc::Document;
 use diacraft_fonts::FontDb;
-use kurbo::Affine;
+use kurbo::{Affine, Rect};
 
 use crate::cells::read::{Allowance, Cx};
 use crate::cells::worked::WorkedCache;
@@ -30,10 +30,14 @@ pub struct Renderer {
     pub(crate) fonts: Arc<FontDb>,
     pub(crate) limits: Limits,
     pub(crate) paper: Option<Rgba>,
+    /// The rectangle of paper drawn in the place of the page's own ([`Renderer::set_paper_box`]).
+    pub(crate) paper_box: Option<Rect>,
     pub(crate) caches: text::Caches,
     pub(crate) cancel: Option<Cancel>,
     /// The walk is a print's (`print.rs`): shapes marked non-printing and layers marked unprinted are left off.
     pub(crate) print: bool,
+    /// Layers are shown by their `Print` cells ([`Renderer::set_layers_by_print`]).
+    pub(crate) layers_by_print: bool,
     /// Align thin outlines with screen pixels. A PNG export rasterises at the drawing coordinates.
     pub(crate) snap_strokes: bool,
     /// How the sheets of a print show their colours (`print.rs`, `gray.rs`): a page drawn for the screen or an export never reads it.
@@ -78,9 +82,11 @@ impl Renderer {
             fonts,
             limits: Limits::default(),
             paper: Some(Rgba::WHITE),
+            paper_box: None,
             caches: text::Caches::default(),
             cancel: None,
             print: false,
+            layers_by_print: false,
             snap_strokes: true,
             print_color: print::PrintColor::Color,
             only: None,
@@ -104,6 +110,11 @@ impl Renderer {
     /// The threads and floor a frame is drawn with.
     pub fn parallel(&self) -> Parallel {
         self.par
+    }
+
+    /// The faces text is laid out in.
+    pub fn fonts(&self) -> &FontDb {
+        &self.fonts
     }
 
     /// Replaces the font database (the kept layouts and outlines belonged to the old one and are dropped).
@@ -177,6 +188,13 @@ impl Renderer {
         self.paper = paper;
     }
 
+    /// The paper is painted over `area` (paper inches from the page's lower-left corner) and not over the page's rectangle, for the frames drawn from now on:
+    /// a picture of a box of shapes that hang off the page has white behind all of it. `None` (the default) is the page's rectangle. It paints nothing with no
+    /// paper colour.
+    pub fn set_paper_box(&mut self, area: Option<Rect>) {
+        self.paper_box = area;
+    }
+
     /// The colour of the page's paper, or `None` for a transparent page.
     pub fn paper(&self) -> Option<Rgba> {
         self.paper
@@ -186,6 +204,12 @@ impl Renderer {
     /// coordinates (`export::export_png`); a picture that is to be that PNG's pixels does the same.
     pub fn set_snap_strokes(&mut self, on: bool) {
         self.snap_strokes = on;
+    }
+
+    /// Whether the frames drawn from now on show a layer's shapes by its `Print` cell and not by its `Visible` cell, as a file that is published
+    /// does. `false` (the default) is what is on screen. A print (`draw_sheet`) reads `Print` whatever this says.
+    pub fn set_layers_by_print(&mut self, on: bool) {
+        self.layers_by_print = on;
     }
 
     /// Whether the frames drawn from now on draw the text of the shapes: `true` (the default) draws it, and `false` leaves every shape's text out, with the
@@ -354,7 +378,7 @@ impl Renderer {
     ) -> Skips {
         let allowed = Allowance::of_frame(&self.limits);
         let mut eval = allowed.themed_ctx();
-        let cx = Cx::new(doc, &mut eval).with_kept(self.worked.as_ref()).with(allowed);
+        let cx = Cx::new(doc, &mut eval).with_kept(self.worked.as_ref()).with(allowed).with_layers_by_print(self.layers_by_print);
         self.caches.begin_frame();
         let mut frame = Frame::new(&cx, target, &self.fonts, &mut self.caches, self.limits);
         frame.clock = self.clock.clone();
@@ -366,7 +390,7 @@ impl Renderer {
         frame.split_at_text = split;
         frame.only = self.only.clone();
         if let Some(paper) = self.paper {
-            frame.paper(page, paper);
+            frame.paper(page, paper, self.paper_box);
         }
         // Background pages first, the farthest first, each with its own scale and layers; the page itself last.
         // A print of a selection leaves the background pages off (`print.rs`).

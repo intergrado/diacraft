@@ -18,14 +18,15 @@ use std::sync::Arc;
 
 use diacraft_color::Rgba;
 use diacraft_render::Paint;
-use kurbo::{Affine, BezPath, Cap, Join, Stroke};
+use kurbo::{Affine, BezPath, Cap, Join, PathEl, Stroke};
 
 use crate::Refusal;
 use crate::limits::{MAX_CLIPS, MAX_DASH_LENGTHS, MAX_DUAL_CLIP_POINTS, MAX_DUAL_CLIPS, MAX_PATH_OBJECT_POINTS, MAX_TWIPS, TWIPS_PER_PIXEL};
 use crate::path::{self, Plan, in_twips};
 use crate::plus::{self, Comment, IDENTITY, Item, Objects, Pen, Unit, id};
 use crate::records::ty;
-use crate::target::{Dashing, EmfTarget, OUTLINE_POINTS_PER_DASH, each_dash, figures, ordered_dashes, visible_dots};
+use crate::target::dashes::{Dashing, each_dash, ordered_dashes, runs, visible_dots};
+use crate::target::{EmfTarget, OUTLINE_POINTS_PER_DASH};
 
 /// A clip pushed and not popped, as a GetDC section lays it again and as the EMF+ records hold it.
 enum Laid {
@@ -367,14 +368,16 @@ impl EmfTarget {
         pen.argb = plus::argb(*c);
         let own = in_twips(path, self.to_px);
         let Some(points) = points_of(&own).filter(|&n| n > 0) else { return PlusLine::Off };
-        let (pattern, offset) = match dashing {
+        let (pattern, offset, cut) = match dashing {
             Dashing::Solid => {
                 return if points <= MAX_PATH_OBJECT_POINTS { PlusLine::Line { paths: vec![own], pen, width, own: true } } else { PlusLine::GdiOnly };
             }
-            Dashing::Dashed(pattern, offset) => (pattern, *offset),
+            Dashing::Dashed(pattern, offset, cut) => (pattern, *offset, cut.as_deref()),
         };
         let ready = visible_dots(pattern, stroke.start_cap);
+        // A line cut to the picture keeps figures: a pen would dash the whole of its path.
         if plus::PEN_DASHES
+            && cut.is_none()
             && points <= MAX_PATH_OBJECT_POINTS
             && let Some(cap) = dash_cap(stroke)
             && let Some(lengths) = pen_lengths(&ready, offset, width, stroke.start_cap)
@@ -384,9 +387,9 @@ impl EmfTarget {
         }
         // The dashes as figures, laid out and ordered as the GDI half lays them, one at a time. Each is at least 4 points of the
         // GDI half's outline, which refuses the picture past the points left: counted first, so the words are that cap's.
-        let Some(figures) = self.dash_figures(&own, &ready, offset) else { return PlusLine::Off };
+        let Some(figures) = self.dash_figures(&runs(own.elements(), offset, cut), &ready) else { return PlusLine::Off };
         let (left, mut total) = (self.out.plus_points_left(), 0u64);
-        for dash in crate::target::figures(figures.elements()) {
+        for dash in crate::target::dashes::figures(figures.elements()) {
             let Some(n) = path::floats(dash.iter().copied(), Affine::IDENTITY, Unit::Px).map(|f| f.len()) else { continue };
             if n > MAX_PATH_OBJECT_POINTS {
                 return PlusLine::GdiOnly;
@@ -404,11 +407,11 @@ impl EmfTarget {
         PlusLine::Line { paths, pen, width, own: false }
     }
 
-    /// The ordered dash figures of `own` by `pattern` from `offset`, or `None` when there are none or the GDI half's outline would pass its points.
-    fn dash_figures(&mut self, own: &BezPath, pattern: &[f64], offset: f64) -> Option<BezPath> {
+    /// The ordered dash figures of `runs` by `pattern`, or `None` when there are none or the GDI half's outline would pass its points.
+    fn dash_figures(&mut self, runs: &[(&[PathEl], f64)], pattern: &[f64]) -> Option<BezPath> {
         let dashes = self.out.points_left() / OUTLINE_POINTS_PER_DASH;
         let (mut run, mut count, mut out) = (Vec::new(), 0u64, Vec::new());
-        for figure in figures(own.elements()) {
+        for &(figure, offset) in runs {
             each_dash(figure, pattern, offset, &mut run, &mut |_| {
                 count += 1;
                 count <= dashes
@@ -489,7 +492,7 @@ fn plus_pen(stroke: &Stroke) -> Pen {
 /// The path objects of the dash figures of `figures`, each at most [`MAX_PATH_OBJECT_POINTS`] points and the whole within `left`.
 fn split_objects(figures: &BezPath, left: u64) -> Vec<BezPath> {
     let (mut paths, mut cur, mut cur_points, mut total) = (Vec::new(), Vec::new(), 0usize, 0u64);
-    for dash in crate::target::figures(figures.elements()) {
+    for dash in crate::target::dashes::figures(figures.elements()) {
         let Some(n) = path::floats(dash.iter().copied(), Affine::IDENTITY, Unit::Px).map(|f| f.len()) else { continue };
         total = total.saturating_add(n as u64);
         if n > MAX_PATH_OBJECT_POINTS || total > left {

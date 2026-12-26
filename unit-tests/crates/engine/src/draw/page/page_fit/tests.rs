@@ -1,3 +1,6 @@
+use diacraft_doc::RowKey;
+use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
+
 use super::*;
 
 #[test]
@@ -37,7 +40,7 @@ fn an_axis_grows_on_the_sides_a_box_passes_and_stops_at_the_limits() {
 fn the_box_of_the_shapes_holds_their_corners() {
     let doc = Document::new_blank();
     let reader = Reader::new(&doc);
-    assert_eq!(bounds(&reader, std::iter::empty()), None);
+    assert_eq!(bounds(&reader, &doc, std::iter::empty(), 1.0), None);
 }
 
 #[test]
@@ -67,4 +70,42 @@ fn the_hook_on_a_page_of_a_hundred_thousand_shapes_reads_each_once_for_one_shape
     assert!(!grew);
     assert_eq!(crate::tally::draw::nodes_walked(), n as usize, "one visit to each shape of the page for two shapes");
     assert_eq!(crate::tally::draw::finds(), 0, "no search from the top of the page for the shapes");
+}
+
+/// A page of one connector whose route turns at each of its `rows` rows.
+fn zigzag(rows: usize) -> Document {
+    let mut line = ShapeBuilder::new(1).cell("PinX", "0").cell("PinY", "0").cell("Width", "1").cell("Height", "1");
+    line = line.cell("LocPinX", "0").cell("LocPinY", "0");
+    for i in 0..rows {
+        let (row, kind) = (RowKey::Ix(u32::try_from(i).unwrap() + 1), if i == 0 { "MoveTo" } else { "LineTo" });
+        line = line.row_type("Geometry", Some(0), row.clone(), kind).row_cell("Geometry", Some(0), row.clone(), "X", &i.to_string()).row_cell(
+            "Geometry",
+            Some(0),
+            row,
+            "Y",
+            &(i % 2).to_string(),
+        );
+    }
+    DocBuilder::new().page(1, PageBuilder::new().shape(line)).build()
+}
+
+/// The corners of a route are read while the growth has rows left for it, and a route past the rows of one connector or of the growth is not read at all.
+#[test]
+fn the_corners_of_routes_are_read_within_the_rows_of_one_and_of_the_growth() {
+    let line = SheetRef::Shape(ShapeRef::top(Owner::Page(1), 0));
+    let read = |doc: &Document, left: &mut usize| {
+        diacraft_doc::work::reset();
+        let corners = route_corners(&Reader::new(doc), &line, left).map(|corners| corners.len());
+        (corners, diacraft_doc::work::rows_merged())
+    };
+    let doc = zigzag(6);
+    let mut left = 10;
+    assert_eq!(read(&doc, &mut left).0, Some(6));
+    assert_eq!(left, 4, "the rows read are taken off");
+    assert_eq!((read(&doc, &mut left), left), ((None, 0), 4), "a route of more rows than are left is not read");
+    let mut left = MAX_GROWTH_ROWS;
+    assert_eq!(read(&zigzag(MAX_CROSSING_ROWS), &mut left).0, Some(MAX_CROSSING_ROWS));
+    assert_eq!(left, MAX_GROWTH_ROWS - MAX_CROSSING_ROWS);
+    assert_eq!(read(&zigzag(MAX_CROSSING_ROWS + 1), &mut left), (None, 0), "nor is one longer than is read of one connector");
+    assert_eq!(left, MAX_GROWTH_ROWS - MAX_CROSSING_ROWS);
 }

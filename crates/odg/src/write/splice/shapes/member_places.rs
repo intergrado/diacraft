@@ -1,15 +1,18 @@
 //! Stamp the position the native ODF markup actually emitted, after groups, retained transforms and length units have been written.
+//! **The formatting of the words of a drawing written from the model alone is stamped by the same read and the same edit** (`diacraft:fp-format`): it too can be told only from the file made, and the
+//! model writer's second pass for it alone would double what the save takes. The file is the one that the second pass writes, byte for byte: where one text cannot be stamped so, none is, and that pass is
+//! made.
 //! An original package saved without an edit never reaches this pass.
 //!
 //! **The positions are read from the file just made, where the memory left holds that read.** Where it does not, the save goes on without it: the members it would have measured have no record, not
 //! even the one an earlier save wrote ([`forget`]), and the save says so ([`crate::SaveNote::MemberPlacesNotRecorded`]).
 mod forget;
+mod mark;
 mod stamped;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use diacraft_container::XmlError;
 use diacraft_doc::Document;
 
 use super::super::super::markup::scan::{Ask, Fam, PartKind, Scan, Scopes, StyleDef, scan_part_asking};
@@ -18,26 +21,31 @@ use super::super::super::{
 };
 use super::super::Splicer;
 use super::super::attrs::TagEdit;
-use crate::ext::member_positions::{ATTR, AXES, Positions, any_formula, controlled};
-use crate::index::PageSource;
+use crate::ext::member_positions::{AXES, Positions, any_formula, controlled};
+use crate::index::{ITEM_BYTES, PageSource, TREE_NODE_BYTES};
 use crate::package::Opened;
 use crate::read::values::names::Ns;
+use crate::read::{Outputs, WordsOutput};
 use crate::write::save::budget;
+use crate::write::save::counted_read::count_made;
 use crate::{LimitKind, OdgError};
 use forget::forget;
+use mark::Mark;
 use stamped::Stamped;
 
 /// A writer request names the emitted element as well as the style. A style carrying an ID can have one legitimate owner on each of several pages.
 struct Owner {
     source: PageSource,
     ordinal: u32,
-    pos: Positions,
+    mark: Mark,
 }
 
 #[derive(Default)]
 struct Copies {
     names: Vec<String>,
     held: u64,
+    /// The shapes whose words were stamped as a second pass stamps them.
+    words: usize,
 }
 
 type Styles = HashMap<Arc<str>, Vec<Owner>>;
@@ -48,8 +56,7 @@ type Members = HashSet<(PageSource, u32)>;
 /// items refuses as a limit of the save: the file made is one no read takes, and the save is written again with fewer outlines ([`crate::write::save::budget`]).
 fn refusal(e: OdgError, lowered: &Limits, limits: &Limits) -> Option<WriteError> {
     match e {
-        OdgError::Xml { error: XmlError::TooManyNodes { .. }, .. } if lowered.max_read_xml_nodes < limits.max_read_xml_nodes => None,
-        OdgError::Limit { kind: LimitKind::Items, .. } if lowered.max_items < limits.max_items => None,
+        e if budget::is_a_lowered_cap(&e, lowered, limits) => None,
         OdgError::Limit { kind: LimitKind::Items, max } => Some(WriteError::Limit { what: LimitKind::Items.what(), max }),
         other => Some(WriteError::Original(other)),
     }
@@ -80,6 +87,22 @@ fn selected_members(outs: &[(PartKind, PartOut)], index: &ShapeIndex, work: &mut
     Ok((fresh, selected))
 }
 
+/// The shapes whose data has no fingerprint of the formatting of their words, where the model writer's second pass would write one ([`WriteWork::texts_unstamped`]). None in that pass, and none in a save
+/// into a file, whose second pass may write another style than the first.
+fn unstamped_words(doc: &Document, index: &ShapeIndex, work: &mut WriteWork) -> Result<Members, WriteError> {
+    let mut words = Members::new();
+    if !work.formats.is_empty() || crate::fault::words_have_a_pass() {
+        return Ok(words);
+    }
+    work.charge_steps(work.texts_unstamped.len().saturating_add(doc.pages.len()))?;
+    for (at, page) in doc.pages.iter().enumerate() {
+        let Some(info) = index.page(at) else { continue };
+        let ids = work.texts_unstamped.range((page.id, 0)..=(page.id, u32::MAX)).map(|(_, id)| *id);
+        words.extend(ids.filter_map(|id| info.ordinal(id)).map(|ordinal| (info.source, ordinal)));
+    }
+    Ok(words)
+}
+
 /// The bytes a read of the file holds beside the nodes of its tree and its model, at the sizes the package states: every file and every part whole, since a read inflates every picture the drawing
 /// names, and every file it keeps, before it looks at its media budget; the text of the parts again, which the tree holds; and the pictures written in the parts themselves, decoded (three bytes
 /// for four characters). A flat drawing is one part.
@@ -92,46 +115,68 @@ fn inflated(bytes: &[u8], package: Option<&Opened<'_>>) -> u64 {
     files.saturating_add(parts.saturating_mul(2)).saturating_add(parts / 4 * 3)
 }
 
-/// The member positions read back from `bytes` within what is left of the save's memory, shared by what the read holds ([`budget::read_limits`]); `None` where that does not hold the read. Of the memory
-/// held for the stamping, `buffers` are for the parts it copies: the read has ended when they are made, and what it inflates takes their place until then.
+/// The member positions, and the formatting of the words of the shapes `worded`, read back from `bytes` within what is left of the save's memory, shared by what the read holds
+/// ([`budget::read_limits`]); `None` where that does not hold the read. Of the memory held for the stamping, `buffers` are for the parts it copies: the read has ended when they are made, and what it
+/// inflates takes their place until then.
 fn measure_members(
     bytes: &[u8],
     package: Option<&Opened<'_>>,
     buffers: u64,
-    selected: Members,
+    (selected, worded): (Members, &Members),
     limits: &Limits,
     work: &mut WriteWork,
-) -> Result<Option<Vec<crate::read::MemberOutput>>, WriteError> {
-    let held = inflated(bytes, package).max(buffers);
+) -> Result<Option<Outputs>, WriteError> {
+    // The file itself is held beside the read of it.
+    let (held, room) = (inflated(bytes, package), work.memory_room.saturating_add(buffers).saturating_sub(bytes.len() as u64));
     // Memory that does not hold what the read inflates refuses it before it starts.
-    let Some(read_limits) = budget::read_limits(held, work.memory_room.saturating_add(buffers), limits) else { return Ok(None) };
+    let Some(read_limits) = budget::read_limits(held, room, limits) else { return Ok(None) };
+    // The read lets go of the shapes, so it may take more than it may hold at once: as much as an open of the file takes.
+    let read_limits = Limits { max_items: limits.max_items, ..read_limits };
     work.charge_scan(bytes.len(), limits)?;
     work.read_back_bytes = work.read_back_bytes.saturating_add(bytes.len() as u64);
     work.member_reads = work.member_reads.saturating_add(1);
-    let (measured, inflated) = crate::read::member_outputs(bytes, &read_limits, selected);
-    work.reread_inflated = work.reread_inflated.saturating_add(inflated);
-    measured.map_or_else(|e| refusal(e, &read_limits, limits).map_or(Ok(None), Err), |members| Ok(Some(members)))
+    let (measured, read) = crate::read::member_outputs(bytes, &read_limits, selected, worded);
+    count_made(&read, measured.is_ok(), work);
+    let cost = read.cost();
+    let beside_the_shapes = cost.items.saturating_sub(cost.shape_items).saturating_add(cost.largest_shape_items).saturating_mul(ITEM_BYTES);
+    work.note_held(room, held.saturating_add(cost.tree_nodes.saturating_mul(TREE_NODE_BYTES)).saturating_add(beside_the_shapes).min(room));
+    work.note_check(&cost);
+    work.reread_inflated = work.reread_inflated.saturating_add(read.package.inflated);
+    measured.map_or_else(|e| refusal(e, &read_limits, limits).map_or(Ok(None), Err), |outputs| Ok(Some(outputs)))
 }
 
-/// Whether the file of `bytes` surely reads again though the read that measures the members' positions, the last that could tell, was not made. A save into a file reads what it made whole where a shape
-/// carries data, in the place of the file's own model, which is gone by now ([`super::super::super::check_tier2`]); where none does, the file is the one it was, whose read was counted, with what the
-/// drawing has grown by. Of any other file the items are counted from the drawing ([`budget::surely_fits`]), its rectangles left out; one whose rectangles were measured has only the outlines that
-/// fit beside what a read took of the rest of it ([`budget::past_the_room`]).
+/// Whether the file of `bytes` surely reads again though the read that measures the members' positions, the last that could tell, was not made. The file a save goes into is the one it was, whose
+/// read was counted, with what the drawing has grown by: no check of the file made tells more, since one that the memory does not hold is left out. Of any other file the items are counted from the
+/// drawing ([`budget::surely_fits`]), its rectangles left out; one whose rectangles were measured has only the outlines that fit beside what a read took of the rest of it
+/// ([`budget::past_the_room`]).
 fn reads_again(bytes: &[u8], doc: &Document, index: &ShapeIndex, outs: &[(PartKind, PartOut)], limits: &Limits, work: &WriteWork) -> bool {
     let carried = outs.iter().any(|(_, out)| !out.tier2.is_empty());
     if work.model_path || (carried && bytes.len() > super::super::super::MOST_READ_BACK) {
         if work.outline_reads > 0 {
             return true;
         }
-        let outlines: Vec<_> = budget::polylines(doc).into_iter().filter(|s| !work.outline_over.contains(&(s.0, s.1))).collect();
+        let outlines: Vec<_> =
+            budget::polylines_to_read(doc, crate::Form::of(bytes)).into_iter().filter(|s| !work.outline_over.contains(&(s.0, s.1))).collect();
         return budget::surely_fits(doc, &outlines, limits);
     }
-    carried || index.read_cost().items <= limits.max_items.saturating_sub(limits.max_items / 64) as u64
+    index.read_cost().items <= limits.max_items.saturating_sub(limits.max_items / 64) as u64
 }
 
-/// The records of the members `measured`, by the part and the style that names them: of a package's two parts, or of the one of a `flat` document. Those in `fresh` carry data this save wrote.
+/// Puts `owner` among those of the style `style` of the part in the place `slot`.
+fn own(styles: &mut [Styles; 2], (slot, style): (usize, &Arc<str>), owner: Owner, limits: &Limits) -> Result<(), WriteError> {
+    let Some(part) = styles.get_mut(slot) else { return Ok(()) };
+    let owners = part.entry(Arc::clone(style)).or_default();
+    // Most styles have one owner. Only a shared style needs a growing list.
+    let room = if owners.is_empty() { owners.try_reserve_exact(1) } else { owners.try_reserve(1) };
+    room.map_err(|_| super::super::super::too_much_memory(limits))?;
+    owners.push(owner);
+    Ok(())
+}
+
+/// The records of what was read of the file, `read`, by the part and the style that names them: of a package's two parts, or of the one of a `flat` document. The members in `fresh` carry data this save
+/// wrote. A member whose words are stamped too has one mark for both.
 fn patches(
-    measured: &[crate::read::MemberOutput],
+    read: &Outputs,
     fresh: &Members,
     flat: bool,
     (doc, index): (&Document, &ShapeIndex),
@@ -140,8 +185,9 @@ fn patches(
 ) -> Result<[Styles; 2], WriteError> {
     let mut styles = [Styles::new(), Styles::new()];
     let mut by_page = HashMap::new();
-    work.charge_steps(measured.len())?;
-    for member in measured {
+    let mut formats: HashMap<(PageSource, u32), &WordsOutput> = read.words.iter().map(|words| ((words.source, words.ordinal), words)).collect();
+    work.charge_steps(read.places.len().saturating_add(read.words.len().saturating_mul(2)))?;
+    for member in &read.places {
         by_page.entry(member.source).or_insert_with(Vec::new).push(member);
     }
     for (at, page) in doc.pages.iter().enumerate() {
@@ -161,46 +207,29 @@ fn patches(
                     *old = now;
                 }
             }
-            if pos.any() && Some(pos) != m.written {
-                let slot = usize::from(!flat && m.styles_part);
-                if let Some(part) = styles.get_mut(slot) {
-                    let owners = part.entry(Arc::clone(&m.style)).or_default();
-                    // Most styles have one owner. Only a shared style needs a growing list.
-                    let room = if owners.is_empty() { owners.try_reserve_exact(1) } else { owners.try_reserve(1) };
-                    room.map_err(|_| super::super::super::too_much_memory(limits))?;
-                    owners.push(Owner { source: m.source, ordinal: m.ordinal, pos });
-                }
+            let places = Some(pos).filter(|pos| pos.any() && Some(*pos) != m.written);
+            let words = formats.remove(&(m.source, m.ordinal)).map(|words| words.format);
+            if places.is_some() || words.is_some() {
+                let owner = Owner { source: m.source, ordinal: m.ordinal, mark: Mark { places, words } };
+                own(&mut styles, (usize::from(!flat && m.styles_part), &m.style), owner, limits)?;
             }
         }
+    }
+    // The shapes that are no members, in the order of the file. (The style that a save writes the data of a shape on is in the part that the shape is in.)
+    for words in read.words.iter().filter(|words| formats.contains_key(&(words.source, words.ordinal))) {
+        let slot = usize::from(!flat && matches!(words.source, PageSource::MasterPage(_)));
+        let mark = Mark { places: None, words: Some(words.format) };
+        own(&mut styles, (slot, &words.style), Owner { source: words.source, ordinal: words.ordinal, mark }, limits)?;
     }
     Ok(styles)
 }
 
-/// Set a new or existing record on the original tag or a copy of that tag.
-fn put_record(
-    bytes: &[u8],
-    props: (usize, usize),
-    scope: u32,
-    scopes: &mut Scopes,
-    splice: &mut Splicer<'_>,
-    text: &str,
-    work: &mut WriteWork,
-) -> Result<(), WriteError> {
-    let mut tag = TagEdit::new(bytes, props, scope, work)?;
-    if let Some(at) = tag.find(scopes, Ns::Diacraft, ATTR, work) {
-        tag.set(splice, at, text)
-    } else {
-        tag.add(splice, scopes, work, Ns::Diacraft, ATTR, text)
-    }
-}
-
-/// A byte-preserving copy of this automatic style, changing only its name and position record. It will be inserted beside its original, in the same namespace scope.
+/// A byte-preserving copy of this automatic style, changing only its name and its records. It will be inserted beside its original, in the same namespace scope.
 fn marked_copy(
     bytes: &[u8],
     def: &StyleDef,
     scopes: &mut Scopes,
-    name: &str,
-    text: &str,
+    (name, mark): (&str, &Mark),
     limits: &Limits,
     work: &mut WriteWork,
 ) -> Result<String, WriteError> {
@@ -212,8 +241,7 @@ fn marked_copy(
     let quote = a.checked_sub(1).and_then(|at| source.get(at)).copied().ok_or(WriteError::Mismatch("a member style name without a quote"))?;
     work.charge_attribute(limits)?;
     copy.replace(a, b, super::super::escape_value(name, quote));
-    work.charge_attribute(limits)?;
-    put_record(source, local(props.open), props.scope, scopes, &mut copy, text, work)?;
+    mark.put((source, local(props.open), props.scope), scopes, &mut copy, limits, work)?;
     String::from_utf8(copy.apply(work, limits)?).map_err(|_| WriteError::Mismatch("a member style that is not text"))
 }
 
@@ -250,7 +278,7 @@ fn duplicate_styles(defs: &[StyleDef], styles: &Styles, work: &mut WriteWork) ->
     Ok(duplicates)
 }
 
-/// Stamps the member positions of the styles of `book`, copying a style whose references want different records.
+/// Stamps the styles of `book` with the records of their owners, copying a style whose references want different ones.
 fn stamp_definitions(
     (bytes, flat): (&[u8], bool),
     styles: &Styles,
@@ -272,17 +300,19 @@ fn stamp_definitions(
         // The original stays in use. If all references are being rewritten it serves the first cohort; otherwise it keeps its previous data.
         let all = usize::try_from(book.live_refs(i)).ok() == Some(owners.len());
         if all {
-            work.charge_attribute(limits)?;
-            put_record(bytes, props.open, props.scope, &mut scan.scopes, splice, &first.pos.text(), work)?;
+            first.mark.put((bytes, props.open, props.scope), &mut scan.scopes, splice, limits, work)?;
+        }
+        // (A second pass gives shapes of one style and another formatting two styles, and so does it a shape beside one with no words to stamp.)
+        if all && owners.iter().all(|owner| owner.mark.words.is_some() && owner.mark.words == first.mark.words) {
+            added.words = added.words.saturating_add(owners.len());
         }
         let mut copies = HashMap::new();
         let mut items = None;
         for owner in owners {
-            if all && owner.pos == first.pos {
+            if all && owner.mark == first.mark {
                 continue;
             }
-            let text = owner.pos.text();
-            let new = match copies.entry(text) {
+            let new = match copies.entry(owner.mark.key()) {
                 std::collections::hash_map::Entry::Occupied(old) => old.into_mut(),
                 std::collections::hash_map::Entry::Vacant(slot) => {
                     let count = match items {
@@ -293,13 +323,13 @@ fn stamp_definitions(
                             n
                         }
                     };
-                    // The new attribute may also need a namespace declaration.
-                    work.charge_tree_items(count.saturating_add(2), limits)?;
+                    // The new attributes may also need a namespace declaration.
+                    work.charge_tree_items(count.saturating_add(owner.mark.len()).saturating_add(1), limits)?;
                     let name = book.names.next(Fam::Graphic);
                     let source_len = def.end.saturating_sub(def.lead) as u64;
                     let what = "memory for copies of shared member styles";
                     work.hold(source_len, what)?;
-                    let copy = marked_copy(bytes, def, &mut scan.scopes, &name, slot.key(), limits, work)?;
+                    let copy = marked_copy(bytes, def, &mut scan.scopes, (&name, &owner.mark), limits, work)?;
                     // The retained style, the growing part and the assembled package live beside the ordinary scratch for one part.
                     let held = source_len.max(copy.capacity() as u64).saturating_add((copy.len() as u64).saturating_mul(4));
                     work.hold(held - source_len, what)?;
@@ -350,6 +380,30 @@ fn stamp_part(
     splice.apply_if_changed(work, limits)
 }
 
+/// The parts of the file of `bytes`, a package or a flat drawing of one part, that change by the records of what was `read`, each with its name.
+fn stamped_parts(
+    bytes: &[u8],
+    package: Option<&mut Opened<'_>>,
+    (read, fresh): (&Outputs, &Members),
+    model: (&Document, &ShapeIndex),
+    added: &mut Copies,
+    limits: &Limits,
+    work: &mut WriteWork,
+) -> Result<Vec<(&'static str, Vec<u8>)>, WriteError> {
+    let [content, styles] = patches(read, fresh, package.is_none(), model, work, limits)?;
+    let mut source = package.map_or(Source::Flat(bytes), Source::Package);
+    let mut parts = Vec::new();
+    for (kind, name, marks) in [(PartKind::Content, "content.xml", content), (PartKind::Styles, "styles.xml", styles)] {
+        if !marks.is_empty()
+            && let Some(stamped) = stamp_part(&mut source, kind, &marks, added, work, limits)?
+        {
+            parts.push((name, stamped));
+        }
+    }
+    Ok(parts)
+}
+
+/// Stamps the file of `bytes`, a package or a `flat` drawing, which the save of `doc` made: see the module.
 pub(in crate::write) fn stamp(
     bytes: &[u8],
     flat: bool,
@@ -359,6 +413,7 @@ pub(in crate::write) fn stamp(
     limits: &Limits,
     work: &mut WriteWork,
 ) -> Result<Stamped, WriteError> {
+    work.words_stamped = false;
     if !work.member_positions {
         return Ok(Stamped::default());
     }
@@ -366,17 +421,21 @@ pub(in crate::write) fn stamp(
     if selected.is_empty() {
         return Ok(Stamped::default());
     }
+    let worded = unstamped_words(doc, index, work)?;
     let mut package = if flat { None } else { Some(crate::package::open(bytes, limits, &mut work.package).map_err(WriteError::Original)?) };
     let beside = package
         .as_ref()
         .map_or_else(|| super::super::super::Beside::flat(bytes, index, 0), |opened| super::super::super::Beside::of(bytes, opened, index, 0));
     // Parts, the second archive, and transient lookup tables live beside the output being measured.
     // Each shape can have a measured output, an owner entry, a private style list and the two ID lookups.
-    let per_shape = crate::read::cost::slot(size_of::<crate::read::MemberOutput>() + size_of::<Owner>() + size_of::<(Arc<str>, Vec<Owner>)>() + 128);
+    let per_shape = crate::read::cost::slot(
+        size_of::<crate::read::MemberOutput>() + size_of::<WordsOutput>() + size_of::<Owner>() + size_of::<(Arc<str>, Vec<Owner>)>() + 128,
+    );
     let buffers = beside.file.saturating_mul(2).saturating_add(beside.part.saturating_mul(5));
     let extra = buffers.saturating_add(beside.shapes.saturating_mul(per_shape as u64));
     let measured = if work.hold(extra, "memory for measuring group member positions").is_ok() {
-        let measured = measure_members(bytes, package.as_ref(), buffers, selected.clone(), limits, work)?;
+        work.note_held(work.memory_room, 0);
+        let measured = measure_members(bytes, package.as_ref(), buffers, (selected.clone(), &worded), limits, work)?;
         if measured.is_none() {
             work.release(extra);
         }
@@ -384,32 +443,37 @@ pub(in crate::write) fn stamp(
     } else {
         None
     };
-    let Some(measured) = measured else {
+    let Some(mut measured) = measured else {
         // **A second pass keeps the first file, which has the records**, and is refused as any that does not fit the memory left beside that file. So is a file that may not read again.
         if !work.formats.is_empty() || !reads_again(bytes, doc, index, outs, limits, work) {
             return Err(super::super::super::too_much_memory(limits));
         }
         return Ok(Stamped { bytes: forget(bytes, package.as_mut(), &selected, limits, work)?, left_out: true });
     };
-    let [content, styles] = patches(&measured, &fresh, flat, (doc, index), work, limits)?;
+    if measured.words.len() != worded.len() {
+        measured.words.clear();
+    }
     let mut added = Copies::default();
+    let mut parts = stamped_parts(bytes, package.as_mut(), (&measured, &fresh), (doc, index), &mut added, limits, work)?;
+    if added.words != measured.words.len() {
+        // One of the words has a style that a second pass writes otherwise: none of them is stamped, and the file is the one that pass starts from.
+        measured.words.clear();
+        parts.clear();
+        work.release(added.held);
+        added = Copies::default();
+        parts = stamped_parts(bytes, package.as_mut(), (&measured, &fresh), (doc, index), &mut added, limits, work)?;
+    }
     let result = match package.as_mut() {
-        None if content.is_empty() => None,
-        None => stamp_part(&mut Source::Flat(bytes), PartKind::Content, &content, &mut added, work, limits)?,
+        None => parts.pop().map(|(_, part)| part),
+        Some(_) if parts.is_empty() => None,
         Some(opened) => {
             let mut changes = Changes::default();
-            for (kind, name, marks) in [(PartKind::Content, "content.xml", content), (PartKind::Styles, "styles.xml", styles)] {
-                if marks.is_empty() {
-                    continue;
-                }
-                if let Some(stamped) = stamp_part(&mut Source::Package(opened), kind, &marks, &mut added, work, limits)? {
-                    changes.replace.insert(name.to_owned(), stamped);
-                }
-            }
-            if changes.replace.is_empty() { None } else { Some(archive::assemble(opened, &changes, limits, work)?) }
+            changes.replace.extend(parts.into_iter().map(|(name, part)| (name.to_owned(), part)));
+            Some(archive::assemble(opened, &changes, limits, work)?)
         }
     };
     work.release(extra.saturating_add(added.held));
+    work.words_stamped = !measured.words.is_empty();
     Ok(Stamped { bytes: result, left_out: false })
 }
 

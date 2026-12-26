@@ -1,8 +1,10 @@
 //! `stencil.search`, the shape search of the Shapes window.
 //!
 //! The words are whole words, in any case, of a master's name and its search words (`ShapeKeywords`), never of its stencil's name; every word must be found (AND, the default) or any
-//! one of them (OR, `mode: "any"`). A master of a stencil DiaCraft ships is searched by its stencil's subject words too. The stencils searched are the built-in ones, open or not, and the stencil files that are open, and the answer lists the open stencils' headings first and the closed ones after, each in the order of their
+//! one of them (OR, `mode: "any"`). A word with one small typo is in `stencil_search/near.rs`. A master of a stencil DiaCraft ships is searched by its stencil's subject words too. The stencils searched are the built-in ones, open or not, and the stencil files that are open, and the answer lists the open stencils' headings first and the closed ones after, each in the order of their
 //! names, each one's masters in the order of theirs (to -4). Every stencil package is built in code.
+
+mod near;
 
 use diacraft_testkit::package::{MasterSpec, VsdxBuilder, shape};
 use serde_json::{Value, json};
@@ -15,6 +17,9 @@ use crate::{blank_session, check_session, run, snapshot};
 /// The bundled stencils: the five crop files and the electrical clipart.
 const BUNDLED: [&str; 6] =
     ["crops-flowers", "crops-field-fibre", "crops-kitchen-garden", "crops-vegetables", "crops-fruit", "residential-electrical-clipart"];
+
+/// The title of the stencil that shares the subject word `plumbing` with Plumbing.
+const FITTINGS: &str = "Drain, Waste and Vent Fittings";
 
 /// A master of a stencil file: a box, with `keywords` in its page sheet's `ShapeKeywords` cell when given (as a `V`, or as the element's text).
 fn master(id: u32, name: &str, keywords: Option<&str>, as_text: bool) -> MasterSpec {
@@ -119,6 +124,23 @@ fn the_search_ignores_case_and_punctuation_and_the_results_are_grouped_by_stenci
     // A master is the entry `stencil.list` gives, so a drop takes its `id`.
     let m = &groups[0]["masters"][0];
     assert!(m["id"].is_string() && m["width"].is_number() && m["height"].is_number(), "{m}");
+}
+
+/// "In any case" for the four letters i of Turkish and Azerbaijani: a stencil says no language, so `İ`, `I`, `ı` and `i` are one letter of a search.
+#[test]
+fn a_turkish_name_is_found_in_any_case_of_its_letters_i() {
+    let dir = Dir::new();
+    let mut s = blank_session();
+    let masters = vec![master(1, "İşlem", None, false), master(2, "ISI", None, false), master(3, "Kırmızı", Some("sıcak"), false)];
+    stencil_with(&mut s, &dir, "t.vssx", masters);
+    for (name, words) in [("İşlem", ["işlem", "İŞLEM", "Işlem"]), ("ISI", ["ısı", "ISI", "isi"]), ("Kırmızı", ["KIRMIZI", "kirmizi", "SICAK"])]
+    {
+        for text in words {
+            assert_eq!(file_names(&run(&mut s, "stencil.search", json!({ "text": text }))), [name], "{text}");
+        }
+    }
+    let typo = run(&mut s, "stencil.search", json!({"text": "KIRMIZ"}));
+    assert_eq!((file_names(&typo), typo["near"].as_bool()), (vec!["Kırmızı".to_owned()], Some(true)), "one small typo is read in the same letters");
 }
 
 #[test]
@@ -247,12 +269,31 @@ fn a_search_lists_so_many_and_counts_them_all() {
     assert_eq!(names(&v).len(), 500);
     assert_eq!(v["truncated"], true);
     let notes = v["notes"].as_array().unwrap();
-    assert!(notes.iter().any(|n| n.as_str().unwrap().contains("700 masters match") && n.as_str().unwrap().contains("first 500")), "{notes:?}");
+    assert!(notes.iter().any(|n| n.as_str().unwrap().contains("700 masters match and 500 are listed")), "{notes:?}");
     // The listed ones are the first in the order of the names (`Zorp 10` before `Zorp 2`), and each drops by its `id`.
     assert_eq!((names(&v)[0].as_str(), names(&v)[1].as_str(), names(&v)[499].as_str()), ("Zorp 1", "Zorp 10", "Zorp 549"));
     // A word that one master has is found past the listed part.
     let one = run(&mut s, "stencil.search", json!({"text": "699"}));
     assert_eq!(names(&one), ["Zorp 699"]);
+}
+
+/// Words that many stencils are about (the electrical schematics') fill the 500 places before the last of them: the answer says how many stencils have no place and names them.
+#[test]
+fn a_word_many_stencils_share_says_which_of_them_got_no_place() {
+    let mut s = blank_session();
+    let v = run(&mut s, "stencil.search", json!({"text": "electrical circuit", "mode": "any"}));
+    assert_eq!(v["truncated"], true, "{}", v["matches"]);
+    let left = v["stencils_left_out"].as_u64().expect("the number of stencils left out");
+    assert!(left > 0, "{v}");
+    let note = v["notes"][0].as_str().unwrap();
+    let words = format!("{left} stencils with matches are not listed: ");
+    let (_, named) = note.split_once(&words).unwrap_or_else(|| panic!("{words:?} in {note}"));
+    let listed: Vec<&str> = v["results"].as_array().unwrap().iter().map(|g| g["name"].as_str().unwrap()).collect();
+    let first = named.split(", ").next().unwrap().trim_end_matches('.');
+    assert!(!listed.contains(&first), "{first} has a group: {note}");
+    // Nothing is left out of an answer that lists every match.
+    let one = run(&mut s, "stencil.search", json!({"text": "boiler"}));
+    assert_eq!((one["truncated"].as_bool(), one["stencils_left_out"].as_u64()), (Some(false), Some(0)), "{one}");
 }
 
 // ------------------------------------------------------------------------------------------------------------------------- which words find, and the order of the answer
@@ -380,8 +421,12 @@ fn open_files_stand_before_a_closed_built_in_and_a_built_in_before_a_file_of_its
     let v = run(&mut s, "stencil.search", json!({"text": "plumbing"}));
     let headings: Vec<(&str, bool)> =
         v["results"].as_array().unwrap().iter().map(|g| (g["name"].as_str().unwrap(), g["open"].as_bool().unwrap())).collect();
-    assert_eq!(headings, [("parts", true), ("plumbing", true), ("Plumbing", false)], "{v}");
-    assert_eq!((v["matches"].as_u64(), v["listed"].as_u64()), (Some(24), Some(24)), "{v}");
+    // The fittings of drains are plumbing too, and their closed stencil stands before Plumbing by its name.
+    let fittings = shapes_of("dwv-fittings");
+    assert_eq!(headings, [("parts", true), ("plumbing", true), (FITTINGS, false), ("Plumbing", false)], "{v}");
+    let found = u64::try_from(24 + fittings.len()).unwrap();
+    assert_eq!((v["matches"].as_u64(), v["listed"].as_u64()), (Some(found), Some(found)), "{v}");
+    assert_eq!(under(&v, "dwv-fittings"), fittings);
     assert_eq!(under(&v, &parts), ["Plumbing Wrench"]);
     assert_eq!(under(&v, &file), ["Plumbing Trap"], "the file's other shape holds no word, and its hidden master is not found");
     assert_eq!(under(&v, "plumbing"), shapes_of("plumbing"));
@@ -390,7 +435,7 @@ fn open_files_stand_before_a_closed_built_in_and_a_built_in_before_a_file_of_its
     let v = run(&mut s, "stencil.search", json!({"text": "plumbing"}));
     let headings: Vec<(&str, bool)> =
         v["results"].as_array().unwrap().iter().map(|g| (g["name"].as_str().unwrap(), g["open"].as_bool().unwrap())).collect();
-    assert_eq!(headings, [("parts", true), ("Plumbing", true), ("plumbing", true)], "{v}");
+    assert_eq!(headings, [("parts", true), ("Plumbing", true), ("plumbing", true), (FITTINGS, false)], "{v}");
 }
 
 /// Under a heading the shapes stand in the order of their names, compared in lower case, character by character; two of one name keep the stencil's order.
@@ -431,7 +476,7 @@ fn a_full_list_holds_the_first_five_hundred_in_the_order_of_the_answer() {
     assert_eq!(all[3], ("zoo".to_owned(), "Quokka 1".to_owned()));
     assert_eq!(all[4], ("zoo".to_owned(), "Quokka 10".to_owned()));
     assert_eq!(all[499], ("zoo".to_owned(), "Quokka 546".to_owned()));
-    assert!(v["notes"][0].as_str().unwrap().contains("603 masters match and the first 500 are listed"), "{v}");
+    assert!(v["notes"][0].as_str().unwrap().contains("603 masters match and 500 are listed"), "{v}");
 }
 
 // ------------------------------------------------------------------------------------------------------------------------- the subject words of the stencils DiaCraft ships
@@ -465,15 +510,17 @@ fn under(answer: &Value, id: &str) -> Vec<String> {
     under_by(answer, id, "name")
 }
 
-/// Public issue #40: `plumbing` finds every shape of Plumbing, none of which says the word in its name, under one heading and no other.
+/// Public issue #40: `plumbing` finds every shape of Plumbing, none of which says the word in its name, and every one of Drain, Waste and Vent
+/// Fittings, whose subject it is too, under their two headings and no other.
 #[test]
 fn a_stencils_subject_word_finds_every_one_of_its_shapes() {
     let mut s = blank_session();
     let v = run(&mut s, "stencil.search", json!({"text": "plumbing"}));
-    assert_eq!(v["matches"], 22, "{v}");
+    let fittings = shapes_of("dwv-fittings");
+    assert_eq!(v["matches"], 22 + fittings.len(), "{v}");
     let found = groups(&v);
-    assert_eq!(found, [("Plumbing".to_owned(), shapes_of("plumbing"))], "{v}");
-    assert_eq!(&found[0].1[..4], ["Basin", "Basin(side)", "Bath", "Bath (side)"]);
+    assert_eq!(found, [(FITTINGS.to_owned(), fittings), ("Plumbing".to_owned(), shapes_of("plumbing"))], "{v}");
+    assert_eq!(&found[1].1[..4], ["Basin", "Basin(side)", "Bath", "Bath (side)"]);
 }
 
 /// A subject word counts together with a shape's own name and search words.
@@ -487,11 +534,13 @@ fn a_subject_word_counts_with_the_shapes_own_name_and_words() {
     // The Pump's own search word and its stencil's together.
     let v = run(&mut s, "stencil.search", json!({"text": "plumbing circulator"}));
     assert_eq!(groups(&v), [("Plumbing".to_owned(), vec!["Pump".to_owned()])], "{v}");
-    // A subject word is a whole word, as any search word is.
-    assert_eq!(run(&mut s, "stencil.search", json!({"text": "plumb"}))["matches"], 0);
+    // A subject word is a whole word, as any search word is: its start finds none of its shapes.
+    let start = run(&mut s, "stencil.search", json!({"text": "plumb"}));
+    assert_eq!(under(&start, "plumbing"), Vec::<String>::new(), "{start}");
+    assert_eq!(run(&mut s, "stencil.search", json!({"text": "plumbi"}))["matches"], 0);
     // With any of the words, a word that no shape has adds none and takes none away.
     let any = run(&mut s, "stencil.search", json!({"text": "plumbing zzzz", "mode": "any"}));
-    assert_eq!(any["matches"], 22, "{any}");
+    assert_eq!(any["matches"], 22 + shapes_of("dwv-fittings").len(), "{any}");
     assert_eq!(under(&any, "plumbing"), shapes_of("plumbing"));
 }
 
@@ -511,7 +560,7 @@ fn arrow_shapes_gives_its_shapes_no_subject_words() {
 }
 
 /// A stencil file a person opened has no subject words, whatever it is named: the `Elbow` of a file named `plumbing` is not found by that word.
-/// The open files come first, and the built-in Plumbing, closed, after them.
+/// The open files come first, and the built-in stencils that have the word, closed, after them: Plumbing and the fittings of drains.
 #[test]
 fn a_stencil_file_a_person_opened_has_no_subject_words() {
     let dir = Dir::new();
@@ -520,12 +569,14 @@ fn a_stencil_file_a_person_opened_has_no_subject_words() {
     let spare = MasterSpec::new(3, "Spare").attrs(&format!(r#"{} Hidden="1""#, ids(3, 1_000_003))).shapes(&shape(5, &box_cells(1.0, 1.0)));
     stencil_with(&mut s, &dir, "plumbing.vssx", vec![master(1, "Plumbing Trap", None, false), master(2, "Elbow", None, false), spare]);
     let v = run(&mut s, "stencil.search", json!({"text": "plumbing"}));
-    assert_eq!(v["matches"], 24, "{v}");
+    let fittings = shapes_of("dwv-fittings");
+    assert_eq!(v["matches"], 24 + fittings.len(), "{v}");
     assert_eq!(
         groups(&v),
         [
             ("parts".to_owned(), vec!["Plumbing Wrench".to_owned()]),
             ("plumbing".to_owned(), vec!["Plumbing Trap".to_owned()]),
+            (FITTINGS.to_owned(), fittings),
             ("Plumbing".to_owned(), shapes_of("plumbing")),
         ],
         "{v}"

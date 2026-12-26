@@ -22,7 +22,8 @@ use diacraft_doc::{
 use crate::draw::drop_scale::Scaling;
 use crate::draw::worked::Worked;
 use crate::draw::{
-    DropInfo, Follow, Pose, Problem, below, charge_all, checked, line_frame_cells, localise_geometry, page_mut, page_stats, require_page, shape_mut,
+    DropInfo, Follow, Pose, Problem, below, charge_all, checked, line_frame_cells, localise_geometry, page_mut, page_stats, refresh_jumps_of_arrived,
+    require_page, shape_mut,
 };
 use crate::stencil::bring::{Brought, bring_master};
 use crate::stencil::opened::{MasterEntry, OpenedStencil};
@@ -226,6 +227,7 @@ fn layout_scaled(doc: &Document, mid: u32, x: f64, y: f64, named: &str, scaling:
         many => {
             if many.len() > MAX_LISTED_MEMBERS {
                 return Err(Problem::failed(format!(
+                    // i18n: The top level of a master: the shapes that no other shape of it holds.
                     "master `{named}` holds {} shapes at its top level, more than the {MAX_LISTED_MEMBERS} a drop lists as the members of its group",
                     many.len()
                 )));
@@ -365,11 +367,13 @@ fn finishing(
             crate::draw::page_sized::stand(doc, page, &mut made.info)?;
             // A plant of a crop stencil shows its spacing in the units of the page.
             crate::draw::garden::spacing_in_page_units(doc, page, made.info.id)?;
-            // A component of a process diagram takes its tag's number.
-            crate::draw::component_tags::arrive(doc, page, &[made.info.id])?;
+            // A component takes its tag's number, and a UML Node, Artifact, Deployment Spec or Component its page's next one.
+            crate::draw::arrival_numbers::arrive(doc, page, &[made.info.id], true)?;
             // The shape and its members join the layers their master shapes list; one passed over is said in the answer's note.
             let passed = crate::draw::layers::join_master_layers(doc, page, made.info.id)?;
             made.info.note = made.info.note.take().into_iter().chain(passed).reduce(|all, one| format!("{all}; {one}"));
+            // The connectors of a group jump the lines they were dropped across, and are jumped by them.
+            refresh_jumps_of_arrived(doc, page, &[made.info.id])?;
             Ok(made)
         });
     }
@@ -504,7 +508,7 @@ fn place(doc: &mut Document, placed: &Placement<'_>) -> Result<(DropInfo, u32), 
     if count.saturating_add(plan.shapes) > MAX_SHAPES_PER_PAGE {
         return Err(Problem::failed(format!("a page holds at most {MAX_SHAPES_PER_PAGE} shapes")));
     }
-    let name = crate::draw::names::instance_name(doc, page, master.name.as_deref().or(master.name_u.as_deref()).unwrap_or(""), id, None);
+    let name = crate::draw::names::instance_name(doc, page, &crate::draw::names::of_master(&master), id, None);
     let mut instance = Shape::new(id);
     crate::draw::names::set_name(&mut instance, Arc::clone(&name));
     instance.kind = plan.kind.clone();

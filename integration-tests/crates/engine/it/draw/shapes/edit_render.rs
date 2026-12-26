@@ -116,7 +116,7 @@ fn a_connector_with_a_bend_is_drawn_along_its_legs() {
     let mut s = blank_session();
     run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 2, "y": 2}));
     run(&mut s, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 6, "y": 4}));
-    run(&mut s, "connector.add", json!({"from": {"id": 1}, "to": {"id": 2}}));
+    crate::support::facing::join_points(&mut s, 1, 1, 2);
     let r = render(&s);
     // The Z of the route: along y 2 to x 4, up to y 4 at x 4, and along to the second box.
     assert!(ink(&r, 3.2, 1.98, 3.8, 2.02) > 10, "first leg");

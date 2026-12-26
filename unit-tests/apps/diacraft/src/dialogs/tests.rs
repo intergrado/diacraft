@@ -35,8 +35,8 @@ fn the_open_filter_lists_diacraft_drawings_first() {
     let filters = open_filters();
     assert_eq!(
         filters.len(),
-        13,
-        "DiaCraft's own, the other formats, draw.io diagrams, SVG, scene JSON drawings, DOT graphs, GraphML graphs, BPMN process models, Mermaid flowcharts, the three legacy XML types, and every file"
+        14,
+        "DiaCraft's own, the other formats, draw.io diagrams, SVG, scene JSON drawings, DOT graphs, GraphML graphs, BPMN process models, XPDL process models, Mermaid diagrams, the three legacy XML types, and every file"
     );
     assert_eq!(filters[0], ("DiaCraft drawings", &["diacraft", "diacraft-template", "diacraft-stencil"][..]));
     assert_eq!(
@@ -53,19 +53,20 @@ fn the_open_filter_lists_diacraft_drawings_first() {
     assert_eq!(filters.get(5), Some(&("DOT graphs (*.dot, *.gv)", &["dot", "gv"][..])), "DOT in a filter of its own");
     assert_eq!(filters.get(6), Some(&("GraphML graphs (*.graphml)", &["graphml"][..])), "GraphML in a filter of its own");
     assert_eq!(filters.get(7), Some(&("BPMN process models (*.bpmn)", &["bpmn"][..])), "BPMN in a filter of its own");
-    assert_eq!(filters.get(8), Some(&("Mermaid flowcharts (*.mmd, *.mermaid)", &["mmd", "mermaid"][..])), "Mermaid in a filter of its own");
-    let legacy: Vec<(&str, &[&str])> = filters.iter().skip(9).take(3).copied().collect();
+    assert_eq!(filters.get(8), Some(&("XPDL process models (*.xpdl)", &["xpdl"][..])), "XPDL in a filter of its own");
+    assert_eq!(filters.get(9), Some(&("Mermaid diagrams (*.mmd, *.mermaid)", &["mmd", "mermaid"][..])), "Mermaid in a filter of its own");
+    let legacy: Vec<(&str, &[&str])> = filters.iter().skip(10).take(3).copied().collect();
     for ((label, extensions), (kind, extension)) in legacy.into_iter().zip([("Drawing", "vdx"), ("Stencil", "vsx"), ("Template", "vtx")]) {
         assert!(label.ends_with(&format!(" 2003-2010 XML {kind} (.{extension})")), "{label}");
         assert_eq!(extensions, [extension]);
     }
-    assert_eq!(filters.get(12), Some(&("All files", &["*"][..])), "and every file last");
-    let mut listed: Vec<&str> = filters.iter().take(12).flat_map(|(_, extensions)| extensions.iter().copied()).collect();
+    assert_eq!(filters.get(13), Some(&("All files", &["*"][..])), "and every file last");
+    let mut listed: Vec<&str> = filters.iter().take(13).flat_map(|(_, extensions)| extensions.iter().copied()).collect();
     let count = listed.len();
     listed.sort_unstable();
     listed.dedup();
     assert_eq!(listed.len(), count, "no type is in two filters");
-    assert_eq!(count, 27, "every extension the chooser names is unique");
+    assert_eq!(count, 28, "every extension the chooser names is unique");
 }
 
 /// The Open Stencil dialog takes DiaCraft's stencil beside the VSDX ones, and these are exactly the types `stencil.open` takes.
@@ -90,13 +91,15 @@ fn the_picture_filter_names_the_formats_insert_picture_takes() {
         ("TIFF", &["tif", "tiff"]),
         ("EMF", &["emf"]),
         ("WMF", &["wmf"]),
+        ("EMZ", &["emz"]),
+        ("WMZ", &["wmz"]),
         ("SVG", &["svg"]),
         ("SVGZ", &["svgz"]),
     ] {
         assert!(command.contains(format), "{format} is not in the engine's doc of insert.picture: {command}");
         assert!(extensions.iter().all(|e| PICTURE_EXTENSIONS.contains(e)), "{format}");
     }
-    assert_eq!(PICTURE_EXTENSIONS.len(), 11);
+    assert_eq!(PICTURE_EXTENSIONS.len(), 13);
 }
 
 /// The Export dialog is called "Export" and lists the diagram type after PNG, SVG and PDF; each of its extensions is one the engine's `file.export` takes.
@@ -106,13 +109,60 @@ fn the_export_filters_list_the_diagram_after_the_pictures() {
     let extensions: Vec<&str> = EXPORT_FILTERS.iter().flat_map(|(_, e)| e.iter().copied()).collect();
     assert_eq!(
         extensions,
-        ["png", "svg", "pdf", "html", "htm", "pptx", "drawio", "drawio.svg", "drawio.png", "excalidraw", "excalidraw.png", "excalidraw.svg"]
+        [
+            "png",
+            "svg",
+            "svgz",
+            "jpg",
+            "jpeg",
+            "jpe",
+            "jfif",
+            "gif",
+            "tif",
+            "tiff",
+            "bmp",
+            "dib",
+            "emf",
+            "emz",
+            "wmf",
+            "wmz",
+            "pdf",
+            "html",
+            "htm",
+            "pptx",
+            "drawio",
+            "drawio.svg",
+            "drawio.png",
+            "bpmn",
+            "excalidraw",
+            "excalidraw.png",
+            "excalidraw.svg",
+            "mmd",
+            "mermaid"
+        ]
     );
-    assert_eq!(EXPORT_FILTERS.get(3).map(|f| f.0), Some("Web page (.html)"));
-    assert_eq!(EXPORT_FILTERS.get(4).map(|f| f.0), Some("Presentation (.pptx)"));
-    assert_eq!(EXPORT_FILTERS.get(5).map(|f| f.0), Some("draw.io diagram (.drawio)")); // brand-ok: a test names the label to hold it
-    assert_eq!(EXPORT_FILTERS.get(6).map(|f| f.0), Some("draw.io diagram in an SVG image (.drawio.svg)")); // brand-ok: a test names the label to hold it
-    assert_eq!(EXPORT_FILTERS.get(7).map(|f| f.0), Some("draw.io diagram in a PNG image (.drawio.png)")); // brand-ok: a test names the label to hold it
+    let labels = [
+        "PNG image (.png)",
+        "SVG drawing (.svg)",
+        "Compressed SVG image (.svgz)",
+        "JPG image (.jpg)",
+        "GIF image (.gif)",
+        "TIFF image (.tif)",
+        "BMP image (.bmp)",
+        "Enhanced Metafile (.emf)",
+        "Compressed Enhanced Metafile (.emz)",
+        "Windows Metafile (.wmf)",
+        "Compressed Windows Metafile (.wmz)",
+    ];
+    assert_eq!(EXPORT_FILTERS.iter().take(11).map(|f| f.0).collect::<Vec<_>>(), labels, "the pictures first, in this order");
+    assert_eq!(EXPORT_FILTERS.get(11).map(|f| f.0), Some("PDF document (.pdf)"));
+    assert_eq!(EXPORT_FILTERS.get(12).map(|f| f.0), Some("Web page (.html)"));
+    assert_eq!(EXPORT_FILTERS.get(13).map(|f| f.0), Some("Presentation (.pptx)"));
+    assert_eq!(EXPORT_FILTERS.get(14).map(|f| f.0), Some("draw.io diagram (.drawio)")); // brand-ok: a test names the label to hold it
+    assert_eq!(EXPORT_FILTERS.get(15).map(|f| f.0), Some("draw.io SVG (.drawio.svg)")); // brand-ok: a test names the label to hold it
+    assert_eq!(EXPORT_FILTERS.get(16).map(|f| f.0), Some("draw.io PNG (.drawio.png)")); // brand-ok: a test names the label to hold it
+    assert_eq!(EXPORT_FILTERS.get(17).map(|f| f.0), Some("BPMN process model (.bpmn)"));
+    assert_eq!(EXPORT_FILTERS.last(), Some(&("Mermaid flowchart (.mmd)", &["mmd", "mermaid"][..])), "the flowchart after the scenes");
     let command = diacraft_engine::find_command("file.export").map(|c| c.params).unwrap_or_default();
     for extension in extensions {
         assert!(names(command, extension), ".{extension} is not in the engine's doc of file.export: {command}");
@@ -138,4 +188,16 @@ fn a_type_is_found_as_a_whole_word_only() {
     assert!(names("opens .diacraft, .vsdx", "diacraft"));
     assert!(!names("opens .vssx", "vss"));
     assert!(names("a drawing (.vsdx)", "vsdx"));
+}
+
+/// A process document written as Word asks with the Word filter alone; any other name keeps the Export filters.
+#[test]
+fn a_word_name_asks_with_the_word_filter_alone() {
+    for name in ["Plan.docx", "Plan.DOCX"] {
+        let found: Vec<&str> = export_filters(name).iter().flat_map(|(_, e)| e.iter().copied()).collect();
+        assert_eq!(found, ["docx"], "{name}");
+    }
+    for name in ["Plan.png", "Plan.pdf", "Plan", "Plan.docx.png"] {
+        assert_eq!(export_filters(name).len(), EXPORT_FILTERS.len(), "{name}");
+    }
 }

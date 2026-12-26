@@ -12,6 +12,9 @@ mod recipe;
 #[path = "../../../mermaid/fuzz/src/recipe.rs"]
 pub mod flowchart;
 
+#[path = "../../../mermaid/fuzz/src/sequence_recipe.rs"]
+pub mod sequence_recipe;
+
 /// What a reader makes of a file: a drawing, `None` for a file that is another reader's, or the words of a refusal.
 type Read = Result<Option<(Document, Imported)>, String>;
 
@@ -47,11 +50,16 @@ pub fn graphml_open(input: &[u8]) {
     }
 }
 
-/// The same for a Mermaid flowchart: the rest is the whole text, or its words are the statements of one. The text is pasted too, and a paste gives shapes or text, or is refused in words.
+/// The same for a Mermaid diagram: the rest is the whole text, or its words are the statements of a flowchart or, when the first byte is 3 over a multiple of 4, of a sequence diagram. The text is
+/// pasted too, and a paste gives shapes or text, or is refused in words.
 pub fn mermaid_open(input: &[u8]) {
     let Some((first, rest)) = input.split_first() else { return };
     MERMAID.probe(u64::from(*first) << 16, rest);
-    let text = if first.is_multiple_of(8) { rest.to_vec() } else { flowchart::chart(rest) };
+    let text = match *first {
+        whole if whole.is_multiple_of(8) => rest.to_vec(),
+        sequence if sequence % 4 == 3 => sequence_recipe::sequence(rest),
+        _ => flowchart::chart(rest),
+    };
     MERMAID.open(&text);
     match external::read(Kind::Text, &text) {
         Ok(external::Read::Content(pasted)) => assert!(matches!(pasted.content, Content::Shapes(_) | Content::Text(_))),

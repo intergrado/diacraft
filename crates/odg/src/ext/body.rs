@@ -5,13 +5,14 @@
 //! writes a kept element as data, so that nothing a master or a shape holds is left out. A `sheet` of an entry is the codec's sheet element
 //! ([`sheet_node`]). A picture a shape of a master shows is a `blob` of the file, once however many shapes show it ([`blob_els`], [`read_pictures`]).
 //!
-//! **Costs.** A decode is given the reader's whole room and charged what it spent, whether it ended or was refused as damaged ([`decode_in`]): no
+//! **Costs.** A decode is given the reader's whole room, and is charged for its work and for what it left in the model, whether it ended or was refused as damaged ([`decode_in`], [`settle`]): no
 //! file is read for less than it cost, and a damaged master is left out with a word and is no error. A write holds the memory of the trees it is
 //! going to make before it makes them ([`tree_bytes`]).
 
 mod no_blobs;
 mod ours;
 mod pictures;
+mod same_rows;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -33,6 +34,7 @@ use crate::write::WriteError;
 pub(crate) use no_blobs::NoBlobs;
 pub(crate) use ours::Ours;
 pub(crate) use pictures::Pictures;
+pub(crate) use same_rows::SameRows;
 
 /// The prefix the document file's elements are written under.
 pub(crate) const P: &str = "diacraft";
@@ -56,6 +58,10 @@ const PART_ITEMS: u64 = 5;
 const MASTER_ITEMS: u64 = 16;
 /// What the file made of an item of its tree takes in bytes: the name of an element or an attribute and the marks round them, at the least and the most a name is.
 const OUT_ITEM_BYTES: u64 = 48;
+
+/// The bytes that a decode may take beside the reader's room for what it holds only while it runs ([`Budget::let_go`]): the scope of its root, and the table of its sections. Those of an entry or of a
+/// master of a few shapes are far under it, so that a file reads in as many items as it is charged; what a large master holds so beyond it has to fit the room.
+const PASSING_BYTES: u64 = 64 * 1024;
 
 // ------------------------------------------------------------------------------------------------------------------ reading
 
@@ -215,20 +221,22 @@ pub(crate) fn read_pictures(r: &mut Reader<'_>, root: &El, sc: &Sc) -> Result<Pi
     Ok(Pictures(by_id))
 }
 
-/// The room a decode of the codec is given: the reader's items, and the bytes of model they stand for. The pictures are charged where they are read, so the budget of
+/// The room a decode of the codec is given: the reader's items, and the bytes of model they stand for, with [`PASSING_BYTES`]. The pictures are charged where they are read, so the budget of
 /// blobs of the decode is not the limit of anything.
 fn room(r: &Reader<'_>) -> Budget {
     let items = u64::try_from(r.items_room()).unwrap_or(u64::MAX);
-    Budget::new(items, items.saturating_mul(ITEM_BYTES as u64), u64::MAX / 2)
+    Budget::new(items, items.saturating_mul(ITEM_BYTES as u64).saturating_add(PASSING_BYTES), u64::MAX / 2)
 }
 
-/// Charges the reader what a decode spent: the items, and the bytes of the model as the items they stand for.
-fn settle(r: &mut Reader<'_>, before: &Budget, after: &Budget) -> Result<(), OdgError> {
-    let items = before.items.saturating_sub(after.items);
-    let bytes = before.bytes.saturating_sub(after.bytes);
-    r.saw_elements(items);
-    r.take_items(usize::try_from(items).unwrap_or(usize::MAX))?;
-    r.take_model_bytes(usize::try_from(bytes).unwrap_or(usize::MAX))
+/// Charges the reader for a decode that has ended, **the larger of its work and of the memory it left**: an item of the reader is 64 bytes of a model and a step of a read. The codec's items are its
+/// steps (elements, attributes and texts looked at), and take no memory. Its bytes are the model it made, the names and texts of those same elements among them, and what it held beside that model
+/// while it ran, which is no more when it has `ended` well ([`Budget::let_go`]). To add the two would take each element for a step and for its memory. A decode that was refused is charged all it took.
+fn settle(r: &mut Reader<'_>, before: &Budget, after: &Budget, ended: bool) -> Result<(), OdgError> {
+    let steps = before.items.saturating_sub(after.items);
+    let let_go = if ended { after.let_go().saturating_sub(before.let_go()) } else { 0 };
+    let held = before.bytes.saturating_sub(after.bytes).saturating_sub(let_go);
+    r.saw_elements(steps);
+    r.take_items(usize::try_from(steps.max(held.div_ceil(ITEM_BYTES as u64))).unwrap_or(usize::MAX))
 }
 
 /// What the codec's refusal of a decode is to the reader: its budget is the reader's items and bytes, which refuse the drawing. What it found damaged, and a cap of the
@@ -236,7 +244,7 @@ fn settle(r: &mut Reader<'_>, before: &Budget, after: &Budget) -> Result<(), Odg
 fn refusal(r: &Reader<'_>, e: CodecError) -> Result<&'static str, OdgError> {
     match e {
         CodecError::Limit { what: "items in the drawing" | "bytes of the model in memory", .. } => {
-            Err(OdgError::Limit { kind: LimitKind::Items, max: r.limits.max_items as u64 })
+            Err(OdgError::Limit { kind: LimitKind::Items, max: r.cap_of_the_room() })
         }
         // A cap of the model that the master or the sheet is past (a shape nested deeper than the model holds one, a kept element past its depth) makes that one element
         // damaged, as a master the codec finds malformed is: **reading never fails the drawing for what the document file holds**, and the items and
@@ -277,7 +285,7 @@ fn decode_with<T>(
     let mut notes: Vec<DecodeNote> = Vec::new();
     let out = run(&mut budget, &mut notes);
     // The work the decode did is the file's cost, whatever it ended as.
-    let spent = settle(r, &before, &budget);
+    let spent = settle(r, &before, &budget, out.is_ok());
     let out = match out {
         Ok(out) => out,
         Err(e) => {
@@ -313,6 +321,20 @@ pub(crate) fn read_master(r: &mut Reader<'_>, el: &mut El, pictures: &Pictures) 
     r.count_shapes(usize::try_from(figures.shapes).unwrap_or(usize::MAX))?;
     r.count_cells(usize::try_from(figures.cells).unwrap_or(usize::MAX))?;
     Ok(Some(master))
+}
+
+/// A `master` element read ahead of the masters, for what a shape's data names of it, and let go. It is charged as [`read_master`] is, and what is wrong with it is left for that read to say. Its
+/// pictures are not looked for.
+pub(crate) fn peek_master(r: &mut Reader<'_>, el: &mut El) -> Result<Option<Master>, OdgError> {
+    declare_namespace(r, el)?;
+    let mut budget = room(r);
+    let before = budget.clone();
+    let out = decode_master(el, &NoBlobs, &mut budget, &mut Vec::new());
+    settle(r, &before, &budget, out.is_ok())?;
+    match out {
+        Ok(master) => Ok(Some(master)),
+        Err(e) => refusal(r, e).map(|_| None),
+    }
 }
 
 /// The attribute that declares DiaCraft's namespace on `master` under the prefix it is written with, when it has none: `None` when it declares it (the codec's own master
@@ -372,9 +394,15 @@ pub(crate) fn count_shape(r: &mut Reader<'_>, shape: &Arc<Shape>) -> Result<(), 
     r.count_cells(usize::try_from(figures.cells).unwrap_or(usize::MAX))
 }
 
-/// A `sheet` element read as a sheet, as an entry of the file holds one. Its cells are counted against the document's. `None` for a sheet the codec found damaged.
-pub(crate) fn read_sheet(r: &mut Reader<'_>, el: &El) -> Result<Option<Sheet>, OdgError> {
-    let Some(sheet) = decode_in(r, "sheet", |budget, notes| decode_sheet(el, &NoBlobs, budget, notes))? else { return Ok(None) };
+/// A `sheet` element read as a sheet, as an entry of the file holds one. Its cells are counted against the document's. `None` for a sheet the codec found damaged. A row that `rows` holds from an
+/// entry before is that one row, and the one read for it is let go of and not charged.
+pub(crate) fn read_sheet(r: &mut Reader<'_>, el: &El, rows: &mut SameRows) -> Result<Option<Sheet>, OdgError> {
+    let read = decode_in(r, "sheet", |budget, notes| {
+        let mut sheet = decode_sheet(el, &NoBlobs, budget, notes)?;
+        budget.lets_go_of(rows.share(&mut sheet));
+        Ok(sheet)
+    })?;
+    let Some(sheet) = read else { return Ok(None) };
     r.count_cells(usize::try_from(crate::figures::of_sheet(&sheet).cells).unwrap_or(usize::MAX))?;
     Ok(Some(sheet))
 }

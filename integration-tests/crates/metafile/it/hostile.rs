@@ -19,6 +19,9 @@ use diacraft_metafile::limits::{MAX_CLIP_PARTS, MAX_CLIP_POINTS, MAX_POINTS, MAX
 use diacraft_metafile::{Detail, Paint, Picture, parse};
 
 use crate::build::*;
+use crate::inspect::{boundaries, boundary, radials};
+
+const FRAME: [[f32; 2]; 4] = [[0.0, 0.0], [80.0, 0.0], [80.0, 40.0], [0.0, 40.0]];
 
 /// Reads `bytes`.
 fn timed(bytes: &[u8]) -> Picture {
@@ -223,6 +226,135 @@ fn the_stops_of_a_gradient_are_shared_by_the_items_that_use_it() {
     assert!(std::sync::Arc::ptr_eq(&stops[0], &stops[1]), "the same list, not a copy for each item");
 }
 
+/// A path-gradient brush as object 1: red in the middle, `surround` on the points of `boundary`, with `flags` and the data they name.
+fn path_gradient(surround: &[u32], boundary: &[[f32; 2]], flags: u32, optional: &[u8]) -> Vec<u8> {
+    let mut b = u32s(&[0xDBC0_1002, 3, flags, 0, argb(255, 0, 0, 255)]);
+    b.extend(f32s(&[40.0, 20.0]));
+    b.extend(u32s(&[surround.len() as u32]));
+    b.extend(u32s(surround));
+    b.extend(u32s(&[boundary.len() as u32]));
+    b.extend(boundary.iter().flat_map(|q| f32s(q)));
+    b.extend(optional);
+    p(0x4008, 0x0101, &b)
+}
+
+/// The whole frame filled with object 1.
+fn fill_the_frame() -> Vec<u8> {
+    plus_fill_with(1, [0.0, 0.0, 80.0, 40.0])
+}
+
+#[test]
+fn the_boundary_of_a_gradient_is_shared_by_the_items_that_use_it() {
+    let colors = [argb(0, 0, 255, 255), argb(0, 255, 0, 255)];
+    let mut records = vec![path_gradient(&colors, &FRAME, 0, &[])];
+    // Each fill under a world transform of its own.
+    for i in 0..400 {
+        records.extend([p(0x402D, 0, &f32s(&[0.0, if i % 2 == 0 { 1.0 } else { -1.0 }])), fill_the_frame()]);
+    }
+    let pic = timed(&emf(&[hp(), c(&records)]));
+    let paints = boundaries(&pic);
+    assert_eq!(paints.len(), 400, "{:?}", pic.report);
+    assert!(paints.iter().all(|b| std::sync::Arc::ptr_eq(&b.boundary, &paints[0].boundary)), "the same boundary, not a copy for each item");
+    // And it is weighed once: 400 copies of it would weigh more than the fills do.
+    let alone = timed(&emf(&[hp(), c(&records[..3])]));
+    assert!(pic.cost() < alone.cost() * 400, "{} for 400 fills, {} for one", pic.cost(), alone.cost());
+}
+
+#[test]
+fn a_boundary_of_4096_points_keeps_256_of_them_all_round() {
+    // Round the frame, blue at the start and green from half way.
+    let around: Vec<[f32; 2]> = (0..4_096)
+        .map(|i| match i as f32 / 4_096.0 * 240.0 {
+            d if d < 80.0 => [d, 0.0],
+            d if d < 120.0 => [80.0, d - 80.0],
+            d if d < 200.0 => [200.0 - d, 40.0],
+            d => [0.0, 240.0 - d],
+        })
+        .collect();
+    let colors: Vec<u32> = (0..4_096).map(|i| if i < 2_048 { argb(0, 0, 255, 255) } else { argb(0, 255, 0, 255) }).collect();
+    let pic = timed(&emf(&[hp(), c(&[path_gradient(&colors, &around, 0, &[]), fill_the_frame()])]));
+    let paint = boundary(&pic);
+    assert_eq!((paint.boundary.points.len(), paint.boundary.colors.len()), (256, 256));
+    assert_eq!((paint.colour_at([40.0, 0.0]), paint.colour_at([40.0, 40.0])), ([0, 0, 255, 255], [0, 255, 0, 255]));
+    assert_eq!(pic.report.count(Detail::RecordSkipped), 1, "and says so: {:?}", pic.report);
+}
+
+/// What cannot be coloured by its boundary is drawn as the ellipse in its box, or not at all, and nothing fails.
+#[test]
+fn a_boundary_that_is_no_use_is_a_radial_gradient() {
+    let blue = [argb(0, 0, 255, 255)];
+    let focus = |across: f32, down: f32| [u32s(&[2]), f32s(&[across, down])].concat();
+    let not_numbers = [FRAME[0], [f32::NAN, 0.0], FRAME[2], [0.0, f32::INFINITY]];
+    let cases = [
+        ("one point", path_gradient(&blue, &[[40.0, 20.0]], 0, &[])),
+        ("the same point four times", path_gradient(&blue, &[[40.0, 20.0]; 4], 0, &[])),
+        ("a line", path_gradient(&blue, &[[0.0, 0.0], [40.0, 20.0], [80.0, 40.0]], 0, &[])),
+        ("no point", path_gradient(&blue, &[], 0, &[])),
+        ("points that are no numbers", path_gradient(&blue, &not_numbers, 0, &[])),
+        ("points too far to multiply", path_gradient(&blue, &FRAME.map(|p| p.map(|v| v * 1.0e36)), 0x40, &focus(0.5, 0.25))),
+        ("a focus scale over 1", path_gradient(&blue, &FRAME, 0x40, &focus(1.5, 0.5))),
+        ("a focus scale under 0", path_gradient(&blue, &FRAME, 0x40, &focus(0.5, -0.5))),
+        ("a focus scale that is no number", path_gradient(&blue, &FRAME, 0x40, &focus(f32::NAN, 0.5))),
+        ("focus scales that are not there", path_gradient(&blue, &FRAME, 0x40, &[])),
+    ];
+    for (what, brush) in cases {
+        let pic = timed(&emf(&[hp(), c(&[brush, fill_the_frame()])]));
+        assert_eq!((radials(&pic).len(), pic.items.len()), (1, 1), "{what}: {:?}", pic.report);
+        for paint in boundaries(&pic) {
+            // Far points still make a boundary: every place has a colour of it.
+            assert_eq!((what, paint.colour_at([40.0, 20.0])[3]), ("points too far to multiply", 255));
+        }
+    }
+}
+
+#[test]
+fn a_boundary_with_a_focus_scale_of_1_or_a_transform_that_flattens_it_has_its_colours() {
+    let blue = [argb(0, 0, 255, 255)];
+    let whole = path_gradient(&blue, &FRAME, 0x40, &[u32s(&[2]), f32s(&[1.0, 1.0])].concat());
+    // A brush transform that cannot be turned round is not taken.
+    let flat = path_gradient(&blue, &FRAME, 0x2, &f32s(&[1.0, 0.0, 1.0, 0.0, 3.0, 4.0]));
+    for (what, brush, near_the_edge) in [("a focus scale of 1", whole, [255, 0, 0, 255]), ("a flat transform", flat, [3, 0, 252, 255])] {
+        let pic = timed(&emf(&[hp(), c(&[brush, fill_the_frame()])]));
+        let paint = boundary(&pic);
+        assert_eq!((paint.colour_at([40.0, 20.0]), paint.colour_at([79.5, 20.0])), ([255, 0, 0, 255], near_the_edge), "{what}");
+    }
+}
+
+/// A path-gradient brush as object 1 whose boundary is a path of 16 curves that swing far past their ends: 500 bytes that make 241 points.
+fn gradient_of_curves() -> Vec<u8> {
+    let mut path = u32s(&[0xDBC0_1002, 49, 0]);
+    path.extend(f32s(&[0.0, 0.0]));
+    path.extend((0..16_u8).flat_map(|i| {
+        let (x, y) = (f32::from(i) * 5.0, if i % 2 == 0 { 40.0 } else { 0.0 });
+        f32s(&[x, 100.0, x, -100.0, x + 5.0, y])
+    }));
+    path.extend([0u8]);
+    path.extend([3u8; 47]);
+    path.extend([0x83u8, 0, 0, 0]);
+    let mut b = u32s(&[0xDBC0_1002, 3, 0x1, 0, argb(255, 0, 0, 255)]);
+    b.extend(f32s(&[40.0, 20.0]));
+    b.extend(u32s(&[1, argb(0, 0, 255, 255), path.len() as u32]));
+    b.extend(path);
+    p(0x4008, 0x0101, &b)
+}
+
+/// Gradients made again and again and used each time are held, so their points are charged as those of a path are. A curve makes many of few bytes,
+/// so what is read is not what stops them: the points are.
+#[test]
+fn the_points_of_boundaries_are_charged() {
+    let one = c(&[gradient_of_curves(), fill_the_frame()]);
+    // A file with no EMF half, whose EMF+ half is kept as far as it was played.
+    let mut records = vec![hp_flags(0), one.clone()];
+    let alone = timed(&emf(&records));
+    assert_eq!(boundary(&alone).boundary.points.len(), 241, "{:?}", alone.report);
+    records.extend((1..35_000).map(|_| one.clone()));
+    let pic = timed(&emf(&records));
+    let reached: Vec<&String> = pic.report.entries().iter().filter(|e| e.0 == Detail::CapReached).map(|e| &e.2).collect();
+    assert!(reached.len() == 1 && reached[0].contains("path points"), "{:?}", pic.report);
+    let held: u64 = boundaries(&pic).iter().map(|b| b.boundary.points.len() as u64).sum();
+    assert!((241..=MAX_POINTS).contains(&held), "{held} points held, of 8.4 million asked for");
+}
+
 #[test]
 fn a_polygon_of_more_points_than_are_left_to_keep_is_not_built() {
     // A POLYGON16 of 10 million points in a record of 40 MB: more than the budget keeps, so its points are not even gathered.
@@ -333,6 +465,26 @@ fn path_objects_redefined_again_and_again_are_charged_for_the_points_they_hold()
     // Counted, not timed: the path objects that were kept hold no more points than a picture keeps.
     let made = diacraft_metafile::work::object_points_made();
     assert!((150_000..=MAX_POINTS).contains(&made), "{made} points kept in path objects, of 9.6 million asked for");
+}
+
+/// An object that is refused because its points are more than are left says so, however many are left: 53 paths of 150,000 points leave 50,000. The points are of 16 bits, so that the bytes
+/// read are not what stops them.
+#[test]
+fn a_path_object_of_more_points_than_are_left_is_told_as_the_points() {
+    let path_object = |id: u16| {
+        let n = 150_000_u32;
+        let mut d = u32s(&[0xDBC0_1002, n, 0x4000]);
+        d.extend((0..n).flat_map(|i| i16s(&[(i % 80) as i16, if i % 2 == 0 { 0 } else { 40 }])));
+        d.extend((0..n).map(|i| u8::from(i > 0)));
+        p(0x4008, 0x0300 | id, &d)
+    };
+    let words = |paths: u16| {
+        let recs: Vec<Vec<u8>> = (0..paths).map(path_object).collect();
+        let pic = timed(&emf(&[hp(), c(&recs), c(&[p(0x4002, 0, &[])])]));
+        pic.report.entries().iter().filter(|e| e.0 == Detail::CapReached).map(|e| e.2.clone()).collect::<Vec<String>>()
+    };
+    assert_eq!(words(53), Vec::<String>::new());
+    assert_eq!(words(54), ["a cap was reached: path points"]);
 }
 
 #[test]

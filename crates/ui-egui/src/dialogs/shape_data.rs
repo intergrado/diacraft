@@ -11,6 +11,7 @@
 
 mod dialog_phases;
 mod draft;
+mod field_boxes;
 mod offered;
 
 use dialog_phases::{
@@ -18,28 +19,30 @@ use dialog_phases::{
     define_fields_list, define_keys_after, define_keys_before, define_title,
 };
 pub(crate) use draft::Draft;
+use field_boxes::field_boxes;
 use offered::Offered;
 
 use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 
+use diacraft_engine::Result;
 use diacraft_engine::doc::lang;
 use diacraft_engine::draw::shapedata::{calendar_name, new_field_name};
-use diacraft_engine::draw::shapedata_sets::delete_is_protected;
-use diacraft_engine::{EngineError, Result};
-use egui::{Align2, Context, CornerRadius, Id, RichText, Sense, Stroke, StrokeKind, TextEdit, Ui, vec2};
+use diacraft_engine::draw::shapedata_sets::set_is_protected;
+use diacraft_i18n::{filled, n_, text, tl};
+use egui::{Align2, Context, CornerRadius, Id, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
 use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
 use crate::commands::bad;
 use crate::edit::keyboard::keyboard_menu::MenuAgain;
-use crate::insert::links::{MAX_CHARS, ROW_H, edit_row, heading, list_row};
-use crate::window::language_list::{LanguageBox, language_box, languages};
+use crate::insert::links::{ROW_H, heading, list_row};
+use crate::window::language_list::languages;
 use crate::window::theme::{self, Tokens, size};
 
 /// The parts of the list's width its columns take in developer mode, with their headings.
 static COLUMNS: [(&str, &str, f32); 3] =
-    [("data.column.label", "Label", 0.42), ("data.column.name", "Name", 0.34), ("data.column.sort_key", "Sort Key", 0.24)];
+    [("data.column.label", n_!("Label"), 0.42), ("data.column.name", n_!("Name"), 0.34), ("data.column.sort_key", n_!("Sort Key"), 0.24)];
 
 /// What the dialogs of Shape Data keep.
 #[derive(Default)]
@@ -203,8 +206,8 @@ impl DiacraftApp {
     /// Whether Define Shape Data can run now, and if not why.
     pub(crate) fn define_data_enabled(&self) -> std::result::Result<(), String> {
         self.command_enabled("shapedata.define")?;
-        if self.one_shape_selected().is_none() {
-            return Err("select one shape to define its shape data".to_owned());
+        if self.shapes_selected().is_none() {
+            return Err("select a shape to define its shape data".to_owned());
         }
         Ok(())
     }
@@ -248,13 +251,13 @@ impl DiacraftApp {
         offered
     }
 
-    /// Opens the dialog for the one shape selected: its fields are asked of the engine, hidden ones too. An open dialog stays as it is.
+    /// Opens the dialog for the shape selected, or one of several (`define_data_target`): its fields are asked of the engine, hidden ones too. An open dialog stays.
     pub(crate) fn open_define_shape_data(&mut self) -> Result<()> {
         const ID: &str = "window.defineShapeData";
         if self.ui.shape_data.define.is_some() {
             return Ok(());
         }
-        let (page, id) = self.one_shape_selected().ok_or_else(|| bad(ID, "select one shape to define its shape data"))?;
+        let (page, id) = self.define_data_target().ok_or_else(|| bad(ID, "select a shape to define its shape data"))?;
         self.commit_pending_text();
         let answer = self.execute("shapedata.list", &json!({"id": id, "page": page, "hidden": true}))?;
         let drafts = drafts_of(&answer);
@@ -318,14 +321,14 @@ impl DiacraftApp {
                 // The engine refuses a field with `BadParams` before it looks at the lock, so only a `Failed` refusal can be the lock's.
                 let protected = crate::features::data::file::is_failed(&e)
                     && match &dialog.of {
-                        Defines::Set(name) => self.session.document().is_some_and(|doc| delete_is_protected(doc, name).unwrap_or(false)),
+                        Defines::Set(name) => self.session.document().is_some_and(|doc| set_is_protected(doc, name).unwrap_or(false)),
                         Defines::Shape(_) => false,
                     };
                 if protected {
                     self.close_define_shape_data();
                     self.ui.shape_data.set_protected = true;
                 } else if let Some(open) = self.ui.shape_data.define.as_mut() {
-                    open.error = Some(words(&e));
+                    open.error = Some(crate::commands::refusal::refusal_words(&e));
                 }
             }
         }
@@ -334,7 +337,7 @@ impl DiacraftApp {
     pub(crate) fn define_data_dialog(&mut self, ctx: &Context, t: Tokens) {
         let developer = self.developer_mode();
         let Some(mut d) = self.ui.shape_data.define.take() else { return };
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 60.0).clamp(340.0, 700.0);
         // Developer mode's list has three columns, so it is wider.
         let list_w = if developer { (width * 0.42).clamp(150.0, 300.0) } else { (width * 0.34).clamp(130.0, 210.0) };
@@ -345,7 +348,7 @@ impl DiacraftApp {
         let list_open = egui::Popup::is_any_open(ctx);
         define_keys_before(ctx, list_open, &mut pressed);
         let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("define_shape_data_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("define_shape_data_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
             define_title(ui, &t, &d);
             ui.horizontal_top(|ui| {
@@ -448,7 +451,7 @@ impl DiacraftApp {
             Ok(_) => self.close_ask_data(),
             Err(e) => {
                 if let Some(open) = self.ui.shape_data.ask.as_mut() {
-                    open.error = Some(words(&e));
+                    open.error = Some(crate::commands::refusal::refusal_words(&e));
                 }
             }
         }
@@ -456,16 +459,20 @@ impl DiacraftApp {
 
     pub(crate) fn ask_data_dialog(&mut self, ctx: &Context, t: Tokens) {
         let Some(mut d) = self.ui.shape_data.ask.take() else { return };
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 60.0).clamp(280.0, 420.0);
         let mut pressed = Pressed::default();
         let typing = ctx.text_edit_focused();
         // A list that is open closes on Escape in the frame it is pressed, before the card could see it: whether one is open is asked before the card is drawn.
         let list_open = egui::Popup::is_any_open(ctx);
         let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("ask_shape_data_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("ask_shape_data_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
-            let title = if d.shape.is_empty() { "Shape Data".to_owned() } else { format!("Shape Data - {}", diacraft_engine::shown(&d.shape, 40)) };
+            let title = if d.shape.is_empty() {
+                tl!("Shape Data").to_owned()
+            } else {
+                filled(tl!("Shape Data - {name}"), &[("name", &diacraft_engine::shown(&d.shape, 40))])
+            };
             ui.label(RichText::new(title).font(theme::font(size::TAB + 1.0)).color(t.text));
             ui.add_space(8.0);
             ask_rows(ui, &t, &mut d, &mut seen);
@@ -503,17 +510,6 @@ fn given_name(draft: &Draft, taken: &mut HashSet<String>) -> String {
     name
 }
 
-/// What a refusal says, without the name of the command that gave it: the words the person reads in the pane and the dialogs.
-pub(crate) fn words(error: &EngineError) -> String {
-    match &error.clone().without_past_steps() {
-        EngineError::BadParams { msg, .. }
-        | EngineError::Failed { msg, .. }
-        | EngineError::StencilUnavailable { msg, .. }
-        | EngineError::NotLoaded { msg, .. } => msg.clone(),
-        other => other.to_string(),
-    }
-}
-
 /// The fields of a draft, from the `fields` of what `shapedata.list` says of a shape or `shapedata.sets` of a set.
 fn drafts_of(answer: &Value) -> Vec<Draft> {
     answer.get("fields").and_then(Value::as_array).map(|list| list.iter().map(Draft::of).collect()).unwrap_or_default()
@@ -538,6 +534,7 @@ fn column_header(ui: &mut Ui, t: &Tokens, width: f32, seen: &mut Vec<(String, eg
     let (rect, _) = ui.allocate_exact_size(vec2(width, 18.0), Sense::hover());
     for (at, cell) in columns(rect) {
         let Some((key, words, _)) = COLUMNS.get(at) else { continue };
+        let words = text(words);
         ui.painter_at(cell).text(egui::pos2(cell.left() + 8.0, cell.center().y), Align2::LEFT_CENTER, words, theme::font(size::LABEL), t.text_dim);
         ui.interact(cell, ui.scope_id().with(key), Sense::hover()).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, words));
         seen.push(((*key).to_owned(), cell, true));
@@ -571,125 +568,13 @@ fn column_row(ui: &mut Ui, t: &Tokens, cells: [&str; 3], on: bool, key: String, 
     resp.clicked()
 }
 
-/// The boxes of the field the list has chosen, in the order a person meets them. `filter` is the find box of the Language list.
-fn field_boxes(ui: &mut Ui, t: &Tokens, draft: &mut Draft, boxes: &Boxes, filter: &mut String, seen: &mut Vec<(String, egui::Rect, bool)>) {
-    edit_row(ui, t, "Label", &mut draft.label, "data.label", seen);
-    if boxes.developer {
-        name_box(ui, t, draft, seen);
-    }
-    type_box(ui, t, draft, &boxes.offered, seen);
-    let live = boxes.offered.live(&draft.kind);
-    heading(ui, t, "Language");
-    let picked = {
-        let this = LanguageBox {
-            name: "data.language",
-            languages: &boxes.languages,
-            kept: [Some(&draft.was_lang_id), Some(&draft.lang_id)],
-            chosen: (!draft.lang_id.is_empty()).then_some(draft.lang_id.as_str()),
-            enabled: live.language,
-            width: ui.available_width() - 8.0,
-            caption: None,
-        };
-        language_box(ui, &this, filter, seen)
-    };
-    if let Some(tag) = picked {
-        draft.lang_id = tag;
-    }
-    ui.add_space(4.0);
-    format_box(ui, t, draft, &boxes.offered, seen);
-    calendar_box(ui, t, draft, &boxes.offered, seen);
-    edit_row(ui, t, "Value", &mut draft.value, "data.value", seen);
-    edit_row(ui, t, "Prompt", &mut draft.prompt, "data.prompt", seen);
-    if boxes.developer {
-        edit_row(ui, t, "Sort key", &mut draft.sort_key, "data.sort_key", seen);
-    }
-    let hidden = ui.checkbox(&mut draft.invisible, RichText::new("Hidden").font(theme::font(size::LABEL)).color(t.text));
-    seen.push(("data.hidden".to_owned(), hidden.rect, true));
-    let asked = ui.checkbox(&mut draft.ask, RichText::new("Ask on drop").font(theme::font(size::LABEL)).color(t.text));
-    seen.push(("data.ask".to_owned(), asked.rect, true));
-}
-
-/// The Name box: typed for a field made here, and read-only for a field the shape has, whose row is never renamed.
-fn name_box(ui: &mut Ui, t: &Tokens, draft: &mut Draft, seen: &mut Vec<(String, egui::Rect, bool)>) {
-    match &draft.row {
-        None => edit_row(ui, t, "Name (formulas read it as Prop.<name>; empty makes one of the label)", &mut draft.name, "data.name", seen),
-        Some(row) => {
-            heading(ui, t, "Name");
-            let shown = ui.label(RichText::new(format!("Prop.{row}")).font(theme::font(size::LABEL)).color(t.text_dim));
-            seen.push(("data.name".to_owned(), shown.rect, false));
-            ui.add_space(4.0);
-        }
-    }
-}
-
-fn type_box(ui: &mut Ui, t: &Tokens, draft: &mut Draft, offered: &Offered, seen: &mut Vec<(String, egui::Rect, bool)>) {
-    heading(ui, t, "Type");
-    let current = offered.types.iter().find(|ty| ty.id == draft.kind);
-    // A type the engine does not list is a `Type` cell that holds another number, or none.
-    let unknown = draft.type_code.map_or_else(|| "Unknown".to_owned(), |n| format!("Unknown ({n})"));
-    let combo = egui::ComboBox::from_id_salt("define_data_type")
-        .selected_text(RichText::new(current.map_or(unknown.as_str(), |ty| ty.label.as_str())).font(theme::font(size::LABEL)))
-        .width(ui.available_width() - 8.0);
-    let shown = combo.show_ui(ui, |ui| {
-        for ty in &offered.types {
-            let resp = ui.selectable_label(ty.id == draft.kind, &ty.label);
-            seen.push((format!("data.type.{}", ty.id), resp.rect, true));
-            if resp.clicked() {
-                draft.kind.clone_from(&ty.id);
-            }
-        }
-    });
-    shown.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Type"));
-    seen.push(("data.type".to_owned(), shown.response.rect, true));
-    ui.add_space(4.0);
-}
-
-/// The Format box, a picture or a list's items, with the **List formats** button beside it: its menu holds the examples the engine made, and a pick puts the picture into the box.
-fn format_box(ui: &mut Ui, t: &Tokens, draft: &mut Draft, offered: &Offered, seen: &mut Vec<(String, egui::Rect, bool)>) {
-    const BUTTON_W: f32 = 96.0;
-    let list = offered.types.iter().any(|ty| ty.id == draft.kind && ty.list);
-    let words = if list { "List items, apart at semicolons" } else { "Format" };
-    heading(ui, t, words);
-    let formats = offered.type_of(&draft.kind).map_or(&[][..], |ty| ty.formats.as_slice());
-    let live = offered.live(&draft.kind).list_formats && !formats.is_empty();
-    ui.horizontal(|ui| {
-        let out = TextEdit::singleline(&mut draft.format)
-            .font(theme::font(size::LABEL))
-            .text_color(t.text)
-            .desired_width((ui.available_width() - BUTTON_W - 24.0).max(60.0))
-            .char_limit(MAX_CHARS)
-            .show(ui);
-        out.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, words));
-        seen.push(("data.format".to_owned(), out.response.rect, true));
-        let button =
-            ui.add_enabled(live, egui::Button::new(RichText::new("List formats").font(theme::font(size::LABEL))).min_size(vec2(BUTTON_W, 22.0)));
-        seen.push(("data.formats".to_owned(), button.rect, live));
-        egui::Popup::menu(&button).show(|ui| {
-            egui::ScrollArea::vertical().id_salt("define_data_formats").max_height(420.0).show(ui, |ui| {
-                for (at, (picture, label)) in formats.iter().enumerate() {
-                    let r = ui.add(
-                        egui::Button::selectable(*picture == draft.format, RichText::new(label).font(theme::font(size::LABEL)))
-                            .min_size(vec2(180.0, 18.0)),
-                    );
-                    seen.push((format!("data.format.{at}"), r.rect, true));
-                    if r.clicked() {
-                        draft.format.clone_from(picture);
-                        ui.close();
-                    }
-                }
-            });
-        });
-    });
-    ui.add_space(4.0);
-}
-
 /// What a Calendar box says of calendar `code`: its name among those offered or the engine's, and Unknown for a number neither names.
 pub(crate) fn calendar_shown(calendars: &[(u32, String)], code: u32) -> String {
     calendars
         .iter()
         .find(|(c, _)| *c == code)
         .map(|(_, name)| name.clone())
-        .unwrap_or_else(|| calendar_name(code).map_or_else(|| format!("Unknown ({code})"), str::to_owned))
+        .unwrap_or_else(|| calendar_name(code).map_or_else(|| filled(tl!("Unknown ({number})"), &[("number", &code.to_string())]), str::to_owned))
 }
 
 /// Draws the Calendar box. → the calendar picked in this frame.
@@ -712,26 +597,12 @@ pub(crate) fn calendar_combo(ui: &mut Ui, this: &CalendarBox<'_>, seen: &mut Vec
         })
         .inner;
     out.response.widget_info(|| {
-        let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, this.enabled, "Calendar");
+        let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, this.enabled, tl!("Calendar"));
         info.current_text_value = Some(this.shown.clone());
         info
     });
     seen.push((this.name.to_owned(), out.response.rect, this.enabled));
     picked
-}
-
-/// The Calendar list: Gregorian and the calendar the field holds, greyed for a type that reads no calendar. A number the engine does not name says Unknown.
-fn calendar_box(ui: &mut Ui, t: &Tokens, draft: &mut Draft, offered: &Offered, seen: &mut Vec<(String, egui::Rect, bool)>) {
-    heading(ui, t, "Calendar");
-    let live = offered.live(&draft.kind).calendar;
-    let calendars = offered.calendars.get(&calendar_key(draft.was_calendar)).map_or(&[][..], Vec::as_slice);
-    let current = draft.calendar.unwrap_or(0);
-    let shown = calendar_shown(calendars, current);
-    let this = CalendarBox { name: "data.calendar", calendars, chosen: Some(current), shown, enabled: live, width: ui.available_width() - 8.0 };
-    if let Some(code) = calendar_combo(ui, &this, seen) {
-        draft.calendar = Some(code);
-    }
-    ui.add_space(4.0);
 }
 
 #[cfg(kani)]

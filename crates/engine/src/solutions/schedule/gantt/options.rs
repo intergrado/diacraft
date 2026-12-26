@@ -34,3 +34,26 @@ impl Options {
         }
     }
 }
+
+/// The working days of `User.WorkingDays` (`0;1;1;1;1;1;0`, Sunday first): Monday to Sunday.
+pub(super) fn working_days(text: &str) -> Option<[bool; 7]> {
+    let flags: Vec<bool> = text.split(';').map(str::trim).filter(|t| !t.is_empty()).map(|t| t != "0").collect();
+    let sunday_first: [bool; 7] = flags.get(..7)?.try_into().ok()?;
+    let mut out = [false; 7];
+    for (k, on) in sunday_first.iter().enumerate() {
+        if let Some(slot) = out.get_mut((k + 6) % 7) {
+            *slot = *on;
+        }
+    }
+    Some(out)
+}
+
+/// `User.WorkingDays`'s text of the working days Monday to Sunday.
+pub(super) fn working_text(working: &[bool; 7]) -> String {
+    let mut out = Vec::with_capacity(7);
+    for k in 0..7 {
+        let on = working.get((k + 6) % 7).copied().unwrap_or(false);
+        out.push(if on { "1" } else { "0" });
+    }
+    out.join(";")
+}

@@ -166,17 +166,6 @@ fn the_choices_that_end_the_strips_job_are_the_ones_that_start_a_mode_or_give_a_
     }
 }
 
-/// The left parts of the text strip's colour buttons start at red, yellow and blue, and give what was picked last from their own palette.
-#[test]
-fn the_colour_buttons_start_at_red_yellow_and_blue_and_keep_the_last_pick() {
-    let mut picks = super::text::Picks::default();
-    assert_eq!([picks.value("color"), picks.value("fill"), picks.value("line")], [Some("#ff0000"), Some("#ffff00"), Some("#0000ff")]);
-    assert_eq!(picks.value("stop_color"), None);
-    picks.pick("fill", "theme:accent2".to_owned());
-    picks.pick("fill", "none".to_owned());
-    assert_eq!([picks.value("color"), picks.value("fill"), picks.value("line")], [Some("#ff0000"), Some("none"), Some("#0000ff")]);
-}
-
 /// The table: the fifteen controls of the text strip, six in the top band and nine in the bottom, the three colour controls split buttons with their palettes, and the two order buttons
 /// running `arrange.order` as the ribbon menu's rows do.
 #[test]

@@ -40,6 +40,17 @@ pub(crate) mod kubernetes {
     }
 }
 
+/// DiaCraft's own drawings of its masters (`assets/stencil-art/`), which `stencil::art` puts on them.
+pub(in crate::stencil) mod drawings {
+    #![allow(clippy::approx_constant, reason = "generated shares of a master's box, written with six decimals")]
+
+    use crate::iconset::IconPath;
+    use crate::iconset::IconSeg::{Cubic, Line};
+    use crate::stencil::art::{Drawing, DrawnPath, Goes, Ink, Layer, Stroke};
+
+    include!("icon_data/drawings.rs");
+}
+
 #[cfg(test)]
 #[path = "../../../../unit-tests/crates/engine/src/stencil/icon_data/tests.rs"]
 mod tests;

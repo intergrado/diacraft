@@ -7,7 +7,7 @@ impl Art {
         match *self {
             Art::Tabler(def) => vec![def],
             Art::Pair(pair) => vec![pair.first, pair.second],
-            Art::Own(_) => Vec::new(),
+            Art::Own(_) | Art::Drawing => Vec::new(),
         }
     }
 }

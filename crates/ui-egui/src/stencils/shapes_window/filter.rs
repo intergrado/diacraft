@@ -1,5 +1,6 @@
 //! The search box's phases.
 
+use diacraft_i18n::tl;
 use egui::{Align2, Rect, Role, Sense, Stroke, StrokeKind, Ui, WidgetInfo, vec2};
 use serde_json::json;
 
@@ -27,6 +28,10 @@ impl DiacraftApp {
     /// The words go in a child of the window's `Ui`, not in `ui.put`: `put` leaves the window's cursor at the bottom of the words' rectangle, two points above the box's own bottom
     /// edge, and what follows then begins there, over the edge. The words are centred between the box's top and bottom, as a field's are.
     pub(super) fn filter_field(&mut self, ui: &mut Ui, t: &Tokens, state: &FilterState, query: &mut String) -> egui::Response {
+        let prompt = tl!("Search shapes");
+        // A prompt that the box cuts is said whole in a tip.
+        let cut =
+            query.is_empty() && ui.painter().layout_no_wrap(prompt.to_owned(), theme::font(12.0), t.text_dim).size().x > state.text_rect.width();
         let mut buffer = ShapeFilterBuffer(query);
         let mut field = ui.new_child(egui::UiBuilder::new().max_rect(state.text_rect).layout(egui::Layout::left_to_right(egui::Align::Center)));
         let response = field.add(
@@ -38,9 +43,12 @@ impl DiacraftApp {
                 .align(Align2::LEFT_CENTER)
                 .desired_width(state.text_rect.width())
                 .min_size(state.text_rect.size())
-                .hint_text("Search shapes"),
+                .hint_text(prompt),
         );
-        response.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, "Search shapes"));
+        response.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, prompt));
+        if cut {
+            response.clone().screen_tip(prompt);
+        }
         self.ui.stencils.filter_focus = response.has_focus().then_some(state.id);
         self.pane_focusable(ui, &response, Part::Search);
         if response.has_focus() {
@@ -64,13 +72,14 @@ impl DiacraftApp {
     /// What the arrow opens is not known: it is drawn, and does nothing. The magnifier searches or stops the search.
     pub(super) fn filter_search_controls(&mut self, ui: &Ui, t: &Tokens, state: &FilterState, enter: bool, query: &str) {
         let options = ui.interact(state.arrow, state.id.with("options"), Sense::hover());
-        widgets::name_button(&options, false, "Search options");
+        let words = tl!("Search options");
+        widgets::name_button(&options, false, words);
         icons::chevron(ui.painter(), state.arrow.center(), 3.0, t.text_disabled);
         self.note("shapes.searchArrow", state.arrow, false);
-        options.screen_tip(widgets::tip("Search options", false));
+        options.screen_tip(tl!("{name} (not available yet)").replace("{name}", words));
         let go = ui.interact(state.magnifier, state.id.with("go"), Sense::CLICK);
         let usable = state.stop || state.has_query;
-        widgets::name_button(&go, usable, if state.stop { "Stop search" } else { "Start search" });
+        widgets::name_button(&go, usable, if state.stop { tl!("Stop search") } else { tl!("Start search") });
         paint_button_bg(ui, state.magnifier, &go, usable, false, t, 4);
         if state.stop {
             super::paint_cross(ui, state.magnifier.center(), 4.0, t.text);
@@ -84,22 +93,23 @@ impl DiacraftApp {
             );
         }
         self.note("shapes.search.button", state.magnifier, usable);
-        let pressed = go.screen_tip(if state.stop { "Stop search" } else { "Search every stencil for these words (Enter)" }).clicked() && usable;
+        let tip = if state.stop { tl!("Stop search") } else { tl!("Search every stencil for these words (Enter)") };
+        let pressed = go.screen_tip(tip).clicked() && usable;
         if query != self.ui.stencils.filter.as_str()
             && let Err(e) = self.execute("window.shapeFilter", &json!({"query": query}))
         {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
         }
         if state.stop && pressed {
             // Stop search takes the results away, shows the title list and the stencil as they were, and the box is empty after it.
             match self.execute("shapes.search", &json!({"text": ""})) {
                 Ok(_) => self.ui.stencils.filter.clear(),
-                Err(e) => self.set_notice(&e.to_string()),
+                Err(e) => self.say_failure(&e),
             }
         } else if (enter || pressed) && !self.ui.stencils.filter.trim().is_empty() {
             let words = self.ui.stencils.filter.clone();
             if let Err(e) = self.execute("shapes.search", &json!({"text": words})) {
-                self.set_notice(&e.to_string());
+                self.say_failure(&e);
             }
         }
     }

@@ -12,6 +12,15 @@ pub(crate) struct EditWork {
 }
 
 impl EditWork {
+    /// What `f` gives with a budget of its own: for a step that follows an edit, which must not take from what the edit's own steps have left.
+    pub(in crate::draw::container) fn apart<T>(f: impl FnOnce() -> T) -> T {
+        // (An `f` that stops leaves its budget in place, and the end of the edit takes it away.)
+        let held = EDIT.with(|edit| edit.borrow_mut().replace(Rc::new(Counter::new(MAX_WORK))));
+        let out = f();
+        EDIT.with(|edit| *edit.borrow_mut() = held);
+        out
+    }
+
     pub(crate) fn enter() -> EditWork {
         EditWork::enter_with(MAX_WORK)
     }

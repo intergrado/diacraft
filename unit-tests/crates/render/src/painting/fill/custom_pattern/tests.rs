@@ -20,21 +20,23 @@ fn a_fills_flags_are_read_by_their_bits() {
 
 #[test]
 fn a_lines_flags_are_read_by_their_bits() {
-    // 1 (mode 0), 17 tiled, 33 stretched, 49 annotated, 65 tiled and scaled, 81, 113; 0, 2 and 4 are no line pattern.
-    assert_eq!(line_mode(1), Some((Along::Tiled, false)));
+    // 1 (mode 0) bent, 17 tiled, 33 stretched, 49 on top of the line, 65 bent and scaled, 81, 97, 113; 0, 2 and 4 are no line pattern.
+    assert_eq!(line_mode(1), Some((Along::Bent, false)));
     assert_eq!(line_mode(17), Some((Along::Tiled, false)));
     assert_eq!(line_mode(33), Some((Along::Stretched, false)));
-    assert_eq!(line_mode(49), Some((Along::Annotated, false)));
-    assert_eq!(line_mode(65), Some((Along::Tiled, true)));
+    assert_eq!(line_mode(49), Some((Along::OnTop, false)));
+    assert_eq!(line_mode(65), Some((Along::Bent, true)));
     assert_eq!(line_mode(81), Some((Along::Tiled, true)));
-    assert_eq!(line_mode(113), Some((Along::Annotated, true)));
+    assert_eq!(line_mode(97), Some((Along::Stretched, true)));
+    assert_eq!(line_mode(113), Some((Along::OnTop, true)));
     for flags in [0, 2, 4, 4100] {
         assert_eq!(line_mode(flags), None, "{flags}");
     }
 }
 
 pub(super) fn tile(width: f64, height: f64) -> Tile {
-    Tile { width, height, own_scale: 1.0, parts: Vec::new(), reach: Rect::new(0.0, 0.0, width, height), rows: 4 }
+    let frame = Rect::new(0.0, 0.0, width, height);
+    Tile { width, height, frame, own_scale: 1.0, parts: Vec::new(), reach: frame, rows: 4 }
 }
 
 #[test]
@@ -50,25 +52,6 @@ fn repeated_copies_start_at_the_shapes_origin_and_cover_only_what_the_view_shows
     let seen = t.fill_copies((Tiling::Repeat, false), 1.0, Rect::new(0.0, 0.0, 200.0, 100.0), Some(Rect::new(0.0, 0.0, 1.0, 1.0))).unwrap();
     assert!(seen.len() <= 16, "only the copies the view shows: {}", seen.len());
     assert_eq!(t.fill_copies((Tiling::Repeat, false), 1.0, Rect::new(0.0, 0.0, 200.0, 100.0), None), Err(Why::TooMany));
-}
-
-#[test]
-fn a_tiled_line_is_cut_at_its_end_and_a_stretched_one_is_a_whole_count() {
-    let t = tile(0.4, 0.2);
-    let mut path = BezPath::new();
-    path.move_to((0.0, 0.0));
-    path.line_to((3.0, 0.0));
-    let tiled = t.line_copies((Along::Tiled, false), 1.0, &path, 0.001).unwrap();
-    assert_eq!(tiled.len(), 8);
-    assert!(tiled[..7].iter().all(|(_, clip)| clip.is_none()));
-    let (_, last) = tiled[7];
-    assert!((last.unwrap().x1 - 0.2).abs() < 1e-9, "the eighth copy keeps 0.2 inch of its 0.4: {last:?}");
-    let stretched = t.line_copies((Along::Stretched, false), 1.0, &path, 0.001).unwrap();
-    assert_eq!(stretched.len(), 8, "7.5 rounded");
-    let (place, clip) = stretched[7];
-    assert!(clip.is_none());
-    assert!(((place * Point::new(0.4, 0.1)).x - 3.0).abs() < 1e-9, "the last copy ends on the line's end");
-    assert_eq!(t.line_copies((Along::Annotated, false), 1.0, &path, 0.001), Err(Why::Annotated));
 }
 
 /// A document with a fill pattern master `Gx1` of `flags`: a page of 0.5 by 0.25 inch at 1:1 holding a blue square, or with no master when `flags` is `None`.

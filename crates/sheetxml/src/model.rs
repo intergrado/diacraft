@@ -26,10 +26,11 @@ mod ext;
 pub(crate) mod gauge;
 mod kept;
 mod kept_blobs;
-mod one_copy;
+pub(crate) mod one_copy;
 pub(crate) mod save;
 mod share;
 mod stamp;
+mod stand_in;
 mod stream;
 mod unitfp;
 mod validation;
@@ -45,14 +46,15 @@ pub use decode::{
 };
 pub use encode::{encode, encode_master, encode_master_by_name, encode_page, encode_shape, encode_sheet, encode_style};
 pub use gauge::{Broken, SaveFigures, SaveGrowth, save_figures, save_growth};
-pub use one_copy::{Twins, hold_once, hold_shapes_once};
+pub use one_copy::{HeldShapes, Twins, hold_once, hold_shapes_once};
 pub use save::{
     PartRole, SaveCaps, SaveThreads, SavedOwned, held_bytes, save_check_within, save_child_items, save_parts_owned, save_room_within,
     save_tree_items, written_len,
 };
 pub use share::{BUCKET_MAX, OPEN_CHUNK_BYTES, SECTION_STREAM_BYTES, SHARE_ENTRY_BYTES, SHARED_REF_BYTES, SharedUnits};
 pub use stamp::{Digest, Stamp, StampCost, content_stamp, content_stamp_counted, stamp_of_bytes};
-pub use weigh::{Added, Freed, HeldByPart, Released, allocations_walked, grown, held_by_part, held_bytes_of};
+pub use stand_in::written_stand_in;
+pub use weigh::{Added, Freed, HeldByPart, Released, allocations_walked, grown, held_by_part, held_bytes_of, without_shapes};
 
 use std::borrow::Cow;
 use std::sync::Arc;

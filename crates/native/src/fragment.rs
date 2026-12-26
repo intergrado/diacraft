@@ -2,18 +2,23 @@
 //! says how long it is.
 //!
 //! The format is section 9 of `docs/diacraft-format.md`, "The clipboard fragment": the header and where the fragment ends (9.2), the
-//! meta block and its source (9.3), the package (9.4) and the marker ([`marker`], 9.5). **Version 2 alone is read.** The source names
+//! meta block and its source (9.3), the package (9.4) and the marker ([`marker`], 9.5). **Version 4 alone is read**, the first that holds the objects of the shapes (`objects.rs`). The source names
 //! the drawing's file so that Paste as Hyperlink can link back to it; it goes only in DiaCraft's own format, never in the copy a web page
-//! can read ([`without_source`]), and nothing here opens or resolves it. **Never crash**: every length is checked against the bytes there
+//! can read ([`for_web_page`]), which holds no setting of another program and no object either, and nothing here opens or resolves it. **Never crash**: every length is checked against the bytes there
 //! are and against [`MAX_BYTES`] before anything is made, the counts against what is left of the meta block, the checksum before the
 //! package is read, the package within [`Limits`] as a file is, and what it holds against what a selection can hold; a refusal is in
 //! words and never partial.
 
+mod objects;
 mod take;
+mod web;
+
+pub use objects::{MAX_ADDRESS_BYTES, OBJECTS_FOLDER, OBJECTS_SOURCE, is_document, is_object_name, is_object_row};
+pub use web::{MAX_KEY_CHARS, SETTINGS_CHILD, SETTINGS_ROW, for_web_page, is_settings_key};
 
 use std::collections::HashSet;
 
-use diacraft_doc::{Document, MAX_SHAPE_DEPTH, Shape};
+use diacraft_doc::{Document, MAX_SHAPE_DEPTH, RawNode, Shape};
 
 use crate::{Kind, Limits, NativeError, State, WriteOptions, read, write};
 
@@ -22,7 +27,7 @@ use take::Take;
 /// The first bytes of a fragment.
 pub const MAGIC: [u8; 8] = *b"DCSHAPES";
 /// The version of the format: the one this DiaCraft writes, and the only one it reads.
-pub const VERSION: u16 = 2;
+pub const VERSION: u16 = 4;
 /// The most characters of the source's path: the most `hyperlink.set` takes for one text.
 pub const MAX_SOURCE_CHARS: usize = 4_096;
 /// The most bytes of the source's path: four for each character.
@@ -54,6 +59,9 @@ pub const WINDOWS_NAME: &str = "DiaCraft Shapes";
 pub const MAC_NAME: &str = "app.diacraft.shapes";
 /// The MIME type it has on X11 and Wayland, and in a browser's custom formats.
 pub const MIME_NAME: &str = "application/x-diacraft-shapes";
+
+/// The elements that DiaCraft's data of a fragment can hold, each once: the values of its shapes in the drawing's simulation and the settings they name.
+const DATA_CHILDREN: [&str; 2] = ["simulation", SETTINGS_CHILD];
 
 const META: FragmentError = FragmentError::Damaged("what it says of the shapes is not as the format says");
 
@@ -148,10 +156,10 @@ impl std::fmt::Display for FragmentError {
             FragmentError::Newer(version) => {
                 write!(f, "the shapes were copied by a newer DiaCraft (shapes format {version}), which this one cannot read")
             }
-            FragmentError::Unknown(what) => write!(f, "the shapes are in a form this DiaCraft does not know: {what}"),
+            FragmentError::Unknown(what) => write!(f, "the shapes are in a form this DiaCraft does not know: {why}", why = what),
             FragmentError::Truncated => f.write_str("the shapes are cut short: there is less than they say"),
-            FragmentError::TooLarge(what) => write!(f, "the shapes are too large: {what}"),
-            FragmentError::Damaged(what) => write!(f, "the shapes are damaged: {what}"),
+            FragmentError::TooLarge(what) => write!(f, "the shapes are too large: {why}", why = what),
+            FragmentError::Damaged(what) => write!(f, "the shapes are damaged: {why}", why = what),
             FragmentError::NotCarried => f.write_str("the copy did not leave the DiaCraft that made it"),
             FragmentError::Package(why) => write!(f, "the shapes cannot be read or written: {why}"),
         }
@@ -239,35 +247,6 @@ pub fn decode(bytes: &[u8], limits: &Limits) -> Result<Fragment, FragmentError> 
 pub fn source_of(bytes: &[u8]) -> Result<Option<String>, FragmentError> {
     let parts = parts(bytes)?;
     Ok(read_meta(parts.meta)?.source)
-}
-
-/// The fragment at the head of `bytes` as the copy a web page reads takes it: **with no source**, the same fragment otherwise. A fragment
-/// that names none is given as it is, and a marker too.
-pub fn without_source(bytes: &[u8]) -> Result<Vec<u8>, FragmentError> {
-    let whole = delimited(bytes)?;
-    let parts = match parts(whole) {
-        Err(FragmentError::NotCarried) => return Ok(whole.to_vec()),
-        other => other?,
-    };
-    let at = read_meta(parts.meta)?.source_at;
-    let kept = parts.meta.get(..at).ok_or(META)?;
-    if parts.meta.len().saturating_sub(at) == 4 {
-        // Its length is 0 already: nothing to take out.
-        return Ok(whole.to_vec());
-    }
-    let mut body = Vec::new();
-    body.try_reserve_exact(kept.len().saturating_add(4).saturating_add(parts.package.len()))
-        .map_err(|_| FragmentError::TooLarge("there is not enough memory for them"))?;
-    body.extend_from_slice(kept);
-    body.extend_from_slice(&0_u32.to_le_bytes());
-    let meta_length = u32::try_from(body.len()).map_err(|_| FragmentError::TooLarge("they pass 64 MiB"))?;
-    let package_length = u32::try_from(parts.package.len()).map_err(|_| FragmentError::TooLarge("they pass 64 MiB"))?;
-    body.extend_from_slice(parts.package);
-    let mut out = Vec::new();
-    out.try_reserve_exact(HEADER_BYTES.saturating_add(body.len())).map_err(|_| FragmentError::TooLarge("there is not enough memory for them"))?;
-    header(&mut out, 0, meta_length, package_length, crc32fast::hash(&body));
-    out.extend_from_slice(&body);
-    Ok(out)
 }
 
 /// Whether `path` can be the source of a fragment: at most [`MAX_SOURCE_CHARS`] characters, not empty, and no NUL. One that cannot is not recorded.
@@ -395,7 +374,7 @@ fn read_meta(bytes: &[u8]) -> Result<Meta, FragmentError> {
     Ok(Meta { bounds, entries, masters, source, source_at })
 }
 
-/// The source's path at the end of a version-2 meta block: its length is checked against the bytes left, and it must be text of at most
+/// The source's path at the end of the meta block: its length is checked against the bytes left, and it must be text of at most
 /// [`MAX_SOURCE_CHARS`] characters with no NUL.
 fn read_source(at: &mut Take<'_>) -> Result<Option<String>, FragmentError> {
     let n = length(at.u32().ok_or(META)?);
@@ -462,13 +441,8 @@ fn write_meta(f: &Fragment) -> Result<Vec<u8>, FragmentError> {
 /// What a fragment must be, whoever made it: the document of a selection and nothing else, with one entry for each shape of its page and one identity for each master.
 fn check(f: &Fragment) -> Result<(), FragmentError> {
     let doc = &f.document;
-    if !doc.themes.is_empty()
-        || !doc.parts.is_empty()
-        || !doc.comments.is_empty()
-        || !doc.validation.is_empty()
-        || !doc.shape_data_sets.is_empty()
-        || doc.vsdx.is_some()
-        || doc.diacraft.is_some()
+    objects::checked(doc)?;
+    if !doc.themes.is_empty() || !doc.comments.is_empty() || !doc.validation.is_empty() || !doc.shape_data_sets.is_empty() || !holds_only_values(doc)
     {
         return Err(FragmentError::Unknown("content that a selection of shapes does not have"));
     }
@@ -503,6 +477,25 @@ fn check(f: &Fragment) -> Result<(), FragmentError> {
         return Err(FragmentError::Damaged("what it says of the masters does not match them"));
     }
     Ok(())
+}
+
+/// Whether DiaCraft's data of `doc` is none, or holds only [`DATA_CHILDREN`], each once, in data of the version this build writes.
+fn holds_only_values(doc: &Document) -> bool {
+    let Some(data) = doc.diacraft.as_deref() else { return true };
+    if doc.diacraft_is_of_another_version() {
+        return false;
+    }
+    let own = data.name.split_once(':').map(|(prefix, _)| prefix);
+    let mut met = [false; DATA_CHILDREN.len()];
+    data.children.iter().all(|node| match node {
+        RawNode::Text(text) => text.trim().is_empty(),
+        RawNode::Element(el) => {
+            let (prefix, local) = el.name.split_once(':').map_or((None, &*el.name), |(prefix, local)| (Some(prefix), local));
+            let at = DATA_CHILDREN.iter().position(|child| *child == local).filter(|_| prefix == own);
+            at.and_then(|at| met.get_mut(at)).is_some_and(|met| !std::mem::replace(met, true))
+        }
+        _ => false,
+    })
 }
 
 /// Refuses more shapes than a copy holds, members counted. The walk keeps its own stack and stops at the first shape past the cap.

@@ -9,105 +9,103 @@
 
 mod base;
 mod shown;
+mod view;
 
 pub(super) use shown::Shown;
+pub(super) use view::tab;
 
 use base::Base;
 
 use diacraft_engine::draw::RouteStyle;
-use egui::{Align, Layout, RichText, Ui, vec2};
+use diacraft_i18n::{filled, n_, nc_, text, tl};
 use serde_json::{Map, Value, json};
 
-use super::routing_preview::{Inputs, Look, Preview, paint};
+use super::routing_preview::{Inputs, Look, Preview};
 use super::routing_spacing::Spacing;
-use super::{Dialog, heading, label};
-use crate::help::ScreenTips as _;
 use crate::panes::measure::{number_text, parse_length};
-use crate::window::theme::{self, Tokens, size};
 
 /// How many groups of two lengths the Spacing dialog has.
 pub(super) const GROUPS: usize = 4;
 
 /// The keys of the four groups in `page.routing` and `page.set_routing`, and their captions in the Spacing dialog.
 pub(super) const GROUP_KEYS: [&str; GROUPS] = ["between_shapes", "connector_to_connector", "shape_size", "connector_to_shape"];
-pub(super) const GROUP_NAMES: [&str; GROUPS] = ["Space between shapes", "Connector to connector", "Average shape size", "Connector to shape"];
-
-/// The widths of the tab's columns and parts, in points.
-const LABEL_W: f32 = 112.0;
-const ROW_H: f32 = 24.0;
-const MIN_CONTROL: f32 = 96.0;
-const MAX_CONTROL: f32 = 150.0;
-/// The tallest an open list is: tall enough for the nine rows of the jump styles, so that none is rolled out of reach.
-const LIST_H: f32 = 300.0;
-const BOX_W: f32 = 58.0;
-const COLUMN_W: f32 = LABEL_W + 8.0 + MAX_CONTROL;
-const COLUMN_GAP: f32 = 14.0;
-/// The width from which the tab is two columns (the groups at the left, the preview and the Other group at the right).
-const WIDE_MIN: f32 = COLUMN_W + COLUMN_GAP + 190.0;
-const PREVIEW_MAX_W: f32 = 300.0;
+pub(super) const GROUP_NAMES: [&str; GROUPS] =
+    [n_!("Space between shapes"), n_!("Connector to connector"), n_!("Average shape size"), n_!("Connector to shape")];
 
 /// The most a jump's size is (`LineJumpFactorX` and `Y`: 0 to 10).
 const MOST_SIZE: f64 = 10.0;
 
 /// The tip of the Direction list while it is greyed: which styles take one.
-const DIRECTION_TIP: &str = "A direction is for the Organization Chart, Flowchart, Tree and Simple styles.";
+const DIRECTION_TIP: &str = n_!("A direction is for the Organization Chart, Flowchart, Tree and Simple styles.");
 
 /// The words under the Other group and in the tip of each box: DiaCraft keeps `PlowCode` and does nothing with it yet, and splits connectors by `PageShapeSplit`.
-const OTHER_NOTE: &str = "DiaCraft does not move shapes away on a drop yet; it keeps that setting with the page.";
-const PLOW_TIP: &str = "Kept as the page's setting. DiaCraft does not move shapes aside when one is dropped, moved or resized, so this box changes nothing on the page yet.";
-const SPLIT_TIP: &str = "A shape dropped or moved onto a connector of this page splits it in two and goes between the two parts. Clear the box to keep the page's connectors whole.";
+const OTHER_NOTE: &str = n_!("DiaCraft does not move shapes away on a drop yet; it keeps that setting with the page.");
+const PLOW_TIP: &str = n_!(
+    "Kept as the page's setting. DiaCraft does not move shapes aside when one is dropped, moved or resized, so this box changes nothing on the page yet."
+);
+const SPLIT_TIP: &str = n_!(
+    "A shape dropped or moved onto a connector of this page splits it in two and goes between the two parts. Clear the box to keep the page's connectors whole."
+);
 
 const STYLES: [Row; 9] = [
-    row("right_angle", "Right Angle"),
-    row("straight", "Straight"),
-    row("centre_to_centre", "Center to Center"),
-    row("flowchart", "Flowchart"),
-    row("tree", "Tree"),
-    row("org_chart", "Organization Chart"),
-    row("simple", "Simple"),
-    row("simple_horizontal_vertical", "Simple Horizontal-Vertical"),
-    row("simple_vertical_horizontal", "Simple Vertical-Horizontal"),
+    row("right_angle", n_!("Right Angle")),
+    row("straight", nc_!("dialog.routing", "Straight")),
+    row("centre_to_centre", n_!("Center to Center")),
+    row("flowchart", n_!("Flowchart")),
+    row("tree", n_!("Tree")),
+    row("org_chart", n_!("Organization Chart")),
+    row("simple", n_!("Simple")),
+    row("simple_horizontal_vertical", n_!("Simple Horizontal-Vertical")),
+    row("simple_vertical_horizontal", n_!("Simple Vertical-Horizontal")),
 ];
 
 const FLOWS: [Row; 4] = [
-    row("top_to_bottom", "Top to Bottom"),
-    row("bottom_to_top", "Bottom to Top"),
-    row("left_to_right", "Left to Right"),
-    row("right_to_left", "Right to Left"),
+    row("top_to_bottom", n_!("Top to Bottom")),
+    row("bottom_to_top", n_!("Bottom to Top")),
+    row("left_to_right", n_!("Left to Right")),
+    row("right_to_left", n_!("Right to Left")),
 ];
 
 const SIMPLE_WAYS: [Row; 4] = [
-    row("top_to_bottom", "Top to Bottom"),
-    row("bottom_to_top", "Bottom to Top"),
-    row("left_to_right", "Left to Right"),
-    row("right_to_left", "Right to Left"),
+    row("top_to_bottom", n_!("Top to Bottom")),
+    row("bottom_to_top", n_!("Bottom to Top")),
+    row("left_to_right", n_!("Left to Right")),
+    row("right_to_left", n_!("Right to Left")),
 ];
 
-const SEPARATE: [Row; 4] =
-    [row("unrelated", "Unrelated lines"), row("all", "All lines"), row("none", "No lines"), row("by_style", "Using routing style")];
+const SEPARATE: [Row; 4] = [
+    row("unrelated", n_!("Unrelated lines")),
+    row("all", n_!("All lines")),
+    row("none", n_!("No lines")),
+    row("by_style", n_!("Using routing style")),
+];
 
-const OVERLAP: [Row; 4] = [row("related", "Related lines"), row("all", "All lines"), row("none", "No lines"), row("by_style", "Using routing style")];
-const APPEARANCE: [Row; 2] = [row("straight", "Straight"), row("curved", "Curved")];
+const OVERLAP: [Row; 4] =
+    [row("related", n_!("Related lines")), row("all", n_!("All lines")), row("none", n_!("No lines")), row("by_style", n_!("Using routing style"))];
+const APPEARANCE: [Row; 2] = [row("straight", nc_!("dialog.routing", "Straight")), row("curved", n_!("Curved"))];
 
 const JUMP_TO: [Row; 6] = [
-    coded("0", "None", 0),
-    coded("1", "Horizontal Lines", 1),
-    coded("2", "Vertical Lines", 2),
-    coded("3", "Last Routed Line", 3),
-    coded("4", "Last Displayed Line", 4),
-    coded("5", "First Displayed Line", 5),
+    coded("0", nc_!("dialog.routing", "None"), 0),
+    coded("1", n_!("Horizontal Lines"), 1),
+    coded("2", n_!("Vertical Lines"), 2),
+    // i18n: Which lines draw the jumps where two cross: the line whose route was worked out last.
+    coded("3", n_!("Last Routed Line"), 3),
+    // i18n: Which lines draw the jumps where two cross: the line drawn last.
+    coded("4", n_!("Last Displayed Line"), 4),
+    // i18n: Which lines draw the jumps where two cross: the line drawn first.
+    coded("5", n_!("First Displayed Line"), 5),
 ];
 
 const JUMP_STYLES: [Row; 9] = [
-    coded("arc", "Arc", 0),
-    coded("gap", "Gap", 2),
-    coded("square", "Square", 3),
-    coded("sides2", "2 Sides", 4),
-    coded("sides3", "3 Sides", 5),
-    coded("sides4", "4 Sides", 6),
-    coded("sides5", "5 Sides", 7),
-    coded("sides6", "6 Sides", 8),
-    coded("sides7", "7 Sides", 9),
+    coded("arc", n_!("Arc"), 0),
+    coded("gap", n_!("Gap"), 2),
+    coded("square", nc_!("dialog.routing", "Square"), 3),
+    coded("sides2", n_!("2 Sides"), 4),
+    coded("sides3", n_!("3 Sides"), 5),
+    coded("sides4", n_!("4 Sides"), 6),
+    coded("sides5", n_!("5 Sides"), 7),
+    coded("sides6", n_!("6 Sides"), 8),
+    coded("sides7", n_!("7 Sides"), 9),
 ];
 
 /// A row of a list: the word the commands take, the words the list shows and, for the jump lists, the cell's code.
@@ -411,216 +409,15 @@ fn engine_words(style: &'static str, direction: Option<&'static str>) -> (&'stat
 
 /// The words of a refusal of a box of the spacing groups.
 pub(super) fn length_words(group: usize, axis: usize) -> String {
-    format!(
-        "{}, {}: type a length more than 0, such as {} (a number takes the unit of the box, or give one: 1 cm).",
-        GROUP_NAMES.get(group).copied().unwrap_or("Spacing"),
-        if axis == 0 { "Horizontal" } else { "Vertical" },
-        "0.25 in"
-    )
+    let name = text(GROUP_NAMES.get(group).copied().unwrap_or(n_!("Spacing")));
+    let side = if axis == 0 { tl!("Horizontal") } else { tl!("Vertical") };
+    let form = tl!("{group}, {side}: type a length more than 0, such as {example} (a number takes the unit of the box, or give one: 1 cm).");
+    filled(form, &[("group", name), ("side", side), ("example", "0.25 in")])
 }
 
 /// A jump size typed in a box: a number from 0 to 10.
 fn jump_size(text: &str) -> Option<f64> {
     text.trim().parse::<f64>().ok().filter(|v| v.is_finite() && (0.0..=MOST_SIZE).contains(v))
-}
-
-// ---- the tab ---------------------------------------------------------------------------------------------------------------------------------
-
-/// A list of `rows` in a combo box `width` wide: the row of `current` is shown, and the rows are named `{id}.{word}` while the list is open. Whether `current` changed, and the box's response.
-fn list(
-    ui: &mut Ui,
-    (id, words, width): (&str, &str, f32),
-    enabled: bool,
-    rows: &'static [Row],
-    current: &mut &'static str,
-    seen: &mut Seen,
-) -> (bool, egui::Response) {
-    let shown = find(rows, current).map_or("", |r| r.label);
-    let before = *current;
-    let combo = ui.add_enabled_ui(enabled, |ui| {
-        egui::ComboBox::from_id_salt(id).width(width).height(LIST_H).selected_text(RichText::new(shown).font(theme::font(size::LABEL))).show_ui(
-            ui,
-            |ui| {
-                for r in rows {
-                    let item = ui.selectable_label(before == r.word, RichText::new(r.label).font(theme::font(size::LABEL)));
-                    seen.push((format!("{id}.{}", r.word), item.rect, true));
-                    if item.clicked() {
-                        *current = r.word;
-                    }
-                }
-            },
-        )
-    });
-    let response = combo.inner.response;
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, enabled, words));
-    seen.push((id.to_owned(), response.rect, enabled));
-    (*current != before, response)
-}
-
-/// A row of a group: its caption in a column of its own and then what `content` puts, given the width a control may have.
-fn row_of<R>(ui: &mut Ui, t: &Tokens, words: &str, content: impl FnOnce(&mut Ui, f32) -> R) -> R {
-    ui.horizontal(|ui| {
-        let gap = ui.spacing().item_spacing.x;
-        let control = (ui.available_width() - LABEL_W - gap).clamp(MIN_CONTROL, MAX_CONTROL);
-        // (An allocated child takes the room it used, so the column's width is asked for.)
-        ui.allocate_ui_with_layout(vec2(LABEL_W, ROW_H), Layout::left_to_right(Align::Center), |ui| {
-            ui.set_min_size(vec2(LABEL_W, ROW_H));
-            label(ui, t, words);
-        });
-        content(ui, control)
-    })
-    .inner
-}
-
-/// The Routing group: Style, Direction, Separate, Overlap and Appearance.
-fn routing_group(ui: &mut Ui, t: &Tokens, r: &mut Routing, seen: &mut Seen) {
-    heading(ui, t, "Routing");
-    row_of(ui, t, "Style", |ui, width| {
-        if list(ui, ("pagesetup.routing.style", "Style", width), true, &STYLES, &mut r.style, seen).0 {
-            r.restyled();
-        }
-    });
-    let takes = !directions(r.style).is_empty();
-    row_of(ui, t, "Direction", |ui, width| {
-        // A style that takes none shows nothing in the box: it is greyed.
-        let mut shown = if takes { r.direction } else { "" };
-        let (_, response) = list(ui, ("pagesetup.routing.direction", "Direction", width), takes, directions(r.style), &mut shown, seen);
-        if !takes {
-            response.disabled_screen_tip(DIRECTION_TIP);
-        }
-        if takes {
-            r.direction = known(directions(r.style), shown, "top_to_bottom");
-        }
-    });
-    row_of(ui, t, "Separate", |ui, width| {
-        list(ui, ("pagesetup.routing.separate", "Separate", width), true, &SEPARATE, &mut r.separate, seen);
-    });
-    row_of(ui, t, "Overlap", |ui, width| {
-        list(ui, ("pagesetup.routing.overlap", "Overlap", width), true, &OVERLAP, &mut r.overlap, seen);
-    });
-    row_of(ui, t, "Appearance", |ui, width| {
-        list(ui, ("pagesetup.routing.appearance", "Appearance", width), true, &APPEARANCE, &mut r.appearance, seen);
-    });
-}
-
-/// One size row of the Line jumps group: a slider and a box that hold one number from 0 to 10.
-fn size_row(ui: &mut Ui, t: &Tokens, words: &str, id: &str, (text, last): (&mut String, &mut f64), seen: &mut Seen) {
-    row_of(ui, t, words, |ui, width| {
-        let gap = ui.spacing().item_spacing.x;
-        let slider_w = (width - BOX_W - gap).max(48.0);
-        ui.spacing_mut().slider_width = slider_w;
-        let mut value = jump_size(text).unwrap_or(*last);
-        let slider = ui.add_sized([slider_w, ROW_H], egui::Slider::new(&mut value, 0.0..=MOST_SIZE).show_value(false).trailing_fill(true));
-        slider.widget_info(|| egui::WidgetInfo::slider(true, value, words.to_owned()));
-        seen.push((format!("pagesetup.routing.{id}"), slider.rect, true));
-        if slider.changed() {
-            *text = number_text(value);
-            *last = value;
-        }
-        let edit = ui.add_sized([BOX_W, ROW_H], egui::TextEdit::singleline(text).char_limit(12).font(theme::font(size::LABEL)));
-        edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, format!("{words}, 0 to {MOST_SIZE}")));
-        seen.push((format!("pagesetup.routing.{id}.box"), edit.rect, true));
-        if let Some(typed) = jump_size(text)
-            && edit.changed()
-        {
-            *last = typed;
-        }
-    });
-}
-
-/// The Line jumps group: Add line jumps to, Line jump style, Vertical size and Horizontal size.
-fn jumps_group(ui: &mut Ui, t: &Tokens, r: &mut Routing, seen: &mut Seen) {
-    heading(ui, t, "Line jumps");
-    row_of(ui, t, "Add line jumps to", |ui, width| {
-        list(ui, ("pagesetup.routing.jump_to", "Add line jumps to", width), true, &JUMP_TO, &mut r.jump_to, seen);
-    });
-    row_of(ui, t, "Line jump style", |ui, width| {
-        list(ui, ("pagesetup.routing.jump_style", "Line jump style", width), true, &JUMP_STYLES, &mut r.jump_style, seen);
-    });
-    size_row(ui, t, "Vertical size", "vertical_size", (&mut r.vertical, &mut r.sliders.0), seen);
-    size_row(ui, t, "Horizontal size", "horizontal_size", (&mut r.horizontal, &mut r.sliders.1), seen);
-}
-
-/// The Other group: the two boxes, the line that says DiaCraft does not move shapes away on a drop yet, and Spacing....
-fn other_group(ui: &mut Ui, t: &Tokens, r: &mut Routing, seen: &mut Seen) {
-    heading(ui, t, "Other");
-    for (id, words, tip, on) in
-        [("plow", "Move other shapes away on drop", PLOW_TIP, &mut r.plow), ("split", "Enable connector splitting", SPLIT_TIP, &mut r.split)]
-    {
-        let boxed = ui.checkbox(on, RichText::new(words).font(theme::font(size::LABEL)).color(t.text)).screen_tip(tip);
-        seen.push((format!("pagesetup.routing.{id}"), boxed.rect, true));
-    }
-    ui.add(egui::Label::new(RichText::new(OTHER_NOTE).font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
-    ui.add_space(2.0);
-    let spacing = ui.add(egui::Button::new(RichText::new("Spacing...").font(theme::font(size::LABEL))).min_size(vec2(96.0, 26.0)));
-    seen.push(("pagesetup.routing.spacing".to_owned(), spacing.rect, true));
-    if spacing.clicked() {
-        r.dialog = Some(Spacing::open(r));
-    }
-}
-
-/// Where the preview goes, `width` wide at most, under the Routing group or beside it.
-fn preview_slot(ui: &mut Ui, width: f32) -> egui::Rect {
-    let w = width.clamp(120.0, PREVIEW_MAX_W);
-    let h = (w * 0.55).clamp(84.0, 150.0);
-    let (rect, response) = ui.allocate_exact_size(vec2(w, h), egui::Sense::hover());
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, "Preview of a connector routed round a shape"));
-    rect
-}
-
-/// Draws the preview in its slot. **It is drawn after the groups**, whatever its place: the controls under it change the draft as they are drawn, and a preview that was drawn first would
-/// show the frame before.
-fn preview_paint(ui: &mut Ui, t: &Tokens, r: &mut Routing, rect: egui::Rect, seen: &mut Seen) {
-    let style = r.route_style();
-    let inputs = r.inputs();
-    paint(&ui.painter_at(rect), rect, t, r.preview.scene(inputs), style);
-    seen.push(("pagesetup.routing.preview".to_owned(), rect, true));
-}
-
-/// The tab: two columns when the dialog is wide enough (the Routing group over the Line jumps at the left, the preview over the Other group at the right), one column otherwise.
-pub(super) fn tab(ui: &mut Ui, t: &Tokens, dialog: &mut Dialog, seen: &mut Seen) {
-    let Some(r) = dialog.routing.as_mut() else {
-        label(ui, t, "The routing settings of this page could not be read.");
-        return;
-    };
-    let slot = if ui.available_width() >= WIDE_MIN {
-        let beside = ui.available_width() - COLUMN_W - COLUMN_GAP;
-        let slot = ui
-            .horizontal_top(|ui| {
-                ui.vertical(|ui| {
-                    ui.set_width(COLUMN_W);
-                    routing_group(ui, t, r, seen);
-                });
-                ui.add_space(COLUMN_GAP);
-                ui.vertical(|ui| {
-                    ui.add_space(18.0);
-                    preview_slot(ui, beside)
-                })
-                .inner
-            })
-            .inner;
-        ui.add_space(8.0);
-        ui.horizontal_top(|ui| {
-            ui.vertical(|ui| {
-                ui.set_width(COLUMN_W);
-                jumps_group(ui, t, r, seen);
-            });
-            ui.add_space(COLUMN_GAP);
-            ui.vertical(|ui| other_group(ui, t, r, seen));
-        });
-        slot
-    } else {
-        routing_group(ui, t, r, seen);
-        ui.add_space(6.0);
-        let width = ui.available_width();
-        let slot = preview_slot(ui, width);
-        ui.add_space(8.0);
-        jumps_group(ui, t, r, seen);
-        ui.add_space(8.0);
-        other_group(ui, t, r, seen);
-        slot
-    };
-    preview_paint(ui, t, r, slot, seen);
 }
 
 #[cfg(test)]

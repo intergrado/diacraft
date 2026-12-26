@@ -1,6 +1,6 @@
 //! Help Markdown: the types of a parsed topic, and `parse`.
 //!
-//! A topic is a header ([`crate::header`]) and a body of blocks (headings, paragraphs, lists of two levels, a note, a code block, a table, a picture) whose text holds
+//! A topic is a header ([`crate::header`]) and a body of blocks (headings, paragraphs, lists of two levels, a note, a code block, a table, a picture, the shapes of a stencil) whose text holds
 //! emphasis, code and links. The whole format is in the README of the help tree; here is what a read gives. [`parse`] never panics and never reads more than the caps
 //! allow: a topic that breaks a rule of the format still reads (what breaks a rule is read as plainly as it can be) and comes back with its [`Problem`]s, each with a
 //! line, so that one parser serves the checker (any problem fails) and the program (a topic that cannot be read is skipped, the rest are shown).
@@ -51,6 +51,8 @@ pub enum Target {
     Control(String),
     /// `cmd:command.id`.
     Command(String),
+    /// `stencil:valves-1`: a built-in stencil, which a press opens in the Shapes window.
+    Stencil(String),
     /// `key:Cmd+Shift+Z`.
     Key(Chord),
     /// A web address on an allowed site (the only way to make one is to read a link, which refuses the rest).

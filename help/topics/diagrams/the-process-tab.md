@@ -1,21 +1,23 @@
 ---
 id: the-process-tab
 title: The Process tab
-summary: The Process tab's Diagram Validation group checks a drawing against rules. Its subprocess, workflow and export controls are greyed.
-keywords: process tab, process, subprocess, sub-process, link to page, check diagram, validate, validation, rules, issues window, workflow, stage outline, export to document, not available
-description: The Process tab's Diagram Validation group checks a drawing against its rules. Its subprocess, workflow and export controls are greyed, with ways round them.
+summary: The Process tab gives steps their own pages, checks a drawing, simulates a BPMN process and documents it. Its workflow controls are grayed.
+keywords: process tab, process, subprocess, sub-process, link to page, simulation, check diagram, validate, validation, rules, issues window, workflow, stage outline, process document, export to document, not available
+description: The Process tab makes sub-process pages, checks a drawing, simulates a process and writes its document. Its grayed controls have ways round them.
 ---
-The Process tab is for work on process diagrams across pages and files. Its Diagram Validation group works: see [Check a diagram](topic:check-diagram).
+The Process tab is for work on process diagrams across pages and files. These parts of it work:
 
-The controls of its other groups are greyed, and each tip says "Not available yet". This topic says what DiaCraft offers in their place. To draw a process, see [Draw business process diagrams](topic:business-process-diagrams) and [Cross-functional flowcharts](topic:cross-functional-flowcharts).
+- the Subprocess group: see [Sub-process pages](topic:sub-process-pages);
+- the Diagram Validation group: see [Check a diagram](topic:check-diagram);
+- the BPMN group: see [Describe the process](topic:business-process-diagrams#process);
+- the Simulation group: see [Simulate a process](topic:process-simulation);
+- **Process Document** and **Word** of the Export group: see [Document a business process](topic:process-documentation).
+
+The other controls are grayed, and each tip says "Not available yet". This topic says what DiaCraft offers in their place. To draw a process, see [Draw business process diagrams](topic:business-process-diagrams) and [Cross-functional flowcharts](topic:cross-functional-flowcharts).
 
 ## Subprocess {#subprocess}
 
-**Create New**, **Link to Existing** and **Create from Selection** are greyed. DiaCraft does not move part of a process to a page of its own by itself.
-
-Instead, put the steps on another page yourself and link the shape to that page. Select the shape, choose [Link](ctl:HyperlinkInsert) on the Insert tab, and choose the page in the **Page** list.
-
-With no shape selected, hold Ctrl and click the shape to show the page. See [Add hyperlinks to shapes](topic:add-hyperlinks).
+[Create New](ctl:SubprocessCreateNew), [Link to Existing](ctl:SubprocessLinkToExisting) and [Create from Selection](ctl:SubprocessCreateFromSelection) work with pages for steps. They give a step a page, link a shape to one, and move shapes out to one. See [Sub-process pages](topic:sub-process-pages).
 
 ## Diagram Validation {#validation}
 
@@ -23,10 +25,22 @@ With no shape selected, hold Ctrl and click the shape to show the page. See [Add
 
 Whether a drawing can be read with a screen reader is a separate check: see [Check a drawing's accessibility](topic:accessibility-check).
 
+## BPMN {#bpmn}
+
+[Process Properties](ctl:ProcessProperties) opens a card with the page's name, version, author and description. See [Describe the process](topic:business-process-diagrams#process).
+
+[Resources](ctl:Resources) opens the drawing's list of roles and entities. See [Say who does what](topic:business-process-diagrams#who-does-what).
+
+## Simulation {#simulation}
+
+[Simulation View](ctl:SimulationView) checks a BPMN process and runs it with made-up cases. [Run](ctl:SimulationRun) and [Stop](ctl:SimulationStop) begin and end a run, and [Results](ctl:SimulationResults) shows its tables below the drawing. See [Simulate a process](topic:process-simulation).
+
 ## Workflow {#workflow}
 
-The workflow group's **Import**, **Export**, **Stage Outline** and **Create Workflow** are greyed. DiaCraft does not exchange a process with a workflow server.
+The workflow group's **Import**, **Export**, **Stage Outline** and **Create Workflow** are grayed. DiaCraft does not exchange a process with a workflow server.
 
 ## Export {#export}
 
-The Export group's one button is greyed. DiaCraft does not write the process's steps into a text document. To put the diagram in a document, export it as a picture: see [The View tab](topic:the-view-tab#export).
+[Process Document](ctl:ProcessDocument) writes the processes of a BPMN drawing as one web page or PDF, and [Word](ctl:ExportToWord) writes them as a Word document. See [Document a business process](topic:process-documentation#window). In a browser, **Word** is grayed.
+
+To put the diagram alone in a document, export it as a picture: see [The View tab](topic:the-view-tab#export).

@@ -168,6 +168,7 @@ fn a_text_measure_follows_the_formats_margins_and_scale_it_reads() {
         ("a paragraph's spacing", one.clone(), CellAddr::in_row("Paragraph", None, RowKey::Ix(0), "SpLine"), "-2"),
         ("a margin", one.clone(), CellAddr::direct("LeftMargin"), "0.5"),
         ("a tab stop", one.clone(), CellAddr::in_row("Tabs", None, RowKey::Ix(0), "Position0"), "1"),
+        ("the row that keeps the words whole", one.clone(), user("DiaCraftWrap"), "1"),
         ("the page's scale", SheetRef::Page(1), CellAddr::direct("PageScale"), "0.5"),
     ];
     for (what, sheet, addr, value) in cases {

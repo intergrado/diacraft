@@ -337,7 +337,7 @@ fn the_keys_do_nothing_with_one_view() {
 }
 
 /// The ribbon's Switch Windows lists the views in order with the one in front ticked and then Close Window; a click on a row shows its view; Alt, W, W, 1 does the same; the
-/// status bar's menu lists the same rows. With one view Close Window is quiet.
+/// status bar's menu lists the same rows. Close Window works with one view too: it closes the drawing.
 #[test]
 fn switch_windows_lists_the_views_in_the_ribbon_the_key_tips_and_the_status_bar() {
     let mut w = linux_window(WIDE);
@@ -346,7 +346,7 @@ fn switch_windows_lists_the_views_in_the_ribbon_the_key_tips_and_the_status_bar(
     press(&mut w, "ribbon.View.WindowSwitchWindowsMenuWord");
     assert_eq!(elements_named(&w, "menu.WindowSwitchWindowsMenuWord.").len(), 1, "one view, one row");
     let close = w.state().element("menu.WindowCloseWindow").expect("Close Window is the last row").clone();
-    assert!(!close.enabled, "with one view Close Window is quiet");
+    assert!(close.enabled, "with one view Close Window closes the drawing");
     key(&mut w, Key::Escape, Modifiers::NONE);
     open(&mut w);
     press(&mut w, "ribbon.View.WindowSwitchWindowsMenuWord");
@@ -424,6 +424,37 @@ fn a_page_that_grows_carries_the_middle_of_every_view_that_shows_it() {
         (after.x - before.x).abs() < 0.5 && (after.y - before.y).abs() < 0.5,
         "the shape stayed where it was on the screen: {before:?} {after:?}"
     );
+}
+
+/// The page loses the sheet at its left again, by a delete, a cut and a batch, and the one shape that is left stays where it was on the screen in both views of the page.
+#[test]
+fn a_page_that_loses_a_sheet_at_its_left_carries_the_middle_of_every_view_that_shows_it() {
+    let mut w = drawing_window(SIZE);
+    let page = page_ids(&w)[0];
+    run_command(&mut w, "page.auto_size", json!({"on": true}));
+    let stays = drop_on(&mut w, page, 6.0, 4.0);
+    run_command(&mut w, "view.zoom", json!({"percent": 100}));
+    open(&mut w);
+    run_command(&mut w, "view.pan", json!({"dx": 60.0, "dy": 35.0}));
+    for command in ["shape.delete", "edit.cut", "command.batch"] {
+        let goes = drop_on(&mut w, page, -2.0, 4.0);
+        show(&mut w, 1);
+        let was = frame_of(&w, stays);
+        let one = at(&w, was.0, was.1);
+        show(&mut w, 2);
+        let two = at(&w, was.0, was.1);
+        let params = json!({"ids": [goes], "page": page});
+        let params = if command == "command.batch" { json!({"commands": [{"command": "shape.delete", "params": params}]}) } else { params };
+        run_command(&mut w, command, params);
+        let now = frame_of(&w, stays);
+        assert!(now.0 < was.0 - 1.0, "{command}: the sheet went, and the drawing was carried back: {was:?} {now:?}");
+        for (view, before) in [(2, two), (1, one)] {
+            show(&mut w, view);
+            let after = at(&w, now.0, now.1);
+            assert!((after - before).length() < 0.5, "{command}, view {view}: the shape stayed where it was on the screen: {before:?} {after:?}");
+        }
+    }
+    assert_eq!(w.state().ui_panics(), 0);
 }
 
 /// A program adds a shape to a page the view in front does not show: what is selected in the view in front stays selected.

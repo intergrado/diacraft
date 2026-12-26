@@ -6,6 +6,12 @@
   <title>OpenDocument drawings · DiaCraft</title>
   <meta name="description" content="DiaCraft opens and saves OpenDocument drawings (.odg), templates (.otg) and flat drawings (.fodg). See what Save keeps and what to do when a save is refused." />
   <link rel="canonical" href="https://diacraft.dev/help/opendocument-drawings" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/help/opendocument-drawings" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/help/opendocument-drawings" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/help/opendocument-drawings" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/help/opendocument-drawings" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/help/opendocument-drawings" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/help/opendocument-drawings" data-generated="i18n" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="OpenDocument drawings · DiaCraft" />
@@ -15,6 +21,11 @@
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="OpenDocument drawings · DiaCraft" />
   <meta name="twitter:description" content="DiaCraft opens and saves OpenDocument drawings (.odg), templates (.otg) and flat drawings (.fodg). See what Save keeps and what to do when a save is refused." />
@@ -25,7 +36,7 @@
   <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/assets/icon-180.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="preload" href="/assets/hashed/besley-roman.f57f2cfa6c84.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="stylesheet" href="/styles.css" />
   <script type="application/ld+json" data-generated="">
     {
@@ -90,8 +101,20 @@
         <section id="save">
           <h2>Save an OpenDocument drawing</h2>
           <p>Save (Ctrl+S, or ⌘S on a Mac) writes only what you changed into the file: a shape you moved, a text you typed, a shape you added. The parts of the file that your changes did not touch keep their bytes. After the save, DiaCraft reads the file back and compares it with the drawing.</p>
-          <p>A drawing opened from an <code>.odg</code> is saved as an <code>.odg</code> by Save, whatever you do to it. To save it as another type, use Save As (Ctrl+Shift+S, or ⇧⌘S on a Mac): it offers <code>.odg</code>, <code>.otg</code>, DiaCraft's own types, the <code>.drawio</code> types and the VSDX types.</p>
-          <p>The words of a shape you add keep their formatting in the file, such as bold, color, size and font. A format that an <code>.odg</code> has no place for, such as a half-transparent color, is kept in DiaCraft's own data, and the save says so.</p>
+          <p>A drawing opened from an <code>.odg</code> is saved as an <code>.odg</code> by Save, whatever you do to it. To save it as another type, use Save As (Ctrl+Shift+S, or ⇧⌘S on a Mac): it offers every type DiaCraft can write.</p>
+          <p>When you delete a picture or an embedded object, such as a chart or a table, its files leave the drawing at the next save. They stay when another shape or a fill still uses them. If you bring the shape back with Undo (Ctrl+Z, or ⌘Z on a Mac), the next save writes it again.</p>
+          <p>A copy of an embedded object has files of its own in the <code>.odg</code>, so you can change one and keep the other.</p>
+          <p>The words of a shape you add to an <code>.odg</code> drawing keep their font, size, color and lists in other programs. Some formats have no place in an <code>.odg</code>, such as a size of its own for Arabic or Hebrew letters. DiaCraft keeps them in its own data, and the save says so.</p>
+          <p>Words that LibreOffice keeps on one line stay on one line in DiaCraft too, also when they are wider than their shape. To break them into lines, make their text block narrower with the Text Block (Ctrl+Shift+4, or ⌥⌘4 on a Mac) tool.</p>
+          <p>Words that have no color of their own in the file are white on a dark shape and black on a light one. They change with the fill of the shape. Give them a color with Font Color and they keep it, whatever the fill is.</p>
+        </section>
+        <section id="older">
+          <h2>Older drawings</h2>
+          <p>An older OpenDocument drawing says where a connector begins and ends, but not the way it takes. DiaCraft draws that way when it opens the drawing, with the words of the connector on it. This does not count as a change, and the file stays as it was until you edit the drawing.</p>
+        </section>
+        <section id="faces">
+          <h2>Cubes, cans and other shaded shapes</h2>
+          <p>A cube, a can or a sheet with a turned corner has faces that are lighter or darker than its fill. DiaCraft shows them as LibreOffice Draw does. When you give the shape another fill or the drawing another theme, the faces change with it.</p>
         </section>
         <section id="refused">
           <h2>When a change cannot be saved</h2>
@@ -102,9 +125,17 @@
           </ol>
           <p>The file on the disk stays as it was until a save works.</p>
         </section>
+        <section id="size">
+          <h2>How large a drawing may be</h2>
+          <p>An <code>.odg</code> file holds a page of about 1,900 BPMN tasks with their flows, and fewer when the tasks have long texts. Save does not write a larger drawing: a message says so, and the file stays as it was.</p>
+          <p>Save a larger drawing with Save As (Ctrl+Shift+S, or ⇧⌘S on a Mac) as a <code>.vsdx</code> file, which holds about 8,000 such tasks on a page, or as a <code>.diacraft</code> file.</p>
+        </section>
         <section id="flat">
           <h2>Flat drawings</h2>
-          <p>A <code>.fodg</code> holds the drawing in one XML file. Save writes your changes back into that file, as a flat file, whatever it is called.</p>
+          <p>A <code>.fodg</code> holds the drawing in one XML file. Save writes your changes back into that file, as a flat file, whatever it is called. The title and the other properties of the drawing go into it too.</p>
+          <p>The print header and footer, shape data sets, linked data and diagram rules are kept in the file too. A shape that you link to data gets no data graphic there, because a flat file has no place for one. Another program that saves the file may leave them out.</p>
+          <p>Parts kept from another program's file have no place in a flat file. Save writes the file without them, says so and keeps the drawing unsaved. To keep them, save the drawing with Save As as a <code>.diacraft</code>, <code>.odg</code> or <code>.vsdx</code> file.</p>
+          <p>Save refuses some changes in a flat file and names them: a new master or theme, or a changed style. See <a href="#refused">When a change cannot be saved</a>.</p>
           <p>Save As does not offer the flat type. It writes a <code>.diacraft</code> file, an <code>.odg</code> or <code>.otg</code> package, a diagram or a VSDX type, and leaves the <code>.fodg</code> as it was.</p>
         </section>
         <section id="templates">
@@ -113,9 +144,14 @@
         </section>
         <section id="other-programs">
           <h2>Another program's save</h2>
-          <p>After you save a drawing as an <code>.odg</code>, a message may say that it holds behaviour that another program's save would drop. Examples are shapes with formulas that read other shapes, or shapes with data rows.</p>
+          <p>After you save a drawing as an <code>.odg</code>, a message may say that it holds behavior that another program's save would drop. Examples are shapes with formulas that read other shapes, or shapes with data rows.</p>
           <p>DiaCraft keeps them in the file. Another program that saves the file can drop them, give the shapes new numbers and route the connectors again. Keep a <code>.diacraft</code> copy of a drawing that other people edit elsewhere.</p>
           <p>A drawing that came from a VSDX file or a <code>.diacraft</code> file is written as a whole new <code>.odg</code>. What it holds that an OpenDocument drawing has no place for is kept inside the file in DiaCraft's own way, and a card says so after the save. See <a href="/help/save-across-formats.html">Save in another format</a>.</p>
+        </section>
+        <section id="bpmn">
+          <h2>BPMN files</h2>
+          <p>An OpenDocument drawing states every color of every shape, also the ones no one chose. So a <code>.bpmn</code> file saved from a drawing that went through an <code>.odg</code> leaves out a white fill or a black line, even one you chose. Every other color is in it.</p>
+          <p>To keep white fills and black lines, save the process model from a <code>.diacraft</code> copy that was never an <code>.odg</code>.</p>
         </section>
         <section id="links">
           <h2>Shapes inside a hyperlink</h2>
@@ -134,10 +170,14 @@
           <ol>
             <li><a href="#types"><span>The three types</span></a></li>
             <li><a href="#save"><span>Save an OpenDocument drawing</span></a></li>
+            <li><a href="#older"><span>Older drawings</span></a></li>
+            <li><a href="#faces"><span>Cubes, cans and other shaded shapes</span></a></li>
             <li><a href="#refused"><span>When a change cannot be saved</span></a></li>
+            <li><a href="#size"><span>How large a drawing may be</span></a></li>
             <li><a href="#flat"><span>Flat drawings</span></a></li>
             <li><a href="#templates"><span>Templates</span></a></li>
             <li><a href="#other-programs"><span>Another program's save</span></a></li>
+            <li><a href="#bpmn"><span>BPMN files</span></a></li>
             <li><a href="#links"><span>Shapes inside a hyperlink</span></a></li>
             <li><a href="#signatures"><span>Signed drawings</span></a></li>
           </ol>
@@ -160,7 +200,7 @@
     <div class="wrap foot-inner foot-block">
       <div class="foot-brand">
         <a class="brand" href="/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
-        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 licence.</p>
+        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 license.</p>
       </div>
       <nav aria-label="Footer">
         <div><p class="label">Product</p><a href="/features.html">Features</a><a href="/feature-comparison.html">Feature comparison</a><a href="/vsdx-editor.html">Visio alternative</a><a href="/#download">Downloads</a><a href="/browser.html">In your browser</a><a href="/changelog.html">Changelog</a></div>
@@ -168,6 +208,7 @@
         <div><p class="label">Guides</p><a href="/guides/">All guides</a><a href="/guides/getting-started.html">First diagram</a><a href="/guides/file-formats.html">File formats</a><a href="/guides/native-format.html">Native format</a><a href="/guides/command-line.html">Command line</a><a href="/guides/agents.html">AI agents</a></div>
         <div><p class="label">Project</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Issues</a><a href="/privacy.html">Privacy</a></div>
       </nav>
+    <nav class="languages" aria-label="Languages" data-generated="i18n"><a href="/help/opendocument-drawings.html" hreflang="en" lang="en" aria-current="page">English</a> <a href="/de/help/opendocument-drawings.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/help/opendocument-drawings.html" hreflang="es" lang="es">Español</a> <a href="/fr/help/opendocument-drawings.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/help/opendocument-drawings.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
       <p class="legal">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
     </div>
   </footer>

@@ -20,30 +20,22 @@ pub(super) struct Parser<'t> {
     /// An accepted DOCTYPE was read: a second one is refused.
     doctype_seen: bool,
     max_depth: usize,
-    /// The items of the tree being made (of the child being made, in a stream), against `limits.max_nodes`.
+    /// The items of the tree being made, against `limits.max_nodes`: of the document, or of the step that a [`Walk`](super::Walk) reads, which starts each at zero.
     pub(super) nodes: usize,
-    /// The items of the whole document so far, against `max_total`: a tree's own count, and the sum of the children of a stream.
+    /// The items of the whole document so far, against `max_total`: a tree's own count, and the sum of the steps of a walk.
     total: usize,
     pub(super) max_total: usize,
-    stack: Vec<El>,
-    root: Option<El>,
+    pub(super) stack: Vec<El>,
+    pub(super) root: Option<El>,
     /// The events read: added to the caller's [`Work`] when the parse is done, whether it read or was refused.
     pub(super) events: u64,
-    text: &'t str,
-    encoding: Encoding,
+    pub(super) text: &'t str,
+    pub(super) encoding: Encoding,
     /// The bytes of a byte order mark that stand before the text, counted in the place of the part.
-    mark: usize,
+    pub(super) mark: usize,
     pub(super) reader: quick_xml::Reader<&'t [u8]>,
     /// True once anything but blanks has been seen before the root: an XML declaration may only come first.
     prolog_content: bool,
-    /// A stream: the children of the root are given one at a time ([`Pull`]) and are not kept in it.
-    pub(super) stream: bool,
-    /// A child of the root that is complete, and has not been given yet.
-    ready: Option<El>,
-    /// The items of the child of a stream that was last given.
-    pub(super) last_child_nodes: usize,
-    /// The last node under the root of a stream was a run of text: the text that follows it is the same run, and is not another item.
-    root_text: bool,
 }
 
 impl<'t> Parser<'t> {
@@ -73,10 +65,6 @@ impl<'t> Parser<'t> {
             mark,
             reader,
             prolog_content: false,
-            stream: false,
-            ready: None,
-            last_child_nodes: 0,
-            root_text: false,
         }
     }
 
@@ -90,22 +78,10 @@ impl<'t> Parser<'t> {
         if self.total > self.max_total { Err(XmlError::TooManyNodes { limit: self.max_total }) } else { Ok(()) }
     }
 
-    /// Counts `n` items of the document that a stream reads and does not keep (a text, a comment or an instruction of the root): they count toward the document's
-    /// limit and not toward the child that follows.
-    fn count_dropped(&mut self, n: usize) -> Result<(), XmlError> {
-        self.total = self.total.saturating_add(n);
-        if self.total > self.max_total { Err(XmlError::TooManyNodes { limit: self.max_total }) } else { Ok(()) }
-    }
-
     /// Whether a declaration of `declared` is `US-ASCII` that the caller asked to have read ([`ParseOptions::allow_us_ascii`]) and that the text is: UTF-8 with no byte at or
     /// above 0x80. The scan is one pass over the text, and is made only for a declaration of that name.
     fn read_as_us_ascii(&self, declared: &str) -> bool {
         self.options.allow_us_ascii && self.encoding == Encoding::Utf8 && declared.trim().eq_ignore_ascii_case("us-ascii") && self.text.is_ascii()
-    }
-
-    /// Whether the node being read is directly under the root of a stream, where nothing is kept.
-    fn under_stream_root(&self) -> bool {
-        self.stream && self.stack.len() == 1
     }
 
     /// Reads the whole document into a tree.
@@ -120,7 +96,7 @@ impl<'t> Parser<'t> {
     }
 
     /// The end of the document: nothing is open, and there was a root.
-    fn close(&mut self) -> Result<El, XmlError> {
+    pub(super) fn close(&mut self) -> Result<El, XmlError> {
         if let Some(open) = self.stack.last() {
             return Err(malformed(self.end(), format!("the element <{}> is never closed", open.name)));
         }
@@ -128,7 +104,7 @@ impl<'t> Parser<'t> {
     }
 
     /// Reads one event, its error with its place in the part.
-    fn step(&mut self) -> Result<bool, XmlError> {
+    pub(super) fn step(&mut self) -> Result<bool, XmlError> {
         let mark = self.mark;
         self.read_one().map_err(|e| e.moved(mark))
     }
@@ -164,54 +140,6 @@ impl<'t> Parser<'t> {
         Ok(false)
     }
 
-    // ------------------------------------------------------------------------------------------------------------ a stream
-
-    /// The root's start tag of a stream, read: its name and attributes, with no children. A root that is empty (`<a/>`) is the whole document up to its end.
-    pub(super) fn root_head(&mut self) -> Result<El, XmlError> {
-        loop {
-            if let Some(head) = self.stack.first().or(self.root.as_ref()) {
-                let head = El { name: head.name.clone(), attrs: head.attrs.clone(), children: Vec::new() };
-                // What the root itself cost is the document's, and the first child starts its own count.
-                self.nodes = 0;
-                return Ok(head);
-            }
-            if self.step()? {
-                return Err(malformed(self.end(), "no root element"));
-            }
-        }
-    }
-
-    /// The next child element of the root of a stream, whole, or `None` when the root ends. A text, a comment or an instruction directly under the root is read and
-    /// let go. The child is counted against the limit of one tree; every item against the limit of the document.
-    pub(super) fn next_child(&mut self) -> Result<Option<El>, XmlError> {
-        loop {
-            if let Some(child) = self.ready.take() {
-                self.last_child_nodes = self.nodes;
-                self.nodes = 0;
-                return Ok(Some(child));
-            }
-            if self.stack.is_empty() && self.root.is_some() {
-                return Ok(None);
-            }
-            if self.step()? {
-                return match self.stack.last() {
-                    Some(open) => Err(malformed(self.end(), format!("the element <{}> is never closed", open.name))),
-                    None => Ok(None),
-                };
-            }
-        }
-    }
-
-    /// Reads to the end of the document, and refuses what follows the root as a tree would: a second root, text, an end tag. The children not yet given are read and
-    /// let go.
-    pub(super) fn finish(&mut self) -> Result<(), XmlError> {
-        while self.next_child()?.is_some() {}
-        while !self.step()? {}
-        self.close().map(drop)
-    }
-
-    // ------------------------------------------------------------------------------------------------------------ what a parse of a tree and a stream share
-
     /// What a failed read was. A DTD that is itself broken is still a DTD: the refusal is named, not the breakage.
     fn read_error(&self, text: &str, offset: usize, error: &quick_xml::errors::Error) -> XmlError {
         let at = text.get(offset..).unwrap_or("").trim_start();
@@ -229,13 +157,6 @@ impl<'t> Parser<'t> {
             return if !from_reference && is_blank(&s) { Ok(()) } else { Err(malformed(offset, "text outside the root element")) };
         }
         if s.is_empty() {
-            return Ok(());
-        }
-        if self.under_stream_root() {
-            if !self.root_text {
-                self.count_dropped(1)?;
-            }
-            self.root_text = true;
             return Ok(());
         }
         let extend = matches!(self.stack.last().and_then(|el| el.children.last()), Some(Node::Text(_)));
@@ -256,10 +177,6 @@ impl<'t> Parser<'t> {
         if self.stack.is_empty() {
             return if matches!(node, Node::CData(_)) { Err(malformed(offset, "CDATA outside the root element")) } else { Ok(()) };
         }
-        if self.under_stream_root() {
-            self.root_text = false;
-            return self.count_dropped(1);
-        }
         self.count(1)?;
         if let Some(parent) = self.stack.last_mut() {
             push_tight(&mut parent.children, node);
@@ -273,17 +190,12 @@ impl<'t> Parser<'t> {
         Ok(())
     }
 
-    /// A finished element goes to its parent, or is the root. In a stream a child of the root is held to be given, and is not put in the root.
+    /// A finished element goes to its parent, or is the root.
     fn attach(&mut self, mut el: El) {
         // The children grow from room for four by an eighth ([`push_tight`]), so an element with one child holds room for three more of 80 bytes each: what it
         // holds beyond what it needs is given back when the element is done (when it is two or more entries, which is nearly all of the waste).
         if el.children.capacity() >= el.children.len().saturating_add(2) {
             el.children.shrink_to_fit();
-        }
-        if self.under_stream_root() {
-            self.root_text = false;
-            self.ready = Some(el);
-            return;
         }
         match self.stack.last_mut() {
             Some(parent) => push_tight(&mut parent.children, Node::El(el)),

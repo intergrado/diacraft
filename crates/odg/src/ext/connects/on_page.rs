@@ -47,7 +47,7 @@ impl<'a> OnPage<'a> {
         // A guide of a VSDX file may hold ends too.
         Some(match (shape.kind == ShapeType::Guide, one_d) {
             (true, _) => Role::Guide,
-            (false, true) if !shape.children.is_empty() => Role::LineGroup,
+            (false, true) if own::is_drawn_group(shape) => Role::LineGroup,
             (false, true) if !is_new_picture(shape) => Role::Line,
             _ => Role::Other,
         })

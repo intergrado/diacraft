@@ -6,6 +6,12 @@
   <title>Find and replace text · DiaCraft</title>
   <meta name="description" content="Find words in DiaCraft's shape text, shape data, shape names and cells on a selection, a page or every page, and replace them one at a time or all at once." />
   <link rel="canonical" href="https://diacraft.dev/help/find-and-replace" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/help/find-and-replace" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/help/find-and-replace" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/help/find-and-replace" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/help/find-and-replace" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/help/find-and-replace" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/help/find-and-replace" data-generated="i18n" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="Find and replace text · DiaCraft" />
@@ -15,6 +21,11 @@
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Find and replace text · DiaCraft" />
   <meta name="twitter:description" content="Find words in DiaCraft's shape text, shape data, shape names and cells on a selection, a page or every page, and replace them one at a time or all at once." />
@@ -25,7 +36,7 @@
   <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/assets/icon-180.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="preload" href="/assets/hashed/besley-roman.f57f2cfa6c84.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="stylesheet" href="/styles.css" />
   <script type="application/ld+json" data-generated="">
     {
@@ -90,9 +101,12 @@
           <h2>Options</h2>
           <ul>
             <li><strong>Match case</strong> finds only text with the same capitals as you typed.</li>
+            <li><strong>Match character width</strong> finds only text in the width you typed, full-width or half-width.</li>
             <li><strong>Find whole words only</strong> skips a match inside a longer word.</li>
+            <li><strong>Match Kana type</strong> finds only the Kana you typed, Hiragana or Katakana.</li>
             <li><strong>Special</strong> puts a code into <strong>Find what:</strong> for a character you cannot type in the box. The codes are <strong>Tab character</strong>, <strong>Manual line break</strong>, <strong>Optional hyphen</strong>, and <strong>Any character</strong>, which matches any one character.</li>
           </ul>
+          <p>All four boxes are clear when a dialog opens. A search then takes full-width and half-width characters, and Hiragana and Katakana, as the same.</p>
         </section>
         <section id="replace">
           <h2>Replace</h2>
@@ -105,7 +119,8 @@
         </section>
         <section id="refused">
           <h2>What stops a search</h2>
-          <p>The dialog says in words why it cannot search: nothing is typed in <strong>Find what:</strong>, no box of <strong>Search in</strong> is ticked, or <strong>Selection</strong> is chosen with nothing selected. Replace leaves a match in a shape on a locked layer as it is, and when every match left is on a locked layer it says so and changes nothing.</p>
+          <p>The dialog says in words why it cannot search: nothing is typed in <strong>Find what:</strong>, no box of <strong>Search in</strong> is ticked, or <strong>Selection</strong> is chosen with nothing selected.</p>
+          <p>Replace leaves a match in a shape on a locked layer as it is, and also a match in a text that is locked against editing. When every match left is locked in one of these ways, it says so and changes nothing.</p>
         </section>
       </article>
       <aside class="rail">
@@ -137,7 +152,7 @@
     <div class="wrap foot-inner foot-block">
       <div class="foot-brand">
         <a class="brand" href="/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
-        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 licence.</p>
+        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 license.</p>
       </div>
       <nav aria-label="Footer">
         <div><p class="label">Product</p><a href="/features.html">Features</a><a href="/feature-comparison.html">Feature comparison</a><a href="/vsdx-editor.html">Visio alternative</a><a href="/#download">Downloads</a><a href="/browser.html">In your browser</a><a href="/changelog.html">Changelog</a></div>
@@ -145,6 +160,7 @@
         <div><p class="label">Guides</p><a href="/guides/">All guides</a><a href="/guides/getting-started.html">First diagram</a><a href="/guides/file-formats.html">File formats</a><a href="/guides/native-format.html">Native format</a><a href="/guides/command-line.html">Command line</a><a href="/guides/agents.html">AI agents</a></div>
         <div><p class="label">Project</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Issues</a><a href="/privacy.html">Privacy</a></div>
       </nav>
+    <nav class="languages" aria-label="Languages" data-generated="i18n"><a href="/help/find-and-replace.html" hreflang="en" lang="en" aria-current="page">English</a> <a href="/de/help/find-and-replace.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/help/find-and-replace.html" hreflang="es" lang="es">Español</a> <a href="/fr/help/find-and-replace.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/help/find-and-replace.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
       <p class="legal">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
     </div>
   </footer>

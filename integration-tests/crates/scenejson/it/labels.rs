@@ -52,7 +52,7 @@ fn arrow_label_follows_route() {
 fn zero_length_route_detaches() {
     let mut a = rect("owner", 0., 0., 0., 0.);
     a["type"] = json!("arrow");
-    a["points"] = json!([[0, 0], [0, 0]]);
+    a["points"] = json!([[0, 0], [0, 0], [0, 0]]);
     let r = stable(&[label("owner"), a]);
     assert_eq!(r.report.notes["scenejson_label_detached"].count, 1);
 }

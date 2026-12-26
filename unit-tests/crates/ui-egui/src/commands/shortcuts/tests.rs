@@ -1,4 +1,7 @@
+use std::path::Path;
 use std::sync::LazyLock;
+
+use diacraft_help::chord::{Chord, Platform};
 
 use super::*;
 
@@ -76,6 +79,10 @@ const MAC_LAYOUTS: &[&str] = &[
 /// names what was looked at and is no list of every layout that does.
 const ALTGR_TYPES_A_LETTER_ON_K: &[&str] = &["Czech", "Hungarian", "Slovak"];
 
+/// The keys of an open text that the Mac's table holds: Command+= and Shift+Command+= are Subscript and Superscript there too, and
+/// only while a text is open, so the drawing and the system keep the two.
+const RESERVED_IN_TEXT: [(&str, &str); 2] = [("Cmd+=", r#"{"what":"subscript"}"#), ("Cmd+Shift+=", r#"{"what":"superscript"}"#)];
+
 /// A key a Mac reserves: the key, what the Mac does with it, and the binding (command and parameters) that may have it.
 type Reserved = (&'static str, &'static str, Option<(&'static str, &'static str)>);
 
@@ -87,6 +94,12 @@ fn leaked(text: &str) -> &'static str {
 /// modifiers first, so that `Cmd+Shift+4` is taken before `Cmd+4` can claim the same press (an extra Shift on a digit or a sign stands: [`press_matches`]).
 fn shortcuts(os: OperatingSystem) -> Vec<Binding> {
     super::shortcuts_for(os, false)
+}
+
+/// Whether one press could run both bindings: the same key, but for a key of the drawing alone and a key of the text alone, which never work at
+/// the same time.
+fn clash(a: &Binding, b: &Binding) -> bool {
+    a.shortcut == b.shortcut && !matches!((a.place, b.place), (KeyPlace::Drawing, KeyPlace::Text) | (KeyPlace::Text, KeyPlace::Drawing))
 }
 
 #[test]
@@ -102,7 +115,7 @@ fn registry_strings_become_shortcuts() {
 
 #[test]
 fn a_second_shortcut_belongs_to_a_registered_command() {
-    for (id, spec) in ALSO.iter().chain(OFF_MAC_ALSO) {
+    for (id, spec) in ALSO.iter().chain(OFF_MAC_ALSO).chain(DESKTOP_ALSO) {
         assert!(diacraft_engine::find_command(id).is_some() || crate::commands::find_ui_command(id).is_some(), "{id}");
         assert!(parse(spec).is_some(), "{spec}");
     }
@@ -124,13 +137,65 @@ fn every_registered_shortcut_can_be_pressed_and_none_is_taken_twice() {
     for os in SYSTEMS {
         let all = shortcuts(os);
         let with: usize = command_specs().iter().filter(|c| c.shortcut.is_some()).count()
-            + UI_COMMANDS.iter().filter(|c| c.shortcut.is_some()).count()
+            + ui_commands().filter(|c| c.shortcut.is_some()).count()
             + ALSO.len()
             + if os == OperatingSystem::Mac { MAC_ALSO.len() } else { OFF_MAC_ALSO.len() }
+            + DESKTOP_ALSO.len()
             + WINDOW_KEYS.len();
         assert_eq!(all.len(), with, "{os:?}: a registered shortcut does not parse");
         for (i, b) in all.iter().enumerate() {
-            assert!(all.iter().skip(i + 1).all(|other| other.shortcut != b.shortcut), "{os:?}: {} shares its shortcut with another command", b.id);
+            assert!(all.iter().skip(i + 1).all(|other| !clash(b, other)), "{os:?}: {} shares its shortcut with another command", b.id);
+        }
+    }
+}
+
+/// Subscript and Superscript are keys of an open text alone, so `Cmd+=` there leaves the Zoom In it is on the
+/// drawing. No other key shares a press with another.
+#[test]
+fn the_keys_of_the_text_alone_are_subscript_and_superscript() {
+    for os in SYSTEMS {
+        let all = shortcuts(os);
+        let mut text: Vec<_> = all.iter().filter(|b| b.place == KeyPlace::Text).map(|b| (b.params, b.shortcut)).collect();
+        text.sort_by_key(|(params, _)| *params);
+        let (lower, raise) = (parse("Cmd+=").unwrap(), parse("Cmd+Shift+=").unwrap());
+        assert_eq!(text, [(r#"{"what":"subscript"}"#, lower), (r#"{"what":"superscript"}"#, raise)], "{os:?}");
+        let shared: Vec<_> = all.iter().filter(|b| b.shortcut == lower && b.place != KeyPlace::Text).map(|b| (b.id, b.place)).collect();
+        assert_eq!(shared, [("view.zoomIn", KeyPlace::Drawing)], "{os:?}");
+    }
+}
+
+/// A press in an open text, by the key egui gives and the place of the key on the keyboard: which of the two keys of the text it is.
+#[test]
+fn a_press_in_a_text_is_subscript_superscript_or_neither_by_key_and_place() {
+    let os = OperatingSystem::Windows;
+    let (lower, raise) = (parse("Cmd+=").unwrap(), parse("Cmd+Shift+=").unwrap());
+    let plain = Modifiers::COMMAND;
+    let shifted = Modifiers::COMMAND | Modifiers::SHIFT;
+    let presses = [
+        ("US Ctrl+=", Key::Equals, Some(Key::Equals), plain, true, false),
+        ("US Ctrl+Shift+= typed as +", Key::Plus, Some(Key::Equals), shifted, false, true),
+        ("US Ctrl+Shift+= typed as =", Key::Equals, Some(Key::Equals), shifted, false, true),
+        ("Shift and 0 typed as =", Key::Equals, Some(Key::Num0), shifted, true, false),
+        ("a German + with its own key", Key::Plus, Some(Key::CloseBracket), plain, false, true),
+        ("the keypad's plus", Key::Plus, Some(Key::NumpadAdd), plain, false, false),
+        ("= with no place", Key::Equals, None, plain, true, false),
+        ("Shift and = with no place", Key::Equals, None, shifted, false, true),
+        ("Alt held", Key::Equals, Some(Key::Equals), plain | Modifiers::ALT, false, false),
+        ("no Ctrl", Key::Equals, Some(Key::Equals), Modifiers::NONE, false, false),
+    ];
+    for (name, key, physical, modifiers, lowers, raises) in presses {
+        let got = (text_press(os, &lower, key, physical, modifiers), text_press(os, &raise, key, physical, modifiers));
+        assert_eq!(got, (lowers, raises), "{name}: (subscript, superscript)");
+    }
+}
+
+/// The browser version takes the three new keys from the page, so the browser neither bookmarks the page nor zooms it.
+#[test]
+fn the_browser_version_takes_the_keys_of_the_text() {
+    for os in SYSTEMS {
+        let taken = keys_to_take(os);
+        for spec in ["Cmd+Shift+D", "Cmd+=", "Cmd+Shift+="] {
+            assert!(taken.contains(&parse(spec).unwrap()), "{os:?}: the page takes {spec}");
         }
     }
 }
@@ -142,7 +207,7 @@ fn a_mac_key_replaces_a_key_the_command_has_and_only_on_a_mac() {
     let everywhere: Vec<(&str, &str)> = command_specs()
         .iter()
         .filter_map(|c| c.shortcut.map(|s| (c.id, s)))
-        .chain(UI_COMMANDS.iter().filter_map(|c| c.shortcut.map(|s| (c.id, s))))
+        .chain(ui_commands().filter_map(|c| c.shortcut.map(|s| (c.id, s))))
         .chain(ALSO.iter().copied())
         .chain(WINDOW_KEYS.iter().map(|k| (k.command, k.shortcut)))
         .collect();
@@ -165,17 +230,19 @@ fn a_mac_key_replaces_a_key_the_command_has_and_only_on_a_mac() {
 }
 
 /// The browser version's own keys: Ctrl+W (Command+W on a Mac) closes the window, bound only where there is a page, and clashing with no other key on any system. On a Mac it
-/// is the key the Mac gives to Close Window, and the command does that very thing.
+/// is the key the Mac gives to Close Window, and the command does that very thing. On the desktop the same key closes the window of a drawing.
 #[test]
 fn the_web_keys_are_bound_on_the_web_only_and_clash_with_nothing() {
     assert_eq!(MAC_RESERVED.len(), 108);
     for os in SYSTEMS {
         let desktop = shortcuts_for(os, false);
         let web = shortcuts_for(os, true);
-        assert_eq!(web.len(), desktop.len() + WEB_ALSO.len(), "{os:?}");
-        assert!(desktop.iter().all(|b| b.id != "app.closeWindow"), "{os:?}: the desktop window has no Ctrl+W");
+        assert_eq!(web.len(), desktop.len() - DESKTOP_ALSO.len() + WEB_ALSO.len(), "{os:?}");
+        assert!(desktop.iter().all(|b| b.id != "app.closeWindow"), "{os:?}: the desktop closes no program with Ctrl+W");
+        let window_close: Vec<_> = desktop.iter().filter(|b| b.shortcut == KeyboardShortcut::new(Modifiers::COMMAND, Key::W)).map(|b| b.id).collect();
+        assert_eq!(window_close, ["window.closeView"], "{os:?}");
         for (i, b) in web.iter().enumerate() {
-            assert!(web.iter().skip(i + 1).all(|other| other.shortcut != b.shortcut), "{os:?}: {} shares its shortcut with another command", b.id);
+            assert!(web.iter().skip(i + 1).all(|other| !clash(b, other)), "{os:?}: {} shares its shortcut with another command", b.id);
         }
         let close: Vec<_> = web.iter().filter(|b| b.id == "app.closeWindow").map(|b| b.shortcut).collect();
         assert_eq!(close, [KeyboardShortcut::new(Modifiers::COMMAND, Key::W)], "{os:?}");
@@ -224,7 +291,8 @@ fn no_mac_key_is_one_the_mac_or_the_app_menu_reserves() {
     for (key, what, allowed) in MAC_RESERVED.iter() {
         let reserved = parse(key).unwrap_or_else(|| panic!("{key} does not parse"));
         for b in shortcuts(OperatingSystem::Mac).iter().filter(|b| b.shortcut == reserved) {
-            if *allowed != Some((b.id, b.params)) {
+            let of_the_text = b.place == KeyPlace::Text && RESERVED_IN_TEXT.contains(&(*key, b.params));
+            if *allowed != Some((b.id, b.params)) && !of_the_text {
                 taken.push(format!("{key} ({what}): {} {}", b.id, b.params));
             }
         }
@@ -299,7 +367,8 @@ fn every_mac_key_is_one_the_common_mac_layouts_can_press() {
     let mut refused = Vec::new();
     for b in &mac {
         let (key, modifiers) = (b.shortcut.logical_key, b.shortcut.modifiers);
-        if types_no_character(key) {
+        // A key of the text alone is matched by its own rule, which takes the key of `=` and the sign a layout types (`text_press`).
+        if types_no_character(key) || b.place == KeyPlace::Text {
             continue;
         }
         let safe = if modifiers.shift { LAYOUT_SAFE_WITH_SHIFT } else { LAYOUT_SAFE };
@@ -364,9 +433,9 @@ fn shift_f5_opens_the_page_setup_dialog_on_page_size() {
         let pressed: Vec<_> = shortcuts(os)
             .into_iter()
             .filter(|b| press_matches(os, &b.shortcut, Key::F5, Modifiers::SHIFT))
-            .map(|b| (b.id, b.params, b.in_text_box))
+            .map(|b| (b.id, b.params, b.place))
             .collect();
-        assert_eq!(pressed, [("window.pageSetup", r#"{"tab":"Page Size"}"#, false)], "{os:?}: Shift+F5 runs Page Setup only");
+        assert_eq!(pressed, [("window.pageSetup", r#"{"tab":"Page Size"}"#, KeyPlace::Drawing)], "{os:?}: Shift+F5 runs Page Setup only");
         assert!(shortcuts(os).iter().any(|b| b.shortcut == setup && b.id == "window.pageSetup"), "{os:?}");
         let present = KeyboardShortcut::new(Modifiers::NONE, Key::F5);
         assert!(
@@ -391,9 +460,9 @@ fn shift_f11_adds_a_page_at_the_end_on_every_system() {
         let pressed: Vec<_> = shortcuts(os)
             .into_iter()
             .filter(|b| press_matches(os, &b.shortcut, Key::F11, Modifiers::SHIFT))
-            .map(|b| (b.id, b.params, b.in_text_box))
+            .map(|b| (b.id, b.params, b.place))
             .collect();
-        assert_eq!(pressed, [("window.insertPage", "{}", false)], "{os:?}: Shift+F11 runs the new command only");
+        assert_eq!(pressed, [("window.insertPage", "{}", KeyPlace::Drawing)], "{os:?}: Shift+F11 runs the new command only");
         if os != OperatingSystem::Mac {
             assert!(
                 shortcuts(os).iter().any(|b| b.id == "window.textDialog" && press_matches(os, &b.shortcut, Key::F11, Modifiers::NONE)),
@@ -427,11 +496,11 @@ fn the_connection_point_keys_are_on_every_system_and_none_is_reserved() {
             shortcuts_for(os, true)
                 .into_iter()
                 .filter(|b| b.id == "window.connectionPointsDo" && b.params == format!(r#"{{"action":"{action}"}}"#))
-                .map(|b| (b.shortcut, b.in_text_box))
+                .map(|b| (b.shortcut, b.place))
                 .collect::<Vec<_>>()
         };
-        assert_eq!(keys("double"), [(double, false)], "{os:?}: Double is on Ctrl+Alt+K and stands aside while text is edited");
-        assert_eq!(keys("halve"), [(halve, false)], "{os:?}: Halve is on Ctrl+Alt+Shift+K");
+        assert_eq!(keys("double"), [(double, KeyPlace::Drawing)], "{os:?}: Double is on Ctrl+Alt+K and stands aside while text is edited");
+        assert_eq!(keys("halve"), [(halve, KeyPlace::Drawing)], "{os:?}: Halve is on Ctrl+Alt+Shift+K");
         assert!(!kept_by_browser(os, &double) && !kept_by_browser(os, &halve), "{os:?}: no browser keeps either");
     }
     // No key the Mac reserves is either of them, and each is a letter with Command, which every common Mac layout reaches (the notes of `LAYOUT_SAFE`).
@@ -496,4 +565,85 @@ fn every_window_key_names_a_window_command_with_parameters_it_takes() {
         );
         assert!(!k.source.is_empty());
     }
+}
+
+/// A context of `os` that has drawn a frame, with the face that has the signs of a Mac's keys where `signs`.
+fn context(os: OperatingSystem, signs: bool) -> egui::Context {
+    let ctx = egui::Context::default();
+    ctx.set_os(os);
+    let mut definitions = crate::window::fonts::font_definitions();
+    if signs {
+        definitions = crate::window::fonts::with_mac_signs(OperatingSystem::Mac, definitions);
+    }
+    ctx.set_fonts(definitions);
+    let mut out = ctx.run_pass(egui::RawInput::default(), |_| {});
+    out.textures_delta.clear();
+    ctx
+}
+
+#[test]
+fn a_key_is_written_as_the_keyboard_shows_it() {
+    for os in [OperatingSystem::Windows, OperatingSystem::Nix] {
+        let ctx = context(os, false);
+        let shown = |id: &str| shown_key(&ctx, &shortcut_of(os, id, false).expect(id));
+        assert_eq!(shown("view.zoomIn"), "Ctrl+=", "{os:?}");
+        assert_eq!(shown("view.zoomOut"), "Ctrl+-", "{os:?}");
+        assert_eq!(shown("view.fitPage"), "Ctrl+Shift+W", "{os:?}");
+    }
+}
+
+#[test]
+fn a_mac_writes_the_signs_of_its_keys_where_the_faces_have_them_and_words_where_not() {
+    let mac = OperatingSystem::Mac;
+    let zoom_in = shortcut_of(mac, "view.zoomIn", false).expect("zoom in");
+    assert_eq!(shown_key(&context(mac, true), &zoom_in), "\u{2318}=");
+    assert_eq!(shown_key(&context(mac, false), &zoom_in), "Cmd+=");
+    let ctx = context(mac, true);
+    let shown = |spec: &str| shown_key(&ctx, &parse(spec).expect(spec));
+    assert_eq!(shown("Cmd+Ctrl+Alt+Shift+PageUp"), "\u{2303}\u{2325}\u{21E7}\u{2318}\u{21DE}", "the Mac's order, and the key's sign");
+    assert_eq!(shown("Escape"), "Esc", "no face of the chain has the sign of Escape");
+}
+
+#[test]
+fn the_window_writes_each_key_of_the_table_as_the_help_writes_it() {
+    let mut differs = Vec::new();
+    for os in SYSTEMS {
+        let ctx = context(os, true);
+        let platform = match os {
+            OperatingSystem::Mac => Platform::Mac,
+            OperatingSystem::Windows => Platform::Windows,
+            _ => Platform::Linux,
+        };
+        for listed in [false, true].into_iter().flat_map(|web| key_list(os, web)) {
+            // The registry's word for the `+` key is `Plus`, the help's is the sign.
+            let chord = Chord::parse(&listed.key.replace("Plus", "+")).unwrap_or_else(|| panic!("{os:?}: the help cannot read {}", listed.key));
+            let shown = shown_key(&ctx, &parse(listed.key).expect(listed.key));
+            let help = chord.display(platform);
+            if shown != help {
+                differs.push(format!("{os:?} {}: the window writes {shown}, the help {help}", listed.key));
+            }
+        }
+    }
+    assert!(differs.is_empty(), "{differs:#?}");
+}
+
+#[test]
+fn no_source_of_the_window_asks_egui_to_write_a_key() {
+    let mut found = Vec::new();
+    let mut folders = vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("src")];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                let calls =
+                    std::fs::read_to_string(&path).unwrap().lines().any(|l| !l.trim_start().starts_with("//") && l.contains("format_shortcut("));
+                if calls {
+                    found.push(path.display().to_string());
+                }
+            }
+        }
+    }
+    assert!(found.is_empty(), "these write a key by egui's names, `Ctrl+Equals`; use `shown_key`: {found:#?}");
 }

@@ -6,13 +6,14 @@ use crate::stencil::bundled_rows;
 
 use super::{Awaited, ModelCost, OpenedStencil};
 
-/// The most stencils open at once: each holds its file's whole model, or its file's bytes.
+/// The most stencils open at once: each holds its file's bytes, or its whole document while it is open for editing.
 pub const MAX_OPEN_STENCILS: usize = 16;
 
-/// What the opened stencils together may hold of what the reader limits for one file (`diacraft_vsdx::Limits`): its 512 MiB of XML parsed, 12
-/// million items kept and 512 MiB of pictures (12 million items are some 2.4 GB of model and trees at their dearest). **A file's size says nothing of its model**: a file of a few hundred kilobytes may inflate to its
-/// 512 MiB of XML, so sixteen of them would hold sixteen times the largest model `file.open` takes. Each stencil is charged what the reader
-/// reports it took (`Stats::xml_bytes`, `items`, `media_bytes`), and the sum of all of them stays within one file's limits.
+/// What the opened stencils together may hold of what the reader limits for one file (`diacraft_vsdx::Limits`): its 512 MiB of XML parsed, 48
+/// million items kept and 512 MiB of pictures. (The memory their models take is held apart, in the process's own ledger: [`crate::memory`].) **A file's size says nothing of its model**: a file of a few hundred kilobytes may inflate to its
+/// 512 MiB of XML, so sixteen of them would cost sixteen times the largest read `file.open` makes. Each stencil is charged what the reader
+/// reports it took (`Stats::xml_bytes`, `items`), and the sum of all of them stays within one file's limits. A stencil kept as its file holds no picture
+/// and is charged for none.
 pub const MAX_OPEN_XML_BYTES: u64 = diacraft_vsdx::MAX_XML_BYTES;
 /// See [`MAX_OPEN_XML_BYTES`]: the items the reader keeps.
 pub const MAX_OPEN_ITEMS: u64 = diacraft_vsdx::MAX_ITEMS as u64;
@@ -185,6 +186,17 @@ impl OpenedStencils {
         let stencil = Arc::new(stencil);
         self.aside.push(Arc::clone(&stencil));
         stencil
+    }
+
+    /// Keeps the bundled stencil `id` (its row's own id) that `other` has open or kept aside, **the same model, not read again**, kept aside here: one that is held here already stays as it
+    /// was. → whether this list holds it now; `false` where `other` holds no bundled stencil of that id.
+    pub(crate) fn share_aside(&mut self, other: &OpenedStencils, id: &str) -> bool {
+        if self.get(id).is_some() {
+            return true;
+        }
+        let Some(theirs) = other.get(id).filter(|s| s.bundled.is_some()) else { return false };
+        self.aside.push(Arc::clone(theirs));
+        true
     }
 
     /// Whether the bundled stencil `id` is kept aside.

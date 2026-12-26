@@ -16,6 +16,7 @@ pub(super) mod arrange;
 pub(super) mod array;
 pub(super) mod distribute;
 pub(super) mod line_ends;
+pub(super) mod pin;
 pub(super) mod placement;
 pub(super) mod scale;
 pub(super) mod scan;
@@ -69,6 +70,8 @@ struct Want<'a> {
     y: Option<f64>,
     /// The ends glued, by line and end (`glue_of`).
     glued_ends: &'a HashSet<(u32, u8)>,
+    /// The phases named without their flowchart, which keep their place.
+    phases: HashSet<u32>,
 }
 
 /// What a call of [`place_shapes`] did.
@@ -185,6 +188,11 @@ fn groups_holding(doc: &Document, page: u32, groups: &HashSet<u32>, connected: &
     holding
 }
 
+/// Whether the shape `id` at `at` is a phase that keeps its place.
+fn is_kept_phase(want: &Want<'_>, id: u32, at: &ShapeRef) -> bool {
+    at.path.len() == 1 && want.phases.contains(&id)
+}
+
 /// What it takes to put the pin of the shape `id` at `at` at the place asked for. `frame` is its parent's in the page's, and `carried` how far the groups
 /// above it that are placed too have already taken it along the page.
 fn plan_shape(reader: &Reader<'_>, id: u32, at: &ShapeRef, (frame, carried): (Iso, P), want: &Want<'_>) -> Plan {
@@ -205,7 +213,8 @@ fn plan_shape(reader: &Reader<'_>, id: u32, at: &ShapeRef, (frame, carried): (Is
     // A move by less than `SAME` on an axis is no move there (the arithmetic of a turned group), and is not held by a lock either.
     let (dx, dy) = (if dx.abs() > SAME { dx } else { 0.0 }, if dy.abs() > SAME { dy } else { 0.0 });
     // The axes the shape's move locks hold are not moved: the pin goes on the page only as far as the rest of the move takes it.
-    let ((dx, dy), held) = MoveLock::of(reader, &sheet).hold((dx, dy));
+    let lock = if is_kept_phase(want, id, at) { MoveLock::BOTH } else { MoveLock::of(reader, &sheet) };
+    let ((dx, dy), held) = lock.hold((dx, dy));
     let by_page = if held.any() { frame.vector_out((dx, dy)) } else { by_page };
     let (move_x, move_y) = (dx != 0.0, dy != 0.0);
     let one_d = reader.is_one_d(&sheet);
@@ -262,7 +271,7 @@ pub fn place_shapes(doc: &mut Document, page: u32, ids: &[u32], x: Option<f64>, 
     let (glued_ends, connected) = glue_of(doc, page);
     let groups: HashSet<u32> = found.iter().filter(|(_, at)| doc.shape(at).is_some_and(|s| !s.children.is_empty())).map(|(id, _)| *id).collect();
     let holding = groups_holding(doc, page, &groups, &connected);
-    let want = Want { x, y, glued_ends: &glued_ends };
+    let want = Want { x, y, glued_ends: &glued_ends, phases: move_lock::phases_held(doc, page, ids) };
     let mut plan: Vec<(SheetRef, &'static str, f64)> = Vec::new();
     let mut touched: Vec<u32> = Vec::new();
     // How far each shape that went goes on the page: the callouts tied to it follow. The shapes named that have no place there
@@ -283,7 +292,7 @@ pub fn place_shapes(doc: &mut Document, page: u32, ids: &[u32], x: Option<f64>, 
                     continue;
                 }
                 Plan::Held(axes) => {
-                    placed.locked.push(move_lock::held_one(doc, at, *id, axes, true));
+                    placed.locked.push(Held { phase: is_kept_phase(&want, *id, at), ..move_lock::held_one(doc, at, *id, axes, true) });
                     left.insert(*id);
                     continue;
                 }

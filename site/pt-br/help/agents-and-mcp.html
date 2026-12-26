@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="pt-BR" dir="ltr" data-generated="help">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Conectar um agente de IA via MCP · DiaCraft</title>
+  <meta name="description" content="Conecte um agente de IA ao DiaCraft via MCP: ele desenha em uma sessão própria ou na janela que você vê, e lê e grava só nas pastas que você escolher." />
+  <link rel="canonical" href="https://diacraft.dev/pt-br/help/agents-and-mcp" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/help/agents-and-mcp" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/help/agents-and-mcp" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/help/agents-and-mcp" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/help/agents-and-mcp" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/help/agents-and-mcp" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/help/agents-and-mcp" data-generated="i18n" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="DiaCraft" />
+  <meta property="og:title" content="Conectar um agente de IA via MCP · DiaCraft" />
+  <meta property="og:description" content="Conecte um agente de IA ao DiaCraft via MCP: ele desenha em uma sessão própria ou na janela que você vê, e lê e grava só nas pastas que você escolher." />
+  <meta property="og:url" content="https://diacraft.dev/pt-br/help/agents-and-mcp" />
+  <meta property="og:image" content="https://diacraft.dev/assets/social.jpg" />
+  <meta property="og:image:alt" content="O programa de diagramas DiaCraft, ilustrado com um polvo que liga formas." />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="pt_BR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Conectar um agente de IA via MCP · DiaCraft" />
+  <meta name="twitter:description" content="Conecte um agente de IA ao DiaCraft via MCP: ele desenha em uma sessão própria ou na janela que você vê, e lê e grava só nas pastas que você escolher." />
+  <meta name="twitter:image" content="https://diacraft.dev/assets/social.jpg" />
+  <meta name="twitter:image:alt" content="O programa de diagramas DiaCraft, ilustrado com um polvo que liga formas." />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#efe9dc" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0b0c" />
+  <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="/assets/icon-180.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script type="application/ld+json" data-generated="">
+    {
+      "@context": "https://schema.org",
+      "@type": "TechArticle",
+      "description": "Conecte um agente de IA ao DiaCraft via MCP: ele desenha em uma sessão própria ou na janela que você vê, e lê e grava só nas pastas que você escolher.",
+      "headline": "Conectar um agente de IA via MCP",
+      "image": "https://diacraft.dev/assets/social.jpg",
+      "inLanguage": "pt-BR",
+      "isPartOf": {
+        "@type": "WebSite",
+        "name": "DiaCraft",
+        "url": "https://diacraft.dev/"
+      },
+      "url": "https://diacraft.dev/pt-br/help/agents-and-mcp"
+    }
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">Ir para o conteúdo</a>
+  <header class="mast mast-ruled">
+    <div class="wrap mast-inner">
+      <a class="brand" href="/pt-br/" aria-label="Página inicial do DiaCraft"><img src="/assets/icon-64.png" alt="" width="64" height="64" />DiaCraft</a>
+      <nav class="links" aria-label="Navegação principal">
+        <a href="/pt-br/features.html">Recursos</a>
+        <a href="/pt-br/guides/">Guias</a>
+        <a href="/pt-br/changelog.html">Notas da versão</a>
+        <a class="nav-download" href="/pt-br/#download">Downloads <span class="arrow arrow-down" aria-hidden="true"></span></a>
+        <a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin" class="nav-github" aria-label="DiaCraft no GitHub"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M 6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C 13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg></a>
+      </nav>
+    </div>
+    <div class="ruler" aria-hidden="true"><div class="wrap"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span></div></div>
+  </header>
+  <main id="main">
+    <header class="page-head">
+      <div class="wrap page-head-inner">
+        <div class="page-title">
+          <p class="label label-wire crumb"><a href="/pt-br/help/">Ajuda</a><i aria-hidden="true">/</i><span>Automatizar</span></p>
+          <h1>Conectar um agente de IA via MCP</h1>
+          <p class="lead">O DiaCraft tem um servidor MCP, por isso um agente de IA que fala o Model Context Protocol pode criar e alterar desenhos. O agente usa os mesmos comandos da janela. O servidor faz parte do programa de linha de comando: <code>diacraft-cli mcp</code>.</p>
+        </div>
+      </div>
+    </header>
+    <div class="wrap doc">
+      <article class="prose">
+        <section id="setup">
+          <h2>Configurar um cliente</h2>
+          <p>Nas configurações de MCP do seu agente, adicione um servidor que se comunica pela entrada e pela saída padrão, com o comando <code>diacraft-cli</code> e os argumentos <code>mcp</code> e <code>--headless</code>. Se o cliente não encontrar o programa, informe o caminho completo dele. Um cliente que recebe uma lista de servidores em JSON tem uma entrada como esta:</p>
+          <figure class="console">
+            <figcaption class="console-bar">Configurações do cliente MCP</figcaption>
+            <pre class="term"><code>{"mcpServers": {"diacraft": {"command": <span class="nowrap">"diacraft-cli",</span> <b>"args"</b>: ["mcp", <span class="nowrap">"--headless"]}}}</span></code></pre>
+          </figure>
+          <p>Cada versão também oferece o servidor como um pacote MCP (<code>.mcpb</code>), um para cada sistema e processador. Um aplicativo que instala servidores MCP recebe o arquivo como ele é. <a href="/pt-br/help/use-diacraft-cli.html#install">Usar o DiaCraft na linha de comando</a> diz onde está o <code>diacraft-cli</code>.</p>
+        </section>
+        <section id="modes">
+          <h2>Dois jeitos de trabalhar</h2>
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Dois jeitos de trabalhar">
+            <table>
+              <thead>
+                <tr><th scope="col">Argumentos</th><th scope="col">Onde o agente trabalha</th><th scope="col">O desenho dele</th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row"><code>mcp --headless</code></th><td>Em uma sessão própria, sem janela</td><td>Desaparece quando o servidor termina, por isso peça ao agente que o salve em um arquivo</td></tr>
+                <tr><th scope="row"><code>mcp --connect 127.0.0.1:7997</code></th><td>Na janela do DiaCraft que você vê</td><td>O seu desenho: você acompanha cada alteração enquanto ela acontece</td></tr>
+                <tr><th scope="row"><code>mcp</code></th><td>Na janela, se o DiaCraft responder na porta 7997; senão, em uma sessão própria</td><td>Como nos casos acima</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Para deixar um agente trabalhar na janela, inicie o DiaCraft com o canal de controle ligado: <code>diacraft --control 7997</code>. Veja <a href="/pt-br/help/control-channel.html">Controlar a janela com um programa</a>. Peça ao agente que olhe primeiro o desenho aberto, antes de alterar qualquer coisa.</p>
+        </section>
+        <section id="tools">
+          <h2>O que o agente pode fazer</h2>
+          <p>O servidor oferece sete ferramentas:</p>
+          <ul>
+            <li><code>command_list</code> lista os comandos do DiaCraft, com o que cada um recebe e se ele pode ser executado agora.</li>
+            <li><code>command_run</code> executa um comando, e <code>command_batch</code> executa vários como uma única etapa que você pode desfazer.</li>
+            <li><code>doc_inspect</code> descreve o desenho aberto: o título e as páginas.</li>
+            <li><code>page_picture</code> mostra ao agente uma página como imagem, do jeito que uma exportação a desenha. Não precisa de janela nem de pasta.</li>
+            <li><code>ui_inspect</code> e <code>ui_screenshot</code> olham a janela e precisam dela.</li>
+          </ul>
+          <p>A imagem vai para o agente que a pediu, e ele pode entregá-la ao serviço em que é executado. O DiaCraft não a envia a nenhum outro lugar.</p>
+          <p>Com vários desenhos abertos na janela, o agente pode trabalhar em um que você não está vendo, e o desenho da frente fica como está. Veja <a href="/pt-br/help/control-channel.html#drawings">Trabalhar em um desenho que você não está vendo</a>. Uma sessão própria tem um só desenho.</p>
+          <p>O comando <code>bpmn.graph</code> diz a um agente que processo uma página BPMN contém. Ele lista as etapas, os fluxos, os pools e as raias, e a ordem em que o processo é executado.</p>
+          <p>O comando <code>container.attach_edge</code> anexa um evento a um lado de uma tarefa ou de um subprocesso, para que ele se mova junto. O comando <code>bpmn.detach_event</code> desanexa o evento.</p>
+          <p>Um agente pode aprender o que o DiaCraft faz buscando na ajuda: veja Consultar a ajuda com um programa.</p>
+        </section>
+        <section id="documents">
+          <h2>Trabalhar em mais de um documento</h2>
+          <p>Um desenho pode ter outros documentos abertos ao lado dele: um estêncil que você está editando ou uma janela de mestre. Só um é o documento ativo, e todos os comandos agem nele. Os outros esperam, cada um com as próprias etapas de desfazer.</p>
+          <ul>
+            <li><code>document.list</code> lista os documentos abertos. Cada um tem um id: <code>drawing</code>, <code>stencil:</code> e o id do estêncil, ou <code>master:</code> e um número. Ele diz qual está ativo e quais têm alterações não salvas.</li>
+            <li><code>document.activate</code> torna ativo um documento, como faz um clique na janela dele. Nada muda em nenhum dos documentos, e não há etapa de desfazer. Um estêncil não tem página para mostrar, por isso nunca é ativado.</li>
+            <li><code>document.run</code> executa um comando em um documento e, no fim, volta ao documento que estava ativo. A etapa que o comando cria fica nas etapas de desfazer daquele documento. <code>document.run</code> com <code>edit.undo</code> desfaz a última etapa daquele documento.</li>
+          </ul>
+          <p>Um comando que falha dentro de <code>document.run</code> deixa todos os documentos como estavam. O comando não pode abrir, fechar nem trocar documentos. <code>document.activate</code>, <code>document.run</code>, <code>file.new</code>, <code>file.open</code> e os comandos que abrem, fecham ou salvam uma janela de mestre ou um estêncil são recusados com uma explicação.</p>
+          <p>Um estêncil em edição é criado com <code>stencil.new</code> ou aberto com <code>stencil.edit</code>, salvo com <code>stencil.save</code> ou <code>stencil.save_as</code> e fechado com <code>stencil.close</code>: cada um recebe o id do estêncil. Dentro de um estêncil, <code>file.save</code>, <code>file.save_as</code> e os comandos que adicionam, copiam, movem ou excluem páginas são recusados, e o motivo indica os comandos de estêncil.</p>
+          <p>Uma janela de mestre tem uma página e é salva com o desenho dela. Enquanto uma janela de mestre é o documento ativo, <code>file.save</code>, <code>file.save_as</code> e os comandos que adicionam, copiam, movem ou excluem páginas são recusados com o motivo.</p>
+          <p><code>file.new</code> e <code>file.open</code> são recusados enquanto uma janela de mestre do desenho está aberta, seja qual for o documento ativo, e enquanto o documento ativo é uma janela de mestre de um estêncil. <code>window.recent</code> com <code>action: open</code> é recusado da mesma forma.</p>
+          <p>No máximo 8 janelas de mestre ficam abertas ao mesmo tempo, e o histórico de desfazer de um documento que não é o desenho guarda as últimas 200 etapas.</p>
+          <p>O que você copia em um documento pode ser colado em outro: a área de transferência acompanha a troca.</p>
+        </section>
+        <section id="folders">
+          <h2>Limitar os arquivos às suas pastas</h2>
+          <p>Sem limites, os comandos do agente podem abrir e salvar qualquer arquivo a que você tem acesso, menos em um compartilhamento de rede ou em um caminho de dispositivo. O agente só alcança um compartilhamento quando você informa uma pasta que fica nele ou que contém um lugar onde ele está montado. Os seus próprios comandos o alcançam normalmente.</p>
+          <p>Para limitar os arquivos do agente às pastas que você escolher, acrescente estes argumentos depois de <code>--headless</code>, cada um seguido de uma pasta:</p>
+          <ul>
+            <li><code>--automation-read-root</code> para os arquivos que ele pode abrir: desenhos, estênceis, modelos e imagens.</li>
+            <li><code>--automation-write-root</code> para os arquivos que ele pode salvar, exportar e imprimir.</li>
+          </ul>
+          <p>Quando você informa um deles, o tipo que fica de fora não dá acesso a nada: com só uma pasta de leitura, o agente abre arquivos e nunca salva um. Um caminho fora das pastas é recusado com uma explicação, e o servidor diz ao cliente que pastas ele tem.</p>
+          <p>Para um agente que trabalha na janela, passe os mesmos argumentos ao <code>diacraft</code>, depois de <code>--control 7997</code>.</p>
+          <div class="note">
+            <p>Execute um agente sem pastas só quando você confia nele com todos os seus arquivos. O canal de controle não tem senha: ligue-o só enquanto um agente controla a janela.</p>
+          </div>
+        </section>
+        <section id="limits">
+          <h2>O que um agente não pode fazer</h2>
+          <ul>
+            <li>Um agente não abre o endereço web ou de e-mail de um link. Só um clique seu faz isso, a menos que você inicie a janela com <code>--automation-open-links</code>.</li>
+            <li>Uma página web que um agente salva é gravada, e o navegador não é aberto.</li>
+            <li>Um agente não pode confirmar a exclusão permanente de um arquivo.</li>
+            <li>Um desenho que um agente abre ou salva não entra na sua lista de desenhos recentes.</li>
+          </ul>
+          <p>A referência completa do servidor está no repositório público do DiaCraft: <a data-repo="/blob/HEAD/docs/mcp.md" href="https://github.com/intergrado/diacraft/blob/HEAD/docs/mcp.md" referrerpolicy="strict-origin">O servidor MCP</a>.</p>
+        </section>
+      </article>
+      <aside class="rail">
+        <nav class="toc" aria-label="Nesta página">
+          <p class="label">Nesta página</p>
+          <ol>
+            <li><a href="#setup"><span>Configurar um cliente</span></a></li>
+            <li><a href="#modes"><span>Dois jeitos de trabalhar</span></a></li>
+            <li><a href="#tools"><span>O que o agente pode fazer</span></a></li>
+            <li><a href="#documents"><span>Trabalhar em mais de um documento</span></a></li>
+            <li><a href="#folders"><span>Limitar os arquivos às suas pastas</span></a></li>
+            <li><a href="#limits"><span>O que um agente não pode fazer</span></a></li>
+          </ol>
+        </nav>
+      </aside>
+    </div>
+    <section class="closing closing-slim" aria-labelledby="closing-title">
+      <div class="wrap closing-inner">
+        <div class="closing-copy">
+          <h2 id="closing-title">Comece a usar o <em>DiaCraft.</em></h2>
+          <div class="actions"><a class="btn" href="/pt-br/#download">Baixe o DiaCraft <span class="arrow arrow-down" aria-hidden="true"></span></a><a data-app="" href="https://diacraft.app/" class="btn btn-ghost">Abra o DiaCraft no navegador <span class="arrow" aria-hidden="true"></span></a></div>
+          <p class="closing-note">Linux · Windows · macOS · Navegador</p>
+        </div>
+        <img class="closing-art" src="/assets/hashed/octopus.79b55756b738.webp" alt="Gravura de um polvo que segura um retângulo de processo e um losango de decisão, ligados por um conector." width="720" height="720" loading="lazy" />
+      </div>
+    </section>
+  </main>
+  <footer class="mast">
+    <div class="ruler" aria-hidden="true"><div class="wrap"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span></div></div>
+    <div class="wrap foot-inner foot-block">
+      <div class="foot-brand">
+        <a class="brand" href="/pt-br/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
+        <p>Programa de diagramas gratuito para Linux, Windows, macOS e o navegador. Código aberto, sob a licença MIT ou Apache 2.0.</p>
+      </div>
+      <nav aria-label="Rodapé">
+        <div><p class="label">Produto</p><a href="/pt-br/features.html">Recursos</a><a href="/pt-br/feature-comparison.html">Comparação de recursos</a><a href="/pt-br/vsdx-editor.html">Alternativa ao Visio</a><a href="/pt-br/#download">Downloads</a><a href="/pt-br/browser.html">No navegador</a><a href="/pt-br/changelog.html">Notas da versão</a></div>
+        <div><p class="label">Diagramas</p><a href="/pt-br/flowcharts.html">Fluxogramas</a><a href="/pt-br/org-charts.html">Organogramas</a><a href="/pt-br/architecture-diagrams.html">Arquitetura</a></div>
+        <div><p class="label">Guias</p><a href="/pt-br/guides/">Todos os guias</a><a href="/pt-br/guides/getting-started.html">Primeiro diagrama</a><a href="/pt-br/guides/file-formats.html">Formatos de arquivo</a><a href="/pt-br/guides/native-format.html">Formato nativo</a><a href="/pt-br/guides/command-line.html">Linha de comando</a><a href="/pt-br/guides/agents.html">Agentes de IA</a></div>
+        <div><p class="label">Projeto</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Relatos</a><a href="/pt-br/privacy.html">Privacidade</a></div>
+      </nav>
+    <nav class="languages" aria-label="Idiomas" data-generated="i18n"><a href="/help/agents-and-mcp.html" hreflang="en" lang="en">English</a> <a href="/de/help/agents-and-mcp.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/help/agents-and-mcp.html" hreflang="es" lang="es">Español</a> <a href="/fr/help/agents-and-mcp.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/help/agents-and-mcp.html" hreflang="pt-BR" lang="pt-BR" aria-current="page">Português (Brasil)</a></nav>
+    <p class="translated-by" data-generated="i18n"><a href="https://github.com/intergrado/diacraft/blob/HEAD/docs/translating.md">Traduzido com IA; correções são bem-vindas</a></p>
+      <p class="legal" lang="en">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
+    </div>
+  </footer>
+</body>
+</html>

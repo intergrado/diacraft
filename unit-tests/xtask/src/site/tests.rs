@@ -78,7 +78,8 @@ fn rows_for(case: &str, count: usize) -> Vec<diacraft_testkit_base::tsv::Row> {
 
 /// The pages' check, for a site with this domain and the app at an address of its own that no test page names.
 pub(super) fn check(dir: &Path, domain: &str) -> Result<(), String> {
-    inspect(dir, &Origins::new(domain, "https://app.example.invalid"), inventory(dir)?).map(|_| ())
+    let root = dir.parent().ok_or("no folder above the site's")?;
+    inspect(dir, root, &Origins::new(domain, "https://app.example.invalid"), inventory(dir)?).map(|_| ())
 }
 
 #[test]
@@ -530,6 +531,16 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
+/// Takes the pages of the published languages out of `site`, a copy of the repository's: what follows is about the English pages.
+fn english_only(site: &Path) {
+    for entry in fs::read_dir(xtask::root().join("i18n/site")).unwrap() {
+        let folder = site.join(entry.unwrap().file_name());
+        if folder.is_dir() {
+            fs::remove_dir_all(folder).unwrap();
+        }
+    }
+}
+
 /// Publishes the topic in `file` with a page description of 150 characters where it says `site: no`; a topic that is published already stays as it is.
 fn publish(file: &Path) {
     let text = fs::read_to_string(file).unwrap();
@@ -551,12 +562,13 @@ fn a_redirect_page_of_a_merged_topic_passes_the_checks_of_the_site_and_is_not_in
     let real = xtask::root();
     let temp = Dir::new("help-redirect");
     let root = temp.path();
-    for folder in ["site", "help"] {
+    for folder in ["site", "help", "crates/engine/stencil-index"] {
         copy(&real.join(folder), &root.join(folder));
     }
     for file in ["Cargo.toml", "LICENSE-MIT", "LICENSE-APACHE"] {
         fs::copy(real.join(file), root.join(file)).unwrap();
     }
+    english_only(&root.join("site"));
     publish(&root.join("help/topics/start/home.md"));
     let topic = root.join("help/topics/design/page-setup.md");
     publish(&topic);
@@ -579,8 +591,9 @@ fn a_redirect_page_of_a_merged_topic_passes_the_checks_of_the_site_and_is_not_in
     let site = root.join("site");
     let mut configured = settings::load(&site, &workspace_version(root).unwrap()).unwrap();
     configured.licences = workspace_licences(root).unwrap();
+    configured.languages = Some(std::sync::Arc::default());
     let origins = Origins::new(&configured.domain, &configured.app_url);
-    let check = || inspect(&site, &origins, inventory(&site).unwrap()).map(|_| ());
+    let check = || inspect(&site, root, &origins, inventory(&site).unwrap()).map(|_| ());
     settings::apply_with(&site, &configured, true, &DateSource::Keep).unwrap();
     check().unwrap();
     settings::apply(&site, &configured, false).unwrap();
@@ -615,12 +628,13 @@ fn pages_made_from_help_topics_pass_the_checks_of_the_site_and_are_in_its_sitema
     let real = xtask::root();
     let temp = Dir::new("help-pages");
     let root = temp.path();
-    for folder in ["site", "help"] {
+    for folder in ["site", "help", "crates/engine/stencil-index"] {
         copy(&real.join(folder), &root.join(folder));
     }
     for file in ["Cargo.toml", "LICENSE-MIT", "LICENSE-APACHE"] {
         fs::copy(real.join(file), root.join(file)).unwrap();
     }
+    english_only(&root.join("site"));
     publish(&root.join("help/topics/start/home.md"));
     publish(&root.join("help/topics/design/page-setup.md"));
     let finish = finisher(root).unwrap();
@@ -631,8 +645,9 @@ fn pages_made_from_help_topics_pass_the_checks_of_the_site_and_are_in_its_sitema
     let site = root.join("site");
     let mut configured = settings::load(&site, &workspace_version(root).unwrap()).unwrap();
     configured.licences = workspace_licences(root).unwrap();
+    configured.languages = Some(std::sync::Arc::default());
     settings::apply_with(&site, &configured, true, &DateSource::Keep).unwrap();
-    inspect(&site, &Origins::new(&configured.domain, &configured.app_url), inventory(&site).unwrap()).unwrap();
+    inspect(&site, root, &Origins::new(&configured.domain, &configured.app_url), inventory(&site).unwrap()).unwrap();
     settings::apply(&site, &configured, false).unwrap();
 
     let sitemap = fs::read_to_string(site.join("sitemap.xml")).unwrap();
@@ -645,4 +660,38 @@ fn pages_made_from_help_topics_pass_the_checks_of_the_site_and_are_in_its_sitema
     assert!(topic.contains("Page Setup"), "{topic}");
     let home = fs::read_to_string(site.join("help/index.html")).unwrap();
     assert!(home.contains("\"@type\": \"CollectionPage\"") && home.contains("href=\"/help/page-setup.html\""), "{home}");
+}
+
+/// A stencil of the index that shows `shown` shapes.
+fn index_stencil(root: &Dir, id: &str, shown: u32) {
+    let text = format!("stencil\t{id}\ttitle={id}\tfolder=general\tshown={shown}\n");
+    root.write(&format!("crates/engine/stencil-index/{id}.tsv"), text);
+}
+
+#[test]
+fn a_picture_of_a_stencils_shapes_counts_at_its_most_and_only_a_stencil_that_shows_one_has_it() {
+    let site = Fixture::new();
+    let root = Dir::new("shapes-check");
+    index_stencil(&root, "valves-1", 2);
+    index_stencil(&root, "nothing", 0);
+    let page = |id: &str| {
+        let picture = format!("<img src=\"/shapes/{id}.png\" width=\"640\" height=\"214\" alt=\"Shapes\" /><script");
+        HTML.replace("invalid/\"", "invalid/guides/g\"").replace("id=\"start\"", "id=\"open\"").replace("<script", &picture)
+    };
+    let check = || {
+        let origins = Origins::new(DOMAIN, "https://app.example.invalid");
+        inspect(&site.0, root.path(), &origins, inventory(&site.0).unwrap()).map(|_| ())
+    };
+    site.write("guides/g.html", page("valves-1"));
+    check().unwrap();
+    // The picture is not in the folder, and counts 30,000 bytes: 975,000 of other bytes leave no room for it.
+    site.write("art.png", vec![0; 975_000]);
+    let why = check().unwrap_err();
+    assert!(why.contains("guides/g.html") && why.contains("exceed"), "{why}");
+    site.write("art.png", "art");
+    for id in ["nothing", "unknown"] {
+        site.write("guides/g.html", page(id));
+        let why = check().unwrap_err();
+        assert!(why.contains(&format!("missing /shapes/{id}.png")), "{why}");
+    }
 }

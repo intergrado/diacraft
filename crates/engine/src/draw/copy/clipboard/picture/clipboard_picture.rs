@@ -2,6 +2,8 @@
 
 use super::super::Clipboard;
 use super::Area;
+use super::MAX_PICTURE_PPI;
+use super::MIN_PICTURE_PPI;
 use super::Made;
 use super::PICTURE_PPI;
 use super::PictureBudget;
@@ -19,9 +21,14 @@ use diacraft_render::export::ExportError;
 use diacraft_render::export::Exported;
 use diacraft_render::export::TextMode;
 use diacraft_render::export::encode_png;
+use kurbo::Rect;
 use std::fmt;
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::time::Duration;
+
+// std's `Instant` panics in the browser, where the web build writes these pictures too; elsewhere it is std's.
+use web_time::Instant;
 
 /// The longest side of a PDF's page, in inches: 14,400 units of 1/72 inch.
 const MAX_PDF_INCHES: f64 = 200.0;
@@ -37,7 +44,19 @@ impl ClipboardPicture {
     }
 
     fn from_taken(taken: Arc<Taken>) -> ClipboardPicture {
-        ClipboardPicture(Arc::new(Shared { taken, made: Mutex::new(Made::default()) }))
+        ClipboardPicture::made_at(taken, PICTURE_PPI)
+    }
+
+    fn made_at(taken: Arc<Taken>, ppi: f64) -> ClipboardPicture {
+        ClipboardPicture(Arc::new(Shared { taken, made: Mutex::new(Made::default()), ppi }))
+    }
+
+    /// The same pictures with their bitmaps at `ppi` pixels to the inch, the density of the screen a window stands on, held to 48 to 768 (not a number is
+    /// [`PICTURE_PPI`]). The vector pictures keep their size. Nothing made for this copy is carried over.
+    #[must_use]
+    pub fn at_density(&self, ppi: f64) -> ClipboardPicture {
+        let ppi = if ppi.is_finite() { ppi.clamp(MIN_PICTURE_PPI, MAX_PICTURE_PPI) } else { PICTURE_PPI };
+        ClipboardPicture::made_at(Arc::clone(&self.0.taken), ppi)
     }
 
     /// The pictures of the whole page `page` of `doc` (Copy Page as Picture): the page on its paper with the backgrounds behind it, as a copy of the
@@ -45,6 +64,27 @@ impl ClipboardPicture {
     /// of the drawing changes; the pictures are of the page as it is now, and a later change to the drawing does not reach them. `None` when no page has the id.
     pub fn of_page(doc: &Document, page: u32) -> Option<ClipboardPicture> {
         Taken::of_page(doc, page).map(|taken| ClipboardPicture::from_taken(Arc::new(taken)))
+    }
+
+    /// The shapes of page `page` of `doc` and of its backgrounds, as a copy with nothing selected takes them. `None` when no page has the id.
+    pub fn of_content(doc: &Document, page: u32) -> Option<ClipboardPicture> {
+        Taken::of_page_shapes(doc, page).map(|taken| ClipboardPicture::from_taken(Arc::new(taken)))
+    }
+
+    /// The drawing these pictures are of, its page, and the exact box of what is drawn, in paper inches (left, bottom, right, top): no
+    /// margin and no rounding to pixels, for a picture that is drawn at a size of its own.
+    pub(crate) fn exact_box(&self, until: Instant) -> Result<(Arc<Document>, u32, Rect), PictureError> {
+        let mut made = self.0.made();
+        let view = self.0.view(&mut made)?;
+        let area = self.0.exact_area(&mut made, &view, until)?;
+        Ok((view, self.0.taken.page, Rect::new(area.left, area.bottom, area.right, area.top)))
+    }
+
+    /// The width and height, in paper inches, of what is drawn, with no margin: the box of a picture that is drawn at a size of its own. Refused
+    /// when nothing is drawn, or when it is not measured within `within`.
+    pub fn exact_inches(&self, within: Duration) -> Result<(f64, f64), PictureError> {
+        let (_, _, area) = self.exact_box(Instant::now() + within)?;
+        Ok((area.width(), area.height()))
     }
 
     /// Whether a bitmap of the copy can be made at all, as its own boxes say, without drawing anything.
@@ -60,7 +100,7 @@ impl ClipboardPicture {
         Ok((a.left, a.bottom, a.right, a.top))
     }
 
-    /// The bitmap of the copy, at 96 pixels to the inch, refused when its pixels, 4 bytes each, are past the budget's bytes: for a format that holds them
+    /// The bitmap of the copy, at its pixels to the inch, refused when its pixels, 4 bytes each, are past the budget's bytes: for a format that holds them
     /// as they are.
     pub fn raster(&self, budget: &PictureBudget) -> Result<Arc<Raster>, PictureError> {
         let raster = self.bitmap(budget)?;
@@ -84,7 +124,7 @@ impl ClipboardPicture {
         let raster = self.0.raster(&mut made, budget)?;
         // The bitmap may have been made for an earlier format or write: no encoding starts after this write's time.
         until(&mut made, budget)?;
-        let png: Arc<[u8]> = encode_png(raster.width, raster.height, &raster.rgba, Some(PICTURE_PPI)).map_err(from_export)?.into();
+        let png: Arc<[u8]> = encode_png(raster.width, raster.height, &raster.rgba, Some(raster.ppi)).map_err(from_export)?.into();
         let png = within_bytes(png, budget)?;
         made.png = Some(Arc::clone(&png));
         Ok(png)
@@ -102,8 +142,7 @@ impl ClipboardPicture {
             };
             let exported: Result<Exported, ExportError> = match self.0.taken.scope {
                 Scope::Page => diacraft_svg::export_page_within(renderer, view, self.0.taken.page, &options, limits),
-                Scope::Shapes { .. } => {
-                    let options = diacraft_svg::SvgOptions { title: None, ..options };
+                Scope::PageShapes | Scope::Shapes { .. } => {
                     diacraft_svg::export_area(renderer, view, self.0.taken.page, area.layout(PICTURE_PPI), &options, limits)
                 }
             };
@@ -111,7 +150,7 @@ impl ClipboardPicture {
         })
     }
 
-    /// The EMF of the copy: twips on a reference device of 96 to the inch, so its frame is the PNG's size, and EMF+ Dual: EMF+
+    /// The EMF of the copy: twips on a reference device of 96 to the inch, so its frame is the true size whatever the bitmaps' density, and EMF+ Dual: EMF+
     /// records beside the GDI records, so that a reader of EMF+ keeps each line's exact caps and joins and each see-through fill. Refused in the
     /// writer's words past one of its caps; [`PictureError::Nothing`] when nothing is drawn.
     pub fn emf(&self, budget: &PictureBudget) -> Result<Vec<u8>, PictureError> {
@@ -144,8 +183,7 @@ impl ClipboardPicture {
             };
             let exported: Result<Exported, ExportError> = match self.0.taken.scope {
                 Scope::Page => diacraft_pdf::export_page_within(renderer, view, self.0.taken.page, &options, limits),
-                Scope::Shapes { .. } => {
-                    let options = diacraft_pdf::PdfOptions { title: None, ..options };
+                Scope::PageShapes | Scope::Shapes { .. } => {
                     let layout = area.layout(diacraft_pdf::POINTS_PER_INCH);
                     diacraft_pdf::export_area(renderer, view, self.0.taken.page, layout, &options, limits)
                 }
@@ -165,6 +203,7 @@ impl ClipboardPicture {
         let area = self.0.area(&mut made, until)?;
         let view = self.0.view(&mut made)?;
         let (mut renderer, limits) = Shared::renderer(&mut made, self.0.paper(), until);
+        renderer.set_paper_box(self.0.paper_box(area.rect()));
         let exported = export(&mut renderer, &view, area, limits)?;
         complete(&exported.skipped)?;
         within_bytes(exported.bytes, budget)

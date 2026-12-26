@@ -1,16 +1,24 @@
 //! What the styles under a run say, in a paragraph a save writes again: the runs keep the looks the model gives them, whatever the paragraph's style or the parent of their own states.
 
-use diacraft_doc::TextPart;
+use std::sync::Arc;
+
+use diacraft_doc::{CellAddr, Document, Owner, Resolver, RowKey, ShapeRef, SheetRef, TextPart, Value, root_text};
 
 use crate::support::drawing::Drawing;
-use crate::write::plan::write_core::{open, open_bytes, part, real};
-use crate::write::text::write_runs::{chars, row_cell, set_parts, set_row, shape, the_shape};
+use crate::write::plan::write_core::{Open, open, open_bytes, part, real, shape_mut};
+use crate::write::text::write_runs::{chars, id_of, row_cell, set_parts, set_row, shape, the_shape};
 
 /// `P1` is centred and its text is slanted and of 20 points, `P2` is indented, `T1` is bold.
 const STYLES: &str = r#"<style:style style:name="P1" style:family="paragraph"><style:paragraph-properties fo:text-align="center"/><style:text-properties fo:font-style="italic" fo:font-size="20pt"/></style:style><style:style style:name="P2" style:family="paragraph"><style:paragraph-properties fo:margin-left="0.5cm"/></style:style><style:style style:name="T1" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>"#;
 
 /// The common styles `Em`, `Strong` over it, and the paragraph style `Body`: slanted and spaced, bold, and of 20 points in capitals.
 const COMMON: &str = r#"<style:style style:name="Em" style:family="text"><style:text-properties fo:font-style="italic" fo:letter-spacing="0.05cm"/></style:style><style:style style:name="Strong" style:family="text" style:parent-style-name="Em"><style:text-properties fo:font-weight="bold"/></style:style><style:style style:name="Body" style:family="paragraph"><style:text-properties fo:font-size="20pt" fo:text-transform="uppercase"/></style:style>"#;
+
+/// `Title` is spaced after. `Under` states nothing of its own and has a parent.
+const PARENTED: &str = r#"<style:style style:name="Title" style:family="paragraph"><style:paragraph-properties fo:margin-bottom="0.2cm"/></style:style><style:style style:name="Under" style:family="paragraph" style:parent-style-name="Middle"><style:paragraph-properties/></style:style>"#;
+
+/// `Middle` centres its lines, indents them 1 cm and spaces them 150 %.
+const MIDDLE: &str = r#"<style:style style:name="Middle" style:family="paragraph"><style:paragraph-properties fo:text-align="center" fo:margin-left="1cm" fo:line-height="150%"/></style:style>"#;
 
 /// For each run of characters of the text: the characters, the size of its row in points and the bits of its `Style`.
 fn runs_of(doc: &diacraft_doc::Document) -> Vec<(String, Option<i64>, u32)> {
@@ -118,4 +126,116 @@ fn a_run_put_on_a_row_that_says_less_has_nothing_of_its_old_look() {
     let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{e}"));
     let back = open_bytes(saved.bytes.clone());
     assert_eq!(runs_of(&back.doc), [("cd".to_owned(), Some(9), 0)], "{}", part(&saved.bytes, "content.xml"));
+}
+
+/// `ab` on the style `Title` and `cd` on the style `Under`, in a drawing whose common styles are `common`.
+fn over_parents(common: &str) -> Open {
+    let inner = r#"<text:p text:style-name="Title">ab</text:p><text:p text:style-name="Under">cd</text:p>"#;
+    open(&Drawing::a4().auto(PARENTED).common(common).page(&shape("x", "1cm", inner)))
+}
+
+/// What the paragraph that holds `letters` shows of its alignment, left indent, spacing of lines and space after: what the shape gives for its row.
+fn paragraph_shows(doc: &Document, letters: &str) -> Vec<f64> {
+    let (mut row, mut on) = (0, None);
+    for part in the_shape(doc).text.iter().flat_map(|t| t.parts.iter()) {
+        match part {
+            TextPart::Pp(ix) => row = *ix,
+            TextPart::Chars(c) if c.contains(letters) => on = Some(row),
+            _ => {}
+        }
+    }
+    let on = on.unwrap_or_else(|| panic!("no paragraph holds {letters}"));
+    let res = Resolver::new(doc);
+    let page = doc.pages.get(0).unwrap();
+    let place = page.shapes.iter().position(|s| s.id == id_of(doc)).unwrap();
+    let at = SheetRef::Shape(ShapeRef::top(Owner::Page(page.id), u32::try_from(place).unwrap()));
+    ["HorzAlign", "IndLeft", "SpLine", "SpAfter"]
+        .into_iter()
+        .map(|name| {
+            let cell = res.resolve_or_root(&at, &CellAddr::in_row("Paragraph", None, RowKey::Ix(on), name)).and_then(|r| r.value.cell);
+            let assumed = || root_text::CELLS.iter().find(|c| c.section == Some("Paragraph") && c.name == name).map(|c| Value::from_text(c.value));
+            cell.and_then(|c| c.value.clone()).or_else(assumed).and_then(|v| v.number()).unwrap_or(0.0)
+        })
+        .collect()
+}
+
+/// The same cells, but for the last digits of a length read from its text.
+fn same(a: &[f64], b: &[f64]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-6)
+}
+
+/// The two paragraphs typed anew as `shape.set_text` leaves them: no marker but the row of the title, which says nothing of what `Middle` states.
+fn typed_anew(o: &mut Open) {
+    set_parts(o, vec![TextPart::Pp(0), chars("ab\ncd")]);
+}
+
+/// The save into the file, and the file read again.
+fn saved_and_read(o: &Open) -> (Vec<u8>, Open) {
+    let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{e}"));
+    let back = open_bytes(saved.bytes.clone());
+    (saved.bytes, back)
+}
+
+/// A line centred and indented by the parent of its style, put on the row of a title that says nothing of either, stands where that row puts it: at the left, with no indent and the spacing the
+/// title has. A second save gives the same bytes.
+#[test]
+fn a_line_put_on_another_row_says_what_the_parent_of_its_style_states_and_the_row_does_not() {
+    let mut o = over_parents(MIDDLE);
+    let before = paragraph_shows(&o.doc, "cd");
+    assert!(before[0] == 1.0 && same(&before[1..2], &[1.0 / 2.54]), "the parent centres and indents it: {before:?}");
+    typed_anew(&mut o);
+    let title = paragraph_shows(&o.doc, "ab");
+    assert_eq!(paragraph_shows(&o.doc, "cd"), title, "the model shows the line as the title");
+    let (bytes, back) = saved_and_read(&o);
+    assert!(same(&paragraph_shows(&back.doc, "cd"), &title), "{:?} {title:?}: {}", paragraph_shows(&back.doc, "cd"), part(&bytes, "content.xml"));
+    let again = real(&o.doc, &bytes, &back.index).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(again.bytes, bytes, "a second save");
+}
+
+/// The parent of the parent, and parents that lead round in a circle, are read as one parent is.
+#[test]
+fn what_a_parent_of_a_parent_or_a_circle_of_parents_states_is_said_too() {
+    let sub = r#"<style:style style:name="Middle" style:family="paragraph" style:parent-style-name="Far"/><style:style style:name="Far" style:family="paragraph"><style:paragraph-properties fo:text-align="center" fo:margin-left="1cm" fo:line-height="150%"/></style:style>"#;
+    let circle = r#"<style:style style:name="Middle" style:family="paragraph" style:parent-style-name="Back"><style:paragraph-properties fo:text-align="center" fo:margin-left="1cm"/></style:style><style:style style:name="Back" style:family="paragraph" style:parent-style-name="Middle"><style:paragraph-properties fo:line-height="150%"/></style:style>"#;
+    for (what, common) in [("a parent of a parent", sub), ("a circle", circle)] {
+        let mut o = over_parents(common);
+        typed_anew(&mut o);
+        let title = paragraph_shows(&o.doc, "ab");
+        let (bytes, back) = saved_and_read(&o);
+        assert!(
+            same(&paragraph_shows(&back.doc, "cd"), &title),
+            "{what}: {:?} {title:?}: {}",
+            paragraph_shows(&back.doc, "cd"),
+            part(&bytes, "content.xml")
+        );
+    }
+}
+
+/// What the parent says as the drawing shows it is not said again: `Middle` here puts its lines at the left, so the style says the indent and no alignment.
+#[test]
+fn what_the_parent_says_as_the_drawing_shows_it_is_not_said_again() {
+    let left = r#"<style:style style:name="Middle" style:family="paragraph"><style:paragraph-properties fo:text-align="left" fo:margin-left="1cm"/></style:style>"#;
+    let mut o = over_parents(left);
+    typed_anew(&mut o);
+    let title = paragraph_shows(&o.doc, "ab");
+    let (bytes, back) = saved_and_read(&o);
+    let content = part(&bytes, "content.xml");
+    let styles = content.split("</office:automatic-styles>").next().unwrap_or_default();
+    assert!(styles.contains("fo:margin-left"), "the indent is taken back: {content}");
+    assert!(!styles.contains("fo:text-align"), "{content}");
+    assert!(same(&paragraph_shows(&back.doc, "cd"), &title), "{:?} {title:?}: {content}", paragraph_shows(&back.doc, "cd"));
+}
+
+/// **A row that only loses a cell shows its parent's again**: the line, on the row it had, less its alignment, is centred as `Middle` says.
+#[test]
+fn a_row_that_only_loses_its_alignment_shows_the_parents_again() {
+    let mut o = over_parents(MIDDLE);
+    let id = id_of(&o.doc);
+    let sheet = Arc::make_mut(&mut shape_mut(&mut o.doc, 0, id).sheet);
+    let section = Arc::make_mut(sheet.sections.iter_mut().find(|s| s.name.as_str() == "Paragraph").unwrap());
+    let row = section.rows.iter_mut().find(|r| r.ix == Some(1)).expect("the row of the second paragraph");
+    let gone = Arc::make_mut(row).cells.remove("HorzAlign");
+    assert!(gone.is_some(), "the row said the alignment");
+    let (bytes, back) = saved_and_read(&o);
+    assert_eq!(paragraph_shows(&back.doc, "cd")[0], 1.0, "{}", part(&bytes, "content.xml"));
 }

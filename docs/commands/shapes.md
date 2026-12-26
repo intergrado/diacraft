@@ -4,7 +4,7 @@
 | Id | Label | Menu | Shortcut | Parameters | Kind |
 | --- | --- | --- | --- | --- | --- |
 | `document.properties` | Document Properties | File |  | none | query |
-| `document.set_properties` | Set Document Properties | File |  | title: optional text; subject: optional text; author: optional text; manager: optional text; company: optional text; category: optional text; keywords: optional text; comments: optional text; custom: optional array of up to 256 operations, add {name,type,value}, change {index,name,type,value}, or remove {index,remove:true}. The index is zero-based in the original document.properties response. Types are text, number, date or yes_no | edit |
+| `document.set_properties` | Set Document Properties | File |  | title: optional text; subject: optional text; author: optional text; manager: optional text; company: optional text; category: optional text; keywords: optional text; comments: optional text; custom: optional array of up to 512 operations, add {name,type,value}, change {index,name,type,value}, or remove {index,remove:true}. The index is zero-based in the original document.properties response. Types are text, number, date or yes_no | edit |
 | `select.by_region` | Select in a Region | Home > Editing > Select |  | polygon: array of [x, y] pairs, inches from the page's left and bottom edges, at most 2048 of them. It is the region, the last point joining the first; rect: array of four numbers [x0, y0, x1, y1], inches. The corners of a rectangle in any order, instead of polygon (give polygon or rect, not both); partial: true or false, optional (default false). A shape is taken only when it lies wholly inside the region, and with partial also when the region touches, crosses or lies inside it; page: whole number, optional, the id of the page (default: the first page). The answer is {page, ids, count, partial, looked_at, work, unread?, locked?, protected?, coarse?}: the ids of the page's top-level shapes in its order (back to front), and nothing is changed. A shape on a locked layer is never taken, nor is one whose LockSelect is set while the drawing's Protect Document protects shapes (protected counts them). Its coarse counts the shapes taken by their box because their paths could not be paid for | query |
 | `select.by_type` | Select by Type | Home > Editing > Select |  | types: array of words, optional, any of shape, group, guide, ole, metafile, bitmap and ink: the shapes of any of these types (a connector or a container is a shape too); roles: array of words, optional, connector and container. It takes the shapes that are any of these (a list is a container too); layers: array of layer names or numbers, optional, the numbers being the IX of the page's layers. It takes the shapes on any of them; page: whole number, optional, the id of the page (default: the first page). The three lists are put together by and, an empty one asks nothing, and at least one must be given. The answer is {page, ids, count, looked_at, unread?, locked?, protected?}: the ids of the page's top-level shapes in its order (back to front) that the query takes, and nothing is changed. A shape on a locked layer is never taken, and locked says how many that left out, nor is a shape whose LockSelect is set while the drawing's Protect Document protects shapes, and protected says how many that left out | query |
 | `select.choices` | Select by Type Choices | Home > Editing > Select |  | page: whole number, optional, the id of the page (default: the first page). The answer is {page, types, roles, layers, looked_at, unread?}: what the Select by Type dialog offers. Each type and role is {word, label, count}, and each layer of the page {ix, name, locked, count}, count being how many of the page's shapes it holds | query |
@@ -15,18 +15,19 @@
 | `shape.autoalign` | Auto Align | Home > Arrange > Align |  | ids: array of whole numbers, optional, the shapes selected (default: every shape of the page that a connector joins to another shape). Each one that a connector joins to another shape is lined up with the shape its connector begins on. A shape before it in the chain stays, a shape after it that is not named goes along as it is, and the loose shapes named are left; page: whole number, optional, the id of the page. A shape beside its parent is moved up or down, and one over or under its parent left or right, when their boxes overlap across the link. It moves until the middles of the two shapes are in line, whatever the connector is glued to. A shape on a slant from its parent keeps its offset, and so does one more than four times the page's space from its parent when nothing is selected. The children of one parent that stand in a column or a row take the line of the one on a straight link. A shape that a lock or a locked layer holds stays, one that would come to lie on another keeps its offset, and with the page's AvoidPageBreaks on none is left across a page break. A call that moves nothing is no undo step, and one whose every shape is on a locked layer fails | edit |
 | `shape.autoalign_space` | Auto Align & Space | Home > Arrange > Position |  | ids: array of whole numbers, optional, the shapes selected, as `shape.autoalign` and `shape.autospace` take them. A selection that no connector joins is left (default: every shape of the page that a connector joins to another shape); horizontal: number, optional, paper inches. The space between a shape and the one before it across the page (default: the page's AvenueSizeX); vertical: number, optional. The space between a shape and the one before it up and down (default: AvenueSizeY); page: whole number, optional, the id of the page. The shapes are lined up as `shape.autoalign` does it and each is put one space from the shape its connector comes from, along the connector, in one undo step. A shape on a slant is put one space along both axes. With nothing selected a gap of more than four spaces is kept, and with a selection each shape selected is put one space from its parent however long the link. The answer is that of `shape.autospace`, with no columns and no rows. A call that moves nothing is no undo step, and one whose every shape is on a locked layer fails | edit |
 | `shape.behavior` | Show Shape Behavior | Developer > Shape Design |  | ids: array of whole numbers, the shapes to describe, up to 5000; page: whole number, optional, the id of the page (default: the first page holding all the shapes) | query |
-| `shape.change` | Change Shape | Home > Editing |  | ids: array of whole numbers, the shapes to change, at most 512. Each changed shape takes another ID, the next free on the page, in the order ids lists them. What named it by its old ID (the connectors glued to it, the formulas of its page, containers, lists, callouts and comments) names the changed one, and a formula of another page becomes its value. It keeps its place in the drawing order, its pin, its turn and its size, except that a shape at its old master's size takes the size of the master it is changed to. It keeps its text, its own formatting and its shape data, and takes the master's outline and connection points. A one-dimensional shape is changed only to a one-dimensional master and a two-dimensional shape only to a two-dimensional one. A shape that cannot be changed is listed with its reason in `skipped` while the others are changed. A selection with nothing to change is refused; master: text, the id or the name of a master of a built-in stencil, or of the stencil named by `stencil`. For a stencil opened from a file it is the master's id, a whole number or its text, or its name (see stencil.list); stencil: text, optional. The id of a stencil in stencil.list, a closed bundled one too, as shape.drop takes it (the built-in stencils are searched when it is left out); page: whole number, optional. The id of the page (default: the first page holding all the shapes) | edit |
+| `shape.change` | Change Shape | Home > Editing |  | ids: array of whole numbers, the shapes to change, at most 512. Each changed shape takes another ID, the next free on the page, in the order ids lists them. What named it by its old ID (the connectors glued to it, the formulas of its page, containers, lists, callouts and comments) names the changed one, and a formula of another page becomes its value. It keeps its place in the drawing order, its pin, its turn and its size, except that a shape at its old master's size takes the size of the master it is changed to. It keeps its text, its own formatting, its shape data and its data graphic, and takes the master's outline and connection points. A one-dimensional shape is changed only to a one-dimensional master and a two-dimensional shape only to a two-dimensional one. A shape that cannot be changed is listed with its reason in `skipped` while the others are changed. A selection with nothing to change is refused; master: text, the id or the name of a master of a built-in stencil, or of the stencil named by `stencil`. For a stencil opened from a file it is the master's id, a whole number or its text, or its name (see stencil.list); stencil: text, optional. The id of a stencil in stencil.list, a closed bundled one too, as shape.drop takes it (the built-in stencils are searched when it is left out); page: whole number, optional. The id of the page (default: the first page holding all the shapes) | edit |
 | `shape.convert_to_group` | Convert to Group | Home > Arrange |  | ids: array of whole numbers, the shapes to convert, one at least. Each SVG, EMF and WMF picture among them is replaced by one group of the shapes it draws, where the picture showed them. The group takes the picture's place, layers, Shape Data, user and hyperlink rows, tooltip, text and locks, and what reached the picture (glue, formulas, containers, callouts, comments) reaches it. An object is converted by the picture of such a kind it shows, and goes with it, and notes says so. With no such picture among them, each plain shape becomes a group with no members of its own in place, keeping its id, name, place, cells, geometry, text and style. A plain shape is no picture, no group, no connector and in no group, and a line drawn with a drawing tool among them stays one-dimensional. It is listed in converted with its own id as picture and group and 0 shapes. A shape made from a master is such a shape only with break_master, as converting it breaks its link to the master (it keeps what the master gave it). Any other shape that is no such picture, one locked against deletion and one in a group locked against changes to its parts are left as they are, and a picture on a locked layer is passed over. Each is listed in skipped, and with nothing converted the call is refused in the words of the first. An SVG with content that has no editable form, a file its reader does not read and a picture that draws nothing refuse the whole call, and nothing changes. What a metafile holds that shapes cannot show is counted in notes; break_master: true or false, optional (default false). True converts a shape made from a master and breaks its link to it; page: whole number, optional. The id of the page (default: the first page holding all the shapes). One undo step, Convert to Group. Answers {page, converted: [{picture, group, shapes}], skipped: [{id, says}], notes} | edit |
-| `shape.delete` | Delete Shapes | Home > Shape | `Delete` | ids: array of whole numbers, the shapes to delete. A shape with LockDelete, and a member of a group with LockGroup, are not deleted and are listed in the answer's locked, with says, the words of why. A delete of only such shapes is refused in words and changes nothing (a group goes whole, its members with it. A container goes with its members that have no LockDelete, and the locked ones stay and are listed. A list with a locked item and a free one stays with the locked items and loses the free ones. A flowchart's list of lanes with no locked lane, a locked shape standing in one lane and another lane holding none, stays and loses its lanes, and the locked shape stays. Any other list that holds a locked shape stays whole. A cross-functional flowchart asked by its frame alone, or whole as Select All names it, loses everything but what is locked. A locked lane, phase or shape in a lane stays, and a locked lane keeps all it holds with the frame alone and its locked shapes with Select All. Lock Container on the frame changes nothing (the cases no rule reads stay as before). A BPMN pool asked by its frame alone goes whatever it holds: a locked lane stays with all it holds, every other lane goes, and a locked shape in a lane that goes stays alone. A pool with something locked in it stays whole only for Lock Container or a locked layer on its frame or its list of lanes, or LockDelete on that list. Any other container that holds a list with a locked shape goes with that list and its free items, and the locked items stay. That is when the list stands in the container itself and is one that would lose its free items, no locked item holds a shape and no list of the container is named. Else the container stays whole. A flowchart's list of lanes with no locked shape takes the flowchart's frame, its list of phases and its phases with it, unless a lock, a layer or something else the frame holds keeps the frame. A container that is no flowchart's or pool's frame, deleted alone round a list and each of its items with one locked item, answers selected, the item to select after); connectors: true or false, optional (default true). True takes along the connectors glued to the shapes (and to the shapes inside them), as Delete does in the window, and says them in connectors_deleted. A connector on a locked layer or on hidden layers only stays, and at most 4096 connectors are taken, more is refused. False leaves each connector with the end that was glued a plain point where it was; page: whole number, optional, the id of the page (default: the first page holding all the shapes) | edit |
+| `shape.delete` | Delete Shapes | Home > Shape | `Delete` | ids: array of whole numbers, the shapes to delete. A shape with LockDelete, and a member of a group with LockGroup, are not deleted and are listed in the answer's locked, with says, the words of why, and every other shape named goes. A delete of only such shapes is refused in words and changes nothing. One locked shape never keeps the rest: a group goes whole, its members with it. A container, a flowchart's frame or a BPMN pool's goes with what it holds, but for a locked member and all that it holds. A container or a list kept by its own lock gives up its free items. A list selected itself that holds a locked shape stays and loses its free items, and one under Lock Container or on a locked layer, or with every item locked, stays whole. A flowchart's list of lanes with no locked shape takes the flowchart's frame, its list of phases and its phases with it, unless a lock, a layer or something else the frame holds keeps the frame. A container that is no flowchart's or pool's frame, deleted alone round a list and each of its items with one locked item, answers selected, the item to select after. Where every shape in locked stayed for LockDelete, the answer says quiet and the window says nothing; connectors: true or false, optional (default true). True takes along the connectors glued to the shapes (and to the shapes inside them), as Delete does in the window, and says them in connectors_deleted. A connector on a locked layer or on hidden layers only stays, and at most 4096 connectors are taken, more is refused. False leaves each connector with the end that was glued a plain point where it was; page: whole number, optional, the id of the page (default: the first page holding all the shapes) | edit |
 | `shape.distribute` | Distribute Shapes | Home > Arrange |  | ids: array of whole numbers, three or more shapes. The first and the last along the way stay and the others move between them. When the move locks hold all that is left to move, it fails in the words that say why. A group counts as one shape, and a shape named with its group is left to it. A guide, and a connector or a line glued at both ends, are not counted and not moved; how: text, what is made even. Across the page it is space_across (the gaps between the shapes), left, center or right (the edges or the middles), and down it space_down, top, middle or bottom; guides: true or false, optional. With true a guide is made for each shape and the shape glued to it, so that moving the first or the last guide spaces the others again. The answer's guides are the guides in the order of the shapes, held the shapes glued to them and loose those that could not be. Those are a turned or flipped shape, a line, a member of a group or a shape a move lock kept off its guide, and they stay where they are; label: text, optional. The name of the one undo step (default Distribute Shapes, and the window's Distribute Horizontally and Distribute Vertically give Distribute Horizontal Spacing and Distribute Vertical Spacing); page: whole number, optional. The id of the page (default: the first page holding all the shapes) | edit |
-| `shape.drop` | Drop Shape | Home > Shape |  | master: text, the id or the name of a master of a built-in stencil, or of the stencil named by `stencil`. For a stencil opened from a file it is the master's id, a whole number or its text, or its name (see stencil.list); stencil: text, optional. The id of a stencil in stencil.list: basic, flowchart, an opened file's such as file-1, or a bundled stencil's such as crops-flowers. A bundled one may be open or closed, and its file is then read and the stencil not opened. It may also be `document` for a master the drawing holds, hidden or not, none brought in (the built-in stencils are searched when it is left out); page: whole number. The id of the page, whose drawing scale is compared with the master's (its page sheet's PageScale over DrawingScale). Within a factor of 8 the shape keeps the master's size in drawing units and nothing is written. Beyond it the shape keeps the master's size on paper: its Width and Height are the master's times the ratio and its DropOnPageScale the ratio (a one-dimensional master has its length so scaled), and the result adds drop_on_page_scale. A ratio that cannot be used drops the master unscaled, and the result's notes say why; x: number. Where the shape's centre goes, in inches from the page's left edge; y: number, in inches from the page's bottom edge; snap: true or {zoom, scaling, view}, optional. Snap the dropped shape by the document's Snap & Glue settings (snap.settings). Its zoom is the screen points to an inch, default 96, and scaling the screen's device pixels to a point, default 1 (1.25 at 125% display scaling), which the grid's lines depend on. Its view [x0, y0, x1, y1] is the visible part of the page in inches, which a drop has no use for and the window sends with every snapping command. A shape pulled to a guide with glue to guides on is glued to it and follows it (the result's snap.held). A position of the orgchart stencil dropped with its centre inside another position becomes that position's report: a connector is made, the chart is laid out again in the same step, and the result adds reports_to and connector. A position master of the ten org chart families (not Compact's) is dropped as the master of the same kind in the page's chart family. That is orgchart.info's family: the page's choice made by orgchart.change_family, else the family its positions share, else outline. Where that family has none of that kind it is the family's Staff card, in the same step. The result adds family when the master dropped is not the one asked for. The Pool of the bpmn stencil makes a structure of swimlanes, a frame with its name in a strip on the left and one lane, centred on the point, and answers the frame's id with master null. Its Lane is put into the pool under the point, before or after the lane it is dropped on (the lane's id with master null), and anywhere else is the shape the Lane master draws. A master that stands for a group a rule builds (the Planting Key) places that group, answering master null and built with the group's word. A report master (Door schedule, Equipment list and the other report masters) places no shape of its own. It runs its report on the page as report.run does and places the table centred at the point as one undo step, answering the run with the table's id and master null. A run that matches nothing places nothing, records no undo step and answers matched 0 and message. A valve of the Valves and Fittings stencil dropped with its centre on a pipeline splits it in the same step. The valve turns to the line, the pipeline ends at the valve's inlet and a second pipeline of the same master runs from its outlet to where the first ended. The result adds split with cut and added, the two pipelines' ids. Any other two-dimensional shape dropped with its middle on a connector splits it in the same step when the page's PageShapeSplit, the shape's ShapeSplit and the connector's ShapeSplittable allow it. A ShapeSplit that nothing holds allows it, and so does the ShapeSplittable of a connector. The connector ends at the shape, a copy of it without its text runs from the shape to where it ended, glued there as it was, and the shape stays where it fell. The result adds split with cut and added, the two connectors' ids; into_group: whole number, optional, the id of the group the shape was let go over (the window sends it). The shape becomes its member as Add to Group adds it when the group's IsDropTarget and the shape's IsDropSource both read 1. A shape that cannot join only lands, with the words of why in notes, the answer adding group and joined | edit |
-| `shape.flip` | Flip Shapes | Home > Arrange |  | ids: array of whole numbers, the shapes to flip; axis: text, horizontal (left to right) or vertical (top to bottom): the picture is mirrored, several shapes as one about the middle of their joint box. A shape with LockRotate, or a line with LockWidth, LockBegin or LockEnd, is not flipped (its box still counts in the joint box) and is listed in the answer's locked, with says, the words of why. A flip of only such shapes is refused in words; page: whole number, optional, the id of the page (default: the first page holding all the shapes) | edit |
+| `shape.drop` | Drop Shape | Home > Shape |  | master: text, the id or the name of a master of a built-in stencil, or of the stencil named by `stencil`. For a stencil opened from a file it is the master's id, a whole number or its text, or its name (see stencil.list); stencil: text, optional. The id of a stencil in stencil.list: basic, flowchart, an opened file's such as file-1, or a bundled stencil's such as crops-flowers. A bundled one may be open or closed, and its file is then read and the stencil not opened. It may also be `document` for a master the drawing holds, hidden or not, none brought in (the built-in stencils are searched when it is left out); page: whole number. The id of the page, whose drawing scale is compared with the master's (its page sheet's PageScale over DrawingScale). Within a factor of 8 the shape keeps the master's size in drawing units and nothing is written. Beyond it the shape keeps the master's size on paper: its Width and Height are the master's times the ratio and its DropOnPageScale the ratio (a one-dimensional master has its length so scaled), and the result adds drop_on_page_scale. A ratio that cannot be used drops the master unscaled, and the result's notes say why; x: number. Where the shape's centre goes, in inches from the page's left edge; y: number, in inches from the page's bottom edge; snap: true or {zoom, scaling, view}, optional. Snap the dropped shape by the document's Snap & Glue settings (snap.settings). Its zoom is the screen points to an inch, default 96, and scaling the screen's device pixels to a point, default 1 (1.25 at 125% display scaling), which the grid's lines depend on. Its view [x0, y0, x1, y1] is the visible part of the page in inches, which a drop has no use for and the window sends with every snapping command. A shape pulled to a guide with glue to guides on is glued to it and follows it (the result's snap.held). A position of the orgchart stencil dropped with its centre inside another position becomes that position's report: a connector is made, the chart is laid out again in the same step, and the result adds reports_to and connector. A position master of the ten org chart families (not Compact's) is dropped as the master of the same kind in the page's chart family. That is orgchart.info's family: the page's choice made by orgchart.change_family, else the family its positions share, else outline. Where that family has none of that kind it is the family's Staff card, in the same step. The result adds family when the master dropped is not the one asked for. The Pool of the bpmn stencil makes a structure of swimlanes, a frame with its name in a strip on the left and one lane, centred on the point, and answers the frame's id with master null. Its Lane is put into the pool under the point, before or after the lane it is dropped on (the lane's id with master null), and anywhere else is the shape the Lane master draws. A master that stands for a group a rule builds (the Planting Key) places that group, answering master null and built with the group's word. A report master (Door schedule, Equipment list and the other report masters) places no shape of its own. It runs its report on the page as report.run does and places the table centred at the point as one undo step, answering the run with the table's id and master null. A run that matches nothing places nothing, records no undo step and answers matched 0 and message. A valve of the Valves and Fittings stencil dropped with its centre on a pipeline splits it in the same step. The valve turns to the line, the pipeline ends at the valve's inlet and a second pipeline of the same master runs from its outlet to where the first ended. The result adds split with cut and added, the two pipelines' ids. Any other two-dimensional shape dropped with its middle on a connector splits it in the same step when the page's PageShapeSplit, the shape's ShapeSplit and the connector's ShapeSplittable allow it. A ShapeSplit that nothing holds allows it, and so does the ShapeSplittable of a connector. The connector ends at the shape, a copy of it without its text runs from the shape to where it ended, glued there as it was, and the shape stays where it fell. The result adds split with cut and added, the two connectors' ids; into_group: whole number, optional, the id of the group the shape was let go over (the window sends it). The shape becomes its member as Add to Group adds it when the group's IsDropTarget and the shape's IsDropSource both read 1. A shape that cannot join only lands, with the words of why in notes, the answer adding group and joined; attach: {to, edge, along}, optional. Attaches the shape as container.attach_edge does with to as its container, in the same step. The answer adds attached_to; zoom: number, optional. The screen's points to a paper inch (96 is 100%), for what is measured on the screen, such as how deep the band below a classifier list is. Left out, it is the zoom of snap, and else 96 | edit |
+| `shape.flip` | Flip Shapes | Home > Arrange |  | ids: array of whole numbers, the shapes to flip; axis: text, horizontal (left to right) or vertical (top to bottom): the picture is mirrored, several shapes as one about the middle of their joint box. A line or connector that is glued to a shape the flip does not take is mirrored with both ends and loses its glue, which the answer's notes say. One glued only to shapes that are flipped with it stays glued and follows them. A shape with LockRotate, or a line with LockWidth, LockBegin, LockEnd, or with LockMoveX (horizontal) or LockMoveY (vertical), is not flipped (its box still counts in the joint box) and is listed in the answer's locked, with says, the words of why. A flip of only such shapes is refused in words; page: whole number, optional, the id of the page (default: the first page holding all the shapes) | edit |
 | `shape.group` | Group Shapes | Home > Arrange | `Cmd+Shift+G` | ids: array of whole numbers, the shapes to group, one at least, all in the page's drawing or all members of one group (not of a group with LockGroup, which is refused in words). A container or a list takes what it holds along, at every depth, and a member of a locked container that stays on the page is refused in words. The group is an added shape whose frame is the box that holds them, in the place of the topmost. An instance among them is given a local copy of its master's geometry and holds its width, height and pin as formulas of the group, as a file's nested instance does. One shape alone makes a group that holds it, and is refused in words when it is a group or a guide (a shape named with the group it is in counts once). One member of a group named alone is taken out of its group as shape.remove_from_group takes it, with the same refusals. A group that holds it alone is then made one level up, in front of everything there (a group left with no member goes with it), in one undo step named Group; page: whole number, optional. The id of the page (default: the first page holding all the shapes) | edit |
+| `shape.link_off_page` | Link Off-Page Reference |  |  | id: whole number, the shape, an off-page reference; page: whole number, optional, the id of its page (default: the first page that holds the shape); to: whole number, optional, the id of the page to link to, and give to or new_page but not both; new_page: text, optional, the name of a page to make right after the shape's page, set up like it; partner: true or false, optional (default true). Put a second off-page reference on that page; links: true or false, optional (default true). Put hyperlinks on the shapes; same_text: true or false, optional (default: what partner is). Keep the text of the two shapes the same | edit |
 | `shape.members` | List Group Members |  |  | id: whole number, the group shape; page: whole number, optional, the id of the page (default: the first page with the shape). The answer is {page, id, members, count, unread?}: members is the shapes directly inside the group in its order (back to front), each {id, group}. In each, group says the member is itself a group, whose members another call with its id lists. At most 50,000 members are read, the number of top-level shapes select.by_type reads, and unread says how many were left. A shape that is not a group is refused in words, and nothing is changed | query |
-| `shape.move` | Move Shapes | Home > Shape |  | ids: array of whole numbers, the shapes to move. A move that the move locks hold to nothing fails in the words that say why; dx: number, inches to the right; dy: number, inches up; page: whole number, optional. The id of the page (default: the first page holding all the shapes); keys: true or false, optional, true for a press of an arrow key (the window sends it). It names the undo step Move Objects and not Move Object (several shapes keep Move shapes), unless a classifier's list changes; snap: true or {zoom, scaling, view, lock, nudge}, optional. Snap the box of the shapes by the document's Snap & Glue settings (at most 512 shapes, see shape.drop). One shape turned by other than whole quarter turns also lines up its own sides with the like sides of shapes turned alike and with slanted guides parallel to them. With lock, "x" or "y" keeps the move to that page axis, so the other axis moves not at all and the free axis snaps. With nudge, {tick} makes the move one press of an arrow key, dx and dy giving the direction (one of them is 0 and the other's sign is the way). The shapes then go to the next place they can snap to that way however far, or by tick inches (the ruler's tick at the zoom when it is left out) when nothing is ahead. Its view [x0, y0, x1, y1] is the visible part of the page in inches, which a move has no use for. One two-dimensional shape moved with its middle onto a connector splits it in the same step, as shape.drop does. The result adds split with cut and added, while a move of several shapes splits nothing; into_group: whole number, optional, the id of the group the shapes were let go over (the window sends it). The shapes with IsDropSource 1 become its members in their drawing order, as Add to Group adds them, when the group's IsDropTarget reads 1, in the same undo step as the move. The others only move, with the words of why in notes, the answer adding group and joined. A move with no into_group joins nothing | edit |
+| `shape.move` | Move Shapes | Home > Shape |  | ids: array of whole numbers, the shapes to move. A move that the move locks hold to nothing fails in the words that say why; dx: number, inches to the right; dy: number, inches up; page: whole number, optional. The id of the page (default: the first page holding all the shapes); keys: true or false, optional, true for a press of an arrow key (the window sends it). It names the undo step Move Objects and not Move Object (several shapes keep Move shapes), unless a classifier's list changes; snap: true or {zoom, scaling, view, lock, nudge}, optional. Snap the box of the shapes by the document's Snap & Glue settings (at most 512 shapes, see shape.drop), to a guide first, then to other shapes' handles and outlines, then to the other lines. One shape turned by other than whole quarter turns also lines up its own sides with the like sides of shapes turned alike and with slanted guides parallel to them. With lock, "x" or "y" keeps the move to that page axis, so the other axis moves not at all and the free axis snaps. With nudge, {tick} makes the move one press of an arrow key, dx and dy giving the direction (one of them is 0 and the other's sign is the way). The shapes then go to the next place they can snap to that way however far, or by tick inches (the ruler's tick at the zoom when it is left out) when nothing is ahead. Its view [x0, y0, x1, y1] is the visible part of the page in inches, which a move has no use for. One two-dimensional shape moved with its middle onto a connector splits it in the same step, as shape.drop does. The result adds split with cut and added, while a move of several shapes splits nothing; into_group: whole number, optional, the id of the group the shapes were let go over (the window sends it). The shapes with IsDropSource 1 become its members in their drawing order, as Add to Group adds them, when the group's IsDropTarget reads 1, in the same undo step as the move. The others only move, with the words of why in notes, the answer adding group and joined. A move with no into_group joins nothing; zoom: number, optional. The screen's points to a paper inch (96 is 100%), for what is measured on the screen, such as how deep the band below a classifier list is. Left out, it is the zoom of snap, and else 96 | edit |
 | `shape.move_by` | Move Shapes | Home > Arrange |  | ids: array of whole numbers, the shapes to move; dx: number, optional, inches to the right (give dx and dy, or distance and angle); dy: number, optional, inches up, see dx; distance: number, optional. Inches along angle (a negative one goes the other way), see dx; angle: number, optional, degrees counterclockwise from the right, see dx; duplicate: true or false, optional (default false). True moves a copy of the shapes as shape.duplicate makes it and leaves the originals; page: whole number, optional. The id of the page (default: the first page holding all the shapes). Without duplicate it moves as shape.move does, with its locks, glued connectors and containers, and a move of nothing is no undo step | edit |
 | `shape.order` | Change Drawing Order | Home > Arrange |  | ids: array of whole numbers, the shapes to move in the drawing order; to: text. It is front or back (the end of the shape's band, as Bring to Front and Send to Back), or forward or backward (one place). To the front or forward, a container, a list or a UML class takes what it holds along; page: whole number, optional. The id of the page (default: the first page holding all the shapes) | edit |
-| `shape.pin` | Set Pin Position | Home > Arrange |  | ids: array of whole numbers, the shapes whose pin moves; at: text or object, where the pin goes in the shape's own frame, before its turn and flips. It is one of top-left, top-center, top-right, middle-left, center, middle-right, bottom-left, bottom-center or bottom-right (held as a formula of the size, so the pin keeps its place on the box when the shape is resized). Or it is {x, y} in inches from the corner at (0, 0) of the shape's own frame (held as a value). The shape stays where it is on the page while its pin position follows; page: whole number, optional, the id of the page (default: the first page holding all the shapes) | edit |
+| `shape.pin` | Set Pin Position | Home > Arrange |  | ids: array of whole numbers, the shapes whose pin moves; at: text or object, where the pin goes in the shape's own frame, before its turn and flips. It is one of top-left, top-center, top-right, middle-left, center, middle-right, bottom-left, bottom-center or bottom-right (held as a formula of the size, so the pin keeps its place on the box when the shape is resized). Or it is {x, y} in inches from the corner at (0, 0) of the shape's own frame (held as a value). With a place PinX and PinY stay and the shape moves, and with a point the shape stays where it is and PinX and PinY follow. A shape whose move locks hold the way is left as it is, and a call that moves nothing for the locks fails in their words; shape_stays: true or false, optional, keeps the shape where it is for a place too, as a point does; page: whole number, optional, the id of the page (default: the first page holding all the shapes) | edit |
 | `shape.place` | Set Position | Home > Arrange |  | ids: array of whole numbers, the shapes whose pin goes to the place (a member of a group is placed on the page, not in its group's frame), up to 5000 of them; x: number, optional. Inches from the page's left edge to the pin; y: number, optional, inches from the page's bottom edge to the pin (give x, y or both, and an axis left out does not move); page: whole number, optional. The id of the page (default: the first page holding all the shapes); snap: true or {zoom, scaling, view}, optional. Snap the box of the shapes where they land by the document's Snap & Glue settings (at most 512 shapes, see shape.drop), and the pull is added to the place of every shape. A place that the move locks hold to nothing fails in the words that say why | edit |
 | `shape.placement` | Show Size and Position | Home > Arrange |  | ids: array of whole numbers, the shapes to describe; page: whole number, optional, the id of the page (default: the first page holding all the shapes) | query |
 | `shape.protect` | Protection | Developer > Shape Design |  | ids: array of whole numbers, the shapes to set, up to 5000; locks: object, each key a lock and each value true (locked) or false (free), at least one. The keys are width, height, aspect, move_x, move_y, rotate, begin, end, text_edit, format, select, delete, from_group_format, replace, theme_colors, theme_effects, theme_fonts, theme_connectors, theme_index (the Protection dialog's boxes), calc_wh, crop, cust_prop, group, variation and vtx_edit. A key may also be the name of the lock's cell (LockWidth). A lock a shape reads already is not written, and a guarded one is kept and named in the answer; page: whole number, optional, the id of the page (default: the first page holding all the shapes) | edit |
@@ -42,9 +43,9 @@
 | `shape.set_end` | Set Line End | Home > Arrange |  | id: whole number, the line or connector; end: text, begin or end; x: number, optional. Inches from the page's left edge to the place the end goes; y: number, optional, inches from the page's bottom edge (give x, y or both: a coordinate left out keeps its place). An end whose LockBegin or LockEnd is set, and either end of a line whose LockWidth is set, is not moved: refused in words; page: whole number, optional, the id of the page (default: the first page with the shape) | edit |
 | `shape.set_length` | Set Line Length | Home > Arrange |  | id: whole number, the line or connector; length: number, more than 0, inches between its ends, which keep their direction. The end that is not glued moves, and is not moved when its LockBegin or LockEnd, or the line's LockWidth, is set (refused in words); page: whole number, optional. The id of the page (default: the first page with the shape) | edit |
 | `shape.set_screen_tip` | Set ScreenTip | Insert > Text |  | id: whole number, the shape; text: text, at most 4096 bytes, an empty text clears the tip; page: whole number, optional, the id of the page (default: the first page with the shape). Changes only the Comment cell as one undo step | edit |
-| `shape.set_text` | Set Shape Text | Home > Shape |  | id: whole number, the shape; text: text, the text the shape takes (empty takes the text away); start: whole number, optional, and with end. It replaces only the characters from start up to end of the shape's text, counted in characters from 0 and not counting its fields, and keeps its runs and fields. The text is then what goes in their place, and a start equal to end inserts it. The shape's text is the text it shows, its master's when it holds none of its own, which the shape then holds as its own with the change made; end: whole number, optional, see start; page: whole number, optional. The id of the page (default: the first page with the shape) | edit |
-| `shape.size` | Set Size | Home > Arrange |  | ids: array of whole numbers, the shapes that are given the size, each keeping its pin; width: number, optional, more than 0. Inches along each shape's own x axis; height: number, optional, more than 0, inches along each shape's own y axis (give width, height or both). A shape with LockWidth or LockHeight keeps that length, and one with LockAspect alone takes the factor of the length given on both axes. A shape the locks leave nothing to change is passed over, and the answer lists under locked the shapes a lock held, with says, the words of why. A call that sizes nothing for the locks fails in those words; page: whole number, optional, the id of the page (default: the first page holding all the shapes) | edit |
-| `shape.ungroup` | Ungroup Shapes | Home > Arrange | `Cmd+Shift+U` | ids: array of whole numbers, the shapes to ungroup. Each one that holds members is taken apart, one level, and its members take its place and draw where they did. A shape with no members is left alone, and an ungroup that finds only such shapes, one of them a group with no members, is refused in words. A shape whose only members are its data graphic's is left as it is, with nothing taken apart, and makes one undo step named Ungroup. One that holds members of its own besides the graphic's is taken apart with them. The members of its graphic stay shapes of the page, each an instance of its style's master that shows what it showed and is on the Data Graphic layer. The shape's Shape Data and its graphic go with it, and the step is named Ungroup. A group with LockGroup, and a group inside one, is not taken apart and is listed in the answer's locked, with says, the words of why. An ungroup of only such groups is refused in words; page: whole number, optional, the id of the page (default: the first page holding all the shapes) | edit |
+| `shape.set_text` | Set Shape Text | Home > Shape |  | id: whole number, the shape; text: text, needed without edits, the text the shape takes (empty takes the text away); start: whole number, optional, and with end. It replaces only the characters from start up to end of the shape's text, counted in characters from 0 and not counting its fields, and keeps its runs and fields. The text is then what goes in their place, and a start equal to end inserts it. The shape's text is the text it shows, its master's when it holds none of its own, which the shape then holds as its own with the change made; end: whole number, optional, see start; edits: array, optional, not with text, start or end. Entries of {start, end, text}, at most 256, each replacing the characters from start up to end of the text as it is before the call. They stand in order and do not overlap, two may touch, but not two points at one place; formats: array, optional, with edits or with text. Entries of {start, end} and the letter keys of text.format (font, size, bold, italic, underline, double_underline, strike, double_strike, color, case, position, transparency, scale, spacing), at most 256, each formatting the characters from start up to end of the text as it is after the change. A shape with LockFormat takes none. A shape whose LockTextEdit is on keeps its characters: a call with text or edits is refused; page: whole number, optional. The id of the page (default: the first page with the shape) | edit |
+| `shape.size` | Set Size | Home > Arrange |  | ids: array of whole numbers, the shapes that are given the size, each keeping its pin; width: number, optional, more than 0. Inches along each shape's own x axis; height: number, optional, more than 0, inches along each shape's own y axis (give width, height or both). A line and a connector are refused, but a wide arrow and a pair of lines take a height, without a width, as how wide they are. A shape with LockWidth or LockHeight keeps that length, and one with LockAspect alone takes the factor of the length given on both axes. A shape the locks leave nothing to change is passed over, and the answer lists under locked the shapes a lock held, with says, the words of why. A call that sizes nothing for the locks fails in those words; page: whole number, optional, the id of the page (default: the first page holding all the shapes) | edit |
+| `shape.ungroup` | Ungroup Shapes | Home > Arrange | `Cmd+Shift+U` | ids: array of whole numbers, the shapes to ungroup. Each one that holds members is taken apart, one level, and its members take its place and draw where they did. A group with no members is made a plain shape again, with the same id and nothing else changed, counts as a group taken apart, is listed in ids and makes the undo step Ungroup. Any other shape with no members is left alone. A shape whose only members are its data graphic's is left as it is, with nothing taken apart, and makes one undo step named Ungroup. One that holds members of its own besides the graphic's is taken apart with them. The members of its graphic stay shapes of the page, each an instance of its style's master that shows what it showed and is on the Data Graphic layer. The shape's Shape Data and its graphic go with it, and the step is named Ungroup. A group with LockGroup, and a group inside one, is not taken apart and is listed in the answer's locked, with says, the words of why. An ungroup of only such groups is refused in words; page: whole number, optional, the id of the page (default: the first page holding all the shapes) | edit |
 | `stencil.list` | List Stencils |  |  | page: whole number, optional, the id of a page of the open drawing (default: its first page that is not a background, and US with no drawing). A master with a US and a metric size (its units and variants) is listed in the size of the units that page's drawing scale shows; document: true or false, optional. With true the Document Stencil is listed too, first: the drawing's own masters that are not hidden, in the drawing's order (its id is `document`, and with no drawing it is not listed) | query |
 | `style.rename` | Rename Style | Developer > Show/Hide |  | id: whole number, the id of the style sheet to rename; name: text, the name it takes, trimmed, 1 to 255 characters with no control character, which no other style holds in any case. A built-in style (No Style, Text Only, None, Normal, Guide, Theme, Connector) keeps its name. Name is written and NameU too where the two were equal and no formula reads the style by NameU. Shapes hold a style by its ID, so none changes. One undo step named Rename Style | edit |
 <!-- end generated -->
@@ -64,21 +65,22 @@
 | `shape.array` | `{page, ids, created, selected, notes?}`: Array Shapes, one undo step. `ids` are the copies, and `selected` names the copies alone. Rows and columns both 1, a spacing of 0 between centres, a place past what a page may hold, more shapes than one paste may make, and a locked layer fail in words |
 | `shape.autoalign` | `{page, shapes, moved, locked, inside_groups}`: lines up the shapes. One undo step, **Auto Align** |
 | `shape.autoalign_space` | What `shape.autospace` answers, with no columns and no rows: lines up the shapes, and puts each one space from the shape before it. One undo step, **Auto Align & Space** |
-| `shape.behavior` | `{page, shapes}`: the Behavior dialog's Placement and Behavior tabs for each shape named, once, in the order named. The Behavior tab's boxes and `fits` are. `obstacle` and `why_not` say whether a route goes round the shape |
+| `shape.behavior` | `{page, shapes}`: the cells of placement and of the Behavior dialog for each shape named, once, in the order named. The Behavior tab's boxes and `fits` are. `obstacle` and `why_not` say whether a route goes round the shape |
 | `shape.change` | `{page, master, name, changed, renumbered, unchanged, skipped, glue}`: the shapes are replaced by the master, each taking an `ID` of its own that what named the old one follows. They keep their place, pin, size, text, own format, data and glue. One undo step, none when nothing changed |
 | `shape.convert_to_group` | `{page, converted, skipped, notes}`: each SVG, EMF and WMF picture named, and each object by such a picture, becomes a group of its shapes. With no such picture, each plain shape becomes a group with no members, in place. One undo step, **Convert to Group** |
-| `shape.delete` | `{page, deleted, connectors_deleted, locked?, says?, selected?}`: the shapes go with the connectors glued to them, or leave those with a free end with `connectors: false`. The locks keep shapes as say, and a delete they leave nothing to remove fails |
+| `shape.delete` | `{page, deleted, connectors_deleted, locked?, says?, quiet?, selected?}`: the shapes go with the connectors glued to them, or leave those with a free end with `connectors: false`. The locks keep shapes as say, and a delete they leave nothing to remove fails |
 | `shape.distribute` | `{page, moved, locked?, says?}`, and with `guides` also `guides`, `held` and `loose`. A move lock holds a shape. Fewer than three shapes that count fail in words, and shapes already in place are no undo step |
-| `shape.drop` | `{id, master, name, page, width, height}`, and more for a stencil file, an org chart position, a drop scale, or a master a rule builds ([What a drop takes and answers](#what-a-drop-takes-and-answers)). The master is copied into the drawing when it is not there. With `into_group` the shape joins the group it was let go over |
-| `shape.flip` | `{page, flipped, locked?, says?}`. A shape with `LockRotate`, or a line a lock holds, is left alone and listed, and a flip of only such shapes is refused |
-| `shape.group` | `{page, id, members}`: a group whose frame is the box that holds the shapes, which keep drawing where they did. One shape alone makes a group that holds it. Instances get a copy of their master's geometry and formulas of the group. `LockGroup` refuses members |
+| `shape.drop` | `{id, master, name, page, width, height}`, and more for a stencil file, an org chart position, a drop scale, or a master a rule builds ([What a drop takes and answers](#what-a-drop-takes-and-answers)). The master is copied into the drawing when it is not there, under a free name. With `into_group` it joins that group. Its fields show their values. `attach` can add `attached_to`. Drain parts can add `fitted` and `split` |
+| `shape.flip` | `{page, flipped, locked?, says?, notes?}`. A shape with `LockRotate`, or a line a lock holds, is left alone and listed, and a flip of only such shapes is refused. `notes` names the lines and connectors that lost their glue |
+| `shape.group` | `{page, id, members}`: a group whose frame is the box that holds the shapes, which keep drawing where they did. One shape alone makes a group that holds it. Instances get a copy of their master's geometry, and every member but a line holds its size and place as shares of the group's size. `LockGroup` refuses members |
+| `shape.link_off_page` | `{id, page, to, name, made, partner, same_text}`: links an off-page reference to page `to`, named `name`. `made` says whether the call made that page, and `partner` is the `ID` of the second reference there, or `null`. One undo step, Link Off-Page Reference |
 | `shape.members` | `{page, id, members, count, unread?}`: the shapes directly inside the group, back to front, each `{id, group}` ([The shapes inside a group](#the-shapes-inside-a-group)) |
-| `shape.move` | `{page, moved, locked?, says?}`: how many of the shapes named moved (MOVE-1D). A move that moves nothing counts none, and is no undo step. `keys` names the step Move Objects. A lock holds a shape on its axis, and a move the locks hold to nothing fails. `into_group` joins a group |
+| `shape.move` | `{page, moved, locked?, says?}`: how many of the shapes named moved (MOVE-1D). A move that moves nothing counts none, and is no undo step. `keys` names the step Move Objects. A lock holds a shape on its axis, and a move the locks hold to nothing fails. `into_group` joins a group. Drain parts that joined others add `fitted`. A member moved out of a locked container adds `kept` and a note |
 | `shape.move_by` | What `shape.move` answers, or with `duplicate` what `shape.duplicate` answers: Moving Selection, one undo step |
 | `shape.order` | `{page, moved}`: how many shapes changed place, what a container took along among them |
-| `shape.pin` | `{page, pinned}`: how many shapes changed. The shape stays where it is, and its `PinX` and `PinY` follow |
+| `shape.pin` | `{page, pinned, locked?, says?}`: how many shapes changed. A named place moves the shape and keeps `PinX` and `PinY`; a point, and `shape_stays`, keep the shape where it is. A move lock holds a shape, and a call the locks leave nothing to do fails |
 | `shape.place` | `{page, moved, unplaced, locked?, says?}`: each shape gets its pin at the place, as `shape.move` would move it there. A line moves only its ends that are not glued. A lock holds a shape on its axis, and a place the locks hold to nothing fails |
-| `shape.placement` | `{page, units_per_inch, shapes}`: each shape's `{id, name, one_d, group, x, y, width, height, angle, pin, pin_at, flip_x, flip_y, begin?, end?, length?}`, what the Size & Position window shows |
+| `shape.placement` | `{page, units_per_inch, shapes}`: each shape's `{id, name, one_d, group, x, y, width, height, angle, pin, pin_at, flip_x, flip_y, begin?, end?, length?, across?}`, what the Size & Position window shows |
 | `shape.protect` | `{page, changed, guarded}`: how many shapes had a lock written, and the locks kept because their formulas are guarded. One undo step, `Protection`, and none when nothing is written |
 | `shape.protection` | `{page, shapes}`: the 25 locks of the `Protection` section of each shape named, once, in the order named, each `true` when its value works out to anything but 0 |
 | `shape.remove_from_group` | `{page, removed, ids, deleted?, locked?, says?}`: each member goes one level up, just above the group it left, and draws where it did. `deleted` lists the groups that lost their last members and went. One undo step, **Remove from Group** |
@@ -92,9 +94,9 @@
 | `shape.set_end` | `{page, id, changed}`: an end of a line or connector put at a place. An end that is glued is refused, and so is an end its `LockBegin`, `LockEnd` or the line's `LockWidth` holds |
 | `shape.set_length` | `{page, id, changed}`: the end that is not glued moves along the line. It is refused when its `LockBegin` or `LockEnd`, or the line's `LockWidth`, is set |
 | `shape.set_screen_tip` | `{page, id, changed}`: writes or clears the `Comment` cell, as one undo step, when the text differs from what the shape shows. An empty text keeps an empty value of the shape's own over a tip of its master ([ScreenTips](#screentips)) |
-| `shape.set_text` | `{page, id}`: the shape's text. An empty text takes it away, so a shape that shows its master's text then shows none. With `start` and `end` only those characters are replaced, counted in the text the shape shows, its master's when it holds none |
+| `shape.set_text` | `{page, id}`: the shape's text. An empty text takes it away, so a shape that shows its master's text then shows none. With `start` and `end` only those characters are replaced, counted in the text the shape shows, its master's when it holds none. A locked text refuses the change |
 | `shape.size` | `{page, sized, locked?, says?}`: how many changed. Each shape keeps its pin, and a group is sized as one shape. The size locks keep an axis or the proportions, and a call that sizes nothing for the locks fails |
-| `shape.ungroup` | `{page, ungrouped, ids}`: each shape named that holds members is taken apart, one level, and `ids` are the members. A group with no members is refused. A data graphic's members follow [the graphic rules](data.md). `LockGroup` passes a group over |
+| `shape.ungroup` | `{page, ungrouped, ids}`: each shape named that holds members is taken apart, one level, and `ids` are the members. A group with no members becomes a plain shape again and is listed in `ids`, in one step **Ungroup**. A data graphic's members follow [the graphic rules](data.md). `LockGroup` passes a group over |
 | `stencil.list` | `{stencils, available}`: the stencils open, with their masters, sizes and categories, and the shipped built-in stencils that are not open ([What the list holds](#what-the-list-holds)) |
 | `style.rename` | `{id, name, was}`: the style sheet's name. A built-in style keeps its name, and a style takes no name another holds. One undo step, **Rename Style** ([Names](#names-and-the-drawing-explorer)) |
 
@@ -134,7 +136,7 @@ first, are dropped. Fewer than three different points are refused.
 * By default a shape is taken only when it lies **wholly** inside the region, on its edge allowed. With `partial`, a shape the
   polygon **touches, crosses or lies inside** is taken too.
 * A shape's place is **its box** carried through its turn (the four corners), **together with the paths it draws**. A section with
-  `NoShow` 1 is not drawn.
+  `NoShow` 1 is not drawn. Of a group these are its own paths: a member that reaches past the group's box is not looked at.
 * **A one-dimensional shape is its path alone**, or the straight line between its ends when it draws none. The box of one is that
   line, and a bend of its route is outside it.
 * A net is a polygon of four points that is a rectangle, and is tried by one box test.
@@ -190,7 +192,27 @@ and `LayerMember`, which every format keeps.
 * The dialog's elements are `select_type.type.<word>`, `select_type.role.<word>`, `select_type.layer.<ix>`, `select_type.ok` and
   `select_type.cancel`. The Options box is `options.partial`.
 * A lasso on a page of more than 10,000 shapes reads the first 10,000, and says so.
+* **Select All takes at most 5,000 shapes**, the first of the page, because a command takes no more. The status bar says how many it
+  left out.
 * A shape on a locked layer is not selected by a click either: the window's pointer passes over it ([layers](page.md#layers)).
+
+### The pointer on a large page
+
+What a click, a hover and a drag meet is read from the cells, not from the picture. A read of one shape resolves
+dozens of cells, and a page of 5,000 BPMN Tasks holds some 65,000 shapes with their members. So the window reads a shape when
+something asks for it.
+
+* **The place of every top-level shape is known at once**: its pin, and a circle round it that holds its box at any turn, with half
+  an inch to spare. A page has at most 20,000 that the pointer reaches, the first in its order. On a page with more the status bar
+  says how many are left out.
+* A click or a drag reads the shapes whose circle holds the point, at most 2,000 for one question, the front-most first.
+* A group's members are read when the group is under the pointer, selected or dragged.
+* **The window also reads ahead**, for 20 milliseconds of a frame at the most: the shapes nearest the pointer first, then the members
+  of the groups nearest it, up to 5,000 members. So a click also meets what lies outside every circle, such as a far bend of a
+  connector or a far label.
+* The window holds at most 20,000 members from one frame to the next. Past that it lets go of the groups' members, and reads a group
+  again when it is met.
+* After an edit, only the shapes the edit wrote are read again.
 
 ## Size and position
 
@@ -206,14 +228,22 @@ below that no specification settles is DiaCraft's own.
 | Pin Pos | `shape.pin` |
 | Begin X, Begin Y, End X, End Y | `shape.set_end`, one field at a time |
 | Length | `shape.set_length` |
+| Width of a wide arrow or a pair of lines | `shape.size {height}` |
 
 ### The pin
 
-`shape.pin` puts the pin of each shape at `at`, **and the shape stays where it is on the page**. "The pin sets the
-point X and Y refer to and the centre of rotation".
+`shape.pin` puts the pin of each shape at `at`. "The pin sets the point X and Y refer to and the centre of
+rotation". **A named place keeps `PinX` and `PinY` and moves the shape; a point, and `shape_stays`, keep the shape where it is.**
 
-* `LocPinX` and `LocPinY` change. `PinX` and `PinY` follow by the change of the local pin, carried through the shape's turn and
-  flips, so every point of the shape lands where it did.
+* `LocPinX` and `LocPinY` change. With a named place the shape goes by the change of its local pin, carried through its turn and
+  flips. Its text and connection points go with it, and connectors glued to it are routed again.
+* What follows a move follows here. Containers and lists take and lose the shape, its callouts go with it and a page with Auto Size
+  on grows. A hold to a guide breaks as after `shape.place`.
+* With a point, or with `shape_stays: true`, `PinX` and `PinY` follow by the change of the local pin, so every point of the shape
+  lands where it did. The drag of the pin sends `shape_stays`.
+* **Move locks**. A shape whose lock holds a part of the way is not pinned. The answer lists it under `locked` with
+  `says`, and a call in which the locks leave nothing to do fails in those words.
+* The undo step of a named place is `Size & Position 2-D`. With a point or `shape_stays` it is `Set pin position`.
 * `at` is one of nine places: `top-left`, `top-center`, `top-right`, `middle-left`, `center`, `middle-right`, `bottom-left`,
   `bottom-center`, `bottom-right`. Any letter case, `_` or a space for the hyphen, and `centre` for `center` are taken. The names are
   DiaCraft's own.
@@ -225,14 +255,12 @@ point X and Y refer to and the centre of rotation".
   a quarter turn has its `top-left` where its own top left went, and the name that `shape.placement` reads back is the one sent.
 * A pin that is at the place already (to a millionth of an inch) is left as it is, formula and all, and is not counted.
 * A line or a connector is refused: its pin is where its ends put it.
-* A group, and the member of a turned or flipped group, are not refused, because the shape does not move in its parent's frame and
-  no frame is crossed.
-* A member named with its group is pinned with it, not left to the group as leaves it. The group's pin and the
-  member's are two cells, and neither moves the other. The group is its members' box again after the edit, so the
-  frame follows the member.
-* A `GUARD` on `LocPinX`, `LocPinY`, `PinX` or `PinY` is a `Failed` error, and nothing changes.
-* The shape draws where it did, so **no route is made again and Auto Size is not asked**. The cells written and what reads them
-  are worked out. One undo step, and none when no pin changes.
+* A group is pinned as a shape is. A member of a turned or flipped group moves through its own pose in the group's frame.
+* A member named with its group is pinned with it, not left to the group as leaves it. The group's move carries the
+  member, and the member goes on by its own. The group is its members' box again after the edit.
+* A `GUARD` on a cell the call writes is a `Failed` error, and nothing changes.
+* A shape that stays draws where it did, so no route is made again and Auto Size is not asked. The cells written and what reads
+  them are worked out. One undo step, and none when no pin changes.
 
 The pin is dragged in the window. No engine command is added for it.
 
@@ -254,8 +282,8 @@ The pin is dragged in the window. No engine command is added for it.
   bar reads `Pin X` and `Y`. Escape puts it back.
 * **One shape.** Letting go sends `shape.pin`. The place's name goes when the pin is on one of the nine, so the pin keeps its place
   on the box when the shape is sized, as Pin Pos has it. Otherwise `{x, y}` goes, in the shape's own frame.
-* Only `LocPinX`, `LocPinY`, `PinX` and `PinY` change, and the shape stays where it is. The undo step is Pin Pos's, "Set pin
-  position". A pin let go where it was sends nothing and makes no step.
+* The window sends `shape_stays`, so only `LocPinX`, `LocPinY`, `PinX` and `PinY` change and the shape stays where it is. The undo
+  step is `Set pin position`. A pin let go where it was sends nothing and makes no step.
 * **Several shapes.** The pin shows in the middle of their joint box. Dragging it sets the centre of the next turns (`shape.rotate`
   with `about`) and nothing else: no cell holds it, and no undo step is made.
 * It is in the middle again when the selection changes. Its nine places are those of the joint box, on the page's own axes.
@@ -273,7 +301,7 @@ named (whichever is given) and nothing else, so **each shape keeps its pin**.
 * **A member of a turned or flipped group is sized**, though `shape.resize` refuses it, as its corner is a point of the page.
   `Width` and `Height` are lengths, which a turn or a flip of a group does not change.
 * A line and a connector are refused, in the words "it is sized by its ends". One of them among the shapes refuses the whole call,
-  and nothing changes.
+  and nothing changes. A wide arrow is the exception.
 * **A group is sized as one shape, its members following**.
 * `width` and `height` are more than 0. A shape that has the size already is not written or counted.
 * Connectors glued to a shape sized follow it and are routed again, as for `shape.resize`. Auto Size is asked for the shapes named,
@@ -281,10 +309,19 @@ named (whichever is given) and nothing else, so **each shape keeps its pin**.
 * **Only the shapes a `Connect` row names are handed to the routing**, as a shape with no connector glued to it can move none. The
   shapes are found with one walk of the page, whatever their number.
 
+A connector drawn as [a wide arrow or a pair of lines](connectors.md#a-wide-arrow) takes a `height` with no
+`width`, as how wide its body is or how far apart its two lines are.
+
+* A connector lies along its length, so its height lies across it. The call writes the `User` row `DiaCraftBlockWidth`, and the
+  outline follows by its formulas. The ends and the route stay.
+* A `width` for one is refused as for any connector: it is sized by its ends.
+* `LockHeight` holds the width, and the shape is listed under `locked`.
+
 `shape.size` takes a group: `Width` and `Height` of the
 group are written, and **its members follow by the stretch of its frame**.
 
 * It is the same stretch `shape.resize` gives a group, so each member stays at the same place of the group's box.
+  A member set to Reposition only goes with the stretch and keeps its size.
 * The group keeps its pin: `LocPinX` and `LocPinY` follow when they are formulas of the size. The whole is one undo
   step.
 * A member on a locked layer refuses it in words ("resized").
@@ -393,10 +430,11 @@ What it reads:
 * `pin` is the local pin `{x, y}`, and `pin_at` the name of the place the local pin is at (to a millionth of an inch) or `"custom"`.
   It is `null` for a line, which has no pin of its own.
 * `flip_x`, `flip_y`, `one_d` and `group` (it holds members) follow.
-* A line adds `begin` and `end`, each `{x, y, glued}`, with the end's place on the page, and `length`.
+* A line adds `begin` and `end`, each `{x, y, glued}`, with the end's place on the page, and `length`. A wide arrow and a pair of
+  lines add `across`, how wide they are.
 * `glued` is either `null` or `{id, point}`: the shape and its connection point counted from 0, `point` being `null` for glue to the
   whole of the shape.
-* A window disables Width and Height for a line, Pin Pos for a line, and the fields of a glued end. A group is sized as one shape.
+* A window disables Width and Height for a line among several shapes, Pin Pos for a line, and the fields of a glued end. A group is sized as one shape.
 * Numbers are not rounded. The shapes and their glue are found with one walk of the page and one pass over its `Connect` rows.
 * It is a query: nothing is changed or journaled.
 
@@ -413,12 +451,13 @@ of the page for none. Each is one commit of the calculation, which works out the
 * Units and arithmetic (`21 in.`, `1 ft. 5 in.`, a comma refused) are the window's, which sends a number of paper inches.
 * The title is `name` of the answer.
 * X and Y send one `shape.place` with the place typed, and the answer's `unplaced` is told under the field.
-* Pin Pos sends `shape.pin`, and sends nothing for the place the pin is at.
+* Pin Pos sends `shape.pin` with the place, so X and Y stay and the shape moves. It sends nothing for the place the pin is at.
+* A selected guide or guide point shows its own fields ([Guides](page.md#guides)).
 * The fields of a glued end, and the length of a line glued at both ends, are quiet. Width and Height are quiet when a line is among
   the shapes, and a group among them is sized as one shape.
 * **A value typed goes to the shapes the field showed when it took the focus**: the ids and the page are kept with the field,
   whatever is selected when it lets go.
-* Every shape selected is sent, up to the 5,000 one command takes, which is as many as the window reads of a page. With more, the fields are
+* Every shape selected is sent, up to the 5,000 one command takes, which is as many as Select All takes. With more, the fields are
   quiet.
 * A place or a size more than a million drawing units out is refused in words, before a command is sent.
 
@@ -476,7 +515,7 @@ said, the window does what one shape's handles do, scaled to the set.
 * A joint box never gets smaller than 0.1 inch on a side. The engine snaps the joint box as it does a shape's, and Alt turns the snap
   off.
 * While the drag goes, the window paints the outlines of the shapes stretched as the stretch would carry every place of them, a
-  group by its members, and the box dashed.
+  group by its members as its release leaves them, and the box dashed.
 * The release sends the one command, `shape.resize` with `ids` and the box, and `snap: {zoom, scaling, view, keep}` where it snaps.
   That is one undo step. Escape drops the drag.
 
@@ -494,8 +533,8 @@ The pointer and the limits:
 * The pointer over a handle is the two-headed arrow along its direction, diagonal at a corner whatever the box's proportions. It is
   the grabbing hand over the rotation handle.
 * While a drag is on, it is the arrow of that handle, and the hand while turning.
-* **A group selected alone has the handles of one shape.** Its eight handles and its rotation handle work as a shape's,
-  and the preview draws its members stretched or turned.
+* **A group selected alone has the handles of one shape.** Its eight handles and its rotation handle work as a shape's.
+  The preview draws its members turned, or sized as the release leaves them, each by its own `ResizeMode`.
 * A set with a member in a turned or flipped group, or whose joint box has no width or no height, has handles that start nothing. A
   press on one keeps the selection.
 * The locks on the size and the turn are the engine's. A drag that every shape of the set is locked against is refused in
@@ -556,8 +595,8 @@ front-most one level down.
 * 1 is group first.
 * **2, members first, makes the first click on the group select the member under the pointer**, going down through the groups in it
   that are 2 too.
-* The members are read with the page, at most 5,000 of them and 8 levels down, at their places on the page carried through the
-  poses of their groups. A member moves with `shape.move` in its group's frame.
+* The members of a group are read when the pointer or the selection meets the group, at most 5,000 of them and 8 levels down, at
+  their places on the page carried through the poses of their groups. A member moves with `shape.move` in its group's frame.
 
 No specification says what a right click on a group picks. **A right click picks what a left click there would
 select**, and selects it.
@@ -571,13 +610,58 @@ select**, and selects it.
 
 ### Where a click meets a shape
 
-No specification says where a click on a shape's text is met. **A click in a shape's text block meets the shape,
-wherever the block lies.**
+**A click inside a shape meets it only where the page fills it.** In an empty inside, the click goes to what lies
+behind, a drag draws the selection net, and a right click opens the page's menu.
+
+* A path is filled when its section has `NoFill` 0 and the shape's `FillPattern` is not 0. A pattern, a gradient, a picture and a
+  fill of any transparency are fills.
+* **A filled path is met inside whether it is closed or not**, as the page fills it: an open arc takes a click between itself and
+  the line from its end to its start.
+* **A curve is met where the page draws it.** Cubic and quadratic curves, splines and `NURBS` rows are followed, in at most 8
+  straight pieces a segment. An arc of a circle (`ArcTo`), or of a turned ellipse, is met as a straight line to its end, and so
+  is a curve past the page's 1,000,000 curve points.
+* **The outline of every path takes the click within the reach**, 5 points of the screen, filled or not. A connector is met along its
+  path, and a shape with no path in its box.
+* **A shape of one dimension that is no connector is also met inside a closed path of its own that the page fills**, such as the bar
+  of a timeline or a block arrow. A connector (`ObjType` 2, or a route DiaCraft keeps) is met along its path alone, even when its
+  route closes on itself or its fill has a pattern.
+* The bar of a timeline is filled white, so a click anywhere on it takes the timeline, and it hides what lies behind it.
+* **The built-in shapes that look solid are filled**, such as circuit and fluid power symbols, 3-D boxes, block arrows, signs and
+  furniture. A click on the body takes the shape, and the body hides what lies behind it. A shape stays open when it is drawn round
+  other shapes, such as a title block, a boundary or the "NO" sign.
+* **Where two parts of a built-in shape lie over each other, the part in front hides the edges of the part behind it**, such as the
+  cards of Multiple shapes and the flap of a folder. A symbol keeps the lines that its notation shows inside a part, such as the two
+  triangles in the circle of a ball valve.
+* A picture and a foreign object are met whole.
+* **A group is met where a member is**, by these rules. A group whose members are not all read is met in its box too.
+  A group of one dimension is met by its members too, and is no box.
+* **A member of a group with no path is met at the words it shows**, and not in its box. One with no path, no words and no
+  picture is met by no click, and what is behind it takes the click. Words that are all blanks or hidden (`HideText`) are none.
+* **A click beyond the frame of a group.**
+  Beyond the group's frame it is met only by what its members paint: a line or a fill that shows, or a picture. Words there
+  are met as words.
+  A member may stand beyond the group's frame, as a face of a 3-D box does: until the group's members are read, it is met as far
+  out as half the frame's longer side. A group that is selected as one piece (`SelectMode` 0) is met that far and no farther.
+* **The line where a phase begins takes no click.** It lies across the lanes: a click on it goes to the lane behind, and in a lane
+  with no fill to nothing. A phase is taken by its title, before the outline of the list of phases behind it.
+* **A cross-functional flowchart's style with a fill paints the inside by the lists behind the lanes.** A lane there is met inside,
+  as it looks filled, and those lists are met on their lines only.
+* These take the click on their own words, though the path round them is empty: a container or a list on its title, a shape whose
+  text block has a background (`TextBkgnd`), and a shape that paints nothing.
+* The rule is the pointer's: a click, a double click, a right click, a drag, a finger, the cursor, AutoConnect, a presentation's
+  links, the Format Painter and the Text tool.
+* **Three things go by the outline, filled or not.** A connector end glues to a shape's inside and to its connection points. A row
+  dropped out of the External Data window takes the shape under it. A click in a shape's open text places the cursor.
+* Tab, Select All, the net and Drawing Explorer select a shape whose outline a click misses.
+
+No specification says where a click on a shape's text is met. **A click in a shape's text block meets the shape
+wherever the block lies, unless it lies inside a path that the page does not fill** (names the exceptions).
 
 * That covers the name under a BPMN event, gateway or data object, under a network device or a computer, and a UML lifeline's or a
   use-case actor's.
 * It covers a label that a person moved off a connector's path, and the text of an arrow or a right triangle that the outline does
   not cover.
+* A word in the middle of a rectangle with no fill takes no click, as the empty inside round it.
 * The block is the shape's own, by the engine's rule for where a block is, the one `text.block` answers by. It is read for each
   shape that shows text, its own or its master shape's.
 * **A group is met at the text blocks of its members at every depth**, whether or not the members are offered to the pointer, at
@@ -602,19 +686,13 @@ the box the picture is drawn in**, whatever its geometry says.
   an inserted picture whose outline is hidden.
 * A picture of no size (a hidden or deleted position picture, 0 by 0) is passed over, as is an empty picture member.
 
-A group is met where its parts are. **Where the group's own geometry is not at the point, the geometry of its members, at any depth,
-meets the group.** The top and the side face of a Cube lie beyond the path of its front face. Faces of a 3-D box lie beyond its frame.
-
-* A member on a hidden or a locked layer meets nothing.
-* A group set to group only (`SelectMode` 0) offers no members, so its own geometry, its box where it has none, and its text blocks alone meet it.
-* A shape of one dimension is met along its path only, whatever it holds.
-* A member is met as a shape of its own is: inside its outline, or along its lines.
-* A member that paints nothing at the point gives its group nothing there: no line or fill that shows, and no picture. The
-  invisible box of a member that holds words is met by its words alone.
-
 ## Moving, sizing, turning and ordering
 
 The rules below are DiaCraft's own where no specification settles them.
+
+The outline that a drag draws leaves out a white fill with no line, as a tile of the Shapes window does. The box under a valve of Pipes
+and Valves covers the pipe on the page, and it would hide the pipe behind the drag. A fill that shows, a line, and a white box that is
+all a shape has are outlined.
 
 ### Moving a connector
 
@@ -623,7 +701,7 @@ the glue.
 
 * A connector with both ends glued has nothing to move: it is not counted in `moved`.
 * A command that moves nothing at all leaves the document, its history and the drawing's unsaved state as they were.
-* `shape.align` moves by the same rule, and ROTATE-1D-1 turns and flips a connector's ends by it.
+* `shape.align` moves by the same rule, and ROTATE-1D-1 turns a connector's ends by it. A flip is another matter.
 * **The frame follows the ends.** A file may hold `PinX`, `PinY`, `Width` or `Angle` as a number with no formula. A command that
   moves an end writes each such cell from the ends. A formula, and a `GUARD`, stay.
 * A `LocPinX` that holds a number only keeps its share of the line, whether `PinX` holds a number or a formula: a pin at the
@@ -685,7 +763,7 @@ Snapping a set:
 ### Resizing a group
 
 **A group is one shape.** `shape.resize` of a group, by `id` in its own frame or among `ids`,
-writes its `Width`, `Height` and pin as it does a shape's.
+writes its `Width`, `Height` and pin as it does a shape's. A member set to Reposition only keeps its size.
 
 * **Its members follow by their own formulas**: the ties writes (`Sheet.<group>!Width*<factor>`), which the
   recalculation after the edit works out.
@@ -697,11 +775,27 @@ writes its `Width`, `Height` and pin as it does a shape's.
 * **A cell that holds any formula is data, and is left as it is.**
 * **A line among the members is routed again** with the rest of the edit: its route is rows of its own frame, which the stretch
   changes.
-* The refit rule then makes the group the box of what its members came to, when it was that box before.
+* The refit rule then makes the group the box of what its members came to, when it was that box before. **Where a
+  member kept its size, the group keeps the size asked for instead**, and members can stand over its edge or stop
+  short of it.
 * At most 20,000 members are carried in one edit. More are refused in words, and nothing changes.
 * Groups nest no deeper than 90 levels.
 * A group's own constant `Geometry`, `Connection` and `Controls` rows are not scaled. A group `shape.group` makes holds none, and one
   of a file that does keeps its numbers.
+
+**How a member follows a resize of its group** (`ResizeMode`, the Behavior tab's Resize behavior). It holds for
+every resize of a group: `shape.resize`, `shape.size`, the handles and a resize of several shapes.
+
+* **Reposition only** (1): the member's `PinX` and `PinY` go by the stretch of the group's frame. It keeps its `Width`, `Height`,
+  local pin, angle and flips, and its own members do not change.
+* **Scale with group** (2): the member is sized as above.
+* **Use group's setting** (0, and every other number, which the cell keeps): the member is scaled, as with 2. The `ResizeMode` of
+  the group, and of the groups round it, says nothing of its members, as in the reference application. A group among the members
+  keeps its size when its own cell is 1, and then nothing inside it changes.
+* **A line or a connector is carried by its ends**, whatever the cell says.
+* **A size held as a formula follows the formula.** A file's member whose `Width` is tied to its group grows by the tie, whatever
+  its mode. DiaCraft's own ties are numbers once a member is set to Reposition only in the Behavior tab.
+* The preview of a drag draws each member by the same two rules of the engine as the release (`keeps_size`, `member_factors`).
 
 ### Turning
 
@@ -738,39 +832,61 @@ the joint box of the shapes named, which for one shape is its own box.
 * Flipping twice gives the shape back, and several shapes flip as one, keeping their places in the picture.
 * The cells that turn the text are not touched. Glyphs are never mirrored, and the net turn of the text is `Angle` minus `TxtAngle`
   under one flip. So the text of a flipped shape is where it was, and reads the same way.
-* A flip toggles the cell: it writes 0 and 1, and does not take the cell away.
+* A flip toggles the cell: it writes 0 and 1, and does not take the cell away. The `FlipY` of a one-dimensional shape of a master
+  can go (FLIP-1D-1).
 
 ### Turning and flipping a line
 
-**ROTATE-1D-1.** A one-dimensional shape (a connector) is turned or flipped by moving **its ends that are not glued**, after MOVE-1D.
+**ROTATE-1D-1.** A one-dimensional shape (a connector) is turned by moving **its ends that are not glued**, after MOVE-1D. A flip
+moves both of its ends.
 
 * With no end glued, it turns about its pin (one shape, or `angle`), or about the joint box (several turned `by`). With `angle`,
   the way the line points, from the begin to the end, is set to the angle.
 * **With one end glued, the free end turns about the glued end**, so the line turns by the angle, and `angle` is reached exactly.
   "A line takes the angle from its begin point".
 * A set turned `by` turns its free ends about the joint box, glued or not.
-* It is mirrored across the same line as any shape.
-* It writes no pose cell that has a formula, but the `FlipY` that FLIP-1D-1 toggles on a plain line. `Angle`, `Width` and the pin
-  follow the ends by their formulas, or are written where they hold a number only (MOVE-1D).
+* A glued end stays with its target. A connector with both ends glued has nothing to turn, is not counted, and is no undo step.
+* It writes no pose cell that has a formula. `Angle`, `Width` and the pin follow the ends by their formulas, or are written where
+  they hold a number only (MOVE-1D).
 * A route DiaCraft made is made again, and its label placed.
-* A glued end stays with its target. A connector with both ends glued has nothing to turn or flip, is not counted, and is no undo
-  step.
-* A flip of a file's connector whose route is more than a straight line, and which has no glued end, keeps the rows of its route,
-  which are in its own frame.
 
-**FLIP-1D-1.** A flip of a one-dimensional shape moves its ends (ROTATE-1D-1), and **a plain line also toggles its `FlipY`, on either
-axis**.
+**A flip of a connector or a line mirrors both of its ends across the line the flip mirrors across, and a
+glued end lets go.**
 
-* A plain line is a one-dimensional shape of its own, of no master, that is no connector: no routable `ObjType`, and no route of
-  DiaCraft's.
-* Its path is then the mirror image of what it was. Its text turns as the line points (upside down on a line pointing left), and is
-  never mirrored.
-* `FlipX` is not written, a line with both ends glued has nothing to flip, and a `FlipY` under `GUARD` stays.
-* Dimensions, connectors and a master's one-dimensional shapes move their ends only.
-* The box that a flip mirrors about takes a plain line by its frame. So a drawn arc or curve is mirrored about the middle of what it
-  covers, not about its chord.
-* A line, an arc, a curve or a one-segment stroke drawn with DiaCraft's Line, Arc, Pencil or Freeform tool is such a plain line:
-    a flip keeps its bulge on the mirrored side.
+* One connector selected is mirrored about the middle of its own two ends, so they change places: left and right for `horizontal`,
+  up and down for `vertical`. Its other coordinates stay.
+* Each end that was glued is written as a plain number before it is mirrored, its `Connect` row goes, and no formula of the glue is
+  left. So the connector is free at both ends.
+* **It stays glued when every shape it is glued to is flipped with it** (a named shape, or a member of a named group), and then it
+  follows them. Its free end, if it has one, is mirrored.
+* When it is glued to a shape that is not flipped with it (not named, or locked against the flip), it is mirrored about the middle
+  of the joint box and loses the glue of both ends. The reference application was observed for one connector flipped alone, and the
+  rule for several shapes is DiaCraft's.
+* The arrowheads stay with the ends. A route DiaCraft made is made again, and its label placed. A hand edit of a route is undone,
+  as gluing an end again undoes it.
+* A lock that holds an end keeps the connector as it is, glue and all: `LockBegin`, `LockEnd`, `LockWidth`, `LockRotate`, and
+  `LockMoveX` for `horizontal` or `LockMoveY` for `vertical`, which hold the way the flip moves the ends. It is listed in `locked`
+  as any lock is.
+* The answer's `notes` names the connectors and lines that lost their glue.
+* `FlipX` is not written. A flip of a file's connector whose route is more than a straight line, and which has no glued end, keeps
+  the rows of its route, which are in its own frame.
+* A turn never lets go of glue (ROTATE-1D-1).
+
+**FLIP-1D-1.** A flip of a one-dimensional shape mirrors its ends, and **one that is no connector and no dimension also
+toggles its `FlipY`, on either axis**.
+
+* A line, an arc, a curve or a one-segment stroke drawn with DiaCraft's Line, Arc, Pencil or Freeform tool is such a shape.
+  So are a file's line and an arrow of a stencil. What stands on one side of the line (a bow, letters, a
+  hook) goes to the other side. Its text turns as the line points (upside down on a line pointing left), and is never mirrored.
+* A connector (a routable `ObjType`, or a route of DiaCraft's) is routed again and keeps its flags.
+* A dimension keeps its flags: its `User.visObjectType` is 105, or its master's name says "dimension". So do a guide and another
+  program's object (a `Foreign` shape, such as an `.odg` dimension line).
+* `FlipX` is not written, a shape that stays glued at both ends keeps its flags, and a `FlipY` under `GUARD` stays.
+* Two flips on one axis give the cells back. When the toggle gives what the shape's master gives, the shape's own `FlipY` is taken
+  away.
+* A member of a flipped group follows the group, with no toggle of its own.
+* The box that a flip mirrors about takes a drawn line (one with no master) by its frame. So a drawn arc or curve is mirrored about
+  the middle of what it covers, not about its chord. A shape of a master counts by its two ends.
 * A drawn shape with a box flips as any shape does.
 
 ### The drawing order
@@ -798,10 +914,11 @@ other lists moves in each list.
   sent back alone goes behind its container.
 * A shape in the reserved band -32768 has none to keep: it goes to the very front or back, and it stops no other shape.
 * `DisplayLevel` is read by inheritance: it may come from a master or a style.
-* **No command writes `DisplayLevel`.** The -32768 written for a command that carries a shape out of its band does not arise, and a
-  guarded `DisplayLevel` is never reached.
+* **No order command writes `DisplayLevel`.** The -32768 written for a command that carries a shape out of its band does not arise,
+  and a guarded `DisplayLevel` is never reached. The parts of a flowchart with lanes hold one.
 * `moved` counts the shapes that changed place, the contents of a container among them. An order that changes nothing is no undo
   step.
+* The undo step is named Bring to Front, Send to Back, Bring Forward or Send Backward.
 * The writer keeps the order of the page part, and the saved file reads back in it.
 
 ### Aligning
@@ -872,14 +989,14 @@ and level down it.
 * Each shape is held to its guide by the cells of [glue to a guide](page.md). A hold it had on that axis is let go of. A hold across the axis, made by
   an earlier distribution with guides, is kept.
 * **The first and the last guide have numbers for their places. Each guide between them has a formula of those two**:
-  `G + Wk + (H - G - W) * k / (n - 1)`, for the guide `k` of `n` counted from 0 in the order of the shapes.
-* `Wk` is, for each pair of neighbours before the guide, half the size of the first and half the size of the second, added up. `W`
-  is the same for all the pairs. Both are 0 along the edges and the middles.
-* Down the page they are turned over, because the guides run from the top.
-* Moving an outermost guide moves its shape and, by recalculation, every guide between and the shape held to it. The connectors glued
-  to those shapes are routed again, as for a guide moved by hand.
-* **An inner guide moved by hand** gets a number and leaves the set: its shape follows it alone, and the others follow the outer two.
-* **An outer guide deleted** leaves the inner ones where they are, with numbers.
+  `G + (H - G) * s`. `G` is the left guide across the page, or the lowest down it, and `H` is the other outer guide. `s` is the
+  guide's share of the way from `G` to `H` when the command runs, written as a number.
+* With no span between the two outer guides, an inner guide holds a number.
+* Each inner upright guide has `LockMoveX` 1, and each inner level one `LockMoveY` 1, so that no drag, arrow key or typed place
+  takes it out of line.
+* Moving an outermost guide moves its shape and, by recalculation, every guide between and the shape held to it. Each keeps its
+  share of the way, so equal gaps become unequal. The connectors glued to those shapes are routed again, as for a guide moved by hand.
+* **An outer guide deleted** leaves the inner ones where they are, with numbers. They keep their locks.
 * A shape resized later keeps its middle (or edge) on its guide, so equal gaps are then not equal. Distributing again mends it.
 * A shape that cannot be held stays where it is, is listed in `loose`, and has its guide. That is a turned or flipped shape, a line,
   a member of a group, a guarded pin, or one a move lock kept off its guide.
@@ -932,17 +1049,21 @@ Nothing snaps.
   named selected, and the copy is not.
 * A move of 0 is no undo step, and a duplicate at 0 is refused, because it would hide the original.
 
-The window. Move Shapes opens with 1 in across and 0.5 in up (25 mm and 12.5 mm on a metric page), and Duplicate
-clear, each time.
+The window. Move Shapes and Array Shapes open on the size of what is selected: the width and the height of the box of,
+in the page's unit, read each time the dialog opens.
 
-* That is the same offset as 1.11803 in at 26.56505 deg. The dialog opens on the Direction last chosen.
-* Apply runs `shape.move_by` with the dialog open. OK after an Apply with nothing changed only closes, and after a change runs it
-  again. Cancel closes, and takes nothing back.
-* Array Shapes opens between shape centers, with 2 rows 0.5 in apart and 3 columns 1 in apart (10 mm and 25 mm on a metric page),
-  and the box clear. It keeps nothing for the next time.
-* Its Apply and OK work as Move Shapes' do.
+* Move Shapes offers the width across and the height up, and the same offset as a distance and an angle, with Duplicate clear. For a
+  shape 2 by 0.75 in that is 2.136 in at 20.55605 deg. It opens on the Direction last chosen.
+* Array Shapes opens between shape centers, with 2 rows spaced by the height and 3 columns by the width, and the box clear. It keeps
+  nothing for the next time.
+* With nothing selected both open too. Move Shapes offers 2 in across and 3 in up, and Array Shapes rows 3 in and columns 2 in. A
+  metric page shows the same lengths in millimetres.
+* A width or height of 0, as of a level line, is offered as 0. A selection that changes while a dialog is open does not change its
+  numbers.
+* Apply runs the command with the dialog open. OK after an Apply with nothing changed only closes, and after a change runs it again.
+  With nothing selected both are refused in words, and the dialog stays. Cancel closes, and takes nothing back.
 * The two commands, `arrange.array_shapes` and `arrange.move_shapes`, stand at the end of Home › Arrange › Position and under View ›
-  Macros › Add-Ons › Extras. They are greyed with nothing selected.
+  Macros › Add-Ons › Extras. They need a drawing and no selection.
 
 ### A shape and its group
 
@@ -1175,15 +1296,20 @@ parent's frame to the frame of the parent it joins: a turn, perhaps a mirror, an
 * `Width` and `Height` become the size of the box of its members, the pin the middle of the box, and `LocPinX` and `LocPinY` half
   the size. A pin given by `Width*0.5` keeps its formula.
 * An instance may leave out a member of its master. The box is that of the members it shows, also when its frame was the box of
-  all the members its master has. An edit that gives such an instance another size leaves it that size.
+  all the members its master has, a design with no height or width among them (a group of level lines). An edit that gives such
+  an instance another size leaves it that size.
 * The members stay where they are on the page. Their cells are carried into the frame by a move of minus the box's lower-left corner:
   the cached values of a glued end are carried and the formulas left, and a connector's route is not made again.
-* A member's tie to the group's size is written again for the size, so that it keeps its own number. A factor no size can reach
-  holds the number as a value.
+  A connector glued to a member stays as it is too, also where its end stands beside its point.
+* A member's tie to the group's size, on the four cells of its frame or on a cell of its own geometry rows, is written again for the size,
+  so that it keeps its own number. A factor no size can reach
+  holds the number as a value. So is the tie of a refitted group to the group round it.
+* A member that holds numbers keeps numbers: a refit ties nothing that was not tied.
 * A turned or flipped group is refitted in its own frame: the pin is put where its pose carries the middle of the box.
 * Undo and redo hold the group and its members in one step.
-* **A group fits its members, as the reference application's own recalculation of a group's selection rectangle does.** A group
-  whose `LockCalcWH` is set is left as it is, by the cell's documented meaning.
+* **DiaCraft differs from the reference app here, by choice.** There a group keeps its box when a member is dragged out of it, and
+  only Update Alignment Box fits it again. Here the box a person sees always holds the group's shapes.
+* A group whose `LockCalcWH` is set is left as it is, by the cell's documented meaning.
 * A margin someone gave a group (a frame wider than its members) is lost once the members fill the frame by an edit, which is
   accepted.
 
@@ -1191,12 +1317,16 @@ parent's frame to the frame of the parent it joins: a turn, perhaps a mirror, an
 
 * a group that was **not** the box of its members before the edit: a frame a file chose, or one a person set. A frame is kept up and
   never imposed;
+* a group that a resize of the same edit gave its size while a member kept its own: the size given stands;
 * a group with `LockCalcWH` set;
 * a group on a locked layer, by its own layer list: a group inside a locked group goes by its own, and a locked group around another is passed over too. A move, a
   resize or a delete of a member that is on no locked layer goes through, and the group keeps its pin and size. An edit that takes the last member out of it, so that the group
   would go, is refused in words that name the group and its layer. A delete or a cut of its last member leaves the group, empty, with its pin and size;
 * a group none of whose members the edit changed, as its own cells were the edit: a move, a turn, a size;
-* a group with a formula in `Width`, `Height`, `PinX` or `PinY`, or in `LocPinX` or `LocPinY` that is not half the size;
+* a group with a formula in `Width`, `Height`, `PinX` or `PinY` that is no tie to the group round it, or in `LocPinX`
+  or `LocPinY` that is not half the size;
+* a group inside a group that the edit gave another size by its tie. It keeps the size its group gives it, also where a member of
+  it did not follow (a turned one, or one set to keep its size);
 * a group with a member whose pin has a formula of its own that is no tie to the group, or a connector with an end that is not glued
   and has one. A formula is data;
 * a group with no member left, and a box that is not a number or is past the largest coordinate.
@@ -1243,6 +1373,7 @@ The edit stands, the group keeps the frame it had, **and the answer of the comma
 
 * `groups_left` holds each as `{page, id, kind, why}`. `kind` is `group`, or `connector` for a connector that was not routed again,
   by a refit or past an edit's tries.
+* A page read in part for routing is listed too, with `kind` `page` (in [connectors](connectors.md)).
 * It lists the first 100, and `groups_left_unlisted` counts the others.
 * **A group the session made and the file has never held is left and listed as any other is, and the edit is made.** The `.odg`
   writer writes a group whose frame is not the box as its members, and says so in a note.
@@ -1256,6 +1387,8 @@ The edit stands, the group keeps the frame it had, **and the answer of the comma
   nothing.
 * It counts the sheet of a page, the sheet of the document, the styles, the masters, the themes (their bytes), the colour and font
   tables, the title and the properties, when a step replaces them.
+* It counts DiaCraft's own data, which the simulation is in, when a step replaces it: every node of it, and the names, the texts and
+  the attributes that the next version has let go of.
 * The oldest steps are let go while the steps of a direction hold more than 192 MiB. The latest step is always kept.
 * An undo past the steps that are left is **refused in words**, and `edit.undo` is disabled with them (likewise `edit.redo`):
 
@@ -1355,13 +1488,51 @@ and what the shapes hold before anything is written.
   no route is made and no end placed.
 * Parts left untouched are saved byte for byte: only the shapes named are written to.
 
-**A member that is an instance holds its `Width`, `Height`, `PinX` and `PinY` as formulas of its group.**
+### The size and place of a member
+
+**A member holds its `Width`, `Height`, `PinX` and `PinY` as formulas of its group**, each a share of the group's
+size. That holds for an instance of a master, for a shape with no master (a rectangle the tools draw, a text box, a picture) and
+for a group inside the group. So the members follow when the group is given another size.
 
 * In the sample files, an instance in a group (`Master`) holds them as local formulas that refer to the enclosing group's own sheet
   by its `ID`, in 14,765 (`Width`), 14,596 (`Height`), 14,777 (`PinX`) and 14,728 (`PinY`) of 16,020 shapes.
 * A member of an instance (`MasterShape` alone) does so in 6,022 to 6,232 of 141,440. Their `LocPinX` and `LocPinY` are mostly `Inh`
   or absent.
-* `shape.group` writes the four cells to each shape it makes a member that is an instance, or that stands for a master shape.
+* The counts are of instances. That a shape with no master is tied the same way is DiaCraft's own rule: the members of a group then
+  follow it whatever they were made from.
+* `shape.group` writes the four cells to each shape it makes a member. Add to Group writes them to the shapes it adds and to the
+  members the group had, and Convert to Group to every member it makes.
+* **A member is tied when a command puts it in a group, and not otherwise.** A drawing whose members hold numbers opens and saves
+  with them. An edit of such a member, and the refit of its group, leave them numbers.
+* A member that holds a number follows a resize by a command, which carries it. It does not follow a write to the
+  group's `Width` or `Height` cell, or a resize in another program. Add a shape to the group, or ungroup and group again, to tie
+  the members.
+* **A member that is moved or sized by hand is tied again.** A drag, an arrow key and a handle give each cell they change
+  another factor, and the cells they do not change keep the formula they had. The group's own cells stay, unless its box has to
+  fit the member again, and then every factor is over the refitted size.
+* **A number that is typed stands in the cell it was typed for.** A `Width` typed in Size & Position is a plain number and stays that
+  long when the group gets wider, while `PinX`, `PinY` and `Height` go on following.
+* The two are different commands, so none takes a parameter for it. A program that calls one gets what the window gets from it:
+
+| Command | Sent by | The cells it changes |
+|---|---|---|
+| `shape.move` | a drag, the arrow keys | tied again |
+| `shape.resize`, by `id` or `ids` | the handles | tied again |
+| `shape.pin` | a drag of the pin, Pin Pos | tied again, where the shape stays and its `PinX` and `PinY` follow the pin |
+| `shape.align`, `shape.distribute`, `shape.flip`, `shape.rotate`, `shape.move_by` | the ribbon, the rotation handle, Angle, Move Shapes | tied again |
+| `shape.place` | X and Y | numbers, for `PinX` and `PinY` of the shapes named |
+| `shape.size` | Width and Height | numbers, for the lengths given, of the shapes named |
+
+* The first two rows and the last one follow the reference application. The rest is DiaCraft's own: a command that gives no number
+  for a cell leaves the member following its group.
+* What goes along with a typed number is tied again too: the other side of a member that keeps its proportions (`LockAspect`).
+* **Only a cell that held a tie is given one.** A member that holds numbers keeps numbers. A cell with a formula of another kind
+  takes the number, as it does on the page, and the ties beside it stay. A cell that no factor can reach (d, below) holds its number.
+* It holds for an instance, for a group in a group and for the shapes of a drawing that was opened. A cell that a member of a group
+  instance only inherits from its master, its tie among them, takes the number.
+* An item of a data graphic takes numbers in its pin, by which its graphic knows that a person moved it.
+* An edit of a member's points keeps its ties too. A formula or a number written to a cell in the ShapeSheet
+  stands as it was written.
 
 **The text of the formula is DiaCraft's own**, as the specifications give kinds and never text. The form is the one given for a
 formula that scales with a shape: `Sheet.<id>!Width` or `Sheet.<id>!Height` times a constant.
@@ -1374,13 +1545,15 @@ formula that scales with a shape: `Sheet.<id>!Width` or `Sheet.<id>!Height` time
   by pixels). It keeps its unit, `IN` when it had none.
 * **A group resized moves and sizes its members by the formulas.** The tests compare the cells of three members, their inherited
   local pins, and the pixels, with those of the same shapes resized one by one.
-* A group instance made a member scales its own members, which inherit formulas of it from their master.
+* A group made a member follows the group round it, and its own members follow it by their ties. A group instance scales its members
+  by the formulas they inherit from their master.
 * A group is resized by `shape.resize` and `shape.size`, and by an edit of its cells: a write to its `Width` or
   `Height`, or a file's own.
 
 **Where no form is given, the value is kept:**
 
-* (a) A one-dimensional instance: its size and pin are formulas of its ends, and the sample counts are not split by kind.
+* (a) A line or a connector: its size and pin are formulas of its ends, and the sample counts are not split by kind. A guide has no
+  size, and keeps its place too.
 * (b) `Width` and `Height` of a member turned by other than a half turn. Its width lies along the group's height, or between, and no
   count says which the files tie it to. Its `PinX` and `PinY` are tied.
 * The samples point the other way for (b): they hold a plain value for `Width` on 1, and for `Height` on 53, of 16,020 instances in a
@@ -1392,10 +1565,15 @@ formula that scales with a shape: `Sheet.<id>!Width` or `Sheet.<id>!Height` time
 * (d) A cell with no number anywhere, a group with no extent (under 1E-9 inch) along the cell's axis, and a factor outside 1E-9 to
   1,000,000. These are hostile numbers, and the formula stays short.
 * (e) A guarded cell.
+* (f) `Width` and `Height` of a member set to Reposition only, which keeps its size. Its `PinX` and `PinY` are
+  tied. A size tie it holds to a group it has left becomes its number.
 
-A shape with no master is not touched: **a plain group inside a group, and the shapes with no master, do not follow a resize of the
-group**, as the counts are of instances. The group instance of a master of several shapes, which inherits from no one shape, is an
-instance (`Master`), and is tied.
+**A save into an `.odg` keeps another program's shapes as they are.**
+
+* A shape of another program's file that is grouped here is tied in the session. The file holds its four numbers, and its element
+  and its style stay byte for byte. So it holds numbers when the file is opened again.
+* A shape DiaCraft made carries its ties in DiaCraft's data, as an instance does, and has them when the file is opened again.
+* A flat `.fodg` takes no added tie. The formula names the group by its `ID`, which a flat file has no place to keep.
 
 **Nothing else is written by this rule.** `LocPinX` and `LocPinY` are not: an inherited cell is left to the evaluation that changes its
 result. The geometry is copied.
@@ -1410,11 +1588,23 @@ result. The geometry is copied.
   the master shapes' own, though no count says so.
 * A member that is a line keeps its end cells as numbers.
 
+**A save as VSDX writes the local pin of a grouped instance.** A member of a group that comes from a master holds its own pin and
+size and leaves `LocPinX` and `LocPinY` to the master. A program that does not work formulas out, LibreOffice Draw among them,
+reads them as 0 and draws the part half its size off.
+
+* The save writes both cells on a member that comes from a master and holds `PinX`, `PinY`, `Width` or `Height` itself.
+* The value is the one the drawing reads for the member, the unit is the master's, and the cell is inherited (`F="Inh"`). So the
+  master's formula still moves the pin when the part changes size.
+* A shape on the page itself is left as it is.
+* A save that changes nothing writes no cell. A save into a file writes them only in the page parts that it writes anyway.
+
 **Ungroup, copy and paste.**
 
 * An ungroup makes the formulas that name the group the constants of their cached values.
-* **When the group taken apart was a member of a group, the instances it leaves there are tied to that group**, as `shape.group`
-  ties the members it makes, with the numbers they have. A group made of shapes with no master leaves no one tied.
+  A member's size is the number it was, to the last digit.
+* **When the group taken apart was a member of a group, the members it leaves there are tied to that group**, as `shape.group`
+  ties the members it makes, with the numbers they have. Remove from Group ties the member the same way when it goes up into a
+  group.
 * A copy of a group renames the formulas of its members to the copy.
 * **A member copied, cut or duplicated alone** is a shape of the page when it is pasted. **A formula of it, or of anything in it,
   that names a group it leaves is made the constant of its cached value**, as an ungroup makes it.
@@ -1424,7 +1614,7 @@ result. The geometry is copied.
 * On another page every cell that names a shape not copied is its number.
 
 **The work** is a fixed number of lookups for each member and each of its four cells, in one write batch, whatever the depth. The
-recalculation of grouping more instances takes steps in the ratio of the instances, in the same number of commits.
+recalculation of grouping more shapes takes steps in the ratio of the shapes, in the same number of commits.
 
 ### Convert to Group
 
@@ -1447,6 +1637,8 @@ Insert, a drop, File, Open, a paste, or a draw.io, `.odg` or VSDX file.
   the picture showed it.
 * Line weights and text sizes are scaled by the smaller of the two scales.
 * The group's frame (`Width`, `Height`, `PinX`, `PinY`, `LocPinX`, `LocPinY`, `Angle`, `FlipX`, `FlipY`) is the picture's.
+* The shapes and the groups in it are tied, each to the group it is directly in. So the picture's parts follow a
+  resize of the group.
 * A cropped picture gives the whole of its SVG, and a note says that what the crop hid shows again.
 
 **What the picture carried.**
@@ -1454,7 +1646,7 @@ Insert, a drop, File, Open, a paste, or a draw.io, `.odg` or VSDX file.
 * The group takes the picture's place in the stacking order, its layers, its Shape Data, User and Hyperlink rows, its `Comment`
   cell, its text and its protection cells.
 * Glue to the picture moves to the group. A formula of the same page that named it names the group, and one of another page becomes
-  the value it had.
+  the value it had. The links that go to the picture go to the group.
 * The ties of containers, lists and callouts, and the anchors of comments, move, by the steps.
 * Its `ID` is above every `ID` of the page. The media is let go when no other shape shows it.
 
@@ -1524,12 +1716,19 @@ its master, and so does DiaCraft.
 
 **A group with no members.**
 
-* `shape.ungroup` of such a group alone is refused: "a group with no members: there is nothing to ungroup".
+* Such a group, with no members of its own and none of its master, is the shape it draws. Shape operations, Edit Points and the
+  connection points take it, and a line stays a drawn line.
+* `shape.ungroup` makes it a plain shape again: its `Type` changes and nothing else of it. It keeps its `ID`, name, place, cells,
+  geometry, text, glue and links. It counts as one group taken apart, `ids` lists it, and the step is **Ungroup**. Several shapes
+  named are each handled as their kind asks, in one step.
+* `LockGroup` and a locked layer refuse it, as for any group.
+* The Group, Ungroup and Convert to Group rows go by the shape's `Type`, a line too.
 * `.diacraft` and `.vsdx` keep it a group.
 * An `.odg` file holds no group without members. So the shape is written as the plain shape it draws, and the save says so in a
   warning.
 * A data graphic put on it draws its items over it (`DisplayMode` 1), as on a shape that was no group. `shape.ungroup` of it then
-  follows the data graphic's rule for an ungroup ([data.md](data.md#data-graphics-on-shapes)).
+  follows the data graphic's rule for an ungroup ([data.md](data.md#data-graphics-on-shapes)): the graphic's items are its members,
+  so it is left as it is until the graphic is taken off.
 
 **Not built.** A bitmap, a connector and a shape in a group are not converted.
 
@@ -1569,7 +1768,10 @@ never taken apart, so everything else below is DiaCraft's own, and may change wh
 
 * They become the group's front members, after the ones it has, in their drawing order. The group keeps its place in its list.
 * Each draws where it did, in a turned or flipped group too.
-* An instance is given a local copy of its master's geometry, and holds its width, height and pin as formulas of the group.
+* An instance is given a local copy of its master's geometry. Every shape added but a line holds its width, height
+  and pin as formulas of the group.
+* **The members the group had are tied too**, where they held numbers, each with the number it has. A group of more than 10,000
+  members keeps what they hold.
 * The group's frame is fitted to its members.
 * No `ID` changes, so glue stays. What is held to a guide that goes into the group is released first.
 * A container takes what it holds into the group, and a member of a container leaves it.
@@ -1601,6 +1803,9 @@ shape's own. A box that no sheet on the way holds reads the root style's value, 
 | Accept dropped shapes | `IsDropTarget` | ticked is 1, a cell nobody holds reads 0 | a group |
 
 * Every shape but a guide is "every shape". A box asked of a shape it does not fit is refused in words.
+* **Asking for `reposition` also writes numbers over the two size ties of a member of a group** (`Sheet.<group>!Width*<factor>` on
+  `Width` and `Sheet.<group>!Height*<factor>` on `Height`), in the same undo step, so that it keeps its size.
+  A formula of any other form stays. It counts as a change even when the shape reads `reposition` already.
 * `shape.behavior` lists the boxes that fit each shape under `fits`.
 * The dialog greys a box that fits none of the shapes selected. It sends each changed box to the shapes it fits that do not hold the
   value: one `shape.set_behavior`, or one `command.batch` of them when the boxes fit different shapes, named Shape behavior.
@@ -1611,7 +1816,8 @@ shape's own. A box that no sheet on the way holds reads the root style's value, 
 * Group only: a click selects the group, and no click reaches a member.
 * Group first: the group, then a second click the member.
 * Members first: the first click selects the member under the pointer, and a second click on that member selects its group. A click
-  on the group's box or its own paths, where no member is, selects the group at once.
+  on the group's own words or its own paths, where no member is, selects the group at once. Elsewhere between the members the click
+  goes to what lies behind the group.
 
 **Members that a drag does not move** (`DontMoveChildren`).
 
@@ -1727,7 +1933,8 @@ it leaves out, so a part that only went from the group's list would come back.
   under one marker.
 * A shape that the person put in the instance, and a member of a group that is no instance, go with no marker.
 * The group stays when its last part goes, as any group does, and draws its own figure.
-* A master made from such a shape holds no marker.
+* A master holds no marker. Add Master, a paste into a stencil and the Update of a master window make their shapes plain first, so a
+  deleted part is in neither the master nor its instances.
 * A part that goes into another group of its instance (Group, Add to Group) leaves a marker in the group it was in. So does a part
   that is a picture, when Convert to Group makes it a group of shapes. Remove from Group, Ungroup, Copy and Cut refuse a part, so
   they leave none.
@@ -1743,20 +1950,17 @@ The reference application's Delete "removes the selection along with connectors 
 * It is deleted in the same step with its `Connect` rows, its callouts and its comments.
   The containers that held it are fitted again.
 * `deleted` counts it, and `connectors_deleted` lists it. One that was named is not counted twice.
+* The labels of a connector that are shapes of their own go with it.
 
 **One part of a grouped shape that came from a stencil goes**, for example one side of the Cube. `deleted` counts the part, and
 `shape.members` lists it no more. Its marker (above) keeps it off the page, a picture and a saved file, also when the
 file is opened again. Undo gives it back, and Redo takes it out again.
 
-**What a save takes out after a delete**.
+**What was deleted leaves the file at the next save**, in every type of file.
 
-* An embedded object of a VSDX drawing, with its picture, leaves the file at the next save. A Save As to a VSDX type, a
-  `.diacraft` or an `.odg` leaves it out too, and so does a recovery copy.
-* A deleted picture that is no object leaves a VSDX file at the next save. The picture of a deleted frame leaves the `.odg` at
-  its next save.
-* **Some things stay inside the saved file**, where another person can take them out ([gaps](../gaps.md) F283). An `.odg`
-  keeps a deleted table's preview, the pictures inside a deleted text and a frame's second picture that nothing shows. An
-  object of an `.odg` drawing is still in a `.diacraft`, a VSDX file or a recovery copy made before the `.odg` is saved.
+* An embedded object takes its document and its picture along, and a picture its own file.
+* What another shape still shows stays, and so does a picture that a fill uses.
+* A file that was saved before the delete still holds it.
 
 **Left alone:**
 
@@ -1805,7 +2009,8 @@ place, as the move locks are.
 * **None bars the ShapeSheet**: `sheet.set_cell`, `sheet.set_cells`, `sheet.add_row` and their kin write whatever a lock says. Nor
   does a lock bar a layout, glue or a theme: each follows its own rules.
 * The window holds no rule of its own. It sends the commands, and puts the engine's `says` in the status bar once the outermost
-  command has ended. A window command such as `arrange.flip`, Delete or Cut ends with the words its engine command answered.
+  command has ended. A window command such as `arrange.flip` ends with the words its engine command answered. A delete or a cut that
+  kept shapes for `LockDelete` alone answers `quiet`, and the window says nothing.
 
 **How a refusal answers.** The rule is "Error only if nothing changed".
 
@@ -1831,7 +2036,8 @@ A turn, a flip, a format, an ungroup, and the refusals of the layers and of Lock
 **A Cut whose shapes are all kept by `LockDelete` answers Ok** (`cut` 0, `copied`, `locked`, `says`). It still copies, so the
 clipboard changed.
 
-* In the window the words are in the status bar (a dialog that is open shows them). The selection is kept, and no dialog opens.
+* In the window the words are in the status bar (a dialog that is open shows them), but for a delete or a cut that only `LockDelete`
+  kept, which says nothing. The selection is kept, and no dialog opens.
 * A `diacraft-cli run` stops at such a step with exit status 1. Through MCP and the control channel it is a failed call.
 
 ### The size locks
@@ -1924,17 +2130,23 @@ Height) and Restore Default Size honour `LockWidth`, `LockHeight` and `LockAspec
 
 DiaCraft honours `LockMoveX` and `LockMoveY` everywhere, as the reference application does. A drag, the arrow keys,
 Size & Position and `shape.move` do not move a locked shape on its locked axis, and they say so in words. A locked member of a
-container that moves is held too, and one inside a group still moves with its group.
+container that moves is held too, and one inside a group still moves with its group. A flip of a line reads the move lock of its way.
 
 * **A move a person asks for does not move a shape on an axis its `LockMoveX` (left and right) or `LockMoveY` (up and down) holds. The
   other axis moves as asked.**
 * The moves are those of the shapes named by `shape.move` (a drag in the window, the arrow keys, a program), `shape.place` (Size &
   Position's X and Y), `shape.align`, `shape.distribute` and `container.attach_edge`. Each goes through the one rule.
+* **A move to another page's tab** (`shape.transfer_page`) takes all of what it names or nothing: a locked shape that would leave
+  its page refuses it, and a copy passes the lock ([Moving shapes to another page](clipboard.md)). Create from Selection asks no
+  move lock.
 * **`container.attach_edge` attaches a held shape that lies at the edge**, within 0.1 inch on paper on the held axis, and writes no
   place on that axis. One that lies farther off, or past the end of the edge, cannot be put there. It is refused in words that name
   the lock, and nothing changes ([Attach to Container Edge](containers.md)).
 * In the reference application a shape 0.05 inch off was attached and one 0.75 inch off was not. The number between is DiaCraft's.
 * A shape at (2, 3) with `LockMoveX` 1, moved by (3, 1), comes to (2, 4). With `LockMoveY` it comes to (5, 3), and with both it stays.
+* **A phase of a flowchart named without its list or its frame is held on both axes**, whatever its locks: a phase is not moved by
+  itself. The words are "A phase keeps its place. Drag the line at its end to make it wider or
+  narrower.", and no lock is named.
 * The axes are those of the frame the shape's pin is in. That is the page's for a shape at the top of the page, and for a member of a
   group that is not turned or flipped. It is the group's for a member of one that is.
 * **A cell an axis holds is not written**, so a formula in it stays.
@@ -1985,7 +2197,7 @@ DiaCraft does the same with `LockMoveY`.
 Auto Align is the one layout that reads the locks of the shapes it places.
 
 **A shape a move leaves where it is has not arrived anywhere.** In a move of several shapes it joins no container and no classifier
-list, sits in no wall, and joins no duct, as a move of it alone changes nothing. It is still one of the shapes the move names, for
+list, sits in no wall, and joins no duct or drain part, as a move of it alone changes nothing. It is still one of the shapes the move names, for
 what the others are to it.
 
 **The window holds no rule of its own.** A drag sends the move.
@@ -2027,7 +2239,8 @@ the shape is locked against turning (LockRotate): shape ...
 Is, named here so that each lock has a rule. `shape.rotate` and `shape.flip` leave a line with
 `LockWidth`, `LockBegin` or `LockEnd` alone as they leave one with `LockRotate`. Its box still counts in the joint box, and `locked`
 names it by its own lock. A call with only such shapes is refused in words. Glue still moves its ends, and a group's turn carries
-it.
+it. A flip also leaves alone a line whose `LockMoveX` (`horizontal`) or `LockMoveY` (`vertical`) holds the way it moves the ends.
+A turn does not read the move locks.
 
 ### The ends of a line
 
@@ -2059,77 +2272,74 @@ Dynamic connector.1 is locked against moving its begin point (LockBegin), so its
 
 ### The delete lock
 
-**`LockDelete`.** **`shape.delete` (the Delete key) and `edit.cut` do not remove a shape with `LockDelete`**, and remove the
-rest.
+**`LockDelete`.** **`shape.delete` (the Delete key) and `edit.cut` do not remove a shape with `LockDelete`**, and remove every
+other shape named. A locked shape never keeps the rest of the selection from going.
 
 * **A whole group is removed with its members, even a member with `LockDelete`, in one undo step.**
 * **A shape with `LockDelete` selected by itself, a member inside its group or a shape at the top of the page, is not removed, and
   makes no undo step.**
 * In a mixed selection the free shapes are removed in one undo step. The locked ones stay: a group with its own `LockDelete` stays
   with its members.
-* **A delete that the locks leave nothing to remove fails** in those words, with no undo step.
+* **A delete that the locks leave nothing to remove fails** in words, with no undo step.
 * **A cut that the locks leave nothing to remove answers Ok** (`cut` 0, `copied`, `locked`, `says`), and makes no undo step. It still
-  copies, so the clipboard changed.
+  copies every shape named, so the clipboard changed.
 * **Either keeps the selection.** One that removes some shapes drops only those from it, as the reference application does for a
   locked member selected alone. That holds by the system clipboard too (Ctrl+X in a window with one).
-* **A cut copies every shape named to the clipboard, with all it holds, locked or not.** `copied` counts them. It removes only what
-  Delete would, as the reference application was seen to do: "Cut on a locked shape removes nothing, but still copies to the
-  clipboard".
-* The answer's `says` names the locked shapes that stayed. The window puts it in the status bar as a short note that blocks nothing,
-  and no dialog. The reference application shows nothing.
+* **A cut that removes something copies what it removes, and nothing that stays.** `copied` counts it.
+* **The window says nothing** of shapes that stayed for this lock, by the Delete key, the ribbon, the menus, Cut and Ctrl+X, and also
+  when nothing at all goes. A program reads the answer: `locked` lists the shapes, `says` says why, and `quiet` is true where every
+  shape of `locked` stayed for `LockDelete`. A shape that stayed for another reason (a group locked against changes to its members,
+  the only phase of a flowchart) is said as before, and the answer has no `quiet`.
 
-**Containers and lists.**
+* **The only phase of a flowchart or a pool stays too**, with no lock on it, and so do all its phases when all are named. The words
+  say how to remove the flowchart. Several go when one is left over, and with the frame named the flowchart goes whole.
+* **A phase goes alone**, and a shape with `LockDelete` that stands in it does not stop it, as seen in the reference application. The
+  shapes that stand in it stay, and take the phase that grows over its place.
 
-* **A container or a list kept by its own `LockDelete` still gives up the free shapes it holds**, removed in the same undo step as the
-  rest. The note names the container that stayed.
+**Containers, frames and lists.**
+
+**A container, and a flowchart's or a pool's frame, goes whatever it holds.** What it takes along leaves out a locked member
+**together with everything that member holds**, at every depth.
+
+* A locked lane stays with all it holds, a locked container with its shapes, and a locked list of lanes with its lanes. A locked
+  phase, or a locked list of phases, holds nothing in this sense: a locked list of phases still gives up its free phases.
+* What stays joins no container or list. Its cells stay but for the ties that named what went, so a lane that outlives its frame is a
+  shape of its own, in no list and no frame, and is saved and opened like any shape.
+* **Each shape selected is asked by its own lock.** So with everything selected (Select All), a locked lane keeps only its locked
+  shapes, and its free shapes go.
+* It is one undo step, and nothing is selected after but what was selected by itself and stayed.
+* Lock Container on a frame or a list changes nothing here. Its own refusals stay: a member of a container that stays is not taken
+  from it ([containers.md](containers.md)). A locked layer on a shape that goes refuses the whole step.
+* **A connector glued to two shapes is a member of what holds both**. It goes with a
+  container or a frame that goes, by Delete and by Cut, unless it has `LockDelete` or stands in a locked lane that stays. One from
+  lane to lane goes with the frame, also when both its lanes are locked and stay.
+* The layer locks, the connectors, the callouts and the data graphics follow only the shapes that go.
+
+The reference application was seen to do this for a container, for a cross-functional flowchart and for a BPMN pool. The general
+rule (each locked member with what it holds) is DiaCraft's own.
+
+**A container or a list kept by its own `LockDelete`, selected by itself, gives up the free shapes it holds**, removed in the same undo
+step as the rest.
+
 * As seen in the reference application, a list with its own `LockDelete` 1, deleted or cut alone, stays with its own members, and its
   items go. One undo step gives all back.
 * What it gives up goes through the same locks as the shapes named. One with its own `LockDelete` stays, and is listed with it. One on
   a locked layer refuses the command, as a container's member would. A locked container (Lock
   Container) gives up none.
-* A cut still copies the container with all it holds.
+* **A connector glued to two shapes of it goes when one of the two goes**, by Delete and by Cut, and stays when both stay. The same
+  holds in a list that stays for a locked item, below.
 
-**A container goes with every member that has no `LockDelete`, at every depth, and its members with `LockDelete` stay**, as seen in
-the reference application.
+**A list selected by itself, with no container or frame taking it along, that holds a locked shape stays.**
 
-* That holds by `shape.delete`, the Delete key, `edit.cut`, Ctrl+X and Home › Cut alike, also when the locked member is the only one.
-* It is one undo step, and nothing is selected after but a locked shape that was selected by itself.
-* A locked member that stays is listed under `locked` though nobody named it, and the note names it and never the frame.
-* Its cells stay but for the tie that named the frame, and it joins no other container.
-* A frame inside with its own `LockDelete` stays, and gives up its free members, but not when Lock Container is on for it. A
-  cross-functional frame's lock is apart.
-* A group is not a container: it goes whole. Lock Container on a frame that goes changes nothing.
-* The layer locks, the connectors, the callouts and the data graphics follow only the shapes that go.
-
-**A list selected itself that has a locked item and a free one, such as the lanes of a Swimlane List, stays with its locked items, and
-its free items go**, as seen in the reference application.
-
-* It is one undo step, by the Delete key and Cut alike. The list stays selected.
-* The answer lists the list ("holds ..., which is locked against deletion"), and then each locked item.
-* A free item takes the free shapes it holds. A locked item keeps all it holds, and a shape in both stays.
-* The lanes close the gap. So a locked lane on a locked layer after the one that goes refuses the
-  whole step ("laid out").
-
-**Every other list that holds a shape with `LockDelete`, selected itself, stays whole.** That covers the only item locked, all items
-locked, and Lock Container on the list, as seen in the reference application.
-
-**A flowchart's list of lanes selected itself, with no locked lane, and a locked shape standing in a lane while another lane holds none,
-stays with no lane left.** Every lane goes with its free shapes, and the locked shape stays.
-
-* As seen in the reference application, that holds by the Delete key and Cut, in one undo step, and the list stays selected.
-* The locked shape's cells stay but for the ties that named what went. The note names the list, and then each locked shape.
-* DiaCraft bounds it, as far as no reading says: the locked shape stands in a lane itself, holds no shape of its own, and is not a
-  line.
-* The list has no Lock Container, and neither it nor the frame is on a locked layer. No other shape of the flowchart is selected. It
-  is no BPMN pool.
-* Every other such case stays as it was. The frame selected is a flowchart asked as one, below.
-
-**A container selected itself, such as a Cross-Functional Flowchart's frame, goes with a list that keeps a locked item, and with its
-free items. The locked items stay on the page, in no list and no frame.**
-
-* That was seen in the reference application for a flowchart's frame with one locked and one free lane, by the Delete key and Cut.
-* DiaCraft makes it so when every list in it that holds a locked shape stands in the container itself, and is the case above. No
-  locked item may hold a shape, and no list in the container may be selected with it.
+* It gives up its free items, such as the free lanes of a Swimlane List, in one undo step, and stays selected. The answer lists the
+  list ("holds ..., which is locked against deletion"), and then each locked item. A locked item keeps all it holds.
+* The lanes that stay close the gap. So a locked lane on a locked layer after one that goes
+  refuses the whole step ("laid out").
+* A list whose items are all locked, a list under Lock Container and a list on a locked layer give up none, and the list stays
+  whole. So does a flowchart's list of lanes with no locked lane while its frame is on a locked layer. A connector from lane to lane
+  is no item: it stays with a list whose lanes are all locked.
+* **A flowchart's list of lanes so kept by its own `LockDelete`, selected with no other shape of the flowchart, keeps its locked lanes
+  with all that they hold**, as seen in the reference application.
 
 **After a container that is no flowchart's frame and no pool's goes round a classifier list and its items, the one locked item that
 stayed is selected**, as seen in the reference application by the Delete key and Cut.
@@ -2138,78 +2348,6 @@ stayed is selected**, as seen in the reference application by the Delete key and
 * The list had exactly one locked item, which is the one shape that stays.
 * Neither the container nor the list is under Lock Container, or on a locked layer.
 * `shape.delete` and `edit.cut` answer it under `selected`. The window selects it, by the Delete key, Cut and Ctrl+X alike.
-* In every other case nothing is selected after but what the person had selected and the locks kept. That was seen for a
-  flowchart's frame, a pool's frame and a container round shapes.
-
-**A Cross-Functional Flowchart asked as one loses everything but what is locked**, as seen in the reference application. That holds by
-`shape.delete`, the Delete key, `edit.cut`, Ctrl+X and Home › Cut.
-
-* It is asked by its frame selected with nothing else of the flowchart, or by Select All (the frame with every shape inside it).
-* The frame, both its lists, the lanes and the phases go with every shape inside. A locked lane, a locked phase, and a locked shape
-  standing in a lane stay.
-* With the frame alone, a locked lane keeps all it holds: its free shapes, and free containers with their shapes. Nothing is selected
-  after.
-* With Select All, a locked lane keeps its locked shapes alone, and what stays stays selected.
-* What is selected outside every flowchart goes by its own rules beside it, and each flowchart of the page is asked by itself.
-* Lock Container on the frame changes nothing in what its delete takes.
-* `locked` lists the shapes that stayed for their own lock, not the free shapes a locked lane keeps. `says` names them, and neither
-  the frame nor a list.
-* One Undo gives back all, and a Cut copies the frame with all it holds.
-
-What no reading covers stays as built, by the Delete key and Cut alike:
-
-* for the frame alone and for Select All: a list of lanes or of phases with its own `LockDelete`, Lock Container on the list of lanes,
-  and the frame or the list on a locked layer;
-* also a flowchart of one lane with a locked shape in it, and a locked shape deeper than a free lane, holding shapes, or a line;
-* also a locked phase with a locked shape in a free lane, a line a locked lane holds, and a locked shape the frame holds in no lane;
-* for the frame alone: a locked lane with a locked phase;
-* for Select All: every lane locked, a container a locked lane holds, a free container or line in a free lane, and a free shape the
-  frame holds in no lane.
-
-A BPMN pool is not asked so. In those cases the rules of a frame that holds a list apply as built, a locked lane keeping the shapes
-that stand in it, as seen in the reference application.
-
-**A BPMN pool deleted or cut by its frame goes, whatever it holds**: no lock inside it keeps the pool. That was seen in the reference
-application for a locked lane, empty or with a free rectangle in it.
-
-* A lane with `LockDelete` stays where it is, with all it holds, in no list and no frame.
-* The frame, its lists and every other lane go.
-* A locked shape in a lane that goes stays alone where it stood, with only the ties that name shapes that went taken out, as seen in
-  the reference application.
-* So does a locked shape in a container that stands in that lane, where the container goes, and a locked shape that is in no lane.
-* `locked` lists each locked lane that stayed (not its free shapes), and each locked shape that stayed.
-* Nothing is selected after, it is one undo step, and a Cut copies the pool with all it holds.
-* It holds when no other shape of the pool is selected, and neither the frame nor the list of lanes keeps what it holds (Lock
-  Container, a locked layer). The list of lanes has no `LockDelete`. Otherwise the pool is asked as any container is.
-* The frame with its own `LockDelete` stays, as any container does.
-
-**In every other case a container stays whole**, naming the locked shape.
-
-* That covers every item of a list locked, or the only one, but for a flowchart asked as one and a pool deleted by its frame.
-* It covers a locked shape in a free lane that no rule above reads, and a list deeper than the container itself.
-* It covers a container selected with a list in it, but for a flowchart asked as one. There the list's own rule takes the free lanes,
-  and the frame, the list and the locked lanes stay.
-
-**The frame and its list of lanes selected together, and nothing else, with one locked lane and every lane empty, are an exception:
-everything goes but the locked lane, and nothing is selected after.**
-
-* That was seen in the reference application for the Delete key and Cut.
-* It holds when the frame, the list and the list of phases have no `LockDelete`, neither the frame nor the list of lanes keeps what
-  it holds, and it is no BPMN pool. How many free lanes and phases there are is not asked.
-* It stays as built when a lane holds a shape, two lanes are locked, a phase is locked, or more shapes are selected. It stays as built
-  when the frame is selected with the list of phases.
-
-A locked phase and a locked item of any other list follow the container's rule: the kind of list and container is not asked. A list
-with its own `LockDelete` keeps its locked items while the container goes. A list with no locked shape goes with all it holds, and a
-list kept by its own lock gives up its free items.
-
-**A flowchart's list of lanes so kept, selected with no other shape of the flowchart, keeps its locked lanes with all that they hold**,
-as seen in the reference application.
-
-* A free shape in a locked lane stays, in one undo step with the free lanes that go.
-* The answer lists the list and its locked lanes.
-* With a locked layer on the frame it does what it did before, and so do a frame selected, a list selected with a lane, and an
-  ordinary container with its own lock. The frame's Lock Container is inert.
 
 **A flowchart's list of lanes with no locked shape, selected itself, takes the whole flowchart with it**, as seen in the reference
 application.
@@ -2276,8 +2414,8 @@ the ShapeSheet is written.
 * **Define Shape Data (`shapedata.define`) is refused for a shape with `LockCustProp`**: no field is added, taken away or redefined.
 * **A value is still entered** (`shapedata.set`, the Shape Data window), as the lock "does not stop a field's value being changed".
 * A row added to the `Property` section in the ShapeSheet is written.
-* **Shape data sets follow the same lock**. `shapedata.set_apply` and `shapedata.set_delete` are refused
-  whole when a shape they would change has `LockCustProp` on.
+* **Shape data sets follow the same lock**. `shapedata.set_apply`, `shapedata.set_delete`,
+  `shapedata.set_rename` and `shapedata.set_define` are refused whole when a shape they would change has `LockCustProp` on.
 
 **`LockGroup`.**
 
@@ -2296,8 +2434,9 @@ formatted. A red fill given to a group of two leaves the locked member as it was
 
 **The other locks.**
 
-* `LockTextEdit` is read where a text is opened.
+* `LockTextEdit` is read where a text is opened, by Spelling, and by `shape.set_text` and Replace.
 * `LockVtxEdit` is read by Subtract, Fit Curve, the Edit Points commands, and `shape.draw` with `continue` and `shape.close`.
+  In the window the Pencil draws over such a shape's corner marks.
 * `LockCrop` has no command to bar: DiaCraft has no crop command.
 * `LockCalcWH`, `LockReplace` and the theme locks are read by [the local theme of a shape](themes.md) and the group and change rules.
   `LockCalcWH` also keeps the box of a path that is edited, gone on from or closed.
@@ -2343,8 +2482,8 @@ application was never taken apart, so the rules no specification or reading sett
 * `shape.change` takes at most 512 `ids`, and `master` as `shape.drop` takes it.
 * `changed` lists the `ID`s the shapes take, and `renumbered` each beside the `ID` it replaced. `glue` names the shapes
   by the `ID`s they take.
-* For a master of a stencil opened from a file, the answer also has `stencil`, `master_added`, `copied` and `notes`, as `shape.drop`
-  gives them. `master` is the `ID` the master has in the drawing.
+* For a master of a stencil opened from a file, the answer also has `stencil`, `master_added`, `copied`, `notes` and
+  `brought_with`, as `shape.drop` gives them. `master` is the `ID` the master has in the drawing.
 * One undo step, and none when no shape changed. It is enabled while the document's `DocLockReplace` is off.
 * The window's `arrange.changeShape {master, stencil?}` sends `shape.change` of the shapes selected, on the page they are on. The
   selection takes the result's `ID`s in its order, and a shape left as it was stays selected.
@@ -2360,7 +2499,10 @@ inheritance.
   changes the shapes that fit, as picking a master does.
 * Skipped are a guide, a picture, and a member that stands for a shape of its group's master (`MasterShape`): change the whole shape
   or ungroup it first.
-* So is a group that holds shapes of the person's own, as a master would replace them: change the members or ungroup it first.
+* So is a group that holds shapes of the person's own, as a master would replace them: change the members or ungroup it first. The
+  items of a data graphic are no such shapes.
+* So is a shape that shows items of a data graphic the drawing does not hold, as they could not be drawn again: take the graphic off
+  first.
 * So are a shape with its `LockReplace` on, a shape of the other dimension, a shape whose nesting would pass 90 levels with the
   master's members, and a shape with more than 1,024 data rows.
 * **A selection with nothing to change is refused in words**, with the first reason.
@@ -2399,6 +2541,15 @@ application for glue, formulas, ties, comments, and the shape's own text, fill a
 * An end at a point goes to the point gives. An end glued to the whole of the shape stays glued to the whole of the
   result, a drawn shape of no master too.
 * The anchors of its comments follow.
+* The two rows that make a pair of off-page references follow.
+* The rows of a schedule that name the shape by its number follow. They name the timeline that a mark or a milestone stands on, and the
+  shape that a synchronized milestone or an expanded timeline follows. A part of a Gantt chart names its frame so. So what stands on a
+  timeline goes along with the result.
+* **The links of the drawing that go to the shape go to the result**, those of other pages too (in
+  [clipboard.md](clipboard.md)). A link by the old `ID`, or by a name that does not reach the result, is written
+  `<page>/Sheet.<ID>`, as a rename of the shape writes it. A link by a name that the result keeps stays as it is, and so does a
+  formula of a person's own. `orgchart.change_family` keeps the `ID`s, and writes a link by a position's old name so.
+* The issues that Check Diagram found on the shape are on the result. One that was ignored stays ignored.
 
 **A formula of the page that named the shape by name names it by the result's name**: `Rectangle!Width` becomes `Ellipse!Width`. That
 holds where the name reached it.
@@ -2434,7 +2585,7 @@ Formulas that are read before the change:
 * A reference by name, text in a string or a quoted name, and a `Sheet.<id>` of another page are kept.
 * Not read, as no rule says what becomes of them: a formula of the document's sheet, a style or a master that names the shape
   through `Pages[...]`, and a ShapeSheet window open on the old shape (it shows nothing).
-* The selection after an undo is emptied, as the `ID`s given are gone.
+* An Undo selects the old shapes again, by the `ID`s they had ([app.md](app.md#undo-step-names)).
 
 ### What the shape keeps
 
@@ -2446,6 +2597,11 @@ those that were above it.
 * It keeps its text and the text sections, its hyperlinks, actions and user cells, and **every cell it holds of its own**.
 * A cell with `F="Inh"` is no cell of its own. So what the old master supplied does not follow the shape, and the master picked
   gives its own in its place.
+* **Its data graphic stays.** The items are drawn again on the changed shape, after the members of the master, each at its item's
+  place with an `ID` of its own. An item moved by hand goes back to its place, as the frame is another. The
+  colour Color by Value gives is no format of the shape's own, so it goes by the value and not.
+* A locked `Data Graphic` layer does not stop the change. An item on another locked layer, or locked against deletion, refuses it.
+* A connector keeps its items with their `ID`s and places.
 * The `Geometry` and `Connection` sections of a two-dimensional shape are the master's: its outline and its connection points.
 * A connector keeps its own route. A shape with no master gets one.
 
@@ -2489,6 +2645,9 @@ The frame in other cases:
   its own, before or after the change. The shape takes the `Type`, members, `Geometry`, `Connection` points and `Height` of an
   instance of the master. It keeps its ends and the formulas of its frame. A connector's `ObjType`, `GlueType` and route are
   taken off when the master has none.
+* **A line has no inside, so nobody chose its No Fill.** Where the shape drew no closed outline, its `FillPattern` 0 goes too,
+  and the figure has its master's fill: a connector made a block arrow is filled as the arrow from the stencil is. A fill a
+  person gave stays, and so does the No Fill of a shape that drew a closed outline, such as a road's band.
 * The members of a group master's instance name the shape by its `ID`, so they scale with the size the shape takes.
 * **A size the master picked keeps as a formula under its lock is the master's, and not the old shape's.** A built-in group of
   compartments is as tall as its text, `LockHeight` over a `Height` formula: the shape keeps its width, and the group is as tall
@@ -2502,6 +2661,10 @@ inherited, are given to it as rows of its own, **cell by cell, and only where th
 * A row the master has and the shape lacks is the master's.
 * With `ReplaceLockShapeData` on the master picked, a row it has too is the master's, and the shape's own values for it are not
   kept.
+* The row `BpmnElementType` of a BPMN master is the master's too: it says which type of element the figure is. So a task changed to
+  a gateway is a gateway to every command, and in a BPMN file.
+  A pool holds its categories (`User.msvShapeCategories`) itself and keeps them, so it keeps the row and stays a
+  pool.
 
 
 * With `ReplaceLockFormat` on the master picked, the shape's own line, fill and text cells, its gradients and its style links are not
@@ -2538,8 +2701,9 @@ the place the old point had**. The place is a share of the shape's box, read in 
 * The lower number wins a tie.
 * The recalculation moves the end, and its glue formulas name the `ID` given. An end that goes to another point is said in the
   answer's `glue` (`glued: "point"` and `point`).
-* An end glued to a member that is gone is glued to the nearest point of the shape. An end is **let go
-  where it is** when the shape has no point at all (`glued: "free"`).
+* An end whose point has gone, because the changed shape has no point at all, and an end glued to a member that is gone are glued to
+  **the whole of the shape** (`glued: "whole"`). An end is let go where it is (`glued: "free"`) only when
+  the shape takes no glue to its whole, as a container does.
 * An end glued to the whole of the shape stays.
 * More than 4,096 such ends refuse the change.
 
@@ -2639,19 +2803,30 @@ A built-in master may declare what a row of its menu does, in the metadata its f
 
 * An effect restores the default size, chooses one value of a group, turns a value on or off, steps a whole number, opens a window
   dialog, or runs a handler of the program's own.
-* Each stencil family declares its own. The masters of the Extras stencils declare theirs, and no other shipped master does.
+* Each stencil family declares its own.
 * **Which shape.** The declaration is for an instance of that master: the shape's own `Master`, matched by the drawing master's
-  `BaseID`, else its `UniqueID`. A member of a group master's instance has none.
+  `BaseID`, else its `UniqueID`. The `BaseID` an earlier release wrote counts too. A member of a
+  group master's instance has none.
 * **Which row.** The effect runs while the row holds no `Action` formula (or 0), or the exact formula the declaration gives, white
   space and one leading `=` apart.
 * Any other formula is the file's, and says whether it runs. No formula is worked out to run an effect. A `Disabled`,
   `ReadOnly` or invisible row is refused as any other.
 * **What it writes.** The `Value` cells of the shape's own `User` and `Property` rows that the declaration names, with constants of
   the declaration.
+* Some items of BPMN Shapes write more than one row, in the same step. A row the shape lacks is passed over.
+  - A Trigger/Result item of an event writes every row that holds the trigger.
+  - An Event Type item keeps a trigger that the chosen type allows, one its Trigger/Result menu shows. Else the trigger rows take
+    None, `notes` says `This type of event has no Timer trigger. The trigger is now None.` with the trigger's name, and the event
+    keeps the trigger. A later type that allows it gives it back to an event that has none.
+  - On a Task, **Call** chosen again writes Default. A sub-process keeps Call.
+  - Activity Type > Task sets a boundary of Event or Transaction back to Default and clears `BpmnIsATransaction`, but for a row
+    a `GUARD` holds.
 * A missing cell refuses the effect, and `GUARD` is honoured. A shape on a locked layer, or a group with a member on one, is refused.
 * All writes of one effect are one undo step, and an effect that changes nothing records none.
 * **Choices and toggles.** The `Checked` cells that hold a constant follow, and a formula there stays. A choice whose row has no
-  `Checked` cell shows ticked while the cell holds its value.
+  `Checked` cell shows ticked while the cell holds its value. Every row of BPMN Shapes that says a kind of activity, event,
+  gateway, flow or lane has a formula of its Shape Data there, so another program that reads the file shows the same tick. The
+  Text Annotation's Orientation and Resize with Text have one of its `User` rows.
 * **Steps.** The number stays whole, between the lower end and the upper end of the declaration, at most 1,024, and wraps where the
   declaration says so.
 * **Handlers.** A handler of the program's edits a copy of the drawing, in one undo step, all or nothing.
@@ -2667,6 +2842,23 @@ A built-in master may declare what a row of its menu does, in the metadata its f
 
 **The direct command.** `shape.restore_default_size` asks for the same effect of a shape whose master declares it. A stored `Disabled`
 or `ReadOnly` cell, or a formula of the file's own in that row, refuses it. A hidden row does not.
+
+Some shapes have an effect by the part they are, whatever master they have, and also with none. The other
+rules of a declared effect hold for these rows: a formula of the file's own keeps the row.
+
+* **A lane of a BPMN pool** is a lane of a structure with the Shape Data row
+  `BpmnMultiInstance`. Its row `Row_1`, **Multi-Instance**, turns that value over, and the lane's mark follows.
+* **The frame of a BPMN pool** is the frame of a structure with the Shape Data row `BPMNMainPool`. Its row `Row_1`, **BPMN
+  Attributes...**, writes nothing and opens the card that asks for Shape Data (`ask_shape_data`). The card asks for ElementType,
+  Categories, Documentation, ProcessRef, ParticipantRef and MainPool.
+* The lanes and the frame of a cross-functional flowchart have neither item.
+* **A BPMN flow with no built-in master** is a one-dimensional shape with the category `Connecting Object` and a kind of flow in the
+  Shape Data row `BpmnConnectingObjectType`. Its rows choose the kind, the condition and the direction, as those of the Sequence Flow
+  master do. The flows that the Connector tool and AutoConnect draw are such shapes.
+  A kind that BPMN does not allow where the flow is, is refused in words,
+  for a flow of either sort.
+* **A plant of a garden plan** is a shape whose `User.DiaCraftPart` row says so. Its row `RepeatPlants` opens the card that
+  repeats the plant.
 
 ## The stencil list and drops
 
@@ -2708,13 +2900,25 @@ Cross-Functional Flowchart Shapes (`cross-functional`) and the Organization Char
 
 ### What a drop takes and answers
 
-`shape.drop {master, stencil?, page, x, y, snap?, into_group?}` puts an instance of the master with its centre at `x`, `y`.
+`shape.drop {master, stencil?, page, x, y, snap?, into_group?, attach?}` puts an instance of the master with its centre at `x`, `y`.
 
 * `master` is an id such as `right_triangle` or `predefined_process`, or the name, in any case, from any built-in stencil. For a
   stencil opened from a file it is its `ID` or its name.
 * `stencil` is `basic`, `flowchart`, `decorative`, `arrows`, `gane-sarson`, `cross-functional`, `orgchart`, or an opened file's id
   such as `file-1`. Left out, the built-in stencils are searched.
 * `into_group` is the group the shape was let go over.
+* `attach` is `{to, edge, along?}`. The shape is attached to the side `edge` of the shape `to` as `container.attach_edge` attaches it,
+  in the same undo step. A drop that cannot attach is refused and drops nothing. A master that
+  places what it makes by a rule attaches nothing, and `notes` says so.
+* The fields of the shape show their values at once, in the drop's own undo step.
+
+A dropped UML Node, Artifact, Deployment Spec or Component (either stencil) takes the page's next number of its kind into its
+`User.Label`, and so do its pasted and duplicated copies. The page's sheet holds the count in `User.NodeCount`, `User.ArtiCount`,
+`User.DeploymentSpecCount` or `User.CompCount`, a page with none starts at 1, and the raise is part of the same undo step. Instances take no number.
+
+A master that the drop brings in takes a free name: where a master of the drawing holds its name, it gets
+`.1`, `.2` and so on ([stencils.md](stencils.md)). So two masters of one name never come from a drop, and the US and metric
+masters of one built-in shape are `Rectangle` and `Rectangle.1`.
 
 It answers `{id, master, name, page, width, height}`. `width` and `height` are the size on paper, in inches, that the shape has
 once the drop is done. A figure drawn along a line answers its length and its thickness, and a connector the length between its
@@ -2725,13 +2929,117 @@ ends. A side that is zero on the shape answers the size the master gives it. Som
 * A position master of the ten org chart families, dropped as the master of its kind in the page's chart family, also answers
   `family`.
 * For a stencil opened from a file it also answers `stencil`, `master_added`, `copied: {styles, colours, faces}` and `notes`.
-* Those `notes` name formulas that call `USE()`, and references to parts of the stencil's file that the master keeps beside its
-  shapes. Those are left out, as the drawing does not have those parts.
+* The masters that a formula names by `USE()` come with the shape, and `brought_with: [{id, name}]`
+  lists those that were added.
+* Those `notes` name the patterns that differ from the drawing's own or could not come, and references to parts of the stencil's
+  file that the master keeps beside its shapes. Those are left out, as the drawing does not have those parts.
 * A master dropped beyond the range of eight of the page's drawing scale also answers `drop_on_page_scale`: the factor written as the
   shape's `DropOnPageScale`.
 * A ratio of scales that could not be used gives a `notes` entry that says the master was dropped at its own size ([Dropping a master
   on a page of another drawing scale](stencils.md#dropping-a-master-on-a-page-of-another-drawing-scale)).
 * A master that is a group a rule builds, such as the Planting Key, answers `master: null` and `built` in their place.
+* A BPMN event that `attach` puts on a task or a collapsed sub-process answers `attached_to`.
+* A part of Drain, Waste and Vent Fittings that joined another answers `fitted`.
+* A part that was cut into a pipe answers `split: {cut, added}`, the ids of the two pipes, as a valve on a pipeline does.
+
+A text row of a master's Shape Data that its source gives as the number 0 starts empty, not as `0.0000` or `0`; a number, currency,
+date or list row keeps what the source gives.
+
+### Drain parts that join
+
+Our rule. **A pipe or a fitting of Drain, Waste and Vent Fittings joins a free end of another, in the one undo step of its
+drop or its move.** An end is free when no part is joined to it and it looks along the page. A part dropped from the Document
+Stencil or from a stencil file joins and is cut in the same way, as the rules read the part's own cells.
+
+* **On an end.** `shape.drop` with `x`, `y` within 0.15 inches on paper of a free end puts the part there. It joins an inlet by its
+  outlet and an outlet by its inlet, and the side is up on which its other inlets look up the page.
+* **Beside an end.** A part dropped or moved so that an end of its own comes within 0.08 inches of a free one joins by that end and
+  keeps its side. The nearest pair is taken. A move of more than 64 parts joins none.
+* **It takes the size** of the other end in the row of its own: `Size`, `Branch` or `Small`. On a drop it takes `Material` and `Service`
+  too, but a part for vents stays one. A part without that size keeps its own, and `notes` says "Vent Tee has no 6 in size. It joined
+  at 2 in: put a Reducer between the two."
+* **It follows.** Its `Angle`, `PinX` and `PinY` are formulas of the other part's cells, and `User.JoinEnd` is the number of its own end,
+  from 1.
+* **A pipe is glued** by its end instead, as `connector.reconnect` glues it, and stretches between two fittings. A fitting that joins a
+  pipe's end stands there with plain numbers and the pipe holds on. A pipe takes the size where its other end is free or of that size.
+  `connector.reconnect` gives a pipe its size in the same way.
+* **It lets go** when it is moved or turned by itself, and when the part that holds it is deleted or grouped. It also lets go when a
+  change of view turns the joined end to the reader, and in a copy made without that part. The three cells become numbers and
+  `User.JoinEnd` 0. A flip, Swap Sides and any other view write the joins of a part again. Parts moved, turned or copied together
+  stay joined.
+* **No loops, no locked parts.** A part joins none that hangs on it, nor one at the end of a chain of more than 256. A part with
+  `LockMoveX`, `LockMoveY` or `LockRotate`, or on a locked layer, is not joined; others may join it.
+
+`shape.drop` answers `fitted: {end, to, to_end, size, swapped}`: the end of the part, the `id` of the other and its end, both counted
+from 0, the text of the size, and whether the part's sides are swapped. `shape.move` answers `fitted` as a list of the same, each with
+the part's `id`. A part that joined splits no connector. One edit looks at the first 20,000 shapes of its page.
+
+Our rule (for drain pipes). **A sanitary, double sanitary, vent or test tee, a wye, a double wye, the
+combination or a coupling dropped on a pipe is cut into it,** in the drop's one undo step. The pointer is within half the pipe's
+width of its axis, or 0.08 inches on paper if that is more, and on no free end.
+
+* The part takes the pipe's size, material and service, as by a join of its run. Its sides are swapped so that its branches look up.
+* The middle of its run goes to the pointer's place on the axis. Its outlet looks to the lower end of the pipe on the page, or to the
+  pipe's end when both are at one height.
+* The pipe stops at the near face. A copy of it, with its data, runs from the far face to where the pipe ended, glued there as it
+  was. Parts that held by formulas on that end hold the copy.
+* `shape.drop` answers `split: {cut, added}` and no `fitted`.
+* **It cannot** when half of the part's run does not fit between the pointer's place and each end of the pipe, when the part lacks
+  the pipe's size, or when an end or the layer of the pipe is locked. Nothing is cut and the part stays where it was dropped. `notes`
+  says "The pipe is too short for this Wye. It was not cut.", "Vent Tee has no 6 in size. The pipe was not cut." or "The pipe is
+  locked. It was not cut."
+
+Our rule. **The menu of a part** runs by `shape.run_action`, each item one undo step:
+
+* `JoinNearest` (Join to Nearest End), on a part that is not joined, joins it as a drop on the nearest free end within 2 inches on
+  paper of any end of its own. A pipe glues the nearest of its free ends. `notes` says the size the part lacks. It is refused with
+  "No free end is near this part.", or with "This part already holds the other one." when only parts that hang on it are near.
+* `NextEnd` (Join by Next End), on a joined part, holds it at the same place by its next own end that is free, in the order of the
+  ends. With none it is refused with "No other end of this part is free."
+* `LetGo` (Let Go), on a joined part, writes its place and turn as numbers and lets it stay.
+
+A part with a locked place or turn, or on a locked layer, is refused by the two joins with "This part is locked and was not joined."
+
+**Sizes that do not match.** A change of a size changes no other part. When it leaves two joined ends unlike, `notes` of
+`shapedata.set` and of `shape.run_action` says "This 4 in end is joined to a 3 in end."
+
+**Files.** `.diacraft` and VSDX keep the joins. An `.odg` keeps places and sizes as numbers: the next change of a size or a view sizes
+the part by its data again, and a move to the end joins it again.
+
+### Doors, windows and wall fixtures
+
+The doors, windows, openings and wall fixtures of the Building Plan stencils sit in a wall. Any command
+that changes the pin of one puts it in the wall under it, in the same undo step.
+
+* **What counts as a wall.** The straight walls do, and so does each straight side of a room: Room, "L" Room and "T" Room of the
+  two wall stencils, and the three rooms of Indoor. The inner sides of an "L" and a "T" count too. A side is as thick as the room
+  draws it.
+* **Which wall takes the shape.** Its pin is within the wall's length and within one thickness of its band. A side of a room takes
+  it from 1.75 thicknesses inside the room and from 3 outside.
+* Of several walls the one whose middle is nearest takes it, and of several as near the one of the lower `ID`.
+* **While a master is dragged** from the Shapes window, its preview stands as the drop will: turned to the wall under the pointer
+  and, for a door, a window or an opening, as thick as it. Off every wall it is as large as the master is.
+* **What is written.** `PinX`, `PinY` and `Angle` are formulas of the wall's ends, or of the room's `Geometry`, pin, turn and
+  flips. The `Height` of a door, a window or an opening is a formula of the thickness. A fixture has its back to
+  the side it was let go on, inside the room or outside.
+* **How a room turns an opening.** As its wall, and the walls of a room run clockwise from the upper one. In a room that is not
+  turned that is 0 degrees on the upper wall, -90 on the right, 180 on the lower and 90 on the left.
+* The lower and the right wall also turn both flips over, so a door looks the same on two facing walls. It opens into the room
+  from the lower and the right wall, and out of it from the other two.
+* **What the menu reverses stays.** Reverse Left/Right and Reverse In/Out Opening, and a flip of the door, are kept from side to
+  side. `FlipX` and `FlipY` read the `User` cells of the menu, or their opposite where the wall turns the door over.
+* **The opening.** The wall or the room leaves out its lines across the opening and closes its band at the two edges. On a wall
+  that two rooms share, both are open. The room then holds a `Geometry` section of its own, which goes with its last opening.
+* **Resizing a room** keeps each shape as far from the outside corner its wall begins at. The lower wall begins at its right end, the
+  right wall at its upper end, the upper wall at its left end and the left wall at its lower end.
+* A wall that begins at the inner corner of an "L" or a "T" keeps what it holds as far from its other end.
+* In a room too small for that distance the shape stands at the end of the side. A shape let go over a corner is put beside it.
+* **A Reposition Wall handle** of an "L" or a "T" moves the wall it stands at, across itself, and what sits in the wall goes along.
+  The wall stops where the one beside it would be shorter than it is thick.
+* **With the wall or the room** a shape moves, turns, flips and is copied. Delete the room and the shape stays where it is, held by
+  nothing.
+* A room's band does not join a wall's. A room whose corners were moved out of square takes no door.
+* **Auto Size** gives a space the inside of the room round it, as it does between walls.
 
 ### Stencil categories
 
@@ -2742,7 +3050,7 @@ More Shapes "opens a menu of stencil categories similar to the template categori
 * Basic Flowchart, Arrow Shapes (also under Business > Business Process), the Cross-Functional Flowchart Shapes and BPMN Shapes are
   `Flowchart`;
 * the Organization Chart Shapes are `Business`;
-* Network Devices and Computers and Devices are `Network`;
+* Network and Peripherals and Computers and Monitors are `Network`;
 * Gane-Sarson, the UML stencils, C4, Crow's Foot and Chen's are `Software and Database`.
 
 A stencil opened from a file has none.
@@ -2761,8 +3069,7 @@ stands in. A stencil may stand in more folders.
 * Then come `icons`, `infographics`, `maps-floor-plans`, and in Maps and Floor Plans `building-plan` and `map`.
 * Then come `network`, `schedule`, `software-database`, and in Software and Database `database`, `software`, `web-diagram` and
   `wireframe`.
-* A category with no stencil is `drawing-aids` (**Drawing Aids**, DiaCraft's own name for the reference application's extras
-  category), last in the menu.
+* The last in the menu is `drawing-aids` (**Drawing Aids**, DiaCraft's own name for the reference application's extras category).
 * **A folder is listed only when a stencil under it is.** A stencil that is not shipped, or holds no master that can be seen, is in
   no `available` and makes no folder. A stencil file is in none.
 
@@ -2773,12 +3080,11 @@ stands in. A stencil may stand in more folders.
 * A folder opens a submenu, to four deep, and a stencil is listed once in each of its folders.
 * A folder and a row are told apart by their ids: a change of their names keeps the menu that is open, and the row with the
   keyboard.
-* Choosing a stencil that is open shows it (`window.stencil`). Choosing one that is not runs `stencil.open {id}` and then
-  `window.stencil`, so nothing is opened twice.
+* Choosing a stencil that is open closes it. Choosing one that is not runs `stencil.open {id}` and then `window.stencil`, so nothing
+  is opened twice. The menu stays open.
 * So a drawing made from a template, which opens only the stencils its kind needs, can open the rest.
 * A list that names no folder (a list the app was given) is plain, and one that names a `category` only has that one folder.
-* **Not built**: My Shapes, `New Stencil`, the Document Stencil, a folder for an icon set, and any folder no shipped stencil stands
-  in. The reference application's deeper folders, Charts and Graphs and Building Plan among them, come with their stencils.
+* **Not built in the window**: My Shapes, `New Stencil` and the Document Stencil, which are greyed.
 
 ### Masters in the drawing
 
@@ -2813,7 +3119,12 @@ help topic [Open a recent drawing](../../help/topics/files/reopen-drawings.md) s
 * A row that is there is named by its original index, and a row to add has none. `remove: true` with an original index deletes a
   row.
 * Types are `text`, `number`, `date` and `yes_no`. Dates use ISO text, and yes/no takes `true` or `false` as text.
+* The dialog offers Add property while fewer than 256 properties would stand after OK, so taking one away lets another be added. It
+  holds 512 rows at most, the rows taken away among them.
+* One `custom` list takes 512 operations at most: 256 removals and 256 additions are one step.
 * Each accepted edit is one undo step. An opaque property that the command cannot safely edit stays unchanged.
+* Save writes them into the drawing's file: the properties parts of a VSDX file, `meta.xml` of an `.odg`, and `office:meta` of a flat
+  `.fodg` (in [File commands](file.md)).
 
 ## Names and the Drawing Explorer
 
@@ -2830,6 +3141,7 @@ step is **Special Properties**. `style.rename {id, name}` renames a style sheet 
   (`Box.2!`), is written the same way.
 * A formula that reads a shape's own name (`NAME()`) is worked out again, and a field with it shows the name given.
 * A formula that reads a style by its universal name keeps reading it: that `NameU` stays.
+* A Replace All of many shape names walks the drawing once, not once for each name.
 
 The Drawing Explorer's window commands are in [the control protocol](../control-protocol.md).
 
@@ -2842,6 +3154,10 @@ With one shape selected, choose Insert, Text, ScreenTip to edit the shape's tip.
   unchanged.
 * A shape that has a tip shows it once the pointer has rested on the shape, through the window's one tip widget. Show other
   ScreenTips governs it, and the ScreenTip style does not.
+* The tip is of the top-most shape drawn under the pointer, a shape on a locked layer too: its tip is read, not changed. Over a
+  group it is the member's own tip where the member has one, else the group's. A shape on hidden layers only shows none.
+* A tip shows 12 lines at most, the last ending in an ellipsis, and a screen reader is told the whole of it. Two shapes with the
+  same words have two tips.
 * It is not painted into an exported image or a print.
 * The cell is kept in `.diacraft`, VSDX and `.odg`. A tip given to a group that an `.odg` file holds with no name is data of that
   group, and the save into the file is refused in words until the group has a name.

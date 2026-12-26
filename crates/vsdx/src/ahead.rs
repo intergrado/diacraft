@@ -22,6 +22,7 @@ use diacraft_container::Work;
 use diacraft_opc::xml::{El, Node, XmlLimits};
 
 use crate::ns::{Scope, ScopeExt};
+use crate::read::content_stream::is_streamed;
 use crate::read::reader::{Reader, RelMap};
 use crate::read::unheld::TreeFigures;
 
@@ -324,7 +325,7 @@ impl Ahead {
 
 impl<'p> Reader<'p> {
     /// Plans the parts the rows of an index lead to (`row` is `Page` or `Master`, `ty` the type of relationship the row's `Rel` must have): each part that is in the package and worth a thread, in
-    /// the order of the rows, once. **A plan is a guess and costs nothing when it is wrong**: what the read does not ask for is not used, and what it asks for that is not planned it parses itself.
+    /// the order of the rows, once. (One that is read shape by shape has no tree to make ahead.) **A plan is a guess and costs nothing when it is wrong**: what the read does not ask for is not used, and what it asks for that is not planned it parses itself.
     pub(crate) fn plan_ahead(&mut self, root: &El, sc: &Scope, rels: &RelMap, row: &str, ty: &str) {
         let pkg = self.pkg;
         let Some(look) = self.look.as_mut() else { return };
@@ -352,7 +353,7 @@ impl<'p> Reader<'p> {
             if look.plan.len() >= PLAN_MOST || !seen.insert(target.to_owned()) {
                 continue;
             }
-            if let Some(bytes) = pkg.part(target).filter(|bytes| bytes.len() >= AHEAD_MIN_BYTES) {
+            if let Some(bytes) = pkg.part(target).filter(|bytes| bytes.len() >= AHEAD_MIN_BYTES && !is_streamed(bytes.len())) {
                 look.plan.push_back((target.to_owned(), bytes));
             }
         }

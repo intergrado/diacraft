@@ -1,7 +1,7 @@
 use super::*;
 use crate::write::markup::scan::Scopes;
 use crate::write::{LenUnit, elements};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// The definition of a style `source` that is the whole of the part, its name between the quotes at `name_value`.
 fn definition(source: &str) -> StyleDef {
@@ -201,14 +201,17 @@ fn a_style_is_an_orphan_once_when_something_named_it_and_nothing_does() {
         live: vec![0, 1, 0],
         refs: Vec::new(),
         removed: vec![false; 3],
+        missing: HashSet::new(),
         names: Names::default(),
         written: Vec::new(),
         held_styles: HashMap::new(),
         held_paragraphs: Default::default(),
+        plain_text_styles: HashMap::new(),
         remainders: None,
         remainder_bound: None,
         remainder_cache: HashMap::new(),
         text_remainders: None,
+        coloured: None,
         held_inputs: HashMap::new(),
         said_elements: HashMap::new(),
         tier2: HashMap::new(),

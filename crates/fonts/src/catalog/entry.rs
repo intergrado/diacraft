@@ -39,11 +39,24 @@ pub(crate) struct Entry {
     pub source: Source,
     /// The class the family's name says it is, if it says.
     pub class: Option<GenericClass>,
-    /// A face of the handwriting family, wherever it came from (built in, installed on the machine, handed in at run time): a search for
-    /// a face that has some letter looks at it after every other face, so that no label another face can draw shows a handwritten letter.
-    pub last_resort: bool,
+    /// When a search for a face that has some letter looks at this one.
+    pub round: Round,
     face: OnceLock<Option<Face>>,
     coverage: OnceLock<Option<Coverage>>,
+}
+
+/// The round of a search for a face that has some letter in which a face is looked at: each round after the one before, whatever the faces'
+/// style or script ranges.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Round {
+    /// Every face but those of the two rounds below.
+    Faces,
+    /// The Japanese and Chinese faces DiaCraft carries, so that a letter another face has is drawn by that face. A face of the same name that
+    /// the machine has is not one of these.
+    CarriedHan,
+    /// The handwriting family, wherever it came from (built in, installed on the machine, handed in at run time), so that no label another face
+    /// can draw shows a handwritten letter.
+    Handwriting,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -55,14 +68,20 @@ enum CmapRead {
 }
 
 impl Entry {
+    /// The face, looked at in the round `round` of a search.
+    pub(crate) fn in_round(mut self, round: Round) -> Entry {
+        self.round = round;
+        self
+    }
+
     pub fn new(info: Info, origin: Origin, source: Source) -> Entry {
         let mut keys = vec![key(&info.family)];
         keys.extend(info.legacy.as_deref().map(key));
         keys.retain(|k| !k.is_empty());
         keys.dedup();
         let class = keys.first().and_then(|k| class_of_name(k));
-        let last_resort = keys.contains(&key(HANDWRITING_FAMILY));
-        Entry { keys, info, origin, source, class, last_resort, face: OnceLock::new(), coverage: OnceLock::new() }
+        let round = if keys.contains(&key(HANDWRITING_FAMILY)) { Round::Handwriting } else { Round::Faces };
+        Entry { keys, info, origin, source, class, round, face: OnceLock::new(), coverage: OnceLock::new() }
     }
 
     /// The face, parsed the first time it is asked for. `None` if the bytes can't be read or don't parse, which is decided once, or

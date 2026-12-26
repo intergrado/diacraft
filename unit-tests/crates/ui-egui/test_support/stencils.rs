@@ -7,6 +7,23 @@ use crate::app::DiacraftApp;
 use crate::stencils::{self, MasterInfo};
 
 impl DiacraftApp {
+    /// The reads the window makes of a stencil beside its thread (a chosen file, and a bundled stencil's for a tile) are given to `run` and not to a thread of their own: a test holds
+    /// them and lets them go.
+    pub fn with_stencil_reads_run_by(mut self, run: impl Fn(Box<dyn FnOnce() + Send>) + Send + Sync + 'static) -> DiacraftApp {
+        self.ui.stencils.runner = Some(Arc::new(run));
+        self
+    }
+
+    /// The reads run at once, on the thread that asks for them.
+    pub fn with_inline_stencil_reads(self) -> DiacraftApp {
+        self.with_stencil_reads_run_by(|read| read())
+    }
+
+    /// Whether [`DiacraftApp::with_stencil_reads_run_by`] gave the reads a way to run.
+    pub fn stencil_reads_run_is_set(&self) -> bool {
+        self.ui.stencils.runner.is_some()
+    }
+
     /// Gives the Shapes window the stencils in `list` (an answer of `stencil.list`) instead of the engine's own: for an app whose engine
     /// has others, and for a test.
     pub fn with_stencil_list(mut self, list: &serde_json::Value) -> DiacraftApp {

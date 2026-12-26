@@ -147,7 +147,7 @@ fn the_window_is_back(w: &Window) {
 /// As observed on 2026-11-29: F5 on page 2 of three in a restored window of 1200 by 614 with a shape selected and the grid and
 /// rulers on: the window goes to full screen showing page 2 fitted whole and nothing else; Page Down goes to page 3 and no further; Page Up twice to page 1; Down goes to
 /// page 2 and Up back to page 1; Space, Backspace, Enter, Home, End and a wheel tick each leave page 1 shown and the mode on; Esc brings back the window at 1200 by 614 with
-/// all its parts, page 1 current, nothing marked unsaved and the undo list as it was.
+/// all its parts, page 1 current, nothing marked unsaved and one undo step, Go To Page.
 #[test]
 fn pres_v1_f5_shows_the_page_alone_full_screen_the_page_keys_move_and_esc_brings_back_the_window() {
     let mut w = three_pages(RESTORED);
@@ -202,7 +202,7 @@ fn pres_v1_f5_shows_the_page_alone_full_screen_the_page_keys_move_and_esc_brings
     assert_eq!(w.state().window_state()["page"], 1, "the page last shown is the current page");
     assert_eq!(w.state().window_state()["tab"], tab, "the ribbon is on the tab it was");
     assert_eq!(w.state().is_dirty(), dirty, "the drawing is not marked unsaved");
-    assert_eq!(undo_len(&w), undo, "the undo list is as it was");
+    assert_eq!((undo_len(&w), w.state().session().history().unwrap().next_undo_label()), (undo + 1, Some("Go To Page")), "one step, the page's");
     assert_eq!(w.state().session().revision(), revision, "nothing in the drawing changed");
     assert_eq!(w.state().ui_panics(), 0);
 }
@@ -276,8 +276,8 @@ fn the_observed_keys_move_between_pages_and_the_others_do_nothing() {
     let mut w = three_pages(RESTORED);
     let shape = drop_shape(&mut w, 1, "rectangle", (3.0, 4.0));
     run_command(&mut w, "edit.select", json!({"ids": [shape]}));
-    let (undo, revision) = (undo_len(&w), w.state().session().revision());
     run_command(&mut w, "page.select", json!({"id": 2}));
+    let (undo, revision) = (undo_len(&w), w.state().session().revision());
     tap(&mut w, Key::F5, Modifiers::NONE);
     system_full_screen(&mut w, true, MONITOR);
     assert_eq!(shown(&w), Some(2), "the mode starts on the page on view");
@@ -907,7 +907,7 @@ fn go_to_reaches_the_background_page(w: &mut Window) {
 
 /// Observed, msg_513ba5b0e5b7 and msg_79823897f81c: in a drawing of three foreground pages and a background page, Go To reaches the
 /// background page and back; the Page dialog lists the four pages in the drawing's order, each row marked by its kind; End selects the last row, the background page, OK
-/// shows it in the mode, and Esc then leaves the mode with the background page the active page. Nothing in the drawing changes.
+/// shows it in the mode, and Esc then leaves the mode with the background page the active page, one undo step. Nothing in the drawing changes.
 #[test]
 fn pres_v6_end_in_the_page_dialog_shows_the_background_page_which_stays_current_after_leaving() {
     let mut w = three_pages_and_a_background();
@@ -933,7 +933,7 @@ fn pres_v6_end_in_the_page_dialog_shows_the_background_page_which_stays_current_
     assert!(!w.state().presenting(), "Esc leaves the mode");
     assert_eq!(w.state().window_state()["page"], 4, "the background page shown is the active page after leaving");
     assert_eq!(w.state().is_dirty(), dirty, "the drawing is not marked unsaved");
-    assert_eq!(undo_len(&w), undo, "the undo list is as it was");
+    assert_eq!((undo_len(&w), w.state().session().history().unwrap().next_undo_label()), (undo + 1, Some("Go To Page")), "one step, the page's");
     assert_eq!(w.state().session().revision(), revision, "nothing in the drawing changed");
     assert_eq!(w.state().ui_panics(), 0);
 }

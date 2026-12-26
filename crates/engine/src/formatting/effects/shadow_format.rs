@@ -10,6 +10,9 @@ use super::super::theme_link::ThemeLink;
 pub struct ShadowFormat {
     /// `Some(false)` takes the shadow away; anything else given turns it on.
     pub on: Option<bool>,
+    /// The call said `on: true` itself, and not only as part of a preset's starting shadow: `ShdwPattern` and `ShapeShdwType` are then the shape's own constants, which a theme with
+    /// no shadow does not take away.
+    pub said_on: bool,
     pub colour: Option<Rgb>,
     /// Percent, 0 opaque to 100 clear.
     pub transparency: Option<f64>,

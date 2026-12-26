@@ -3,15 +3,20 @@
 //!
 //! The rules are `docs/commands/text.md`, "Editing text in the window": the editor holds the characters the shape shows and never its fields;
 //! F2, a double click, typing and Edit Text open it unless the text is locked; a connector's
-//! opens on its text block and a group's on the member `group_text.rs` names. Only the range that changed is
-//! sent (`changed_range`), so a run's formatting and a field survive one changed letter. Escape, Ctrl+Enter or a click away ends the edit and
+//! opens on its text block and a group's on the member `group_text.rs` names. Only the places that changed are
+//! sent (`text/typed.rs`), so the runs' formatting and the fields survive between them. Escape, Ctrl+Enter or a click away ends the edit and
 //! keeps the text, and Enter is a line break; an open edit is sent before anything else changes the drawing or leaves it.
 //! Right-to-left paragraphs are `bidi_text.rs`'s, Copy and Cut of selected characters `text_copy.rs`'s, and the wavy line
 //! under a misspelled word `window/proof.rs`'s, from the engine's check of the text as it will be once it is sent.
 
+mod box_format;
+mod chips;
+mod corrections;
 mod draw;
+mod open;
 mod review;
 mod spelling;
+pub(super) mod typed;
 
 use std::ops::Range;
 use std::sync::Arc;
@@ -20,32 +25,24 @@ use diacraft_engine::doc::{Document, Owner, TextPart};
 use diacraft_engine::draw::double_click::{DoubleClick, NO_GROUP_WINDOWS, on_double_click};
 use diacraft_engine::draw::{TextField, shown_text_view, text_edit_refusal};
 use diacraft_engine::formatting::editor_paragraphs;
-use diacraft_engine::shown;
 use diacraft_engine::stencil::{text_box_click_offset, text_box_size};
 use egui::text::{CCursor, CCursorRange};
-use egui::{
-    Context, CornerRadius, Event, Frame, Galley, Id, Key, Margin, Modifiers, Order, PointerButton, Pos2, Rect, RichText, Sense, Stroke, Ui, vec2,
-};
-use serde_json::json;
+use egui::{Context, CornerRadius, Event, Galley, Id, Key, Modifiers, Order, PointerButton, Pos2, Rect, Stroke};
 
 use super::bidi_text::{self, EditorLook};
 use super::group_text;
 use super::text_copy::Asked;
 use super::text_view::{Board, Marks, Source, Target};
-use crate::answer::id_of;
 use crate::app::DiacraftApp;
 use crate::canvas::grid;
 use crate::canvas::page_drawing::{PageFrame, PageSettings};
 use crate::edit::drags::gesture::Gesture;
 use crate::edit::geom::{self, P};
 use crate::edit::scene::Kind;
-use crate::edit::{Cx, LEAST_SIZE, Tool, inch};
-use crate::help::ScreenTips as _;
+use crate::edit::{Cx, LEAST_SIZE, Tool};
 use crate::window::proof::EditorMarks;
-use crate::window::theme::{self, Tokens, size};
-
-/// The most characters of a field's result a chip shows.
-const FIELD_CHARS: usize = 40;
+use crate::window::theme::Tokens;
+use typed::{Changes, Typed};
 
 /// A text box the Text tool is making, which is not a shape yet: its middle on the page and its size, in paper inches, and the way its words run. A
 /// click gives no size (the engine's `text.box` has one of its own: `text_box_size`) and puts the middle where the engine says a click's box goes
@@ -76,7 +73,8 @@ pub(in crate::edit) struct TextEditing {
     pub page: u32,
     /// The characters being edited (the `chars` of `shown_text_view`).
     pub text: String,
-    original: String,
+    /// What `text` is made of: the letters the shape had when the box opened, and the ones typed.
+    pub(super) typed: Typed,
     /// The shape's fields, shown under the characters and never edited.
     fields: Vec<TextField>,
     /// The first frame: the box takes the keyboard and selects all.
@@ -90,6 +88,8 @@ pub(in crate::edit) struct TextEditing {
     selection: Option<(usize, usize)>,
     /// What is selected when the box opens: all of its characters when `None`.
     initial: Option<(usize, usize)>,
+    /// Whether the whole label is selected, as the box opens and after Select All: the characters cannot say it where the box holds none (`draw.rs`).
+    whole: bool,
     /// Home > Copy or Cut, asked of the box and done when it is next drawn (`text_copy.rs`).
     pub(in crate::edit) asked: Option<Asked>,
     /// The text as the last frame laid it out, and where on the screen the layout stands. The canvas paints the selection from it, and the tests of what the editor
@@ -98,7 +98,7 @@ pub(in crate::edit) struct TextEditing {
     /// Which way the rows of text that reads right to left, or has a letter that does, are read (`bidi_text.rs`); `None` for text that reads left to right. Read again when the
     /// text, or the drawing, has changed since `look_of`.
     look: Option<EditorLook>,
-    look_of: Option<(u64, String)>,
+    look_of: Option<(u64, Arc<Changes>)>,
     /// For a one-dimensional shape (a connector or a line), where its text block is on the page in inches, the box round the block's corners, and the revision of the
     /// drawing it was read at: **the box opens on the text's place on the line** (`TxtPinX` and `TxtPinY`, which a connector DiaCraft routes keeps on its middle leg),
     /// and not at the middle of the box round the route, which is off the line where the route turns a corner. `None` until it is read.
@@ -106,7 +106,7 @@ pub(in crate::edit) struct TextEditing {
     /// The words marked, and what the marks follow of the typing (`proof/marks.rs`).
     proof: EditorMarks,
     /// The text is shown for reading only, with a word selected, for the Spelling window (`review.rs`): it takes no key and sends nothing.
-    review: bool,
+    pub(super) review: bool,
 }
 
 /// What the text edit of the box gave back in the last frame.
@@ -140,7 +140,7 @@ impl TextEditing {
 
     /// Whether the characters in the box differ from the ones the shape had when the box opened.
     pub(in crate::edit) fn changed(&self) -> bool {
-        self.text != self.original
+        self.typed.changed()
     }
 
     /// Keeps the characters `range` selects, as the text edit has them now.
@@ -152,6 +152,11 @@ impl TextEditing {
             ctx.request_repaint();
         }
         self.selection = Some(selected);
+    }
+
+    /// Whether the whole label is selected in a box that holds none of its characters: its fields, which are not typed over, are all it shows.
+    pub(in crate::edit) fn selects_only_fields(&self) -> bool {
+        self.whole && !self.review && self.text.is_empty() && self.fields.iter().any(|field| !field.text.is_empty())
     }
 
     /// Whether the shape is one the scene does not read (`unread`) and the document still has: its box stays open though the scene lacks it.
@@ -198,8 +203,8 @@ impl DiacraftApp {
             unread: None,
             new: Some(new),
             page,
-            original: String::new(),
             text: String::new(),
+            typed: Typed::of(""),
             fields: Vec::new(),
             fresh: true,
             // A new box has nothing selected: its caret shows where the words will go.
@@ -207,6 +212,7 @@ impl DiacraftApp {
             rect: None,
             selection: None,
             initial: None,
+            whole: false,
             asked: None,
             shown: None,
             look: None,
@@ -215,31 +221,6 @@ impl DiacraftApp {
             proof: EditorMarks::default(),
             review: false,
         });
-    }
-
-    /// The edit of a new box ended: `text.box` with the characters typed, if there are any, and the box is selected. One command, one undo step.
-    /// → the box made.
-    fn commit_new_text_box(&mut self, page: u32, new: NewBox, typed: &str) -> Option<u32> {
-        let text = storable(typed);
-        if text.is_empty() {
-            return None;
-        }
-        let mut params = json!({"page": page, "x": inch(new.x), "y": inch(new.y), "text": text});
-        if let (Some(width), Some(object)) = (new.width, params.as_object_mut()) {
-            object.insert("width".to_owned(), inch(width));
-        }
-        if let (Some(height), Some(object)) = (new.height, params.as_object_mut()) {
-            object.insert("height".to_owned(), inch(height));
-        }
-        if let (true, Some(object)) = (new.vertical, params.as_object_mut()) {
-            object.insert("vertical".to_owned(), true.into());
-        }
-        let made = self.run_edit("text.box", &params).and_then(|answer| id_of(&answer, "id"));
-        if let Some(id) = made {
-            self.select(&[id]);
-            self.keep_preview(page, &[id]);
-        }
-        made
     }
 
     /// Opens the text box over the shape under `over`, if the pointer is on one. A double-click.
@@ -254,27 +235,14 @@ impl DiacraftApp {
         let Some(at) = over else { return };
         self.ensure_scene(cx.page);
         let (p, reach) = (cx.page_at(at), cx.reach(crate::edit::HIT_REACH));
-        let member = self.single().filter(|item| item.parent.is_some() && item.meets(p, reach)).map(|item| item.id);
-        let hit = member.or_else(|| self.ui.edit.scene.as_ref().and_then(|s| s.hit(p, reach)).map(|i| i.id));
+        let hit = self.selected_member_at(cx, p).or_else(|| self.ui.edit.scene.as_ref().and_then(|s| s.hit(p, reach)).map(|i| i.id));
         if let Some(id) = hit {
             self.select(&[id]);
             match self.session.document().map_or(DoubleClick::EditText, |doc| on_double_click(doc, cx.page, id)) {
-                DoubleClick::EditText => self.start_text(cx.page, id),
+                DoubleClick::EditText => self.edit_or_follow(cx.page, id, p, reach),
+                DoubleClick::FollowLink => self.follow_off_page(cx.page, id),
                 DoubleClick::GroupWindow => self.set_notice(NO_GROUP_WINDOWS),
                 DoubleClick::Nothing => {}
-            }
-        }
-    }
-
-    /// Opens the text box over the one selected shape (F2, or typing on it). `typed` is only a sign that the box is opened by typing: the
-    /// box sees the same key event this frame and takes it.
-    pub(in crate::edit) fn edit_selected_text(&mut self, typed: Option<String>) {
-        let Some(page) = self.current_page() else { return };
-        if let [only] = self.ui.edit.selection.as_slice() {
-            let id = *only;
-            self.start_text(page, id);
-            if let Some(editing) = self.ui.edit.text.as_mut() {
-                editing.armed = typed.is_some();
             }
         }
     }
@@ -321,7 +289,7 @@ impl DiacraftApp {
     /// "refused in words"): F2, a double click, typing, the Text tool's click and Edit Text all come here.
     pub(crate) fn start_text(&mut self, page: u32, id: u32) {
         let target = self.session.document().map_or(id, |doc| group_text::text_target(doc, page, id));
-        if let Some(why) = self.session.document().and_then(|doc| text_edit_refusal(doc, page, target)) {
+        if let Some(why) = self.refused("window.editText").or_else(|| text_edit_refusal(self.session.document()?, page, target)) {
             self.set_notice(&why);
             return;
         }
@@ -341,7 +309,7 @@ impl DiacraftApp {
             unread,
             page,
             proof: EditorMarks::of(&view.chars),
-            original: view.chars.clone(),
+            typed: Typed::of(&view.chars),
             text: view.chars,
             fields: view.fields,
             new: None,
@@ -350,6 +318,7 @@ impl DiacraftApp {
             rect: None,
             selection: None,
             initial,
+            whole: initial.is_none(),
             asked: None,
             shown: None,
             look: None,
@@ -441,9 +410,9 @@ impl DiacraftApp {
     /// Ends the text edit that is open, if one is, and sends what was typed. Called before anything that changes the drawing, leaves it, or
     /// asks whether it has changes: a page change, Undo and Redo, Save, New, Open, a close, so that a label being typed is not lost.
     ///
-    /// **Only the characters that changed are sent**, as a range, against the characters the shape has now (the shape may have been changed
-    /// by a program while the box was open): the markers and the fields are not touched. A failure is told in the status bar.
-    pub(crate) fn commit_pending_text(&mut self) {
+    /// **Only the characters that changed are sent**, each place as a range, or as one range against the characters the shape has now where a program has changed them
+    /// while the box was open: the markers and the fields are not touched. A failure is told in the status bar.
+    pub(crate) fn send_pending_text(&mut self) {
         // The summary fields of the File view's Info page are typed text too: what a person has typed there is sent first.
         self.commit_info_edits();
         let Some(editing) = self.ui.edit.text.take() else { return };
@@ -453,13 +422,7 @@ impl DiacraftApp {
             return;
         }
         let before = self.session.revision();
-        let id = match editing.new {
-            Some(new) => self.commit_new_text_box(editing.page, new, &editing.text),
-            None => {
-                self.send_text(&editing);
-                Some(editing.id)
-            }
-        };
+        let id = self.send_typed_text(&editing);
         // The new text is drawn over its block until the page's picture has it (`text_view.rs`).
         let (generation, revision) = (self.ui.generation, self.session.revision());
         match id.filter(|_| revision != before) {
@@ -468,18 +431,10 @@ impl DiacraftApp {
         }
     }
 
-    /// Sends the characters of an editor of a shape that differ from the ones the shape shows, as a range.
-    fn send_text(&mut self, editing: &TextEditing) {
-        let Some(view) = self.session.document().and_then(|doc| shown_text_view(doc, editing.page, editing.id)) else { return };
-        let Some((start, end, text)) = changed_range(&view.chars, &storable(&editing.text)) else { return };
-        let params = json!({"id": editing.id, "text": text, "start": start, "end": end, "page": editing.page});
-        self.run_edit("shape.set_text", &params);
-    }
-
-    /// One frame of the open editor: ends the edit on Escape, Ctrl+Enter or a press away from it, and draws it.
+    /// One frame of the open editor: ends the edit on Escape, on the key that ends it (`enter_ends.rs`) or on a press away from it, and draws it.
     pub(in crate::edit) fn text_box_input(&mut self, ctx: &Context, cx: &Cx, pressed: bool) {
         let Some(editing) = &self.ui.edit.text else { return };
-        let (id, page, unread, previous, new) = (editing.id, editing.page, editing.unread, editing.rect, editing.new);
+        let (id, page, unread, previous, new, fresh) = (editing.id, editing.page, editing.unread, editing.rect, editing.new, editing.fresh);
         let bounds = match new {
             Some(new) => new_box_bounds(new),
             None => {
@@ -498,22 +453,22 @@ impl DiacraftApp {
             self.draw_text_box(ctx, cx, bounds);
             return;
         }
-        // With the menu of the words or the mini toolbar open, Escape closes that and leaves the box.
-        let held = self.text_menu_up(ctx) || self.mini_open(ctx);
+        // With a menu or a folded group's card open as the frame began, or the mini toolbar, Escape closes that and leaves the box.
+        let held = self.ui.menu_was_open || self.mini_open(ctx);
         let escape = !held && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
-        let ctrl_enter = ctx.input_mut(|i| crate::commands::shortcuts::consume_exact(i, Modifiers::COMMAND, Key::Enter));
+        let enter = self.takes_ending_key(ctx, held, fresh);
         let press_at = ctx.input(|i| i.pointer.latest_pos());
         // A press away from the box ends the edit, **but not one on the ribbon's body or on something floating over the drawing (a menu, a
         // palette, a list)**: a person selects characters and then presses Bold, Font Color or a size, and goes on typing.
         let on_float = press_at.and_then(|p| ctx.layer_id_at(p)).is_some_and(|layer| layer.order != Order::Background);
-        let on_ribbon = press_at.is_some_and(|p| self.ui.ribbon_body.is_some_and(|r| r.contains(p)));
+        let on_ribbon = press_at.is_some_and(|p| self.ui.ribbon_body.is_some_and(|r| r.contains(p)) || self.ui.quick_access.covers(p));
         // So is a press on the title bar's search box or its magnifier: a command run from search goes on in the text.
         let on_search = press_at.is_some_and(|p| self.search_covers(p));
         // So is a press on the status bar's language, which opens the Language window for the characters selected.
         let on_language = press_at.is_some_and(|p| self.ui.status_language_rect.is_some_and(|r| r.contains(p)));
         let away =
             pressed && !on_float && !on_ribbon && !on_search && !on_language && press_at.is_some_and(|p| previous.is_some_and(|r| !r.contains(p)));
-        if escape || ctrl_enter || away {
+        if escape || enter || away {
             self.commit_pending_text();
             return;
         }
@@ -544,28 +499,21 @@ impl DiacraftApp {
         place
     }
 
-    /// Works out how the rows of the text are read (`bidi_text.rs`), when the text in it or the drawing has changed since it was last worked out: the paragraphs of the
-    /// shape are read as they will be once what was typed is sent (`editor_paragraphs`). A new box has no paragraph to read.
+    /// Works out how the rows of the text are read (`bidi_text.rs`), when what was typed or the drawing has changed since it was last worked out: the paragraphs are read of the drawing
+    /// the picture is made from (`editor_paragraphs`), which holds what was typed. A new box has no paragraph to read.
     fn refresh_look(&mut self) {
         let revision = self.session.revision();
-        let Some(editing) = self.ui.edit.text.as_ref() else { return };
-        if editing.look_of.as_ref().is_some_and(|(of, text)| *of == revision && *text == editing.text) {
+        let source = Source { session: &self.session, fonts: self.ui.format.shared.as_ref(), generation: self.ui.generation };
+        let Some(editing) = self.ui.edit.text.as_mut() else { return };
+        let changes = Arc::clone(editing.typed.changes());
+        if editing.look_of.as_ref().is_some_and(|(of, known)| *of == revision && *known == changes) {
             return;
         }
-        let paragraphs = match (&editing.new, self.session.document()) {
-            (None, Some(doc)) => shown_text_view(doc, editing.page, editing.id)
-                .and_then(|view| {
-                    let sent = changed_range(&view.chars, &storable(&editing.text));
-                    editor_paragraphs(doc, editing.page, editing.id, sent.as_ref().map(|(start, end, text)| (*start, *end, text.as_str()))).ok()
-                })
-                .unwrap_or_default(),
-            _ => Vec::new(),
-        };
-        let look = bidi_text::editor_look(&paragraphs, &editing.text);
-        if let Some(editing) = self.ui.edit.text.as_mut() {
-            editing.look = look;
-            editing.look_of = Some((revision, editing.text.clone()));
-        }
+        let read = editing.new.is_none() || !changes.box_formats().is_empty();
+        let placed = if read { self.ui.edit.text_canvas.lay_out(&source, editing.target(), &changes) } else { None };
+        let paragraphs = placed.and_then(|placed| editor_paragraphs(&placed.doc, editing.page, placed.shape, None).ok()).unwrap_or_default();
+        editing.look = bidi_text::editor_look(&paragraphs, &editing.text);
+        editing.look_of = Some((revision, changes));
     }
 
     /// Draws the editor over the shape's text block: the text edit, whose rows and characters stand where the renderer has them and are never seen (`text_view.rs`), and the
@@ -580,6 +528,7 @@ impl DiacraftApp {
         self.text_box_home_end(ctx, &state);
         self.text_box_watch(ctx, cx, &mut state);
         self.text_box_area(ctx, cx, &mut state);
+        self.text_box_correct(ctx, &state);
         self.text_box_finish(ctx, &mut state);
     }
 
@@ -651,21 +600,6 @@ pub fn shape_text(shape: &diacraft_engine::doc::Shape) -> String {
         .collect()
 }
 
-/// What replaces what, to turn the characters `old` into `new`: the range `start..end` of `old` (counted in characters) and the characters
-/// that go in its place. The longest common prefix is left alone, and then the longest common suffix of what is left, so the range is as
-/// short as it can be (`docs/commands/text.md`, "Editing text in the window"). `None`: the two are the same.
-pub(crate) fn changed_range(old: &str, new: &str) -> Option<(usize, usize, String)> {
-    if old == new {
-        return None;
-    }
-    let (old, new): (Vec<char>, Vec<char>) = (old.chars().collect(), new.chars().collect());
-    let prefix = old.iter().zip(new.iter()).take_while(|(a, b)| a == b).count();
-    let (old_rest, new_rest) = (old.get(prefix..).unwrap_or_default(), new.get(prefix..).unwrap_or_default());
-    let suffix = old_rest.iter().rev().zip(new_rest.iter().rev()).take_while(|(a, b)| a == b).count();
-    let inserted = new_rest.get(..new_rest.len().saturating_sub(suffix)).unwrap_or_default();
-    Some((prefix, old.len().saturating_sub(suffix), inserted.iter().collect()))
-}
-
 /// `text` as a shape's text can hold it: no carriage returns, and none of the characters the file format cannot carry (the controls other than
 /// a line break and a tab, U+FFFE and U+FFFF), which a paste can bring in. The engine refuses them, and a refusal would lose the label.
 pub(in crate::edit) fn storable(text: &str) -> String {
@@ -726,41 +660,6 @@ fn galley_is_finite(galley: &Galley) -> bool {
                 && row.row.size.is_finite()
                 && row.row.glyphs.iter().all(|glyph| glyph.pos.is_finite() && glyph.advance_width.is_finite())
         })
-}
-
-/// The fields of the shape under its characters: one chip each, with what it shows. They are labels that sense nothing but the pointer's
-/// rest, so the box's keys and clicks never reach them; each says in its hover text that it is not typed over. → where each was drawn.
-fn field_chips(ui: &mut Ui, t: &Tokens, fields: &[TextField]) -> Vec<Rect> {
-    if fields.is_empty() {
-        return Vec::new();
-    }
-    let mut drawn = Vec::with_capacity(fields.len());
-    ui.add_space(2.0);
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(4.0, 2.0);
-        ui.label(RichText::new("Fields:").font(theme::font(size::LABEL - 1.0)).color(t.text_dim));
-        for field in fields {
-            let result = shown(&field.text, FIELD_CHARS);
-            let words = if result.is_empty() {
-                "A field. It shows nothing, and is not typed over.".to_owned()
-            } else {
-                format!("A field. It shows {result}, and is not typed over.")
-            };
-            let chip = Frame::new()
-                .fill(t.accent_soft)
-                .stroke(Stroke::new(1.0, t.input_border))
-                .corner_radius(CornerRadius::same(3))
-                .inner_margin(Margin::symmetric(5, 1))
-                .show(ui, |ui| {
-                    let text = if result.is_empty() { "(empty)".to_owned() } else { result.clone() };
-                    ui.add(egui::Label::new(RichText::new(text).font(theme::font(size::LABEL)).color(t.text)).selectable(false).sense(Sense::hover()))
-                });
-            chip.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("Field {result}")));
-            drawn.push(chip.response.rect);
-            chip.response.screen_tip(words);
-        }
-    });
-    drawn
 }
 
 #[cfg(test)]

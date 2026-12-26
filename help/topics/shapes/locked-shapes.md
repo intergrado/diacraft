@@ -7,9 +7,9 @@ site: no
 ---
 A shape can be locked against changes you make by accident. Each lock stops one kind of change. A drawing or a stencil can set the locks, and so can you, with the **Protection** dialog.
 
-When you change several shapes and one of them is locked, the other shapes change and the locked shape stays as it is. The status bar names the locked shape and says why, for example "Rectangle.1 is locked against deletion, so it was not deleted".
+When you change several shapes and one of them is locked, the other shapes change and the locked shape stays as it is. The status bar names the locked shape and says why, for example "Rectangle.1 is locked against turning and flipping, so it was not turned". A delete or a cut says nothing about a shape locked against deletion.
 
-When every shape is locked, nothing changes and there is no step to undo. DiaCraft refuses the change and the status bar says why. A program that asks for the change gets an error.
+When every shape is locked, nothing changes and there is no step to undo. DiaCraft refuses the change and the status bar says why. A delete of shapes locked against deletion alone says nothing. A program that asks for the change gets an error.
 
 > A lock is not a password. The locks stop changes made with the drawing window, the ribbon, the panes and a program that drives DiaCraft. They do not stop a change that you type in the ShapeSheet, and you can clear a lock in the Protection dialog.
 
@@ -49,7 +49,8 @@ A shape can be locked against moving left and right, up and down, or both. On th
 - **A drag.** The outline goes only where the lock lets it go, so it shows where the shape lands. A shape locked on one axis moves along the other only.
 - **The arrow keys.** An arrow along the locked axis does nothing.
 - **The X and Y fields of Size & Position.** A value for a locked axis is not used.
-- **Align.** A shape locked left and right is not aligned left, centred or right. It can still be aligned to the top, the middle or the bottom.
+- **Align.** A shape locked left and right is not aligned left, centered or right. It can still be aligned to the top, the middle or the bottom.
+- **A page tab.** A locked shape is not moved to another page. A copy to another page keeps the lock.
 
 When nothing moves, DiaCraft refuses the move. The status bar names the shape and says how it is locked, for example "Sheet.4 is locked against moving left and right, so it moved up or down only". A locked shape that stays where it is does not join a container or a class by lying in it.
 
@@ -93,55 +94,29 @@ A second segment turns a line into a shape with a box, which has no ends. So a l
 
 ## Delete and cut {#delete}
 
-A shape locked against deletion stays when you press [Delete](key:Delete) or cut it, and there is no step to undo. A cut still copies it, so you can paste a copy.
+A shape locked against deletion stays when you press [Delete](key:Delete) or cut it, and every other shape you selected goes, in one step. DiaCraft says nothing about the shapes that stay. When every shape you selected is locked, nothing goes and there is no step to undo.
 
+- A cut puts what it takes on the clipboard, so the shapes that stay are not on it. A cut that takes nothing still copies what you selected, so you can paste a copy.
 - When you delete or cut a whole group, all its parts go, the locked parts too. A part that you select inside the group and delete by itself stays.
-- When you delete several shapes, the free ones go, and the status bar names the locked shapes that stayed.
 - [Undo](cmd:edit.undo) gives back what a delete or a cut took, and selects again what was selected before it.
 
 ### Containers and lists {#containers}
 
-- **A container:** its frame and its free shapes go, in one step. The locked shapes stay on the page, out of any container, and the status bar names them. A cut still copies the whole container.
-- **A container or a list locked against deletion:** it stays, and its free shapes go, in one step. The status bar names it. A container also locked with Lock Container keeps all its shapes.
-- **A list with a locked lane:** the list and its locked lanes stay, and the other lanes go, in one step. The status bar names the list and the locked lanes.
-- **A container that holds a list with a locked item:** it goes with the list and the free items, and the locked items stay.
+- **A container:** its frame and its free shapes go. A locked shape stays on the page, out of any container, with everything it holds. A locked container inside it keeps its shapes.
+- **A container or a list locked against deletion, selected by itself:** it stays, and its free shapes go. A container also locked with Lock Container keeps all its shapes.
+- **A list with a locked item, selected by itself:** the list and the locked items stay, and the free items go. When every item is locked, or the list has Lock Container or is on a locked layer, nothing goes.
 - **A container round a classifier, such as a UML Class, with a locked member:** that member is selected after.
 
-### Cross-functional flowcharts {#flowcharts}
+### Cross-functional flowcharts and BPMN pools {#flowcharts}
 
-The frame of a cross-functional flowchart is always locked against deletion, but its lock holds none of the flowchart's own shapes. See [Containers](topic:containers#members).
+Delete the frame, or select everything, and the whole flowchart or pool goes but what is locked. The locked lanes, the locked phases and the locked shapes stay on the page.
 
-**The frame, or everything selected.** The whole flowchart goes but what is locked. The locked lanes, the locked phases and the locked shapes in the lanes stay on the page, and the status bar names them.
+- With the frame selected, a locked lane keeps all the shapes it holds, a container with its shapes too. Nothing is selected after.
+- With everything selected, each shape is asked by its own lock, so a locked lane keeps only its locked shapes. What stays is selected.
+- A lane that stays is in no frame afterwards. It is a shape of its own that you can move and put shapes into.
+- Lock Container changes nothing here. A lane, a list or a frame on a locked layer refuses the delete, and DiaCraft says which shape it is.
 
-- With the frame alone, a locked lane keeps all the shapes it holds, a container with its shapes too. Nothing is selected after.
-- With everything selected, a locked lane keeps only its locked shapes, and what stays is selected.
-- Other flowcharts and shapes on the page follow their own rules. Lock Container on the frame changes nothing here.
-
-**The list of lanes.**
-
-- With no lane and no shape locked, the whole flowchart goes. The frame stays when it or a phase is locked or on a locked layer, when it holds a shape outside its lanes, and when it is a pool.
-- With no lane locked and a locked shape that stands in one lane only, outside any container, all the lanes go. The list, the frame, the phases and the locked shape stay.
-- In the other cases, a list with a locked shape inside one of its parts stays whole. Examples: another lane is locked, every lane holds a locked shape, or the locked shape is inside a container in the lane.
-
-**The frame and the list of lanes, selected together.** With one lane locked and no lane holding a shape, everything goes but the locked lane, and nothing is selected after. In any other case, the frame, the list of lanes and what is locked stay.
-
-**Unusual cases.** The frame and the list of lanes stay too, with what is locked, when:
-
-- a flowchart with one lane has a locked shape in it;
-- a locked shape is inside a container in a lane that is not locked;
-- a locked lane holds a line;
-- a locked phase goes with a locked shape in a lane that is not locked;
-- the frame holds a locked shape outside its lanes, with a locked shape in a lane that is not locked;
-- every lane is locked while a phase is locked too;
-- the list of lanes has Lock Container or a locked layer, or the frame has a locked layer.
-
-Select All also keeps them when every lane is locked, or when a lane holds a container or a line.
-
-### BPMN pools {#pools}
-
-Deleting or cutting the frame of a BPMN pool by itself removes the pool, even when something in it is locked. A locked lane stays with all the shapes it holds. Every other lane goes, and a locked shape in it stays alone where it stood. Nothing is selected after.
-
-Lock Container or a locked layer on the frame or on its list of lanes keeps the whole pool. So does Lock Delete on that list.
+**The list of lanes.** With no locked shape in it, the whole flowchart goes with the list. The frame stays when it or a phase is locked or on a locked layer, when it holds a shape outside its lanes, and when it is a pool. With a locked shape in it, the list stays and its free lanes go.
 
 ## Select {#select}
 
@@ -152,6 +127,10 @@ A shape can be locked against selection. This lock works only when the drawing p
 A shape locked against formatting keeps its fill, line, shadow and other effects, gradient, Quick Style and text format. Format Painter does not paint it. You can still type a format in the ShapeSheet. A container or a cross-functional flowchart locked this way still takes another style, and a container's heading can go to another side.
 
 A part of a group can be locked against formatting from its group. When you format the group, that part keeps its look. You can still format the part when you select it by itself.
+
+## Text {#text}
+
+A shape locked against text editing opens no text box: typing, F2 and a double click say why in the status bar. Spelling and **Replace** leave its words as they are. **Symbol** and **Field** on the Insert tab still add to the text. You can still change the format of its text, unless formatting is locked too.
 
 ## Shape Data {#data}
 

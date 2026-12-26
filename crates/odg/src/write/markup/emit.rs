@@ -18,6 +18,8 @@ pub(crate) struct Pfx {
     pub text: String,
     /// ` xmlns:svg1="..."` for each prefix of the five that is new, to put on the first tag of the new element.
     pub declare: String,
+    /// The scope the element is put in: what a prefix that is asked for only when an attribute needs it is looked up in ([`Scopes::loext_for`]).
+    pub scope: u32,
 }
 
 impl Pfx {
@@ -39,7 +41,7 @@ impl Pfx {
         let fo = one(scopes, FO_URI, "fo");
         let style = one(scopes, STYLE_URI, "style");
         let text = one(scopes, TEXT_URI, "text");
-        Pfx { draw, svg, fo, style, text, declare }
+        Pfx { draw, svg, fo, style, text, declare, scope }
     }
 
     /// The prefix of the namespace `ns` of an attribute the writer writes.

@@ -120,11 +120,13 @@ fn hue(text: &str) -> Option<Rgba> {
 }
 
 /// A share from 0 to 1 as a byte, halves up.
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a share times 255 is clamped to 0 to 255 after rounding up")]
 fn channel(share: f64) -> u8 {
     (share * 255.0 + 0.5).floor().clamp(0.0, 255.0) as u8
 }
 
 /// The colour of hue `h`, saturation `s` and value `v`, each from 0 to 1.
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a hue from 0 to 1 has a whole sector from 0 to 5")]
 pub(crate) fn hsv_to_rgb(h: f64, s: f64, v: f64) -> [u8; 3] {
     let sixths = h * 6.0;
     let sector = sixths.floor();

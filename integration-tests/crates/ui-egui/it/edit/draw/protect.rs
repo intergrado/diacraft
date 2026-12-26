@@ -1,6 +1,6 @@
 //! In the window (DiaCraft honours every Protection lock as the reference does): a click, a rubber band
 //! and Select All pass over `LockSelect` shapes while the drawing protects shapes; the Delete key, the handles and Flip leave a locked shape, and
-//! the status bar tells the engine's words. The window holds no rule: it asks the engine what may be selected, sends the commands and shows answers.
+//! the status bar tells the engine's words, but none for a delete or a cut that only the delete lock kept shapes of. The window holds no rule: it asks the engine what may be selected, sends the commands and shows answers.
 
 mod looks;
 
@@ -29,7 +29,8 @@ fn on_page(w: &Window, id: u32) -> bool {
     w.state().session().document().is_some_and(|d| d.find_shape(Owner::Page(1), id).is_some())
 }
 
-/// A session with two rectangles 2 by 1 inches, the first at (3, 5) holding 1 in each of the lock cells `cells` (made as a file holds them), the second at (7, 5) free; and,
+/// A session with two rectangles 2 by 1 inches, the first at (3, 5) holding 1 in each of the lock cells `cells` (made as a file holds them), the second at (7, 5)
+/// free; and,
 /// with `protected`, Protect Document's Shapes box on (`ProtectShapes` 1 in the drawing's settings, as a file holds it). → the session and the two `ID`s.
 fn locked_session(cells: &[&str], protected: bool) -> (diacraft_engine::Session, u32, u32) {
     let mut s = diacraft_testkit::fixtures::landscape_session();
@@ -62,7 +63,8 @@ fn locked_session(cells: &[&str], protected: bool) -> (diacraft_engine::Session,
     (s, locked, free)
 }
 
-/// A session with a list as a file holds one, its own `LockDelete` 1: a rectangle 3 by 3 inches at (4, 5) typed `List`, holding under code 2 three rectangles
+/// A session with a list as a file holds one, its own `LockDelete` 1: a rectangle 3 by 3 inches at (4, 5) typed `List`, holding under code 2 three
+/// rectangles
 /// 2 by 0.6 inches inside it, each naming it under code 5. → the session, the list and its items.
 fn locked_list_session() -> (diacraft_engine::Session, u32, Vec<u32>) {
     list_session(true, &[])
@@ -122,7 +124,8 @@ pub(crate) fn lock_delete(s: &mut diacraft_engine::Session, id: u32) {
     .unwrap();
 }
 
-/// A session with a container (from `container.add`) holding two rectangles, the first with `LockDelete` 1 and the second free, or, with `free` false, the first
+/// A session with a container (from `container.add`) holding two rectangles, the first with `LockDelete` 1 and the second free, or, with `free`
+/// false, the first
 /// alone. → the session, the container, the locked member and the free one, if there is one.
 fn container_with_a_locked_member_session(free: bool) -> (diacraft_engine::Session, u32, u32, Option<u32>) {
     let mut s = diacraft_testkit::fixtures::landscape_session();
@@ -150,7 +153,8 @@ fn window_of(s: diacraft_engine::Session) -> Window {
     w
 }
 
-/// While the drawing protects shapes, a click on a shape with `LockSelect` selects nothing, a rubber band round both shapes takes the free one only, and Select
+/// While the drawing protects shapes, a click on a shape with `LockSelect` selects nothing, a rubber band round both shapes takes the free one only,
+/// and Select
 /// All takes the free one only.
 #[test]
 fn a_click_a_rubber_band_and_select_all_pass_over_a_shape_locked_against_selection() {
@@ -175,27 +179,27 @@ fn a_shape_locked_against_selection_is_selected_while_shapes_are_not_protected()
     assert_eq!(w.state().selection(), [locked]);
 }
 
-/// The Delete key on two shapes, one with `LockDelete`, deletes the free one, keeps the locked one, and the status bar says why; on the locked one alone it
-/// makes no undo step and says why.
+/// The Delete key on two shapes, one with `LockDelete`, deletes the free one and keeps the locked one, and the status bar says nothing; on the locked one
+/// alone it makes no undo step and says nothing either.
 #[test]
-fn the_delete_key_keeps_a_shape_locked_against_deletion_and_says_why() {
+fn the_delete_key_keeps_a_shape_locked_against_deletion_and_says_nothing() {
     let (s, locked, free) = locked_session(&["LockDelete"], false);
     let mut w = window_of(s);
     run_command(&mut w, "edit.select", json!({"ids": [locked]}));
     let before = steps(&w);
     key(&mut w, Key::Delete, Modifiers::NONE);
     assert!(on_page(&w, locked) && steps(&w) == before, "the locked shape stays, no undo step");
-    assert!(notice(&w).contains("is locked against deletion"), "the status bar: {:?}", notice(&w));
+    assert!(notice(&w).is_empty(), "no message: {:?}", notice(&w));
     run_command(&mut w, "edit.select", json!({"ids": [locked, free]}));
     key(&mut w, Key::Delete, Modifiers::NONE);
     assert!(on_page(&w, locked) && !on_page(&w, free), "the free one goes");
-    assert!(notice(&w).contains("is locked against deletion, so it was not deleted"), "the status bar: {:?}", notice(&w));
-    // Cut of the locked shape: it stays, no undo step, a note in the status bar and no refusal.
+    assert!(notice(&w).is_empty(), "no message: {:?}", notice(&w));
+    // Cut of the locked shape: it stays, no undo step, no message and no refusal.
     run_command(&mut w, "edit.select", json!({"ids": [locked]}));
     let before = steps(&w);
     run_command(&mut w, "clipboard.cut", json!({}));
     assert!(on_page(&w, locked) && steps(&w) == before, "the locked shape stays, no undo step");
-    assert!(notice(&w).contains("is locked against deletion, so it was not removed"), "the status bar: {:?}", notice(&w));
+    assert!(notice(&w).is_empty(), "no message: {:?}", notice(&w));
     assert_eq!(w.state().ui_panics(), 0);
 }
 
@@ -218,13 +222,6 @@ fn a_delete_or_cut_that_removes_nothing_keeps_the_shape_selected() {
     assert_eq!(w.state().ui_panics(), 0);
 }
 
-/// The name a shape is shown by in the status bar's words: its name, else `Sheet.<ID>`.
-fn shown(w: &Window, id: u32) -> String {
-    let d = w.state().session().document().unwrap();
-    let at = d.find_shape(Owner::Page(1), id).unwrap();
-    d.shape(&at).unwrap().name.as_deref().filter(|n| !n.is_empty()).map_or_else(|| format!("Sheet.{id}"), str::to_owned)
-}
-
 /// The Delete key and Cut, each on `ids` selected: the way a person runs them.
 fn press(w: &mut Window, cut: bool) {
     if cut {
@@ -235,15 +232,14 @@ fn press(w: &mut Window, cut: bool) {
 }
 
 /// Observed: the Delete key and Cut on a container with a locked member remove the frame and
-/// the free member, leave the locked one, leave nothing selected, make one undo step, and the status bar names the locked member and not the frame. This was
+/// the free member, leave the locked one, leave nothing selected, make one undo step, and the status bar says nothing. This was
 /// `a_delete_or_cut_of_a_container_holding_a_locked_member_keeps_it_selected`.
 #[test]
 fn a_delete_or_cut_of_a_container_holding_a_locked_member_takes_the_frame_and_leaves_the_member() {
     for free in [true, false] {
         let (s, container, locked_member, other) = container_with_a_locked_member_session(free);
         let mut w = window_of(s);
-        let (member, frame) = (shown(&w, locked_member), shown(&w, container));
-        for (cut, word) in [(false, "deleted"), (true, "removed")] {
+        for cut in [false, true] {
             run_command(&mut w, "edit.select", json!({"ids": [container]}));
             let before = steps(&w);
             press(&mut w, cut);
@@ -251,9 +247,7 @@ fn a_delete_or_cut_of_a_container_holding_a_locked_member_takes_the_frame_and_le
             assert!(other.is_none_or(|o| !on_page(&w, o)), "cut {cut}: the free member goes");
             assert!(w.state().selection().is_empty(), "cut {cut}: nothing is selected, got {:?}", w.state().selection());
             assert_eq!(steps(&w), before + 1, "cut {cut}: one undo step");
-            let words = notice(&w);
-            assert!(words.contains(&format!("{member} is locked against deletion, so it was not {word}")), "cut {cut}: {words:?}");
-            assert!(!words.contains(&frame) && !words.contains("holds"), "cut {cut}: {words:?}");
+            assert!(notice(&w).is_empty(), "cut {cut}: no message: {:?}", notice(&w));
             run_command(&mut w, "edit.undo", json!({}));
             assert!(on_page(&w, container) && on_page(&w, locked_member), "cut {cut}: Undo gives them back");
         }
@@ -282,7 +276,8 @@ fn a_delete_of_a_container_and_its_locked_member_keeps_the_member_selected() {
     assert_eq!(w.state().ui_panics(), 0);
 }
 
-/// By Ctrl+X through the system clipboard: the Cut copies first and takes the shapes off when the system clipboard has them; a locked shape that
+/// By Ctrl+X through the system clipboard: the Cut copies first and takes the shapes off when the system clipboard has them; a locked
+/// shape that
 /// stayed keeps its selection, whether it was selected alone or beside a container that went (the window once dropped every shape the cut copied from the selection).
 #[test]
 fn a_cut_through_the_system_clipboard_keeps_a_locked_shape_that_stayed_selected() {
@@ -295,7 +290,7 @@ fn a_cut_through_the_system_clipboard_keeps_a_locked_shape_that_stayed_selected(
     settle(&mut w);
     assert!(on_page(&w, locked) && steps(&w) == before, "the locked shape stays, no undo step");
     assert_eq!(w.state().selection(), [locked], "it stays selected");
-    assert!(notice(&w).contains("is locked against deletion, so it was not removed"), "the status bar: {:?}", notice(&w));
+    assert!(notice(&w).is_empty(), "no message: {:?}", notice(&w));
 
     let (s, container, locked_member, other) = container_with_a_locked_member_session(true);
     let mut w = system_window(s, 1, &desk, false);
@@ -328,7 +323,7 @@ fn a_mixed_delete_keeps_the_locked_shape_selected() {
 }
 
 /// The list case: the Delete key on a list with its own `LockDelete` keeps the list, deletes its three items in one undo step, and the status bar
-/// names the list; Undo brings the items back, and Cut does the same.
+/// says nothing; Undo brings the items back, and Cut does the same.
 #[test]
 fn the_delete_key_on_a_locked_list_keeps_it_and_deletes_its_items() {
     let (s, list, items) = locked_list_session();
@@ -339,24 +334,23 @@ fn the_delete_key_on_a_locked_list_keeps_it_and_deletes_its_items() {
     assert!(on_page(&w, list), "the list stays");
     assert!(items.iter().all(|i| !on_page(&w, *i)), "its items go");
     assert_eq!(steps(&w), before + 1, "one undo step");
-    assert!(notice(&w).contains("is locked against deletion, so it was not deleted"), "the status bar: {:?}", notice(&w));
+    assert!(notice(&w).is_empty(), "no message: {:?}", notice(&w));
     run_command(&mut w, "edit.undo", json!({}));
     assert!(items.iter().all(|i| on_page(&w, *i)), "Undo brings the items back");
     run_command(&mut w, "edit.select", json!({"ids": [list]}));
     run_command(&mut w, "clipboard.cut", json!({}));
     assert!(on_page(&w, list) && items.iter().all(|i| !on_page(&w, *i)), "Cut keeps the list and takes its items");
-    assert!(notice(&w).contains("is locked against deletion, so it was not removed"), "the status bar: {:?}", notice(&w));
+    assert!(notice(&w).is_empty(), "no message: {:?}", notice(&w));
     assert_eq!(w.state().ui_panics(), 0);
 }
 
 /// observed and V23 (Home > Cut is the same command as Ctrl+X): the Delete key and Cut on a list with a locked item remove the
-/// free items, keep the list selected, make one undo step, and the status bar names the list and the item; by the system clipboard the list stays selected too.
+/// free items, keep the list selected, make one undo step, and the status bar says nothing; by the system clipboard the list stays selected too.
 #[test]
-fn a_delete_or_cut_of_a_list_with_a_locked_item_keeps_the_list_selected_and_says_why() {
+fn a_delete_or_cut_of_a_list_with_a_locked_item_keeps_the_list_selected_and_says_nothing() {
     let (s, list, items) = list_session(false, &[1]);
     let mut w = window_of(s);
-    let (name_l, name_b) = (shown(&w, list), shown(&w, items[1]));
-    for (cut, word) in [(false, "deleted"), (true, "removed")] {
+    for cut in [false, true] {
         run_command(&mut w, "edit.select", json!({"ids": [list]}));
         let before = steps(&w);
         press(&mut w, cut);
@@ -364,12 +358,7 @@ fn a_delete_or_cut_of_a_list_with_a_locked_item_keeps_the_list_selected_and_says
         assert!(!on_page(&w, items[0]) && !on_page(&w, items[2]), "cut {cut}: the free items go");
         assert_eq!(w.state().selection(), [list], "cut {cut}: the list stays selected");
         assert_eq!(steps(&w), before + 1, "cut {cut}: one undo step");
-        let words = notice(&w);
-        assert!(words.contains(&format!("{name_l} (holds {name_b}, which is locked against deletion)")), "cut {cut}: {words:?}");
-        assert!(
-            words.contains(&format!("{name_b} (is locked against deletion)")) && words.contains(&format!("were not {word}")),
-            "cut {cut}: {words:?}"
-        );
+        assert!(notice(&w).is_empty(), "cut {cut}: no message: {:?}", notice(&w));
         run_command(&mut w, "edit.undo", json!({}));
         assert!(items.iter().all(|i| on_page(&w, *i)), "cut {cut}: Undo gives them back");
     }
@@ -405,24 +394,21 @@ fn flowchart_with_a_locked_lane_session() -> (diacraft_engine::Session, u32, u32
 }
 
 /// Observed: the Delete key and Cut on a flowchart's frame with one locked lane remove the frame, its list and its
-/// free lane, leave the locked one, leave nothing selected, make one undo step, and the status bar names the lane and neither the frame nor the list. Ctrl+X through the system
+/// free lane, leave the locked one, leave nothing selected, make one undo step, and the status bar says nothing. Ctrl+X through the system
 /// clipboard does the same.
 #[test]
 fn a_delete_or_cut_of_a_flowchart_frame_with_a_locked_lane_takes_the_frame_and_leaves_the_lane() {
     let (s, frame, list, lanes) = flowchart_with_a_locked_lane_session();
     let (a, b) = (lanes[0], lanes[1]);
     let mut w = window_of(s);
-    let (name_b, name_d, name_l) = (shown(&w, b), shown(&w, frame), shown(&w, list));
-    for (cut, word) in [(false, "deleted"), (true, "removed")] {
+    for cut in [false, true] {
         run_command(&mut w, "edit.select", json!({"ids": [frame]}));
         let before = steps(&w);
         press(&mut w, cut);
         assert!(!on_page(&w, frame) && !on_page(&w, list) && !on_page(&w, a) && on_page(&w, b), "cut {cut}: {:?}", notice(&w));
         assert!(w.state().selection().is_empty(), "cut {cut}: nothing is selected, got {:?}", w.state().selection());
         assert_eq!(steps(&w), before + 1, "cut {cut}: one undo step");
-        let words = notice(&w);
-        assert!(words.contains(&format!("{name_b} is locked against deletion, so it was not {word}")), "cut {cut}: {words:?}");
-        assert!(!words.contains(&format!("{name_d} ")) && !words.contains(&format!("{name_l} ")) && !words.contains("holds"), "cut {cut}: {words:?}");
+        assert!(notice(&w).is_empty(), "cut {cut}: no message: {:?}", notice(&w));
         run_command(&mut w, "edit.undo", json!({}));
         assert!(on_page(&w, frame) && on_page(&w, list) && on_page(&w, a), "cut {cut}: Undo gives them back");
     }
@@ -445,16 +431,16 @@ fn shape_count(w: &Window) -> usize {
 }
 
 /// Observed; the words are ours: a flowchart's frame and its list of lanes selected, and nothing else, with an empty
-/// locked lane: the Delete key, Cut and Ctrl+X leave that lane alone on the page with nothing selected, make one undo step, and the status bar names the lane and neither the frame
-/// nor the list. Undo gives the flowchart back with the frame and its list selected again (which replaces the vector's "selects nothing" after Undo). Ctrl+X through the system clipboard does the same.
+/// locked lane: the Delete key, Cut and Ctrl+X leave that lane alone on the page with nothing selected, make one undo step, and the status bar says nothing. Undo
+/// gives the flowchart back with the frame and its list selected again (which replaces the vector's "selects nothing" after Undo). Ctrl+X through the
+/// system clipboard does the same.
 #[test]
 fn a_delete_or_cut_of_a_flowchart_frame_and_its_list_selected_leaves_the_locked_lane_and_selects_nothing() {
     let (s, frame, list, lanes) = flowchart_with_a_locked_lane_session();
     let (a, b) = (lanes[0], lanes[1]);
     let mut w = window_of(s);
-    let (name_b, name_d, name_l) = (shown(&w, b), shown(&w, frame), shown(&w, list));
     let all = shape_count(&w);
-    for (route, word) in [("Delete", "deleted"), ("Cut", "removed"), ("Ctrl+X", "removed")] {
+    for route in ["Delete", "Cut", "Ctrl+X"] {
         run_command(&mut w, "edit.select", json!({"ids": [frame, list]}));
         assert_eq!(w.state().selection(), [frame, list], "{route}: the fixture");
         let before = steps(&w);
@@ -469,9 +455,7 @@ fn a_delete_or_cut_of_a_flowchart_frame_and_its_list_selected_leaves_the_locked_
         assert!(on_page(&w, b) && shape_count(&w) == 1, "{route}: {:?}", notice(&w));
         assert!(w.state().selection().is_empty(), "{route}: nothing is selected, got {:?}", w.state().selection());
         assert_eq!(steps(&w), before + 1, "{route}: one undo step");
-        let words = notice(&w);
-        assert!(words.contains(&format!("{name_b} is locked against deletion, so it was not {word}")), "{route}: {words:?}");
-        assert!(!words.contains(&format!("{name_d} ")) && !words.contains(&format!("{name_l} ")) && !words.contains("holds"), "{route}: {words:?}");
+        assert!(notice(&w).is_empty(), "{route}: no message: {:?}", notice(&w));
         run_command(&mut w, "edit.undo", json!({}));
         assert!(shape_count(&w) == all && on_page(&w, frame) && on_page(&w, list) && on_page(&w, a), "{route}: Undo gives them back");
         assert_eq!(w.state().selection(), [frame, list], "{route}: after Undo");
@@ -481,7 +465,6 @@ fn a_delete_or_cut_of_a_flowchart_frame_and_its_list_selected_leaves_the_locked_
     let desk = Shared::default();
     let (s, frame, list, lanes) = flowchart_with_a_locked_lane_session();
     let mut w = system_window(s, 1, &desk, false);
-    let name_b = shown(&w, lanes[1]);
     select(&mut w, &[frame, list]);
     let before = steps(&w);
     send(&mut w, Event::Cut);
@@ -489,19 +472,18 @@ fn a_delete_or_cut_of_a_flowchart_frame_and_its_list_selected_leaves_the_locked_
     assert!(on_page(&w, lanes[1]) && shape_count(&w) == 1, "{:?}", notice(&w));
     assert!(w.state().selection().is_empty(), "nothing is selected: {:?}", w.state().selection());
     assert_eq!(steps(&w), before + 1, "one undo step");
-    assert!(notice(&w).contains(&format!("{name_b} is locked against deletion, so it was not removed")), "{:?}", notice(&w));
+    assert!(notice(&w).is_empty(), "no message: {:?}", notice(&w));
     assert_eq!(w.state().ui_panics(), 0);
 }
 
 /// Observed: after Select All the Delete key and Cut on a flowchart alone on its page with an empty locked lane leave the lane alone, on the page and
-/// selected, make one undo step, and the status bar names the lane and neither the frame nor the list. Ctrl+X through the system clipboard does the same.
+/// selected, make one undo step, and the status bar says nothing. Ctrl+X through the system clipboard does the same.
 #[test]
 fn select_all_and_delete_keeps_only_the_locked_lane_of_a_flowchart() {
     let (s, frame, list, lanes) = flowchart_with_a_locked_lane_session();
     let (a, b) = (lanes[0], lanes[1]);
     let mut w = window_of(s);
-    let (name_b, name_d, name_l) = (shown(&w, b), shown(&w, frame), shown(&w, list));
-    for (cut, word) in [(false, "deleted"), (true, "removed")] {
+    for cut in [false, true] {
         run_command(&mut w, "edit.selectAll", json!({}));
         let before = steps(&w);
         press(&mut w, cut);
@@ -512,9 +494,7 @@ fn select_all_and_delete_keeps_only_the_locked_lane_of_a_flowchart() {
         );
         assert_eq!(w.state().selection(), [b], "cut {cut}: the lane alone is selected");
         assert_eq!(steps(&w), before + 1, "cut {cut}: one undo step");
-        let words = notice(&w);
-        assert!(words.contains(&format!("{name_b} is locked against deletion, so it was not {word}")), "cut {cut}: {words:?}");
-        assert!(!words.contains(&format!("{name_d} ")) && !words.contains(&format!("{name_l} ")) && !words.contains("holds"), "cut {cut}: {words:?}");
+        assert!(notice(&w).is_empty(), "cut {cut}: no message: {:?}", notice(&w));
         run_command(&mut w, "edit.undo", json!({}));
         assert!(on_page(&w, frame) && on_page(&w, list) && on_page(&w, a), "cut {cut}: Undo gives them back");
     }
@@ -577,24 +557,20 @@ fn flowchart_with_a_locked_shape_in_a_lane_session() -> (diacraft_engine::Sessio
 }
 
 /// Observed: the Delete key and Cut on a flowchart's list of lanes with a locked rectangle in a free lane remove the lanes, leave the
-/// frame, the list and the rectangle, keep the list selected, make one undo step, and the status bar names the list and the rectangle. Ctrl+X through the system clipboard does the
+/// frame, the list and the rectangle, keep the list selected, make one undo step, and the status bar says nothing. Ctrl+X through the system clipboard does the
 /// same.
 #[test]
 fn a_delete_or_cut_of_a_list_of_lanes_round_a_locked_shape_keeps_the_list_selected_and_says_why() {
     let (s, frame, list, lanes, r) = flowchart_with_a_locked_shape_in_a_lane_session();
     let mut w = window_of(s);
-    let (name_l, name_r) = (shown(&w, list), shown(&w, r));
-    for (cut, word) in [(false, "deleted"), (true, "removed")] {
+    for cut in [false, true] {
         run_command(&mut w, "edit.select", json!({"ids": [list]}));
         let before = steps(&w);
         press(&mut w, cut);
         assert!(lanes.iter().all(|i| !on_page(&w, *i)) && [frame, list, r].iter().all(|i| on_page(&w, *i)), "cut {cut}: {:?}", notice(&w));
         assert_eq!(w.state().selection(), [list], "cut {cut}: the list stays selected");
         assert_eq!(steps(&w), before + 1, "cut {cut}: one undo step");
-        let words = format!(
-            "2 shapes were not {word}, as their locks say: {name_l} (holds {name_r}, which is locked against deletion), {name_r} (is locked against deletion)"
-        );
-        assert!(notice(&w).contains(&words), "cut {cut}: {:?}", notice(&w));
+        assert!(notice(&w).is_empty(), "cut {cut}: no message: {:?}", notice(&w));
         run_command(&mut w, "edit.undo", json!({}));
         assert!(lanes.iter().all(|i| on_page(&w, *i)), "cut {cut}: Undo gives them back");
     }
@@ -608,19 +584,18 @@ fn a_delete_or_cut_of_a_list_of_lanes_round_a_locked_shape_keeps_the_list_select
     settle(&mut w);
     assert!(lanes.iter().all(|i| !on_page(&w, *i)) && [frame, list, r].iter().all(|i| on_page(&w, *i)), "{:?}", notice(&w));
     assert_eq!(w.state().selection(), [list], "the list stays selected");
-    assert!(notice(&w).contains("which is locked against deletion"), "{:?}", notice(&w));
+    assert!(notice(&w).is_empty(), "no message: {:?}", notice(&w));
     assert_eq!(w.state().ui_panics(), 0);
 }
 
 /// Observed: the Delete key and Cut on a flowchart's frame with a locked rectangle in a free lane remove everything
-/// but the rectangle, leave nothing selected, make one undo step, and the status bar names the rectangle and neither the frame nor the list. Ctrl+X through the system
+/// but the rectangle, leave nothing selected, make one undo step, and the status bar says nothing. Ctrl+X through the system
 /// clipboard does the same.
 #[test]
 fn a_delete_or_cut_of_a_flowchart_frame_round_a_locked_shape_in_a_lane_leaves_the_shape_alone() {
     let (s, frame, list, lanes, r) = flowchart_with_a_locked_shape_in_a_lane_session();
     let mut w = window_of(s);
-    let (name_r, name_d, name_l) = (shown(&w, r), shown(&w, frame), shown(&w, list));
-    for (cut, word) in [(false, "deleted"), (true, "removed")] {
+    for cut in [false, true] {
         run_command(&mut w, "edit.select", json!({"ids": [frame]}));
         let before = steps(&w);
         press(&mut w, cut);
@@ -631,9 +606,7 @@ fn a_delete_or_cut_of_a_flowchart_frame_round_a_locked_shape_in_a_lane_leaves_th
         );
         assert!(w.state().selection().is_empty(), "cut {cut}: nothing is selected, got {:?}", w.state().selection());
         assert_eq!(steps(&w), before + 1, "cut {cut}: one undo step");
-        let words = notice(&w);
-        assert!(words.contains(&format!("{name_r} is locked against deletion, so it was not {word}")), "cut {cut}: {words:?}");
-        assert!(!words.contains(&format!("{name_d} ")) && !words.contains(&format!("{name_l} ")) && !words.contains("holds"), "cut {cut}: {words:?}");
+        assert!(notice(&w).is_empty(), "cut {cut}: no message: {:?}", notice(&w));
         run_command(&mut w, "edit.undo", json!({}));
         assert!(on_page(&w, frame) && on_page(&w, list) && lanes.iter().all(|i| on_page(&w, *i)), "cut {cut}: Undo gives them back");
     }
@@ -658,21 +631,21 @@ fn selected(w: &Window) -> Vec<u32> {
 }
 
 /// The first case (observed): after Select All the Delete key on a flowchart with a locked rectangle in a free lane removes everything but
-/// the rectangle, which stays selected, and the status bar names it.
+/// the rectangle, which stays selected, and the status bar says nothing.
 #[test]
 fn select_all_and_delete_leaves_only_a_locked_shape_of_a_free_lane_selected() {
     let (s, frame, list, lanes, r) = flowchart_with_a_locked_shape_in_a_lane_session();
     let mut w = window_of(s);
-    let name_r = shown(&w, r);
     run_command(&mut w, "edit.selectAll", json!({}));
     key(&mut w, Key::Delete, Modifiers::NONE);
     assert!(on_page(&w, r) && [frame, list, lanes[0], lanes[1]].iter().all(|i| !on_page(&w, *i)), "{:?}", notice(&w));
     assert_eq!(selected(&w), [r]);
-    assert!(notice(&w).contains(&format!("{name_r} is locked against deletion, so it was not deleted")), "{:?}", notice(&w));
+    assert!(notice(&w).is_empty(), "no message: {:?}", notice(&w));
     assert_eq!(w.state().ui_panics(), 0);
 }
 
-/// [`flowchart_with_a_locked_shape_in_a_lane_session`]'s flowchart with its second lane locked too: the drawing for cases 2 and 8. → the session, the frame, the
+/// [`flowchart_with_a_locked_shape_in_a_lane_session`]'s flowchart with its second lane locked too: the drawing for cases 2 and 8. → the session, the
+/// frame, the
 /// list of lanes, the lanes and the rectangle.
 fn flowchart_with_a_locked_lane_and_a_locked_shape_in_the_free_one_session() -> (diacraft_engine::Session, u32, u32, Vec<u32>, u32) {
     let (mut s, frame, list, lanes, r) = flowchart_with_a_locked_shape_in_a_lane_session();
@@ -681,24 +654,21 @@ fn flowchart_with_a_locked_lane_and_a_locked_shape_in_the_free_one_session() -> 
 }
 
 /// The second case (observed): after Select All the Delete key and Cut on a flowchart with a locked lane and a locked rectangle in
-/// the free one leave the two alone, on the page and selected, make one undo step, and the status bar names both and neither the frame nor the list. Ctrl+X through the system
+/// the free one leave the two alone, on the page and selected, make one undo step, and the status bar says nothing. Ctrl+X through the system
 /// clipboard does the same.
 #[test]
 fn select_all_and_delete_leaves_a_locked_lane_and_a_locked_rectangle_both_selected() {
     let (s, frame, list, lanes, r) = flowchart_with_a_locked_lane_and_a_locked_shape_in_the_free_one_session();
     let b = lanes[1];
     let mut w = window_of(s);
-    let (told, others) = ([shown(&w, b), shown(&w, r)], [shown(&w, frame), shown(&w, list)]);
-    for (cut, word) in [(false, "deleted"), (true, "removed")] {
+    for cut in [false, true] {
         run_command(&mut w, "edit.selectAll", json!({}));
         let before = steps(&w);
         press(&mut w, cut);
         assert!([frame, list, lanes[0]].iter().all(|i| !on_page(&w, *i)) && on_page(&w, b) && on_page(&w, r), "cut {cut}: {:?}", notice(&w));
         assert_eq!(selected(&w), [b.min(r), b.max(r)], "cut {cut}: both are selected");
         assert_eq!(steps(&w), before + 1, "cut {cut}: one undo step");
-        let words = notice(&w);
-        assert!(words.contains(&format!("not {word}")) && told.iter().all(|name| words.contains(name.as_str())), "cut {cut}: {words:?}");
-        assert!(!others.iter().any(|name| words.contains(&format!("{name} "))) && !words.contains("holds"), "cut {cut}: {words:?}");
+        assert!(notice(&w).is_empty(), "cut {cut}: no message: {:?}", notice(&w));
         run_command(&mut w, "edit.undo", json!({}));
         assert!([frame, list, lanes[0]].iter().all(|i| on_page(&w, *i)), "cut {cut}: Undo gives them back");
     }
@@ -716,23 +686,20 @@ fn select_all_and_delete_leaves_a_locked_lane_and_a_locked_rectangle_both_select
 }
 
 /// The eighth case (observed): the Delete key and Cut on the frame of that flowchart leave the locked lane and the locked rectangle,
-/// leave nothing selected, make one undo step, and the status bar names both. Ctrl+X through the system clipboard does the same.
+/// leave nothing selected, make one undo step, and the status bar says nothing. Ctrl+X through the system clipboard does the same.
 #[test]
 fn a_delete_or_cut_of_a_flowchart_frame_with_a_locked_lane_and_a_locked_rectangle_leaves_both_and_selects_nothing() {
     let (s, frame, list, lanes, r) = flowchart_with_a_locked_lane_and_a_locked_shape_in_the_free_one_session();
     let b = lanes[1];
     let mut w = window_of(s);
-    let (told, others) = ([shown(&w, b), shown(&w, r)], [shown(&w, frame), shown(&w, list)]);
-    for (cut, word) in [(false, "deleted"), (true, "removed")] {
+    for cut in [false, true] {
         run_command(&mut w, "edit.select", json!({"ids": [frame]}));
         let before = steps(&w);
         press(&mut w, cut);
         assert!([frame, list, lanes[0]].iter().all(|i| !on_page(&w, *i)) && on_page(&w, b) && on_page(&w, r), "cut {cut}: {:?}", notice(&w));
         assert!(w.state().selection().is_empty(), "cut {cut}: nothing is selected, got {:?}", w.state().selection());
         assert_eq!(steps(&w), before + 1, "cut {cut}: one undo step");
-        let words = notice(&w);
-        assert!(words.contains(&format!("not {word}")) && told.iter().all(|name| words.contains(name.as_str())), "cut {cut}: {words:?}");
-        assert!(!others.iter().any(|name| words.contains(&format!("{name} "))) && !words.contains("holds"), "cut {cut}: {words:?}");
+        assert!(notice(&w).is_empty(), "cut {cut}: no message: {:?}", notice(&w));
         run_command(&mut w, "edit.undo", json!({}));
         assert!([frame, list, lanes[0]].iter().all(|i| on_page(&w, *i)), "cut {cut}: Undo gives them back");
     }
@@ -749,7 +716,8 @@ fn a_delete_or_cut_of_a_flowchart_frame_with_a_locked_lane_and_a_locked_rectangl
     assert_eq!(w.state().ui_panics(), 0);
 }
 
-/// [`flowchart_session`]'s flowchart with a free rectangle in its first lane, and a free and a locked rectangle in its second lane, which is locked. → the session, the frame, the
+/// [`flowchart_session`]'s flowchart with a free rectangle in its first lane, and a free and a locked rectangle in its second lane, which is locked. → the session,
+/// the frame, the
 /// list of lanes, the lanes, and the rectangles in the order of that sentence.
 fn flowchart_with_a_locked_lane_of_shapes_session() -> (diacraft_engine::Session, u32, u32, Vec<u32>, [u32; 3]) {
     let (mut s, frame, list, lanes) = flowchart_session();
@@ -769,25 +737,21 @@ fn flowchart_with_a_locked_lane_of_shapes_session() -> (diacraft_engine::Session
 }
 
 /// Observed: the Delete key and Cut on a flowchart's frame with a locked lane that holds a free and a locked rectangle remove the frame,
-/// its list, the free lane and its rectangle, leave the locked lane with both its rectangles, leave nothing selected, make one undo step, and the status bar names the lane and
-/// neither the frame, the list nor a rectangle. Ctrl+X through the system clipboard does the same.
+/// its list, the free lane and its rectangle, leave the locked lane with both its rectangles, leave nothing selected, make one undo step, and the status bar says
+/// nothing. Ctrl+X through the system clipboard does the same.
 #[test]
 fn a_delete_or_cut_of_a_flowchart_frame_round_a_locked_lane_with_shapes_leaves_the_lane_and_all_it_holds() {
     let (s, frame, list, lanes, [x, y, k]) = flowchart_with_a_locked_lane_of_shapes_session();
     let (a, b) = (lanes[0], lanes[1]);
     let mut w = window_of(s);
-    let (name_b, name_d, name_l, name_k) = (shown(&w, b), shown(&w, frame), shown(&w, list), shown(&w, k));
-    for (cut, word) in [(false, "deleted"), (true, "removed")] {
+    for cut in [false, true] {
         run_command(&mut w, "edit.select", json!({"ids": [frame]}));
         let before = steps(&w);
         press(&mut w, cut);
         assert!([frame, list, a, x].iter().all(|i| !on_page(&w, *i)) && [b, y, k].iter().all(|i| on_page(&w, *i)), "cut {cut}: {:?}", notice(&w));
         assert!(w.state().selection().is_empty(), "cut {cut}: nothing is selected, got {:?}", w.state().selection());
         assert_eq!(steps(&w), before + 1, "cut {cut}: one undo step");
-        let words = notice(&w);
-        assert!(words.contains(&format!("{name_b} is locked against deletion, so it was not {word}")), "cut {cut}: {words:?}");
-        let named = [&name_d, &name_l, &name_k].iter().any(|name| words.contains(&format!("{name} ")));
-        assert!(!named && !words.contains("holds"), "cut {cut}: {words:?}");
+        assert!(notice(&w).is_empty(), "cut {cut}: no message: {:?}", notice(&w));
         run_command(&mut w, "edit.undo", json!({}));
         assert!(on_page(&w, frame) && on_page(&w, list) && on_page(&w, a) && on_page(&w, x), "cut {cut}: Undo gives them back");
     }
@@ -818,15 +782,14 @@ fn flowchart_with_free_shapes_in_its_lanes_session() -> (diacraft_engine::Sessio
 }
 
 /// Observed: after Select All the Delete key and Cut on a flowchart alone on its page with a locked lane and a free rectangle in each lane
-/// leave the locked lane alone, on the page and selected, make one undo step, and the status bar names the lane and no other shape. Ctrl+X through the system clipboard does the
+/// leave the locked lane alone, on the page and selected, make one undo step, and the status bar says nothing. Ctrl+X through the system clipboard does the
 /// same.
 #[test]
 fn select_all_and_delete_takes_the_free_shapes_of_the_lanes_and_leaves_the_locked_lane() {
     let (s, frame, list, lanes, [x, y]) = flowchart_with_free_shapes_in_its_lanes_session();
     let b = lanes[1];
     let mut w = window_of(s);
-    let (name_b, others) = (shown(&w, b), [shown(&w, frame), shown(&w, list), shown(&w, x), shown(&w, y)]);
-    for (cut, word) in [(false, "deleted"), (true, "removed")] {
+    for cut in [false, true] {
         run_command(&mut w, "edit.selectAll", json!({}));
         let before = steps(&w);
         press(&mut w, cut);
@@ -837,9 +800,7 @@ fn select_all_and_delete_takes_the_free_shapes_of_the_lanes_and_leaves_the_locke
         );
         assert_eq!(w.state().selection(), [b], "cut {cut}: the lane alone is selected");
         assert_eq!(steps(&w), before + 1, "cut {cut}: one undo step");
-        let words = notice(&w);
-        assert!(words.contains(&format!("{name_b} is locked against deletion, so it was not {word}")), "cut {cut}: {words:?}");
-        assert!(!others.iter().any(|name| words.contains(&format!("{name} "))) && !words.contains("holds"), "cut {cut}: {words:?}");
+        assert!(notice(&w).is_empty(), "cut {cut}: no message: {:?}", notice(&w));
         run_command(&mut w, "edit.undo", json!({}));
         assert!([frame, list, lanes[0], x, y].iter().all(|i| on_page(&w, *i)), "cut {cut}: Undo gives them back");
     }
@@ -857,7 +818,7 @@ fn select_all_and_delete_takes_the_free_shapes_of_the_lanes_and_leaves_the_locke
 }
 
 /// The second case (observed): the Delete key and Cut on a flowchart's frame with both lanes locked and empty remove the frame, its list and its
-/// phases, leave the lanes, leave nothing selected, make one undo step, and the status bar names the lanes and neither the frame nor the list. Ctrl+X through the system clipboard
+/// phases, leave the lanes, leave nothing selected, make one undo step, and the status bar says nothing. Ctrl+X through the system clipboard
 /// does the same.
 #[test]
 fn a_delete_or_cut_of_a_flowchart_frame_with_every_lane_locked_takes_the_frame_and_leaves_the_lanes() {
@@ -870,17 +831,14 @@ fn a_delete_or_cut_of_a_flowchart_frame_with_every_lane_locked_takes_the_frame_a
     };
     let (s, frame, list, lanes) = session();
     let mut w = window_of(s);
-    let (names, others) = ([shown(&w, lanes[0]), shown(&w, lanes[1])], [shown(&w, frame), shown(&w, list)]);
-    for (cut, word) in [(false, "deleted"), (true, "removed")] {
+    for cut in [false, true] {
         run_command(&mut w, "edit.select", json!({"ids": [frame]}));
         let before = steps(&w);
         press(&mut w, cut);
         assert!(!on_page(&w, frame) && !on_page(&w, list) && lanes.iter().all(|i| on_page(&w, *i)), "cut {cut}: {:?}", notice(&w));
         assert!(w.state().selection().is_empty(), "cut {cut}: nothing is selected, got {:?}", w.state().selection());
         assert_eq!(steps(&w), before + 1, "cut {cut}: one undo step");
-        let words = notice(&w);
-        assert!(words.contains(&format!("not {word}")) && names.iter().all(|name| words.contains(name.as_str())), "cut {cut}: {words:?}");
-        assert!(!others.iter().any(|name| words.contains(&format!("{name} "))) && !words.contains("holds"), "cut {cut}: {words:?}");
+        assert!(notice(&w).is_empty(), "cut {cut}: no message: {:?}", notice(&w));
         run_command(&mut w, "edit.undo", json!({}));
         assert!(on_page(&w, frame) && on_page(&w, list), "cut {cut}: Undo gives them back");
     }
@@ -898,7 +856,8 @@ fn a_delete_or_cut_of_a_flowchart_frame_with_every_lane_locked_takes_the_frame_a
 }
 
 /// The first case (observed for the Delete key): after Select All the Delete key and Cut on a flowchart alone on its page with a locked lane, free
-/// rectangles in both lanes and a locked one in the locked lane leave the lane and the locked rectangle, both selected, in one undo step. Ctrl+X through the system clipboard
+/// rectangles in both lanes and a locked one in the locked lane leave the lane and the locked rectangle, both selected, in one undo step. Ctrl+X through the system
+/// clipboard
 /// does the same.
 #[test]
 fn select_all_and_delete_keeps_a_locked_lane_and_its_locked_shape_selected() {
@@ -918,7 +877,6 @@ fn select_all_and_delete_keeps_a_locked_lane_and_its_locked_shape_selected() {
     let (s, frame, list, lanes, [x, y], k) = session();
     let b = lanes[1];
     let mut w = window_of(s);
-    let (name_b, name_k) = (shown(&w, b), shown(&w, k));
     for cut in [false, true] {
         run_command(&mut w, "edit.selectAll", json!({}));
         let before = steps(&w);
@@ -926,8 +884,7 @@ fn select_all_and_delete_keeps_a_locked_lane_and_its_locked_shape_selected() {
         assert!([frame, list, lanes[0], x, y].iter().all(|i| !on_page(&w, *i)) && on_page(&w, b) && on_page(&w, k), "cut {cut}: {:?}", notice(&w));
         assert_eq!(selected(&w), [b.min(k), b.max(k)], "cut {cut}: both are selected");
         assert_eq!(steps(&w), before + 1, "cut {cut}: one undo step");
-        let words = notice(&w);
-        assert!(words.contains(&name_b) && words.contains(&name_k) && !words.contains("holds"), "cut {cut}: {words:?}");
+        assert!(notice(&w).is_empty(), "cut {cut}: no message: {:?}", notice(&w));
         run_command(&mut w, "edit.undo", json!({}));
         assert!([frame, list, lanes[0], x, y].iter().all(|i| on_page(&w, *i)), "cut {cut}: Undo gives them back");
     }
@@ -991,7 +948,8 @@ fn class_in_a_container_session(locked: &[usize]) -> (diacraft_engine::Session, 
 }
 
 /// Observed: the Delete key and Cut on a container round a classifier list with one locked item remove the container, the list and the
-/// other items, and **the locked item is then the one shape selected**; with two locked items nothing is selected. Ctrl+X through the system clipboard does the same. One Undo then
+/// other items, and **the locked item is then the one shape selected**; with two locked items nothing is selected. Ctrl+X through the system clipboard does the
+/// same. One Undo then
 /// gives back every shape with the container alone selected.
 #[test]
 fn a_delete_or_cut_of_a_class_in_a_container_selects_the_one_locked_item() {
@@ -1032,7 +990,8 @@ fn a_delete_or_cut_of_a_class_in_a_container_selects_the_one_locked_item() {
 
 /// Pictures of the window after the Delete key on a shape locked against deletion beside a free one, and after a click on a shape locked against selection in a drawing
 /// that protects its shapes, before and after the Delete key on a list locked against deletion, and before and after the Delete key and Cut on a container
-/// with a locked member and on a list with a locked item, on a flowchart's frame with a locked lane and its list of lanes with none, written to the folder `PROTECT_DUMP` names, for a person to
+/// with a locked member and on a list with a locked item, on a flowchart's frame with a locked lane and its list of lanes with none, written to the folder
+/// `PROTECT_DUMP` names, for a person to
 /// look at the status bar's words and the selection. Not a test of anything.
 #[test]
 #[ignore = "writes pictures of the window to PROTECT_DUMP, for a person to look at"]

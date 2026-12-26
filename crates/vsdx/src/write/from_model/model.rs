@@ -1,7 +1,8 @@
 //! The model writer's trees and its package: the parts it makes from the model, the relationships and content types, and the check that what it wrote reads (`held.rs` is its plan).
 //!
-//! Every tree is made inside the room of one part (`build::PartRoom`), so a model whose shapes hold a part's worth of items twice over is refused in words at the shape that passes the cap and not
-//! left to the read-back. A part is written as soon as it is made, and a held part is written from the bytes the model holds: nothing is held twice.
+//! Every part is made inside the room of one (`build::PartRoom`), so a model whose shapes hold a part's worth of items twice over is refused in words at the shape that passes the cap and not
+//! left to the read-back. A page or master part is written shape by shape (`trees/content_part.rs`), any other as soon as its tree is made, and a held part from the bytes the model holds: nothing is
+//! held twice.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -13,16 +14,18 @@ use diacraft_opc::xml::{El, Node};
 use diacraft_opc::{CONTENT_TYPES_ITEM, MAX_PACKAGE_XML_BYTES, MAX_RELATIONSHIPS, PackageWriter, item_name};
 use diacraft_sheetxml::build::sheet_only_el;
 
+use super::attached::attached;
 use super::held::{Body, Book, Entry, MediaPlan, RowSet};
-use super::picture_shown::{attrs_of, picture_content_type, shown};
+use super::picture_shown::{as_written, picture_content_type, shown};
 use crate::limits::Limits;
 use crate::ns::{IMAGE, NS_2012, NS_REL, NS_RELS, Scope, ScopeExt, VIS, rel_type};
 use crate::read::use_calls::named_by_page;
 use crate::report::Kind;
 use crate::write::trees::build::{self, PartRoom, element, element_with_kept, master_row_el_with, page_row_el_with, rest_of};
+use crate::write::trees::content_part::ContentPart;
 use crate::write::trees::parts::{self, CT_SOLUTION, CT_SOLUTIONS, NS_TYPES, RelRow, Tree, relative_target, rels_name};
 use crate::write::{Carried, R, WriteError, Written, beside_pages::diacraft, beside_pages::props, foreign::objects, masters_used};
-use diacraft_doc::{DocProps, Format, MAX_SHAPE_DEPTH, Part, RawNode};
+use diacraft_doc::{DocProps, Format, Part, RawNode};
 
 /// The rows a page part has made for the shapes it has been given so far: for each picture (by the allocation of its `Media`) and each object part (by its name), the `Id` of its row.
 #[derive(Default)]
@@ -457,8 +460,8 @@ impl<'a> Book<'a> {
             }
             Body::Page(i) | Body::Master(i) => {
                 let is_page = matches!(entry.body, Body::Page(_));
-                let (tree, rows) = self.content(&entry.name, i, is_page)?;
-                out.put(&entry.name, &tree.bytes(&entry.name)?)?;
+                let (bytes, rows) = self.content(&entry.name, i, is_page)?;
+                out.put(&entry.name, &bytes)?;
                 out.rels(&entry.name, &rows)?;
                 return Ok(Made::New);
             }
@@ -677,7 +680,7 @@ impl<'a> Book<'a> {
         let _room = PartRoom::enter(0, 0);
         let p: &DocProps = &self.doc.props;
         let list: Vec<&diacraft_doc::CustomProp> = p.custom.iter().filter(|c| c.format == Format::Vsdx).collect();
-        props::model_custom(&list, &props::CustomWrite { new_drawing: self.fresh, recalc: self.opts.recalc_document })
+        props::model_custom(&list, &props::CustomWrite { new_drawing: self.fresh, recalc: self.opts.recalc_document, metric: self.doc.is_metric() })
     }
 
     // ---------------------------------------------------------------------------------------------------------- solutions
@@ -714,41 +717,26 @@ impl<'a> Book<'a> {
 
     // ----------------------------------------------------------------------------------------------- pages and masters
 
-    /// The part of a page or master, and the rows from it: the rows the model holds for it, the rows of the pictures its shapes show, and the rows to the masters and the background page they use.
-    fn content(&mut self, part: &str, at: usize, is_page: bool) -> R<(Tree, RowSet)> {
+    /// The text of the part of a page or master, and the rows from it: the rows the model holds for it, the rows of the pictures its shapes show, and the rows to the masters and the background page
+    /// they use. The rows are made first, since the shapes name them.
+    fn content(&mut self, part: &str, at: usize, is_page: bool) -> R<(Vec<u8>, RowSet)> {
         let doc = self.doc;
-        let key = fold(part);
         // The rows of the part are the rows its item was given when it was placed (`held.rs`, `rows_of_item`): those of the part the item had, and no other part's.
-        let mut rows = self.rows.remove(&key).unwrap_or_default();
-        let (shapes, connects, root, shapes_kept, connects_kept, preserve, used, back) = if is_page {
-            let page: &Arc<Page> = doc.pages.get(at).ok_or(WriteError::Mismatch("a page was planned and is not there"))?;
-            let kept = (rest_of(&page.ext, "PageContents"), rest_of(&page.ext, "Shapes"), rest_of(&page.ext, "Connects"));
-            (&page.shapes, &page.connects, "PageContents", kept.1, kept.2, self.fresh || page.part_name.is_none(), kept.0, page.back_page)
-        } else {
-            let master = doc.masters.get(at).ok_or(WriteError::Mismatch("a master was planned and is not there"))?;
-            let kept = (rest_of(&master.ext, "MasterContents"), rest_of(&master.ext, "Shapes"), rest_of(&master.ext, "Connects"));
-            (&master.shapes, &master.connects, "MasterContents", kept.1, kept.2, self.fresh || master.part_name.is_none(), kept.0, None)
-        };
+        let mut rows = self.rows.remove(&fold(part)).unwrap_or_default();
         // A page part that had none has its shapes with the `Rel`s its rows were given (`page_rows.rs`).
         let carried = if is_page { self.carried_shapes.remove(&at) } else { None };
-        let shapes = carried.as_ref().unwrap_or(shapes);
-        let attached = self.attach(part, rows.holding(shapes), shapes, &mut PageRows::default(), 0)?;
-        let list = attached.as_ref().unwrap_or(shapes);
-        let page = is_page.then(|| doc.pages.get(at)).flatten().map(|page| &**page);
-        self.sync_rels(part, &mut rows, list, back, page)?;
-        let _room = PartRoom::enter(0, 0);
-        let _r = build::ForeignR::enter(used);
-        let mut typed: Vec<Node> = Vec::new();
-        if !list.is_empty() || shapes_kept.is_some() {
-            typed.push(Node::El(build::shapes_el_with(list, 0, shapes_kept)?));
-        }
-        // A derived record is never written: the formulas it comes from are, and a read works it out again.
-        let connects = &connects.written();
-        if !connects.is_empty() || connects_kept.is_some() {
-            typed.push(Node::El(build::connects_el_with(connects, connects_kept)?));
-        }
-        let el = root_el(root, preserve, typed, used)?;
-        Ok((Tree::new(el), rows))
+        let (content, page) = if is_page {
+            let page: &Page = doc.pages.get(at).ok_or(WriteError::Mismatch("a page was planned and is not there"))?;
+            (ContentPart::of_page(page, self.fresh), Some(page))
+        } else {
+            let master = doc.masters.get(at).ok_or(WriteError::Mismatch("a master was planned and is not there"))?;
+            (ContentPart::of_master(master, self.fresh), None)
+        };
+        let shapes = carried.as_ref().unwrap_or(content.shapes());
+        let with_rows = self.attach(part, rows.holding(shapes), shapes)?;
+        let shapes = with_rows.as_ref().unwrap_or(shapes);
+        self.sync_rels(part, &mut rows, shapes, page.and_then(|page| page.back_page), page)?;
+        Ok((content.with_shapes(shapes).bytes(part)?, rows))
     }
 
     /// **The rows of a page part that the model implies and the XML does not name**: one row to the part of each master the shapes use,
@@ -831,69 +819,34 @@ impl<'a> Book<'a> {
     /// The shapes with the pictures they show attached: a `Foreign` shape that shows a picture and names no relationship to it is another format's (an `.odg`'s frame with an image) or a copy of
     /// one, so the part is the picture's own and a row is made; a shape that names a relationship has its row made when the part has none. → the shapes, or `None`
     /// when no shape needed it.
-    fn attach(&self, part: &str, rows: &mut RowSet, list: &ShapeList, made: &mut PageRows, depth: usize) -> R<Option<ShapeList>> {
-        if depth >= MAX_SHAPE_DEPTH {
-            return Err(WriteError::Limit("levels of nested shapes"));
-        }
-        let mut changed: Vec<(usize, Arc<Shape>)> = Vec::new();
-        for (at, shape) in list.iter().enumerate() {
-            let mut out: Option<Shape> = None;
-            // An object frame an `.odg` made: its `Rel` names the object part, and the fallback picture hangs off that part, so the page has no row to the picture.
-            if let Some(object) = self.object_lead(shape)
-                && let Some(foreign) = &shape.foreign
-            {
-                let id = match made.objects.get(&object.lead.target) {
-                    Some(id) => id.clone(),
-                    None => {
-                        let id = rows
-                            .add_named(foreign.rel_id.as_deref(), &object.lead.ty, &relative_target(part, &object.lead.target))
-                            .ok_or(WriteError::Limit("no relationship id was left for an object"))?;
-                        made.objects.insert(object.lead.target.clone(), id.clone());
-                        id
-                    }
-                };
-                let mut given = ForeignData::clone(foreign);
-                given.rel_id = Some(Arc::from(id));
-                given.attrs = object.attrs;
-                let mut copy = Shape::clone(shape);
-                copy.foreign = Some(Arc::new(given));
-                out = Some(copy);
-            } else if let Some(foreign) = &shape.foreign
-                && let Some(media) = &foreign.picture
-            {
-                let id = self.picture_row(part, rows, foreign, media, made)?;
-                // A new relationship takes the writer's attributes. A named one keeps the file's, but for a picture a stand-in shows: its part holds the PNG, whatever the file said.
-                let attrs = (id.is_some() || !Arc::ptr_eq(shown(self.doc, media), media)).then(|| attrs_of(self.doc, &foreign.attrs, media));
-                if let Some(attrs) = attrs
-                    && (id.is_some() || attrs != foreign.attrs)
-                {
-                    let mut copy = Shape::clone(shape);
-                    let mut attached = ForeignData::clone(foreign);
-                    if let Some(id) = id {
-                        attached.rel_id = Some(Arc::from(id));
-                    }
-                    attached.attrs = attrs;
-                    copy.foreign = Some(Arc::new(attached));
-                    out = Some(copy);
+    fn attach(&self, part: &str, rows: &mut RowSet, list: &ShapeList) -> R<Option<ShapeList>> {
+        let mut made = PageRows::default();
+        attached(list, 0, &mut |shape: &Arc<Shape>| self.foreign_with_row(part, rows, shape, &mut made))
+    }
+
+    /// The foreign data of `shape` with the relationship of the part that leads to its object or its picture, when that is another than the model has.
+    fn foreign_with_row(&self, part: &str, rows: &mut RowSet, shape: &Arc<Shape>, made: &mut PageRows) -> R<Option<ForeignData>> {
+        let Some(foreign) = &shape.foreign else { return Ok(None) };
+        // An object frame an `.odg` made: its `Rel` names the object part, and the fallback picture hangs off that part, so the page has no row to the picture.
+        if let Some(object) = self.object_lead(shape) {
+            let id = match made.objects.get(&object.lead.target) {
+                Some(id) => id.clone(),
+                None => {
+                    let id = rows
+                        .add_named(foreign.rel_id.as_deref(), &object.lead.ty, &relative_target(part, &object.lead.target))
+                        .ok_or(WriteError::Limit("no relationship id was left for an object"))?;
+                    made.objects.insert(object.lead.target.clone(), id.clone());
+                    id
                 }
-            }
-            if !shape.children.is_empty()
-                && let Some(kids) = self.attach(part, rows, &shape.children, made, depth.saturating_add(1))?
-            {
-                out.get_or_insert_with(|| Shape::clone(shape)).children = kids;
-            }
-            if let Some(out) = out {
-                changed.push((at, Arc::new(out)));
-            }
+            };
+            let mut given = ForeignData::clone(foreign);
+            given.rel_id = Some(Arc::from(id));
+            given.attrs = object.attrs;
+            return Ok(Some(given));
         }
-        if changed.is_empty() {
-            return Ok(None);
-        }
-        let mut out = list.clone();
-        for (at, shape) in changed {
-            out.set(at, shape).map_err(|_| WriteError::Mismatch("a shape of the list went away"))?;
-        }
-        Ok(Some(out))
+        let Some(media) = &foreign.picture else { return Ok(None) };
+        let id = self.picture_row(part, rows, foreign, media, made)?;
+        Ok(as_written(self.doc, foreign, media, id.as_deref()))
     }
 
     /// The row of the part to a shape's picture: made when the part has no row of that id. → the new id, when the shape named none.
@@ -927,7 +880,7 @@ impl<'a> Book<'a> {
         let blobs = self.carried.iter().flat_map(|c| c.blobs.iter().map(|b| &b.bytes));
         let known = crate::read::Known::of(self.doc)
             .with_parts(blobs.zip(&self.carried_names).map(|(bytes, name)| (name.as_str(), bytes)))
-            .written_from(self.doc, self.opts.check_room.unwrap_or(u64::MAX));
+            .written_from(self.doc, crate::write::check_room::beside_the_file(self.opts, bytes.len())?);
         let crate::read::ReadBack { doc: mut document, report: read_back, .. } =
             crate::read::read_back(&bytes, &Limits::default(), &known).map_err(crate::write::read_back_failed)?;
         // The parts the model holds as bytes are the model's: the baseline holds those, and not a second copy of what the check read (`read_back`). **But only the ones the file holds** (
@@ -965,7 +918,16 @@ impl<'a> Book<'a> {
 
 /// The root of a part the writer makes: the standard declarations, **the namespace the part was in when it was in that of 2011** (its declaration is held in `kept`), and what the part held beside them.
 pub(in crate::write) fn root_el(name: &str, preserve: bool, typed: Vec<Node>, kept: Option<&diacraft_doc::Kept>) -> R<El> {
-    let mut attrs = root_attrs(preserve);
+    element_with_kept(name, root_attrs(preserve, kept), typed, kept)
+}
+
+/// The attributes of the root of a part the writer makes: the standard declarations, those of them that `kept` holds as the part had them, and, for a part the model has no root of its own for,
+/// `xml:space="preserve"`, which a drawing's parts have.
+pub(in crate::write) fn root_attrs(preserve: bool, kept: Option<&diacraft_doc::Kept>) -> build::Attrs {
+    let mut attrs = vec![("xmlns".to_owned(), NS_2012.to_owned()), ("xmlns:r".to_owned(), NS_REL.to_owned())];
+    if preserve {
+        attrs.push(("xml:space".to_owned(), "preserve".to_owned()));
+    }
     if let Some(ns) = kept.and_then(|k| k.raw.get("xmlns"))
         && let Some(declared) = attrs.iter_mut().find(|(n, _)| n == "xmlns")
     {
@@ -977,15 +939,6 @@ pub(in crate::write) fn root_el(name: &str, preserve: bool, typed: Vec<Node>, ke
         && let Some(declared) = attrs.iter_mut().find(|(n, _)| n == "xmlns:r")
     {
         declared.1 = ns.to_owned();
-    }
-    element_with_kept(name, attrs, typed, kept)
-}
-
-/// The attributes of the root of a part the writer makes: the standard declarations and, for a part the model has no root of its own for, `xml:space="preserve"`, which a drawing's parts have.
-fn root_attrs(preserve: bool) -> Vec<(String, String)> {
-    let mut attrs = vec![("xmlns".to_owned(), NS_2012.to_owned()), ("xmlns:r".to_owned(), NS_REL.to_owned())];
-    if preserve {
-        attrs.push(("xml:space".to_owned(), "preserve".to_owned()));
     }
     attrs
 }

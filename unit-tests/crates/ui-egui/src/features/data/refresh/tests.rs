@@ -27,3 +27,11 @@ fn a_time_is_shown_to_the_minute_in_utc() {
     assert_eq!(when_shown(Some("2026-12-11T20:15:42")), "2026-12-11 20:15 UTC");
     assert_eq!(when_shown(None), "Never");
 }
+
+#[test]
+fn the_sentences_of_a_refresh_stay_as_they_were() {
+    let table = [(0, "Refreshed 0 data sets."), (1, "Refreshed 1 data set."), (2, "Refreshed 2 data sets.")];
+    for (done, said) in table {
+        assert_eq!(refreshed_words(done), said, "{done}");
+    }
+}

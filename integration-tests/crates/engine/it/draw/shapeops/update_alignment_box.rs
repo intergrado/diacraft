@@ -16,6 +16,7 @@ use serde_json::{Value as Json, json};
 use crate::draw::pen::draw_tools::near;
 use crate::draw::shapeops::shapeops::{Build, at, doc, num, session_with};
 use crate::draw::shapes::edit::{drop_shape, id_of};
+use crate::support::native_common::Dir;
 use crate::{blank_session, check_session, run, snapshot};
 
 const COMMAND: &str = "shape.update_alignment_box";
@@ -198,12 +199,81 @@ fn v30_the_box_becomes_the_box_of_the_paths_and_the_drawing_stays_on_the_page() 
     assert_eq!(undo_steps(&s), steps + 1);
     assert_eq!(undo_label(&s).as_deref(), Some("Update Alignment Box"));
     assert_eq!(check_session(&s), Ok(()));
-    // Run again: the box fits, and there is no step.
+    // Run again: the box fits, and the command makes its one step all the same, which changes nothing.
     let answer = update(&mut s, &[1]);
     assert_eq!((answer["ids"].clone(), answer["unchanged"].clone()), (json!([]), json!([1])), "{answer}");
-    assert_eq!(undo_steps(&s), steps + 1);
+    assert_eq!(undo_steps(&s), steps + 2);
+    run(&mut s, "edit.undo", json!({}));
     run(&mut s, "edit.undo", json!({}));
     assert_frame(doc(&s), 1, (2.0, 1.0, 4.0, 4.0));
+}
+
+/// V30 run twice: two steps, the second changes nothing, and Undo and Redo pass over it.
+#[test]
+fn v30_run_twice_makes_two_steps_and_the_second_changes_nothing() {
+    let mut s = session_with(vec![v30(1).build()]);
+    let before = doc(&s).clone();
+    let steps = undo_steps(&s);
+    update(&mut s, &[1]);
+    let fitted = doc(&s).clone();
+    update(&mut s, &[1]);
+    assert_eq!(undo_steps(&s), steps + 2, "the second run makes its step");
+    assert_eq!(undo_label(&s).as_deref(), Some("Update Alignment Box"));
+    assert_eq!(doc(&s), &fitted, "and it changes nothing");
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!((doc(&s), undo_steps(&s)), (&fitted, steps + 1));
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!((doc(&s), undo_steps(&s)), (&before, steps));
+    run(&mut s, "edit.redo", json!({}));
+    run(&mut s, "edit.redo", json!({}));
+    assert_eq!((doc(&s), undo_steps(&s)), (&fitted, steps + 2));
+    assert_eq!(check_session(&s), Ok(()));
+}
+
+/// A step that changes nothing marks no drawing unsaved: not when it is made, not when it is undone or redone, and not in a batch.
+#[test]
+fn a_run_that_changes_nothing_leaves_a_saved_drawing_saved() {
+    let mut s = session_with(vec![v30(1).build()]);
+    update(&mut s, &[1]);
+    let dir = Dir::new();
+    run(&mut s, "file.save_as", json!({"path": dir.path("box.vsdx")}));
+    assert!(!s.is_dirty(), "the save");
+    let steps = undo_steps(&s);
+    update(&mut s, &[1]);
+    assert_eq!((undo_steps(&s), undo_label(&s).as_deref()), (steps + 1, Some("Update Alignment Box")));
+    assert!(!s.is_dirty(), "the step");
+    run(&mut s, "edit.undo", json!({}));
+    assert!(!s.is_dirty(), "its undo");
+    run(&mut s, "edit.redo", json!({}));
+    assert!(!s.is_dirty(), "its redo");
+    run(&mut s, "command.batch", json!({"commands": [{"command": COMMAND, "params": {"ids": [1], "page": 1}}]}));
+    assert_eq!(undo_steps(&s), steps + 2, "a batch of it alone is its one step");
+    assert!(!s.is_dirty(), "the batch");
+    assert_eq!(check_session(&s), Ok(()));
+}
+
+/// Catches a batch that makes a step, moves the revision or leaves the drawing unsaved because of the empty step of a box that fits already, when its edits net nothing.
+#[test]
+fn a_batch_whose_edits_net_nothing_makes_no_step_though_the_box_fits_already() {
+    let mut s = session_with(vec![v30(1).build()]);
+    update(&mut s, &[1]);
+    run(&mut s, "sheet.set_cell", json!({"id": 1, "page": 1, "cell": "PinX", "formula": "4"}));
+    let dir = Dir::new();
+    run(&mut s, "file.save_as", json!({"path": dir.path("box.vsdx")}));
+    let (steps, revision) = (undo_steps(&s), s.revision());
+    let pin = |value: &str| json!({"command": "sheet.set_cell", "params": {"id": 1, "page": 1, "cell": "PinX", "formula": value}});
+    let fits = json!({"command": COMMAND, "params": {"ids": [1], "page": 1}});
+    // Without the command the batch is no step: the two writes net nothing.
+    run(&mut s, "command.batch", json!({"commands": [pin("5"), pin("4")]}));
+    assert_eq!((undo_steps(&s), s.revision(), s.is_dirty()), (steps, revision, false), "the writes alone");
+    run(&mut s, "command.batch", json!({"commands": [pin("5"), pin("4"), fits.clone()]}));
+    assert_eq!((undo_steps(&s), s.revision(), s.is_dirty()), (steps, revision, false), "the writes and the command");
+    run(&mut s, "command.batch", json!({"commands": [fits.clone(), pin("5"), pin("4")]}));
+    assert_eq!((undo_steps(&s), s.revision(), s.is_dirty()), (steps, revision, false), "the command and the writes");
+    // With one real edit it is one step, and the drawing is unsaved.
+    run(&mut s, "command.batch", json!({"commands": [pin("5"), fits]}));
+    assert_eq!((undo_steps(&s), s.is_dirty()), (steps + 1, true), "one real edit");
+    assert_eq!(check_session(&s), Ok(()));
 }
 
 #[test]

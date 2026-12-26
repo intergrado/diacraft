@@ -76,6 +76,11 @@ impl DrawnPath {
         DrawnPath::from_pieces(pieces)
     }
 
+    /// The straight pieces of the path, in order.
+    pub(crate) fn pieces(&self) -> &[Vec<P>] {
+        &self.pieces
+    }
+
     /// How long the path is.
     pub(crate) fn length(&self) -> f64 {
         self.pieces.iter().flat_map(|piece| piece.windows(2)).map(|w| distance(w[0], w[1])).sum()

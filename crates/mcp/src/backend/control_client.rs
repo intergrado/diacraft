@@ -4,11 +4,11 @@ use std::io::BufReader;
 use std::net::{TcpStream, ToSocketAddrs};
 
 use diacraft_engine::shown;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::conn::Conn;
 use super::deadline::Deadline;
-use super::{ClientConfig, Clock, ConnectError, MOST_NAME};
+use super::{ClientConfig, Clock, ConnectError, MOST_NAME, Refused};
 
 /// The longest request line the app reads (4 MiB, `docs/control-protocol.md`). A longer one is refused by the app,
 /// which then closes the connection, so it is not sent.
@@ -16,6 +16,9 @@ const MAX_REQUEST_BYTES: usize = 4 * 1024 * 1024;
 
 /// The most characters of the app's own error text a message repeats.
 const MOST_ERROR: usize = 2000;
+
+/// What the reply of the app may say of an error beside its words (`docs/control-protocol.md`, "Protocol").
+const ERROR_FIELDS: [&str; 4] = ["reason", "kind", "from", "to"];
 
 /// The most addresses one name is tried at.
 const MOST_ADDRESSES: usize = 8;
@@ -60,12 +63,13 @@ impl ControlClient {
     /// Calls a method of the control channel: `Ok` is its `result`, `Err` why it did not work. An error says whether
     /// the request was sent: `nothing was sent` and `nothing was run` can be tried again as they are; `may have
     /// completed` cannot, before the document has been looked at.
-    pub fn call(&mut self, method: &str, params: &Value) -> Result<Value, String> {
+    pub fn call(&mut self, method: &str, params: &Value) -> Result<Value, Refused> {
         let (name, addr) = (shown(method, MOST_NAME), shown(&self.addr, MOST_NAME));
         let mut request =
             encode_request(self.next_id, method, params).map_err(|e| format!("`{name}`: the request cannot be encoded: {e}; nothing was sent"))?;
         if request.len() > MAX_REQUEST_BYTES {
-            return Err(format!("`{name}`: the request is {} bytes, and the app reads at most {MAX_REQUEST_BYTES}; nothing was sent", request.len()));
+            let words = format!("`{name}`: the request is {} bytes, and the app reads at most {MAX_REQUEST_BYTES}; nothing was sent", request.len());
+            return Err(words.into());
         }
         request.push(b'\n');
         self.ensure_open().map_err(|why| match why {
@@ -79,7 +83,7 @@ impl ControlClient {
         self.next_id = self.next_id.saturating_add(1);
         let (reply_within, max_reply) = (self.config.reply, self.config.max_reply);
         let Some(conn) = self.conn.as_mut() else {
-            return Err(format!("DiaCraft at {addr}: there is no connection (please report this bug); `{name}`: nothing was sent"));
+            return Err(format!("DiaCraft at {addr}: there is no connection (please report this bug); `{name}`: nothing was sent").into());
         };
         let reply = match conn.roundtrip(&request, reply_within, max_reply) {
             Ok(reply) => reply,
@@ -87,7 +91,8 @@ impl ControlClient {
                 self.conn = None;
                 return Err(format!(
                     "DiaCraft at {addr}: `{name}` failed: {e}; the operation may have completed, so look at the document before trying again"
-                ));
+                )
+                .into());
             }
         };
         self.read_reply(&addr, &name, id, reply)
@@ -95,27 +100,29 @@ impl ControlClient {
 
     /// The call's outcome, from the reply that came for request `id`. The result is moved out of the reply, not copied: it
     /// may be megabytes.
-    fn read_reply(&mut self, addr: &str, name: &str, id: u64, mut reply: Value) -> Result<Value, String> {
+    fn read_reply(&mut self, addr: &str, name: &str, id: u64, mut reply: Value) -> Result<Value, Refused> {
         // A reply that names no request and says it did not work is the app turning the line away unread, because it is
         // full or the line is over its limit. Nothing ran. The app hangs up after it, so the next call opens a new connection.
         if turned_away(&reply) {
             self.conn = None;
-            return Err(format!("DiaCraft at {addr} refused `{name}`: {}; nothing was run", error_text(&reply)));
+            return Err(format!("DiaCraft at {addr} refused `{name}`: {}; nothing was run", error_text(&reply)).into());
         }
         if reply.get("id") != Some(&json!(id)) {
             self.conn = None;
             return Err(format!(
                 "DiaCraft at {addr}: the reply to `{name}` is for another request (expected id {id}); the connection was dropped; the operation may have completed, so look at the document before trying again"
-            ));
+            )
+            .into());
         }
         match reply.get("ok").and_then(Value::as_bool) {
             Some(true) => Ok(reply.get_mut("result").map_or(Value::Null, Value::take)),
-            Some(false) => Err(error_text(&reply)),
+            Some(false) => Err(Refused { words: error_text(&reply), fields: error_fields(&reply) }),
             None => {
                 self.conn = None;
                 Err(format!(
                     "DiaCraft at {addr}: the reply to `{name}` says neither ok nor not ok; the connection was dropped; the operation may have completed"
-                ))
+                )
+                .into())
             }
         }
     }
@@ -145,6 +152,12 @@ fn turned_away(reply: &Value) -> bool {
 /// What the app said went wrong in `reply`, escaped and cut short like any other text from it.
 fn error_text(reply: &Value) -> String {
     shown(reply.get("error").and_then(Value::as_str).unwrap_or("unknown error"), MOST_ERROR)
+}
+
+/// What the app said of the error beside its words, `None` when that is nothing.
+fn error_fields(reply: &Value) -> Option<Map<String, Value>> {
+    let said: Map<String, Value> = ERROR_FIELDS.iter().filter_map(|name| Some(((*name).to_owned(), reply.get(*name)?.clone()))).collect();
+    (!said.is_empty()).then_some(said)
 }
 
 /// Opens a connection to `addr` and checks that DiaCraft is on the other end.

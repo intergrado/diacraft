@@ -81,6 +81,16 @@ pub fn with_time_of(mut doc: diacraft_doc::Document, of: &diacraft_doc::Document
     doc
 }
 
+/// The drawing of `s` as a file of it holds it: a file holds no comment author whom a deletion left with no comment, and no comments once every one
+/// is deleted, while the session keeps them for undo.
+pub fn as_filed(s: &Session) -> Option<diacraft_doc::Document> {
+    let mut doc = s.document()?.clone();
+    if let Some(comments) = doc.comments.as_written() {
+        doc.comments = comments;
+    }
+    Some(doc)
+}
+
 /// A session with the clock pinned and a blank drawing made with the clock pinned, so that its creation date is [`PINNED_ISO`] and two such drawings are one.
 pub fn pinned() -> Session {
     let mut s = Session::isolated();

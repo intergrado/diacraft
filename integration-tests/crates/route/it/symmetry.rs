@@ -6,6 +6,7 @@
 use diacraft_route::{Clearance, Dir, DirSet, End, Obstacle, Obstacles, Outcome, Point, Rect, Request, Settings, Wire, Wires, Work, route};
 use proptest::prelude::*;
 
+use crate::late::{first_reading, under};
 use crate::oracle::{Case, cost_of};
 use crate::props::case_strategy;
 use crate::support::{end, free, obstacle, p, request, settings};
@@ -169,6 +170,27 @@ fn every_vector_is_routed_the_same_mirrored_and_turned() {
                 panic!("vector {i}: {words}");
             }
         }
+    }
+}
+
+#[test]
+fn a_detour_turns_at_the_same_places_mirrored_and_turned() {
+    // The picture of a level pair, its mirror images and the upright pair a quarter turn makes of it. Catches: a late turn read along one axis or one way.
+    let (obstacles, request) = first_reading();
+    let settings = Settings { stub: (0.125, 0.125), ..settings(0.1875) };
+    let case = Case { obstacles, wires: Vec::new(), request, settings };
+    let places = under((3.25, 7.25), (4.3125, 7.0625), 6.2183);
+    let mut images = vec![(case.clone(), places.clone())];
+    for t in TURNS {
+        images.push((transform(&case, t), places.iter().map(|q| point(t, *q)).collect()));
+    }
+    let (upright, turned) = images[3].clone();
+    images.push((transform(&upright, Turn::MirrorY), turned.iter().map(|q| point(Turn::MirrorY, *q)).collect()));
+    for (i, (image, want)) in images.iter().enumerate() {
+        let (outcome, _) = run(image);
+        let Outcome::Routed { points, clearance: Clearance::Full, .. } = &outcome else { panic!("image {i}: {outcome:?}") };
+        let same = points.len() == want.len() && points.iter().zip(want).all(|(g, w)| (g.x - w.x).abs() < 1e-9 && (g.y - w.y).abs() < 1e-9);
+        assert!(same, "image {i}: got {points:?}, wanted {want:?}");
     }
 }
 

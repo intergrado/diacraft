@@ -6,9 +6,13 @@
 
 pub(super) mod effects;
 pub(super) mod next_shape;
+mod range_formats;
 pub(super) mod shape_effects;
 mod text_format;
 mod validate;
+
+pub use range_formats::parse_text_format;
+pub(in crate::cmd) use range_formats::{box_formats_of, entry_of, range_formats_of, range_list_of};
 
 use diacraft_doc::round6;
 use serde_json::{Value, json};
@@ -42,6 +46,24 @@ const MAX_ARROW_SIZE: u32 = 6;
 
 /// What a property holds in a reply when the runs of the range differ in it.
 const MIXED: &str = "mixed";
+
+/// The keys of `text.format` that format letters: what an entry of `formats` of `shape.set_text` and `text.box` takes beside `start` and `end`. `language` formats letters too and is not one.
+pub const LETTER_KEYS: [&str; 14] = [
+    "font",
+    "size",
+    "bold",
+    "italic",
+    "underline",
+    "double_underline",
+    "strike",
+    "double_strike",
+    "color",
+    "case",
+    "position",
+    "transparency",
+    "scale",
+    "spacing",
+];
 
 #[expect(clippy::too_many_lines, reason = "command table")]
 pub(super) fn specs() -> Vec<CommandSpec> {
@@ -87,8 +109,9 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              (default: the first page holding all the shapes); start: whole number, optional, and with end. It formats only the characters from start up to end of the one shape \
              named (a shape, or a group that shows words of its own). They are counted in characters from 0, not counting its fields, and it keeps its runs and fields. A start \
              equal to end is a point, which formats no character; end: whole number, optional, see start; font: text, optional. The name of the face; size: number, optional, \
-             the size in points, more than 0 and at most 1000; bold: boolean, optional; italic: boolean, optional; underline: boolean, optional; strike: boolean, optional; \
-             color: text, optional. The colour of the text as #RRGGBB, a colour of the page's theme as theme:accent2 (with a shade as theme:accent2:40, as for shape.format's \
+             the size in points, more than 0 and at most 1000; bold: boolean, optional; italic: boolean, optional; underline: boolean, optional; \
+             double_underline: boolean, optional, two lines under the text, not true together with underline; strike: boolean, optional; \
+             double_strike: boolean, optional, two lines through the text, not true together with strike; color: text, optional. The colour of the text as #RRGGBB, a colour of the page's theme as theme:accent2 (with a shade as theme:accent2:40, as for shape.format's \
              fill), or default, which hands the colour to the theme; align: text, optional. How the lines of the paragraphs sit: left, center, right, justify (every line but \
              the last of a paragraph fills the margins) or distributed (every line fills them, the last too); valign: text, optional. Where the text sits in its block: top, \
              middle or bottom; bullet: whole number, optional. The bullet of the paragraphs: 0 for none and 1 to 7 for the marks of the table. A paragraph with no indent is \
@@ -161,7 +184,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              group's own words when it shows any); page: whole number, optional. The id of the page (default: the first page \
              holding all the shapes); start: whole number, optional, and with end. It describes the text of the one shape named \
              for the characters from start up to end, counted in characters from 0 and not counting its fields, as text.format \
-             counts them. Each of font, size, bold, italic, underline, strike, color, align, bullet, case and direction is then \
+             counts them. Each of font, size, bold, italic, underline, double_underline, strike, double_strike, color, align, bullet, case, direction and position is then \
              one value or the word mixed when the runs or paragraphs the range touches differ, and mixed lists those. A start \
              equal to end is a point: the run before it, the one typing there joins; end: whole number, optional, see start",
             has_document,
@@ -261,7 +284,7 @@ fn text_format(s: &mut Session, p: &Value) -> Result<Value> {
     if format.is_empty() {
         return Err(bad(
             ID,
-            "nothing to format: give at least one of font, size, bold, italic, underline, strike, color, align, valign, bullet, indent, case, direction, vertical, position, language, no_proofing, transparency, scale, spacing, ind_left, ind_right, ind_first, space_before, space_after, line_spacing, line_height, bullet_chars, bullet_size, bullet_points, text_position, tabs, tabs_add, tabs_slots, default_tab or a margin",
+            "nothing to format: give at least one of font, size, bold, italic, underline, double_underline, strike, double_strike, color, align, valign, bullet, indent, case, direction, vertical, position, language, no_proofing, transparency, scale, spacing, ind_left, ind_right, ind_first, space_before, space_after, line_spacing, line_height, bullet_chars, bullet_size, bullet_points, text_position, tabs, tabs_add, tabs_slots, default_tab or a margin",
         ));
     }
     // A shape with LockFormat is passed over and listed, and a call every shape of which has it is refused.
@@ -326,11 +349,16 @@ pub(super) fn text_format_of(p: &Value, cmd: &str) -> Result<TextFormat> {
             optional_number(p, "margin_bottom", cmd)?,
         ],
         font: optional_text(p, "font", cmd)?.map(str::to_owned),
+        // The two other faces are no keys of `text.format`: `text.insert` writes them.
+        asian_font: None,
+        complex_font: None,
         size: optional_number(p, "size", cmd)?,
         bold: optional_bool(p, "bold", cmd)?,
         italic: optional_bool(p, "italic", cmd)?,
         underline: optional_bool(p, "underline", cmd)?,
+        double_underline: optional_bool(p, "double_underline", cmd)?,
         strike: optional_bool(p, "strike", cmd)?,
+        double_strike: optional_bool(p, "double_strike", cmd)?,
         color: optional_text_paint(p, "color", cmd)?,
         align,
         valign,
@@ -340,7 +368,22 @@ pub(super) fn text_format_of(p: &Value, cmd: &str) -> Result<TextFormat> {
         direction,
         vertical: optional_bool(p, "vertical", cmd)?,
     };
+    one_kind_of_line(&format, cmd)?;
     Ok(format)
+}
+
+/// A run has one kind of line under it and one through it, so a call that asks for both kinds of one is refused.
+fn one_kind_of_line(format: &TextFormat, cmd: &str) -> Result<()> {
+    let pairs = [
+        ("underline", "double_underline", (format.underline, format.double_underline)),
+        ("strike", "double_strike", (format.strike, format.double_strike)),
+    ];
+    for (single, double, asked) in pairs {
+        if asked == (Some(true), Some(true)) {
+            return Err(bad(cmd, format!("give `{single}` or `{double}`, not both")));
+        }
+    }
+    Ok(())
 }
 
 /// One of two numbers that say the same thing two ways (a percentage, or points), made into `percent` or `points`; both is refused.
@@ -477,7 +520,9 @@ pub(super) fn look_json(look: &ShapeLook, k: f64) -> Value {
         "bold": look.bold,
         "italic": look.italic,
         "underline": look.underline,
+        "double_underline": look.double_underline,
         "strike": look.strike,
+        "double_strike": look.double_strike,
         "color": look.color.hex(),
         "align": look.align.word(),
         "valign": look.valign.word(),
@@ -485,6 +530,7 @@ pub(super) fn look_json(look: &ShapeLook, k: f64) -> Value {
         "ind_left": round6(look.ind_left),
         "case": look.case.word(),
         "direction": look.direction.word(),
+        "position": look.position.word(),
         "vertical": look.vertical,
     });
     if let Some(map) = out.as_object_mut() {
@@ -524,7 +570,7 @@ fn range_json(seen: &RangeLook, k: f64) -> Value {
 /// What the cells of shapes resolve to, for the controls that show it → `{page, shapes: [{id, fill, line, weight, ...}]}`, in the order of `ids`:
 /// the colours as `#rrggbb` or `none`; the weight and the size in points; `rounding` in inches; the face, size, style, colour and alignment of the
 /// first run of the text; `bullet`, `ind_left` (inches), `case`, `direction` and `vertical` of its first paragraph and block. With `start` and `end` (one
-/// shape that is not a group) the face, size, bold, italic, underline, strike, colour, alignment, bullet, case and direction
+/// shape that is not a group) the face, size, bold, italic, underline, strike (single and double), colour, alignment, bullet, case, direction and position
 /// are those of the characters in the range, each the one value the runs share or `"mixed"`, and the shape's entry holds `mixed`, the list of the
 /// properties that are. Nothing is changed and nothing is recorded.
 fn shape_formatting(s: &mut Session, p: &Value) -> Result<Value> {

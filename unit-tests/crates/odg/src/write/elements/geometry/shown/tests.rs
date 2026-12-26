@@ -56,3 +56,18 @@ fn a_row_of_lengths_ends_by_its_value() {
     assert!(!ends("RelLineTo", ("1", None), ("0.5", None)));
     assert!(!ends_by_value(&row("LineTo", &[])));
 }
+
+/// A shape shows no row with no section, with an empty one, and with one whose every row is deleted; one row shown in any section is enough to show one.
+#[test]
+fn a_shape_shows_no_row_when_each_section_shown_is_empty() {
+    let of = |sections: Vec<Arc<Section>>| no_point(&Sheet { sections, ..Sheet::default() });
+    let empty = || section(0, &[], Vec::new());
+    let mut gone = (*row("RelMoveTo", &[])).clone();
+    gone.del = true;
+    assert!(of(vec![]));
+    assert!(of(vec![empty()]));
+    assert!(of(vec![empty(), section(1, &[], Vec::new())]));
+    assert!(of(vec![section(0, &[], vec![Arc::new(gone)])]));
+    assert!(!of(vec![section(0, &[], vec![row("RelMoveTo", &[])])]));
+    assert!(!of(vec![empty(), section(1, &[], vec![row("RelMoveTo", &[])])]));
+}

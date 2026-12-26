@@ -164,10 +164,10 @@ fn a_place_off_the_line_of_travel_pulls_a_locked_move_not_at_all() {
 }
 
 #[test]
-fn a_locked_move_meets_a_connection_point_on_its_line_and_snap_at_says_the_same() {
-    // The stencil rectangle's connection points are places of the page. The rectangle is dropped where its first connection point is on y = 2.5, the line the middle places of the
-    // box (2, 2) to (3, 3) travel along when the move is held to x. Dragged to 0.03 inch short of the point, the box's right middle place is pulled onto it, by the command and
-    // by `snap.at` with the same words. Only the connection points are on.
+fn a_locked_move_passes_a_connection_point_on_its_line_and_meets_the_handle_there_and_snap_at_says_the_same() {
+    // The stencil rectangle's first connection point is the middle of a side, a handle too. The rectangle is dropped where it is on y = 2.5, the line the middle places of the
+    // box (2, 2) to (3, 3) travel along when the move is held to x. Dragged to 0.03 inch short of it, the box is left there while only the connection points are on, and with
+    // the handles on its right middle place is pulled onto the handle, by the command and by `snap.at` with the same words.
     let mut doc = page_of_shapes(vec![rect(1, 2.0, 2.0, 3.0, 3.0)]);
     let probe = drop_shape(&mut doc, 1, find_master("rectangle").unwrap(), 8.0, 8.0).unwrap();
     let first = connection_points(&doc, 1, probe.id).into_iter().find(|p| p.index == 0).expect("a connection point");
@@ -183,16 +183,19 @@ fn a_locked_move_meets_a_connection_point_on_its_line_and_snap_at_says_the_same(
         json!({"snap_connection_points": true, "snap_handles": false, "snap_vertices": false, "snap_geometry": false, "intersections": false, "dynamic_grid": false, "alignment_box": false}),
     );
     let dx = point.x - 0.03 - 3.0;
+    let passing = run(&mut s, "snap.at", json!({"page": 1, "left": 2.0 + dx, "bottom": 2.0, "right": 3.0 + dx, "top": 3.0, "ids": [1], "lock": "x"}));
+    assert_eq!((&passing["dx"], &passing["hits"]), (&json!(0.0), &json!([])), "a dragged shape passes a connection point: {passing}");
+    run(&mut s, "snap.set", json!({"snap_handles": true}));
     let asked = run(&mut s, "snap.at", json!({"page": 1, "left": 2.0 + dx, "bottom": 2.3, "right": 3.0 + dx, "top": 3.3, "ids": [1], "lock": "x"}));
     // `snap.at` moves from the box it is given: the box was raised 0.3 and the lock holds it where it is asked, so the place is on y = 2.8 for the middle: not on the line.
     assert_eq!(asked["hits"], json!([]), "a box whose lines of travel miss the point: {asked}");
     let asked = run(&mut s, "snap.at", json!({"page": 1, "left": 2.0 + dx, "bottom": 2.0, "right": 3.0 + dx, "top": 3.0, "ids": [1], "lock": "x"}));
     assert!(close(asked["dx"].as_f64().unwrap(), 0.03, 1e-9) && asked["dy"] == json!(0.0), "{asked}");
-    assert_eq!(asked["hits"][0]["target"], json!("connection_point"), "{asked}");
+    assert_eq!(asked["hits"][0]["target"], json!("handle"), "{asked}");
     let moved = run(&mut s, "shape.move", json!({"ids": [1], "dx": dx, "dy": 0.3, "snap": {"lock": "x"}}));
     let landed = box_in(&s, 1);
     assert!(close(landed.x1, point.x, 1e-9) && landed.y0 == 2.0, "{landed:?} against the point {point:?}: {moved}");
-    assert_eq!(moved["snap"]["hits"][0]["target"], json!("connection_point"), "{moved}");
+    assert_eq!(moved["snap"]["hits"][0]["target"], json!("handle"), "{moved}");
 }
 
 // ---------------------------------------------------------------------------------------------------------------- R15, places that stop an arrow key

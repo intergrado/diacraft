@@ -38,6 +38,20 @@ fn a_scan_finds_the_first_shape_in_document_order_and_counts_them_all() {
 }
 
 #[test]
+fn a_stray_is_found_by_a_scan_and_is_not_its_highest() {
+    let mut doc = document();
+    for id in [u32::MAX, 2_147_483_647 + 1] {
+        crate::draw::page_mut(&mut doc, 1).unwrap().push_shape(Arc::new(group(id, Vec::new())));
+    }
+    let scan = scan(&doc, 1, &[u32::MAX].into()).unwrap();
+    assert_eq!((scan.highest, scan.count), (6, 9));
+    assert_eq!(scan.found.get(&u32::MAX).unwrap().path, [4]);
+    // A page with no room for as many new shapes as a page holds has no next `ID`.
+    crate::draw::page_mut(&mut doc, 1).unwrap().push_shape(Arc::new(group(2_147_483_647, Vec::new())));
+    assert_eq!(super::scan(&doc, 1, &HashSet::new()).unwrap().highest, u32::MAX);
+}
+
+#[test]
 fn find_named_gives_the_first_shape_with_each_id_and_stops_at_the_last_one_found() {
     let doc = document();
     let wanted: HashSet<u32> = [3, 1].into_iter().collect();

@@ -7,42 +7,29 @@
 //! quiet and says why; a command's refusal is said in the dialog, which stays. The window command is `window.themeColors {edit?, close?}`.
 //! `docs/commands/themes.md`, gives the rules.
 
+mod slot;
+
 use std::collections::HashSet;
+
+use slot::{BACKGROUND, DARK, LIGHT, SLOTS};
 
 use diacraft_engine::Result;
 use diacraft_engine::doc::Document;
 use diacraft_engine::formatting::Rgb;
-use diacraft_engine::theme::{
-    MAX_SET_NAME_CHARS, ThemePick, ThemeSlot, check_set_name, evaluate_picks, find_custom_set, name_taken, selection_of, set_of_page,
-};
+use diacraft_engine::theme::{MAX_SET_NAME_CHARS, ThemePick, check_set_name, evaluate_picks, find_custom_set, name_taken, selection_of, set_of_page};
+use diacraft_i18n::{filled, n_, text, tl};
 use egui::{Align2, Context, CornerRadius, Id, Key, Modifiers, Rect, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use serde_json::{Map, Value, json};
 
 use crate::app::DiacraftApp;
 use crate::commands::bad;
+use crate::commands::refusal::refusal_words;
 use crate::help::ScreenTips as _;
 use crate::ribbon::controls::Cx;
 use crate::ribbon::palette::{Chosen, WIDTH as PALETTE_WIDTH, chooser};
 use crate::window::theme::{self, Tokens, size};
+use crate::window::widgets::menu_scroll::{self, Keys};
 use crate::window::widgets::{self, paint_button_bg};
-
-/// The nine colours in the dialog's order: the accents, Dark, Light and Background.
-const SLOTS: [Slot; 9] = [
-    Slot { slot: ThemeSlot::Accent(1), word: "accent1", label: "Accent 1", otherwise: Rgb(0x80, 0x80, 0x80) },
-    Slot { slot: ThemeSlot::Accent(2), word: "accent2", label: "Accent 2", otherwise: Rgb(0x80, 0x80, 0x80) },
-    Slot { slot: ThemeSlot::Accent(3), word: "accent3", label: "Accent 3", otherwise: Rgb(0x80, 0x80, 0x80) },
-    Slot { slot: ThemeSlot::Accent(4), word: "accent4", label: "Accent 4", otherwise: Rgb(0x80, 0x80, 0x80) },
-    Slot { slot: ThemeSlot::Accent(5), word: "accent5", label: "Accent 5", otherwise: Rgb(0x80, 0x80, 0x80) },
-    Slot { slot: ThemeSlot::Accent(6), word: "accent6", label: "Accent 6", otherwise: Rgb(0x80, 0x80, 0x80) },
-    Slot { slot: ThemeSlot::Dark, word: "dark", label: "Dark", otherwise: Rgb(0x00, 0x00, 0x00) },
-    Slot { slot: ThemeSlot::Light, word: "light", label: "Light", otherwise: Rgb(0xFF, 0xFF, 0xFF) },
-    Slot { slot: ThemeSlot::Background, word: "background", label: "Background", otherwise: Rgb(0xFF, 0xFF, 0xFF) },
-];
-
-/// The places of Dark, Light and Background among [`SLOTS`].
-const DARK: usize = 6;
-const LIGHT: usize = 7;
-const BACKGROUND: usize = 8;
 
 /// What the proposed names start with (DiaCraft's own words).
 const PROPOSED: &str = "Custom Colors";
@@ -55,15 +42,6 @@ const CAPTION_W: f32 = 84.0;
 const PREVIEW: egui::Vec2 = vec2(232.0, 176.0);
 /// The least width of the dialog at which the preview stands beside the colours, in points.
 const TWO_COLUMNS_FROM: f32 = 420.0;
-
-/// A colour of a set, as the dialog holds it: the theme slot it starts from, the word `theme.colors_new` takes it by and its caption.
-struct Slot {
-    slot: ThemeSlot,
-    word: &'static str,
-    label: &'static str,
-    /// The colour used where the page's theme cannot say.
-    otherwise: Rgb,
-}
 
 /// The New Theme Colors or Edit Theme Colors dialog while it is open.
 #[derive(Clone, Debug)]
@@ -95,7 +73,7 @@ struct Press {
 
 impl ThemeColoursDialog {
     fn title(&self) -> &'static str {
-        if self.editing { "Edit Theme Colors" } else { "New Theme Colors" }
+        if self.editing { n_!("Edit Theme Colors") } else { n_!("New Theme Colors") }
     }
 
     /// The `colors` object of the commands.
@@ -153,6 +131,7 @@ impl DiacraftApp {
         let dialog = match edit {
             Some(name) => {
                 let set = find_custom_set(doc, name).ok_or_else(|| {
+                    // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
                     bad(ID, format!("the drawing has no theme colors called `{}` (see theme.list)", diacraft_engine::shown(name, 64)))
                 })?;
                 let c = set.colours;
@@ -229,7 +208,7 @@ impl DiacraftApp {
                 }
             }
         };
-        let said = result.err().map(|e| e.to_string());
+        let said = result.err().map(|e| refusal_words(&e));
         let ok = said.is_none();
         if let Some(d) = self.ui.theme_colours.as_mut() {
             if ok {
@@ -242,14 +221,14 @@ impl DiacraftApp {
 
     pub(crate) fn theme_colours_dialog(&mut self, ctx: &Context, t: Tokens) {
         let Some(mut dialog) = self.ui.theme_colours.clone() else { return };
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 60.0).clamp(260.0, 520.0);
         let content_h = theme_colours_content_height(screen);
         let on_top = theme_colours_on_top(self, ctx);
         let mut pressed = Press::default();
         theme_colours_enter_key(ctx, on_top, &mut pressed);
         let mut seen: Vec<(String, Rect, bool)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("theme_colours_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("theme_colours_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
             theme_colours_header(ui, &t, &mut dialog, &mut seen, width, on_top, &mut pressed);
             self.theme_colours_palette(ui, &t, &mut dialog, &mut seen, &mut pressed, content_h);
@@ -276,8 +255,8 @@ impl DiacraftApp {
         pressed: &mut Press,
         content_h: f32,
     ) {
-        ui.label(RichText::new("Theme colors").font(theme::font(size::LABEL)).color(t.text_dim));
-        egui::ScrollArea::vertical().id_salt("theme_colours_content").max_height(content_h).auto_shrink([false, true]).show(ui, |ui| {
+        ui.label(RichText::new(tl!("Theme colors")).font(theme::font(size::LABEL)).color(t.text_dim));
+        crate::card_scroll(content_h).id_salt("theme_colours_content").auto_shrink([false, true]).show(ui, |ui| {
             if ui.available_width() >= TWO_COLUMNS_FROM {
                 ui.horizontal_top(|ui| {
                     ui.vertical(|ui| self.colour_buttons(ui, *t, dialog, pressed, seen));
@@ -311,7 +290,7 @@ impl DiacraftApp {
         if let Some(word) = pressed.more.and_then(|slot| SLOTS.get(slot)).map(|s| s.word)
             && let Err(e) = self.execute("window.colorsDialog", &json!({ "target": format!("theme_{word}") }))
         {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
         }
         if pressed.cancel {
             self.close_theme_colours();
@@ -335,36 +314,35 @@ impl DiacraftApp {
             ui.horizontal(|ui| {
                 ui.set_height(ROW_H);
                 let (caption, _) = ui.allocate_exact_size(vec2(CAPTION_W, ROW_H), Sense::hover());
-                ui.painter().text(pos2(caption.left(), caption.center().y), Align2::LEFT_CENTER, slot.label, theme::font(size::LABEL), t.text);
+                let words = slot.caption();
+                ui.painter().text(pos2(caption.left(), caption.center().y), Align2::LEFT_CENTER, &words, theme::font(size::LABEL), t.text);
                 let (rect, resp) = ui.allocate_exact_size(BUTTON, Sense::click());
-                widgets::name_button(&resp, true, &format!("{} color", slot.label));
+                widgets::name_button(&resp, true, &filled(tl!("{slot} color"), &[("slot", &words)]));
                 paint_button_bg(ui, rect, &resp, true, false, &t, 3);
                 let swatch = Rect::from_min_max(rect.min + vec2(4.0, 4.0), pos2(rect.right() - 16.0, rect.bottom() - 4.0));
                 ui.painter().rect_filled(swatch, CornerRadius::same(2), theme::document_colour(colour.0, colour.1, colour.2));
                 ui.painter().rect_stroke(swatch, CornerRadius::same(2), Stroke::new(1.0, t.input_border), StrokeKind::Inside);
                 crate::window::icons::chevron(ui.painter(), pos2(rect.right() - 8.0, rect.center().y), 2.5, t.text);
                 seen.push((format!("themecolors.{}", slot.word), rect, true));
-                let resp = resp.screen_tip(format!("{} ({})", slot.label, colour.hex()));
+                let resp = resp.screen_tip(format!("{words} ({})", colour.hex()));
                 let key = format!("themecolors.{}", slot.word);
                 let cx = Cx { t, tab: "dialog" };
                 egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
                     ui.set_width(PALETTE_WIDTH);
                     let room = (ui.ctx().content_rect().height() - 24.0).max(112.0);
-                    egui::ScrollArea::vertical().max_height(room).auto_shrink([true, true]).show(ui, |ui| {
-                        match chooser(self, ui, cx, &key, colour) {
-                            Some(Chosen::Colour(picked)) => {
-                                if let Some(held) = dialog.colours.get_mut(at) {
-                                    *held = picked;
-                                }
-                                dialog.error = None;
-                                ui.close();
+                    menu_scroll::bounded(ui, "theme_colour", Keys::Own, room, |ui| match chooser(self, ui, cx, &key, colour) {
+                        Some(Chosen::Colour(picked)) => {
+                            if let Some(held) = dialog.colours.get_mut(at) {
+                                *held = picked;
                             }
-                            Some(Chosen::More) => {
-                                pressed.more = Some(at);
-                                ui.close();
-                            }
-                            None => {}
+                            dialog.error = None;
+                            ui.close();
                         }
+                        Some(Chosen::More) => {
+                            pressed.more = Some(at);
+                            ui.close();
+                        }
+                        None => {}
                     });
                 });
             });
@@ -373,7 +351,7 @@ impl DiacraftApp {
 
     /// The caption and the preview: two shapes, a connector, a line of text and the six accents on the Background, in the nine colours.
     fn preview_column(&mut self, ui: &mut Ui, t: Tokens, dialog: &ThemeColoursDialog, seen: &mut Vec<(String, Rect, bool)>) {
-        ui.label(RichText::new("Preview").font(theme::font(size::LABEL)).color(t.text_dim));
+        ui.label(RichText::new(tl!("Preview")).font(theme::font(size::LABEL)).color(t.text_dim));
         let wide = ui.available_width().min(PREVIEW.x);
         let (rect, _) = ui.allocate_exact_size(vec2(wide, PREVIEW.y), Sense::hover());
         paint_preview(ui.painter(), rect, t, &dialog.colours);
@@ -417,11 +395,11 @@ fn theme_colours_header(
     on_top: bool,
     press: &mut Press,
 ) {
-    ui.label(RichText::new(dialog.title()).font(theme::font(size::TAB + 1.0)).color(t.text));
+    ui.label(RichText::new(text(dialog.title())).font(theme::font(size::TAB + 1.0)).color(t.text));
     ui.add_space(6.0);
-    ui.label(RichText::new("General").font(theme::font(size::LABEL)).color(t.text_dim));
+    ui.label(RichText::new(tl!("General")).font(theme::font(size::LABEL)).color(t.text_dim));
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Name").font(theme::font(size::LABEL)).color(t.text));
+        ui.label(RichText::new(tl!("Name")).font(theme::font(size::LABEL)).color(t.text));
         let box_ = ui.add(
             egui::TextEdit::singleline(&mut dialog.name)
                 .desired_width((width - 70.0).max(120.0))
@@ -430,7 +408,7 @@ fn theme_colours_header(
         );
         box_.widget_info(|| egui::WidgetInfo {
             current_text_value: Some(dialog.name.clone()),
-            ..egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Name")
+            ..egui::WidgetInfo::labeled(egui::Role::TextInput, true, tl!("Name"))
         });
         if std::mem::take(&mut dialog.focus_name) {
             box_.request_focus();
@@ -464,15 +442,17 @@ fn theme_colours_buttons(ui: &mut Ui, why: Option<&str>, seen: &mut Vec<(String,
     ui.add_space(8.0);
     ui.horizontal(|ui| {
         crate::window::widgets::dialog_help(ui, "theme_colours", None);
-        for (label, key, enabled) in
-            [("Apply", "themecolors.apply", why.is_none()), ("OK", "themecolors.ok", why.is_none()), ("Cancel", "themecolors.cancel", true)]
-        {
+        for (label, key, enabled) in [
+            (tl!("Apply"), "themecolors.apply", why.is_none()),
+            (tl!("OK"), "themecolors.ok", why.is_none()),
+            (tl!("Cancel"), "themecolors.cancel", true),
+        ] {
             let button = ui.add_enabled(enabled, egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
             seen.push((key.to_owned(), button.rect, enabled));
             if button.clicked() {
-                match label {
-                    "Apply" => press.apply = true,
-                    "OK" => press.ok = true,
+                match key {
+                    "themecolors.apply" => press.apply = true,
+                    "themecolors.ok" => press.ok = true,
                     _ => press.cancel = true,
                 }
             }
@@ -524,7 +504,7 @@ fn paint_preview(painter: &egui::Painter, rect: Rect, t: Tokens, colours: &[Rgb;
     let painter = painter.with_clip_rect(rect.intersect(painter.clip_rect()));
     painter.rect(rect, CornerRadius::same(3), paint(BACKGROUND), Stroke::new(1.0, t.input_border), StrokeKind::Inside);
     let at = |fx: f32, fy: f32| pos2(rect.left() + rect.width() * fx, rect.top() + rect.height() * fy);
-    painter.text(at(0.06, 0.05), Align2::LEFT_TOP, "Sample text", theme::font(size::TAB), dark);
+    painter.text(at(0.06, 0.05), Align2::LEFT_TOP, tl!("Sample text"), theme::font(size::TAB), dark);
     let box_ = Rect::from_min_max(at(0.08, 0.24), at(0.46, 0.50));
     painter.rect(box_, CornerRadius::same(3), paint(0), Stroke::new(1.0, dark), StrokeKind::Inside);
     painter.text(box_.center(), Align2::CENTER_CENTER, "Aa", theme::font(size::TAB), light);

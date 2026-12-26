@@ -1,0 +1,32 @@
+# DiaCraft's Help in German: the topic `make-a-template`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the German style note of docs/translating.md
+# and by i18n/app/locales/de/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Make and change a template	Vorlage erstellen und ändern
+summary	Save a drawing as a template, start new drawings from your template file, and change a template you made.	Speichern Sie eine Zeichnung als Vorlage, beginnen Sie neue Zeichnungen aus Ihrer Vorlagendatei und ändern Sie eine selbst erstellte Vorlage.
+keywords	template, own template, custom template, make, create, save as template, diacraft-template, vstx, vstm, otg, change template, edit template, start, new drawing	vorlage, eigene vorlage, benutzerdefinierte vorlage, erstellen, anlegen, als vorlage speichern, diacraft-template, vstx, vstm, otg, vorlage ändern, vorlage bearbeiten, beginnen, neue zeichnung
+description	Make your own template in DiaCraft: save a drawing as a .diacraft-template, .vstx, .vstm or .otg file, start new drawings from it, and change it later.	Eigene Vorlage erstellen: Speichern Sie eine Zeichnung als .diacraft-template, .vstx, .vstm oder .otg, beginnen Sie damit neue Zeichnungen und ändern Sie sie.
+para	A template is a drawing to start others from: its pages, page setup, theme, stencils and any shapes it holds. Opening a template never changes it: it starts a new drawing made from it. The templates DiaCraft comes with are in File, New: see [Start a drawing from a template](topic:start-from-template).	Eine Vorlage ist eine Zeichnung, aus der andere entstehen: mit ihren Seiten, der Seiteneinrichtung, dem Design, den Schablonen und allen Formen, die sie enthält. Das Öffnen ändert eine Vorlage nie: Es beginnt eine neue, daraus erstellte Zeichnung. Die integrierten Vorlagen stehen unter „Datei“, „Neu“: siehe [Zeichnung aus einer Vorlage beginnen](topic:start-from-template).
+heading	Make a template	Vorlage erstellen
+item	Set up a drawing the way new drawings should start: the pages and their size, the theme, a title block or a frame, and the shapes every drawing needs.	Richten Sie eine Zeichnung so ein, wie neue Zeichnungen beginnen sollen: die Seiten und ihre Größe, das Design, ein Schriftfeld oder ein Rahmen und die Formen, die jede Zeichnung braucht.
+item	Choose [Save As](cmd:file.save_as).	Wählen Sie [Speichern unter](cmd:file.save_as).
+item	Choose a template type:	Wählen Sie einen Vorlagentyp:
+item	**DiaCraft template (.diacraft-template)** keeps everything DiaCraft knows about the drawing.	**DiaCraft-Vorlage (.diacraft-template)** behält alles, was DiaCraft über die Zeichnung weiß.
+item	`.vstx`, or `.vstm` when the drawing holds macros, makes a VSDX template.	`.vstx` oder, wenn die Zeichnung Makros enthält, `.vstm` ergibt eine VSDX-Vorlage.
+item	**OpenDocument drawing template (.otg)** makes an OpenDocument template.	**OpenDocument-Zeichnungsvorlage (.otg)** ergibt eine OpenDocument-Vorlage.
+item	Give it a name and save.	Geben Sie ihr einen Namen und speichern Sie.
+para	The drawing you have open is now that template file. Save writes to the template, so start your next drawing from it as below.	Die geöffnete Zeichnung ist jetzt diese Vorlagendatei. „Speichern“ schreibt in die Vorlage. Beginnen Sie Ihre nächste Zeichnung daher wie unten beschrieben aus ihr.
+heading	Start a drawing from your template	Zeichnung aus Ihrer Vorlage beginnen
+item	Choose [Open](cmd:file.open), or press [Ctrl+O](key:Cmd+O) and choose **Browse**.	Wählen Sie [Öffnen](cmd:file.open) oder drücken Sie [Strg+O](key:Cmd+O) und klicken Sie auf **Durchsuchen**.
+item	Choose the template file.	Wählen Sie die Vorlagendatei.
+para	DiaCraft makes a new drawing from it. The new drawing has no file yet: the first Save asks for a name, with `.diacraft` first among the types. The template stays as it was.	DiaCraft macht daraus eine neue Zeichnung. Sie hat noch keine Datei: Das erste Speichern fragt nach einem Namen, mit `.diacraft` als erstem Typ. Die Vorlage bleibt, wie sie war.
+para	You can also drop a template file on the window.	Sie können eine Vorlagendatei auch im Fenster ablegen.
+heading	Change a template	Vorlage ändern
+para	The window opens a template only as a new drawing. To change the template itself:	Das Fenster öffnet eine Vorlage nur als neue Zeichnung. So ändern Sie die Vorlage selbst:
+item	Open the template. A new drawing is made from it.	Öffnen Sie die Vorlage. Daraus entsteht eine neue Zeichnung.
+item	Make your changes.	Nehmen Sie Ihre Änderungen vor.
+item	Choose Save As, choose the template's type, and give the template's own name in its folder.	Wählen Sie „Speichern unter“ und den Typ der Vorlage und geben Sie den Namen der Vorlage in ihrem Ordner an.
+item	When the Save dialog asks whether to replace the file, say yes.	Fragt der Dialog zum Speichern, ob die Datei ersetzt werden soll, stimmen Sie zu.
+para	A program can open the template file itself instead, with the command `file.open` and `edit_template` set to true. Then Save writes the template.	Ein Programm kann stattdessen die Vorlagendatei selbst öffnen, mit dem Befehl `file.open` und `edit_template` auf true. „Speichern“ schreibt dann in die Vorlage.
+heading	Your templates on the New page	Eigene Vorlagen auf der Seite „Neu“
+para	**Personal** on the New page is grayed: DiaCraft has no folder of your own templates, so your templates are not listed there with the built-in ones. Open them with Open. The search box of the New page finds the built-in templates only: see [Find a template](topic:start-from-template#search).	**Eigene** ist auf der Seite „Neu“ ausgegraut: DiaCraft hat keinen Ordner für eigene Vorlagen, deshalb stehen sie dort nicht bei den integrierten. Öffnen Sie sie mit „Öffnen“. Das Suchfeld der Seite „Neu“ findet nur die integrierten Vorlagen: siehe [Vorlage finden](topic:start-from-template#search).

@@ -57,7 +57,7 @@ js-sys = { workspace = true }
 wasm-bindgen = { workspace = true }
 wasm-bindgen-futures = { workspace = true }
 # The asset fetch is `Response` and its body, `ReadableStream`, read in pieces (the response comes from `Window::fetch_with_str` of the page's own folder). The file features are `Blob` and `File` (a chosen file, read in pieces and made into a download), `FileList`, `DataTransfer` and `DragEvent` (a file dropped on the page), `HtmlInputElement`
-# (the file chooser of a browser with no File System Access API), `HtmlAnchorElement` and `Url` (a download), and `Event` for the listeners. The keys are `KeyboardEvent`, and the browser's name in its user agent `Navigator`. The question before the page is left is `BeforeUnloadEvent`. The person's settings are the page's `localStorage`: `Storage`. The clipboard is `ClipboardEvent` with its `DataTransfer`; the asynchronous Clipboard API is reached by name, as the browsers differ in what they have. No feature here sends anything anywhere.
+# (the file chooser of a browser with no File System Access API), `HtmlAnchorElement` and `Url` (a download), and `Event` for the listeners. The keys are `KeyboardEvent`, and the browser's name in its user agent `Navigator`. The question before the page is left is `BeforeUnloadEvent`. The person's settings are the page's `localStorage`: `Storage`. The clipboard is `ClipboardEvent` with its `DataTransfer`; the asynchronous Clipboard API is reached by name, as the browsers differ in what they have. The `Idb` features with `DomException` and `DomStringList` are the browser's own database, the place for data too large for `localStorage` (`src/browser_store/web.rs`). No feature here sends anything anywhere.
 web-sys = { workspace = true, features = [
     "BeforeUnloadEvent",
     "Blob",
@@ -65,16 +65,27 @@ web-sys = { workspace = true, features = [
     "ClipboardEvent",
     "DataTransfer",
     "Document",
+    "DomException",
     "DomRect",
+    "DomStringList",
     "DragEvent",
     "Element",
     "Event",
+    "EventTarget",
     "File",
     "FileList",
     "HtmlAnchorElement",
     "HtmlCanvasElement",
     "HtmlElement",
     "HtmlInputElement",
+    "IdbDatabase",
+    "IdbFactory",
+    "IdbObjectStore",
+    "IdbOpenDbRequest",
+    "IdbRequest",
+    "IdbTransaction",
+    "IdbTransactionMode",
+    "IdbVersionChangeEvent",
     "KeyboardEvent",
     "Location",
     "Navigator",

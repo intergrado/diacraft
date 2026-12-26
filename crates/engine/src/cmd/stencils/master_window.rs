@@ -17,6 +17,7 @@ use crate::error::{Result, bad, failed};
 use crate::master_window::{self, Done, WINDOW_PAGE};
 use crate::session::{DocId, DocKind, SideKind, SideSpec, State};
 use crate::stencil::document_stencil;
+use crate::stencil::master_add::BELOW_SHAPES;
 use crate::{Session, undo_label};
 
 /// The most characters of a master's prompt.
@@ -163,7 +164,9 @@ fn open_window(s: &mut Session, owner: &DocId, doc: &Document, at: usize) -> Res
     const ID: &str = "master.edit";
     let master = doc.masters.get(at).ok_or_else(|| failed(ID, "the master is no longer there"))?;
     let window = master_window::window_document(doc, at).map_err(|problem| problem.into_engine(ID))?;
+    // A shape drawn in a master that has none takes the first number a master's shape has.
     let highest = crate::draw::page_stats(&window, WINDOW_PAGE).map_or(0, |(highest, _)| highest);
+    let highest = if highest == 0 { BELOW_SHAPES } else { highest };
     let title = format!("{} ({})", master_window::title_of(master), owner_title(s, owner));
     let state = State::fresh(Arc::new(window)).with_ids_above(WINDOW_PAGE, highest);
     s.add_side(ID, SideSpec { kind: SideKind::Master { owner: owner.clone(), master: master.id }, title, state })
@@ -210,6 +213,7 @@ fn window_of(s: &Session, p: &Value) -> Result<(DocId, DocId, u32)> {
     let info = s.side_info(&window).filter(|_| window.kind() == DocKind::Master);
     match info.and_then(|info| info.owner.zip(info.master)) {
         Some((owner, master)) => Ok((window, owner, master)),
+        // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
         None => Err(failed(ID, "No master window is open there: master.edit opens one, and document.list says which are open.")),
     }
 }
@@ -334,6 +338,7 @@ fn parts(s: &mut Session, _: &Value) -> Result<Value> {
     let window = s.active_document().clone();
     let master = s.side_info(&window).filter(|_| window.kind() == DocKind::Master).and_then(|info| info.master);
     let (Some(master), Some(doc)) = (master, s.document()) else {
+        // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
         return Err(failed(ID, "The active document is no master window: master.edit opens one."));
     };
     let listing = master_window::listing(doc);

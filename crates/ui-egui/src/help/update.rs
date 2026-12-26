@@ -7,6 +7,8 @@
 //! person changes, so that opening writes nothing and the next visit is no update. A build older than the recorded version says nothing and leaves
 //! the newer version recorded, so that going back and forth does not say it again.
 
+use diacraft_i18n::tl;
+
 use crate::app::DiacraftApp;
 
 /// The longest text that is read as a version, in bytes.
@@ -40,7 +42,8 @@ impl DiacraftApp {
             if self.notice.is_some() {
                 return self;
             }
-            self.set_notice(&format!("DiaCraft was updated to {current}. What's new"));
+            let said = tl!("DiaCraft was updated to {current}. {news}").replace("{current}", current);
+            self.set_notice(&said.replace("{news}", tl!("What's new")));
             self.ui.help.update_words = self.notice().map(str::to_owned);
         }
         if let Some(profile) = self.prefs.as_mut() {

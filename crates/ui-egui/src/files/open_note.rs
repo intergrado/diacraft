@@ -1,22 +1,24 @@
 //! The import card in the window: what the open of a draw.io file did beside the drawing, told in a card over it.
 //!
 //! The rules are `docs/commands/file.md`. **The words are the engine's**: an import answers with an `imported` field, and
-//! [`diacraft_engine::import::words`] says it, the first sentence what was opened and what saving does, then one for each thing left out,
-//! drawn plainly or routed again. The window keeps no copy of the sentences and never reads a class of warning: it reads the field with
-//! `Imported::from_json` and shows what `words` gives, as the save note shows `across::words` (`save_note.rs`). **A card over the drawing,
-//! as the save note is**, and no modal: the window keeps taking keys and the pointer. One card at a time: an import replaces the last, and
-//! another drawing takes it away (`drawing_replaced`). The drawing an import makes has no file, so the Save dialog starts in the folder the
-//! diagram came from while it has none; a browser has no folder to start in.
+//! [`diacraft_engine::import::word_parts`] says it, the first sentence what was opened and what saving does, then one for each thing left out,
+//! drawn plainly or routed again, each apart from the names it is about. The window keeps no copy of the sentences and never reads a class of warning: it reads the field with
+//! `Imported::from_json` and shows each sentence in the display language with its names as they are, as the save note shows `across::words`
+//! (`save_note.rs`). **A card over the drawing, as the save note is**, and no modal: the window keeps taking keys and the pointer. One card
+//! at a time: an import replaces the last, and another drawing takes it away (`drawing_replaced`). The drawing an import makes has no file, so
+//! the Save dialog starts in the folder the diagram came from while it has none; a browser has no folder to start in.
 
 use std::path::{Path, PathBuf};
 
-use diacraft_engine::import::{Imported, MAX_NOTES, what_changed, words};
+use diacraft_engine::import::{Imported, MAX_NOTES, SentenceParts, what_changed, word_parts};
 use diacraft_engine::shown;
+use diacraft_i18n::{reason, tc, tl, tn};
 use egui::{Context, Rect};
 use serde_json::{Value, json};
 
 use super::note_card::NoteCard;
 use crate::app::DiacraftApp;
+use crate::window::sentence::ended_after;
 use crate::window::theme::{self, Tokens, size};
 
 /// The most characters of one sentence the window keeps: the engine's words are far shorter (the names in them are cut), so this only holds a result that is not the engine's to a limit.
@@ -106,7 +108,7 @@ impl DiacraftApp {
             words_width: (area.width() - 40.0 - 24.0 - 30.0 - art_space).clamp(120.0, 520.0),
             room: ((area.bottom() - top - 16.0 - 12.0) / if share { 2.0 } else { 1.0 }).max(80.0),
             top: egui::pos2(area.center().x, top),
-            close: ("Close note", "Close"),
+            close: (tl!("Close note"), tc!("command", "Close")),
         };
         let (shown, dismissed) = self.note_card(ctx, t, &card);
         if dismissed {
@@ -121,9 +123,23 @@ fn imported_of(result: &Value) -> Option<Imported> {
     result.get("imported").and_then(Imported::from_json)
 }
 
-/// The sentences of the card for the result of an open: **the engine's words for the `imported` field**, each held to a limit, and **nothing** when there is no such field.
+/// The sentences of the card for the result of an open: **the engine's words for the `imported` field**, each in the display language with its names as they are, and held to a limit,
+/// and **nothing** when there is no such field.
 pub(crate) fn parts_of(result: &Value) -> Vec<String> {
-    imported_of(result).map(|imported| words(&imported).iter().take(MOST_PARTS).map(|part| shown(part, PART_CHARS)).collect()).unwrap_or_default()
+    let said = |imported: Imported| word_parts(&imported).iter().take(MOST_PARTS).map(|part| shown(&said_of(part), PART_CHARS)).collect();
+    imported_of(result).map(said).unwrap_or_default()
+}
+
+/// The sentence of `part` in the display language, with the names it is about after it and its full stop.
+fn said_of(part: &SentenceParts) -> String {
+    let sentence = reason(&part.sentence);
+    let mut said = format!("{sentence}{}", part.names);
+    if let Some((join, others)) = part.more {
+        said.push_str(join);
+        // i18n: {n}: how many more of the things named before it, which are too many to name.
+        said.push_str(&tn!(others, "{n} more", "{n} more"));
+    }
+    ended_after(said, &sentence)
 }
 
 /// How many sentences of what changed an import has (the card's, less its first), or `None` for a result that is no import's. The list of the status bar shows the first twenty of them

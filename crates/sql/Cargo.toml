@@ -1,0 +1,25 @@
+[package]
+name = "diacraft-sql"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "DiaCraft reader of SQL scripts: the tables, columns, keys and comments that CREATE TABLE and the statements after it make, in five dialects, read into plain values within limits"
+publish = false
+autotests = false
+
+[lints]
+workspace = true
+
+# Layer 3, a file format. It decodes a script with the tabular input crate (`data`, layer 0, standalone), so that a script and a data file are read in the same encodings by one function, and
+# counts its notes with the container (layer 0, standalone). It knows nothing of the document model: the engine makes the drawing from what it reads.
+[dependencies]
+diacraft-container = { workspace = true }
+diacraft-data = { workspace = true }
+
+[dev-dependencies]
+diacraft-testkit-base = { workspace = true }
+
+[[test]]
+name = "it"
+path = "../../integration-tests/crates/sql/it/main.rs"

@@ -7,6 +7,7 @@ pub(crate) mod doc;
 pub(crate) mod ellipse;
 pub(crate) mod field_text;
 pub(crate) mod geom;
+pub(crate) mod lists;
 pub(crate) mod logic;
 pub(crate) mod marker;
 pub(crate) mod math;

@@ -35,6 +35,10 @@ pub(in crate::snap) struct Policy {
     pub points_to_guides: bool,
     /// The lines of the room of the container the subject would join are targets of the dynamic grid (`room.rs`).
     pub room_lines: bool,
+    /// A box that is placed is pulled to no connection point, vertex or crossing of another shape: only their handles and outlines, the guides and the lines pull it.
+    pub boxes_meet_no_points: bool,
+    /// A guide in reach of a box that is placed goes before every place of another shape (`guides_first.rs`).
+    pub guides_first: bool,
 }
 
 impl Policy {
@@ -62,6 +66,9 @@ impl Policy {
         // A connection point of the shape lines up with a guide as its edges do, and the dynamic grid draws the room of a container.
         points_to_guides: true,
         room_lines: true,
+        // A dragged shape passes other shapes' points, and goes to a guide before a handle or an outline.
+        boxes_meet_no_points: true,
+        guides_first: true,
     };
 }
 

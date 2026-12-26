@@ -1,6 +1,7 @@
 //! Decisions used by `writes_for` on a native connector. Projection and rendering run in the native regression tests.
 
-use super::{NativeAngle, P, native_angle_on_reroute, native_position_on_reroute};
+use super::angle::native_angle_on_reroute;
+use super::{NativeAngle, P, native_position_on_reroute};
 
 fn admitted_anchor() -> P {
     let (t, d): P = kani::any();

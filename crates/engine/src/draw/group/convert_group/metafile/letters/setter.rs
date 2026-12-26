@@ -60,7 +60,8 @@ impl Setter {
             mf::VAlign::Baseline => 0.0,
             mf::VAlign::Bottom => descent,
         };
-        let width = laid.size.width;
+        let stretch = stretch(&t.placement, right, laid.size.width);
+        let width = laid.size.width * stretch;
         let (anchor, reference) = match &t.placement {
             mf::Placement::Origins(_) => (Anchor::Start, origins.as_ref().and_then(|o| o.first()).copied()?),
             mf::Placement::Flow { origin, h_align } => {
@@ -71,6 +72,7 @@ impl Setter {
                 };
                 (anchor, *origin)
             }
+            mf::Placement::Fitted { origin, .. } => (Anchor::Start, *origin),
         };
         let at = Point::new(reference[0], reference[1]) + up * lift;
         let start = match anchor {
@@ -78,10 +80,15 @@ impl Setter {
             Anchor::Middle => at - right * (width / 2.0),
             Anchor::End => at - right * width,
         };
-        let placed: Vec<Vec2> = origins.iter().flatten().map(|o| Vec2::new(o[0] - reference[0], o[1] - reference[1])).collect();
+        let placed: Vec<Vec2> = if stretch == 1.0 {
+            origins.iter().flatten().map(|o| Vec2::new(o[0] - reference[0], o[1] - reference[1])).collect()
+        } else {
+            starts.iter().flatten().map(|(x, _)| right * (x * stretch)).collect()
+        };
         let along = |v: &Vec2| v.dot(right) / right.hypot2();
         let off = |v: &Vec2| right.cross(*v) / right.cross(up);
-        let moved = placed.iter().zip(&starts).any(|(v, s)| s.is_some_and(|(x, _)| (along(v) - x).abs() > MOVED || off(v).abs() > MOVED));
+        let moved =
+            stretch != 1.0 || placed.iter().zip(&starts).any(|(v, s)| s.is_some_and(|(x, _)| (along(v) - x).abs() > MOVED || off(v).abs() > MOVED));
         Some(Set {
             text,
             family: Some(t.font.family.chars().filter(|c| kept(*c)).collect::<String>())
@@ -141,6 +148,14 @@ impl Setter {
         let ink = if band { None } else { self.ink_of(set) };
         Region { path: set.quad(ink.unwrap_or_else(|| set.band())), rule: FillRule::NonZero }
     }
+}
+
+/// How much a text fitted to an end is stretched, from its natural `width` in ems of `right`: 1 for every other text, and for a
+/// difference under 3.5%.
+fn stretch(placement: &mf::Placement, right: Vec2, width: f64) -> f64 {
+    let mf::Placement::Fitted { origin, end } = placement else { return 1.0 };
+    let k = Vec2::new(end[0] - origin[0], end[1] - origin[1]).hypot() / (right.hypot() * width);
+    if k.is_finite() && (k - 1.0).abs() >= 0.035 { k } else { 1.0 }
 }
 
 /// Whether a run shows anything: a letter, or a band behind, under or through it.

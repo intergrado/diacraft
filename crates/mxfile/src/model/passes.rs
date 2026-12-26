@@ -9,3 +9,4 @@ pub(super) mod fronts;
 pub(super) mod kit;
 pub(super) mod shapes;
 pub(super) mod walk;
+pub(super) mod whole_words;

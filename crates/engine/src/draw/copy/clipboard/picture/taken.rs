@@ -52,6 +52,11 @@ impl Taken {
         pages.extend(doc.background_chain(page).into_iter().cloned());
         Some(Taken { view: view_of(doc, pages), page, scope: Scope::Page })
     }
+
+    /// The view of a copy with nothing selected: page `page` and its backgrounds, whose pictures are the box of their shapes.
+    pub(in crate::draw::copy::clipboard) fn of_page_shapes(doc: &Document, page: u32) -> Option<Taken> {
+        Some(Taken { scope: Scope::PageShapes, ..Taken::of_page(doc, page)? })
+    }
 }
 
 /// `doc` with the pages `pages` and none of what a picture does not read.

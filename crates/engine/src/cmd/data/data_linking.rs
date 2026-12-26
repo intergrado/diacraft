@@ -16,18 +16,19 @@ use crate::cmd::data_link::{data_set, has_data_set, no_set, set_answer};
 use crate::cmd::params::{optional_bool, optional_number, optional_whole, page_for, required_ids, target_page, units_per_inch};
 use crate::cmd::shape::Batch;
 use crate::cmd::{CommandSpec, optional_text, required_text, required_u32};
-use crate::draw::data_linking::{self, Auto, Decorated, Linked, Quick};
+use crate::draw::data_linking::{self, Auto, Decorated, GraphicRoom, Linked, Quick};
 use crate::draw::{self, layers};
 use crate::error::{Result, bad, failed};
+use crate::file::OpenFile;
 use crate::stencil::{self, PartKind};
 
 // The names of the undo steps, as the reference was seen to call them: Link Row to Shape, the two of rows dropped on the page, Automatically Link for Link Data and Unlink Row
 // from Shape.
 const LINK_STEP: &str = "Link Row to Shape";
-const AUTOLINK_STEP: &str = "Automatically Link";
-const UNLINK_STEP: &str = "Unlink Row from Shape";
-const CREATE_ONE_STEP: &str = "Drop On Page";
-const CREATE_MANY_STEP: &str = "Drop Many Linked Shapes";
+const AUTOLINK_STEP: &str = crate::step!("Automatically Link");
+const UNLINK_STEP: &str = crate::step!("Unlink Row from Shape");
+const CREATE_ONE_STEP: &str = crate::step!("Drop On Page");
+const CREATE_MANY_STEP: &str = crate::step!("Drop Many Linked Shapes");
 
 /// How far right and down of the shape before it each shape made from rows is: 3 % of the longer side of the page on paper.
 const STEP_SHARE: f64 = 0.03;
@@ -119,8 +120,8 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
              stencil: text, optional. The stencil of the master, as shape.drop takes it; \
              at: object {x, y}, optional. The centre of the first shape in inches from the page's left and bottom edges (default: the middle of the page); \
              page: whole number, optional. The id of the page (default: the first page that is not a background). \
-             Each shape is linked to its row and takes its fields, with no text. While the drawing's Apply after Linking Data is on it gets the data graphic of a shape of the page \
-             linked to the same row, else one named after the data set. That one has a flag for the value of the last shown text column and a progress bar of the last shown number or currency \
+             Each shape is linked to its row and takes its fields, with no text. While the drawing's Apply after Linking Data is on it gets the data graphic of the shape first \
+             linked to the same row, on any page, else one named after the data set. That one has a flag for the value of the last shown text column and a progress bar of the last shown number or currency \
              column. The first is centred at at, and each of the next is 3 % of the longer side of the page on paper to the right of the one before and as far below it. One undo step, called Drop On Page for one row and Drop Many Linked Shapes for more. \
              Answers {changed, page, ids, linked, graphics, sets}, where graphics lists the shapes given a data graphic, and notes when there are some",
             has_data_set,
@@ -160,6 +161,7 @@ fn shape_list(p: &Value, cmd: &str) -> Result<Option<Vec<u32>>> {
 fn must_take_links(data: &DataSet, cmd: &str) -> Result<()> {
     if data.read_only().is_some() {
         let name = crate::error::shown(data.name());
+        // i18n: A row is a row of the table of data that shapes are linked to.
         return Err(failed(cmd, format!("the data set \"{name}\" is read only: DiaCraft cannot update its source, so its rows cannot be linked")));
     }
     Ok(())
@@ -167,6 +169,7 @@ fn must_take_links(data: &DataSet, cmd: &str) -> Result<()> {
 
 fn must_have_row(data: &DataSet, row: u32, cmd: &str) -> Result<()> {
     if data.row(row).is_none() {
+        // i18n: A row is a row of the table of data that shapes are linked to.
         return Err(bad(cmd, format!("data set {} has no row {row}", data.id())));
     }
     Ok(())
@@ -190,13 +193,29 @@ fn with_notes(mut answer: Value, notes: &[String]) -> Value {
 fn check_replacing(data: &DataSet, page: u32, row: u32, shapes: &[u32], replace: Option<bool>, cmd: &str) -> Result<()> {
     let linked = shapes.iter().find_map(|&shape| data.row_of_shape(page, shape).filter(|&r| r != row).map(|r| (shape, r)));
     let Some((shape, other)) = linked else { return Ok(()) };
-    let said = format!("shape {shape} is linked to row {other} of this data set");
     match data.settings().replace_links {
-        LinkReplace::Never => Err(failed(cmd, format!("{said}, which never replaces a link (its Source Properties): unlink the shape first"))),
-        LinkReplace::Prompt if replace != Some(true) => Err(failed(cmd, format!("{said}: give replace true to replace the link"))),
-        LinkReplace::Always if replace == Some(false) => Err(failed(cmd, format!("{said}, and replace is false"))),
+        LinkReplace::Never => Err(failed(
+            cmd,
+            format!(
+                // i18n: A row is a row of the table of data that shapes are linked to.
+                "shape {shape} is linked to row {other} of this data set, which never replaces a link (its Source Properties): unlink the shape first"
+            ),
+        )),
+        LinkReplace::Prompt if replace != Some(true) => {
+            // i18n: A row is a row of the table of data that shapes are linked to.
+            Err(failed(cmd, format!("shape {shape} is linked to row {other} of this data set: give replace true to replace the link")))
+        }
+        LinkReplace::Always if replace == Some(false) => {
+            // i18n: A row is a row of the table of data that shapes are linked to.
+            Err(failed(cmd, format!("shape {shape} is linked to row {other} of this data set, and replace is false")))
+        }
         _ => Ok(()),
     }
+}
+
+/// Where the data graphics that a link on `page` gives may be put: above the `ID`s given on the page, and only in a drawing whose file has a place for them.
+pub(super) fn graphic_room(s: &Session, page: Option<u32>) -> GraphicRoom {
+    GraphicRoom { above: page.map_or(0, |page| s.id_floor(page)), in_the_file: !s.source().is_some_and(OpenFile::is_flat) }
 }
 
 fn link(s: &mut Session, p: &Value) -> Result<Value> {
@@ -206,7 +225,7 @@ fn link(s: &mut Session, p: &Value) -> Result<Value> {
     let shapes = shape_list(p, ID)?.ok_or_else(|| bad(ID, "missing `shapes`"))?;
     let replace = optional_bool(p, "replace", ID)?;
     let page = target_page(s, p, &shapes, ID)?;
-    let above = s.id_floor(page);
+    let room = graphic_room(s, Some(page));
     let (linked, decorated) = s.edit_if(LINK_STEP, |doc| {
         let data = data_set(&doc.data_sets, set, ID)?;
         must_take_links(data, ID)?;
@@ -214,8 +233,8 @@ fn link(s: &mut Session, p: &Value) -> Result<Value> {
         check_replacing(data, page, row, &shapes, replace, ID)?;
         let pairs: Vec<(u32, u32)> = shapes.iter().map(|&shape| (shape, row)).collect();
         let (linked, left) = data_linking::link(doc, page, set, &pairs).map_err(|e| e.into_engine(ID))?;
-        let mut decorated = data_linking::graphics_after_link(doc, page, set, &linked, above, Linked::ByHand).map_err(|e| e.into_engine(ID))?;
-        decorated.notes.extend(data_linking::guarded_note(left));
+        let mut decorated = data_linking::graphics_after_link(doc, page, set, &linked, room, Linked::ByHand).map_err(|e| e.into_engine(ID))?;
+        decorated.notes.extend(data_linking::notes_of(&left));
         let changed = !linked.is_empty();
         Ok(((linked, decorated), changed))
     })?;
@@ -257,6 +276,7 @@ fn what_to_unlink(s: &Session, p: &Value, cmd: &str) -> Result<ToUnlink> {
                 at.extend(by_row.get(&row).into_iter().flatten().copied());
             }
             if at.len() > MAX_SHAPES_PER_DATA_COMMAND {
+                // i18n: A row is a row of the table of data that shapes are linked to.
                 return Err(failed(cmd, format!("these rows link {} shapes, and one call unlinks at most {MAX_SHAPES_PER_DATA_COMMAND}", at.len())));
             }
             Ok(vec![(set, at)])
@@ -362,9 +382,9 @@ fn autolink(s: &mut Session, p: &Value) -> Result<Value> {
     let data = data_set(&doc.data_sets, set, ID)?;
     must_take_links(data, ID)?;
     let replace = replace.unwrap_or(data.settings().replace_links != LinkReplace::Never);
-    let above = s.id_floor(page);
+    let room = graphic_room(s, Some(page));
     let Auto { matched, linked, decorated, new_rules } = s.edit_if(AUTOLINK_STEP, |doc| {
-        let auto = data_linking::autolink(doc, page, set, &rules, shapes.as_deref(), replace, above).map_err(|e| e.into_engine(ID))?;
+        let auto = data_linking::autolink(doc, page, set, &rules, shapes.as_deref(), replace, room).map_err(|e| e.into_engine(ID))?;
         let changed = auto.changed();
         Ok((auto, changed))
     })?;
@@ -432,6 +452,7 @@ fn check_master(master: &str, from: Option<&str>, cmd: &str) -> Result<()> {
         || stencil::hooks::lays_lanes(spec)
         || matches!(spec.part_kind(), Some(PartKind::Pool | PartKind::Lane));
     if builds {
+        // i18n: A row is a row of the table of data that shapes are linked to.
         return Err(bad(cmd, "that master places no shape of its own that can hold a row's data: choose another master"));
     }
     Ok(())
@@ -496,6 +517,7 @@ fn places(s: &Session, w: &Wanted, cmd: &str) -> Result<Vec<(f64, f64)>> {
         return Err(bad(
             cmd,
             format!(
+                // i18n: A row is a row of the table of data that shapes are linked to.
                 "the shape of row {row} would be placed further than {} from the page's origin: give fewer rows, or a place nearer the page",
                 draw::MAX_COORD
             ),
@@ -509,10 +531,11 @@ fn places(s: &Session, w: &Wanted, cmd: &str) -> Result<Vec<(f64, f64)>> {
 fn make_shapes(s: &mut Session, w: &Wanted, cmd: &str) -> Result<(Vec<u32>, Decorated)> {
     let places = places(s, w, cmd)?;
     let batch = Batch::find(s, w.page, &w.master, w.from.as_deref(), cmd)?;
-    let (page, set) = (w.page, w.set);
+    let (page, set, room) = (w.page, w.set, graphic_room(s, Some(w.page)));
     let (ids, highest, decorated) = s.edit(w.caption(), |doc| {
         let dropped = batch.drop_all(doc, &places).map_err(|(n, mut problem)| {
             if let Some(row) = w.rows.get(n) {
+                // i18n: A row is a row of the table of data that shapes are linked to.
                 problem.message = format!("the shape of row {row} could not be made: {}", problem.message);
             }
             problem.into_engine(cmd)
@@ -520,9 +543,9 @@ fn make_shapes(s: &mut Session, w: &Wanted, cmd: &str) -> Result<(Vec<u32>, Deco
         let made: Vec<(u32, u32)> = dropped.ids.iter().copied().zip(w.rows.iter().copied()).collect();
         let (linked, left) = data_linking::link(doc, page, set, &made).map_err(|e| e.into_engine(cmd))?;
         // The shapes get a data graphic: `draw/data/data_linking/dropped.rs`.
-        let mut decorated =
-            data_linking::graphics_after_link(doc, page, set, &linked, dropped.highest, Linked::Dropped).map_err(|e| e.into_engine(cmd))?;
-        decorated.notes.extend(data_linking::guarded_note(left));
+        let room = GraphicRoom { above: dropped.highest, ..room };
+        let mut decorated = data_linking::graphics_after_link(doc, page, set, &linked, room, Linked::Dropped).map_err(|e| e.into_engine(cmd))?;
+        decorated.notes.extend(data_linking::notes_of(&left));
         Ok((dropped.ids, dropped.highest, decorated))
     })?;
     s.note_id(page, highest.max(decorated.highest));

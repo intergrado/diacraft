@@ -1,22 +1,22 @@
 ---
 id: format-lines
 title: Format lines and arrows
-summary: The Line menu of the Home tab: the colour, weight, dashes and transparency of outlines, lines and connectors, and the arrows at their ends.
+summary: The Line menu of the Home tab: the color, weight, dashes and transparency of outlines, lines and connectors, and the arrows at their ends.
 keywords: line, outline, border, line colour, line color, no line, weight, thickness, width, dashes, dashed, dotted, dash, arrows, arrowhead, line ends, begin arrow, end arrow, transparency
-description: Change the colour, weight and dashes of lines, outlines and connectors in DiaCraft, and put arrows or other ends on them, from the Home tab's Line menu.
+description: Change the color, weight and dashes of lines, outlines and connectors in DiaCraft, and put arrows or other ends on them, from the Home tab's Line menu.
 ---
 [Line](ctl:LineColorGallery), in the Shape Styles group of the Home tab, sets the outline of the shapes selected, and the line itself of a line or a connector. Each choice is one step of Undo, and a line given to a group goes to the shapes inside it.
 
-## Choose a colour {#colour}
+## Choose a color {#colour}
 
-The top of the menu holds the same colours as Fill. See [Fill shapes with colour, gradients and patterns](topic:fill-shapes#colour).
+The top of the menu holds the same colors as Fill. See [Fill shapes with color, gradients and patterns](topic:fill-shapes#colour).
 
 - **Use Default** is the line of the page's theme.
 - The **Theme Colors** and their shades follow the theme, and so do the **Variant Colors**.
 - Ten **Standard Colors** do not follow it: Dark Red, Red, Orange, Yellow, Light Green, Green, Light Blue, Blue, Dark Blue and Purple.
-- Your **Recent Colors** come next, and **More Colors...** gives any colour.
+- Your **Recent Colors** come next, and **More Colors...** gives any color.
 
-**No Line** takes the outline away. A colour given afterwards brings it back as a solid line.
+**No Line** takes the outline away. A color given afterwards brings it back as a solid line.
 
 ## Weight {#weight}
 
@@ -44,4 +44,4 @@ To swap which end is the begin, see [Connect shapes](topic:connect-shapes#revers
 
 **Line Options...** opens the Format Shape pane at the line of the shapes selected, with the Line section open. There you also choose a gradient line, a double or triple line, round, flat or square caps, and rounded corners. See [Give shapes a Quick Style](topic:quick-styles#format-shape).
 
-For line patterns from the pattern stencils, see [Fill and line patterns from stencils](topic:custom-patterns). With nothing selected, a line colour or weight you choose is the line of the next shapes you draw: see [Format the next shapes you draw](topic:next-shape-formatting).
+For line patterns from the pattern stencils, see [Fill and line patterns from stencils](topic:custom-patterns). With nothing selected, a line color or weight you choose is the line of the next shapes you draw: see [Format the next shapes you draw](topic:next-shape-formatting).

@@ -1,0 +1,22 @@
+# DiaCraft's Help in Brazilian Portuguese: the topic `kubernetes`.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the Brazilian Portuguese style note in
+# docs/translating.md and the glossary i18n/app/locales/pt-br/glossary.tsv. No other program's translation was consulted.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Draw a Kubernetes cluster	Desenhar um cluster do Kubernetes
+summary	Use the Icons for Kubernetes stencil, and switch an icon between its labeled and unlabeled forms.	Use o estêncil Icons for Kubernetes e alterne um ícone entre a forma com rótulo e a forma sem rótulo.
+keywords	kubernetes, k8s, cluster, pod, node, deployment, service, ingress, namespace, container, cloud native, icon, labeled, labelled, unlabeled, unlabelled	kubernetes, k8s, cluster, pod, nó, deployment, serviço, service, ingress, namespace, contêiner, nuvem, cloud native, ícone, com rótulo, sem rótulo
+para	The **Icons for Kubernetes** stencil, under **More Shapes**, **Network**, holds 40 icons for a cluster diagram:	O estêncil **Icons for Kubernetes**, em **Mais formas**, **Rede**, tem 40 ícones para um diagrama de cluster:
+item	the control plane and node components: api, c-c-m, c-m, sched, k-proxy, kubelet;	os componentes do plano de controle e do nó: api, c-c-m, c-m, sched, k-proxy, kubelet;
+item	the infrastructure: etcd, control-plane, control, node;	a infraestrutura: etcd, control-plane, control, node;
+item	the cluster's resources, from pod, deploy and svc to role, user and group.	os recursos do cluster, de pod, deploy e svc a role, user e group.
+para	A new drawing does not open it. Open it from **More Shapes**, or search the Shapes window for an icon's name or for words such as *service*, *ingress* or *k8s*.	Um desenho novo não o abre. Abra-o em **Mais formas** ou busque na janela Formas o nome de um ícone ou palavras como *service*, *ingress* ou *k8s*.
+para	To see each icon first, choose the stencil in [All stencils and their shapes](topic:stencils-all#network).	Para ver antes cada ícone, escolha o estêncil em [Todos os estênceis e suas formas](topic:stencils-all#network).
+heading	The icons	Os ícones
+item	The pictures are the open Kubernetes icon set's own, under the Apache License 2.0. Kubernetes is a registered trademark of The Linux Foundation.	As imagens são do próprio conjunto aberto de ícones do Kubernetes, sob a Apache License 2.0. Kubernetes é uma marca registrada da The Linux Foundation.
+item	Each icon drops at about 18 by 17.5 mm; cronjob, k-proxy and kubelet are a little wider. It keeps its proportions when you resize it, and has four connection points, at the middles of its sides.	Cada ícone entra com cerca de 18 por 17,5 mm; cronjob, k-proxy e kubelet são um pouco mais largos. O ícone mantém as proporções quando você o redimensiona e tem quatro pontos de conexão, no meio dos lados.
+item	Type while an icon is selected to write under it, for example the name of a pod or a service.	Digite enquanto um ícone está selecionado para escrever embaixo dele, por exemplo o nome de um pod ou de um serviço.
+heading	Labeled and unlabeled	Com rótulo e sem rótulo
+item	An icon drops labeled: the short name of what it shows is written on it. Right-click it and choose **Labelled/Unlabelled** to take the words off, or to put them back. The item is checked while the icon is labeled.	Um ícone entra com rótulo: o nome curto do que ele mostra está escrito nele. Clique com o botão direito nele e escolha **Com/sem rótulo** para tirar as palavras ou para colocá-las de volta. O item fica marcado enquanto o ícone tem rótulo.
+item	The unlabeled form is the set's own: the picture moves to the middle where the words were. The six control plane and node components have one form in the set, so the words alone go.	A forma sem rótulo é a do próprio conjunto: a imagem vai para o meio, onde estavam as palavras. Os seis componentes do plano de controle e do nó têm uma só forma no conjunto, então só as palavras saem.
+item	Each switch is one step: [Ctrl+Z](key:Cmd+Z) takes it back.	Cada troca é uma etapa: [Ctrl+Z](key:Cmd+Z) a desfaz.
+item	An icon that another diagram program drew with no words opens unlabeled, and a save writes it that way.	Um ícone que outro programa de diagramas desenhou sem palavras abre sem rótulo, e é gravado assim quando você salva.

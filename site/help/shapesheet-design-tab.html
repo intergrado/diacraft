@@ -6,6 +6,12 @@
   <title>The ShapeSheet Design tab · DiaCraft</title>
   <meta name="description" content="Use the ShapeSheet Design tab to show formulas or values, hide sections, add and delete sections and rows, edit a long formula and add data or link rows." />
   <link rel="canonical" href="https://diacraft.dev/help/shapesheet-design-tab" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/help/shapesheet-design-tab" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/help/shapesheet-design-tab" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/help/shapesheet-design-tab" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/help/shapesheet-design-tab" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/help/shapesheet-design-tab" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/help/shapesheet-design-tab" data-generated="i18n" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="The ShapeSheet Design tab · DiaCraft" />
@@ -15,6 +21,11 @@
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="The ShapeSheet Design tab · DiaCraft" />
   <meta name="twitter:description" content="Use the ShapeSheet Design tab to show formulas or values, hide sections, add and delete sections and rows, edit a long formula and add data or link rows." />
@@ -25,7 +36,7 @@
   <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/assets/icon-180.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="preload" href="/assets/hashed/besley-roman.f57f2cfa6c84.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="stylesheet" href="/styles.css" />
   <script type="application/ld+json" data-generated="">
     {
@@ -80,17 +91,18 @@
             <li>Formulas and Values choose what each cell shows: its formula, the value it works out to, or both. Both are on at first, and one always stays on.</li>
             <li>Sections opens a card of boxes, one for each section of the sheet on top. Untick a section to hide it.</li>
           </ul>
-          <p><strong>Style Explorer</strong> is greyed.</p>
+          <p><strong>Style Explorer</strong> is grayed.</p>
         </section>
         <section id="sections">
           <h2>Sections</h2>
           <ul>
-            <li>Insert opens a card of the sections the sheet can take. Tick the ones to add and choose OK: they are added as one step. A section the sheet cannot take is greyed, and its tip says why.</li>
+            <li>Insert opens a card of the sections the sheet can take. Tick the ones to add and choose OK: they are added as one step. A section the sheet cannot take is grayed, and its tip says why.</li>
             <li>Delete deletes the section of the cell selected. The section that holds the shape's size and place cannot be deleted.</li>
           </ul>
         </section>
         <section id="rows">
           <h2>Rows</h2>
+          <p>Click a row's number to select the row, or click a cell in it. Then:</p>
           <ul>
             <li>Insert adds a row after the row selected.</li>
             <li>Delete deletes the row selected.</li>
@@ -100,14 +112,14 @@
         <section id="editing">
           <h2>Editing</h2>
           <ul>
-            <li>Edit Formula, or Ctrl+E (⌘E on a Mac), opens a card with a box of several lines, for a long formula. OK puts it in the cell, as Enter (↩ on a Mac) does.</li>
-            <li>Shape Data adds a row to the sheet's Shape Data section, Link a row to its Hyperlinks section, and Shape Action a row to the Actions section selected.</li>
+            <li>Edit Formula, or Ctrl+E (⌘E on a Mac), opens a card with a box of several lines, for a long formula. Enter (↩ on a Mac) starts a new line there, and <strong>OK</strong> or Ctrl+Enter (⌘↩ on a Mac) puts the formula in the cell.</li>
+            <li>Shape Data adds a row to the sheet's Shape Data section, Link a row to its Hyperlinks section, and Shape Action a row to its Actions section. Shape Action is grayed until you select a cell or a row of that section. When the sheet has no Actions section, add one with Insert of the Sections group first.</li>
           </ul>
           <p>Every change is one step, so Ctrl+Z (⌘Z on a Mac) takes it back. The status line at the foot of the sheet says what was done, or why it was refused.</p>
         </section>
         <section id="not-yet">
           <h2>Limits</h2>
-          <p>The <strong>Formula Tracing</strong> group, <strong>Show Window</strong>, <strong>Trace Precedents</strong>, <strong>Trace Dependents</strong>, <strong>Back</strong> and <strong>Forward</strong>, is greyed. DiaCraft does not insert a function from a list.</p>
+          <p>The <strong>Formula Tracing</strong> group, <strong>Show Window</strong>, <strong>Trace Precedents</strong>, <strong>Trace Dependents</strong>, <strong>Back</strong> and <strong>Forward</strong>, is grayed. DiaCraft does not insert a function from a list.</p>
         </section>
       </article>
       <aside class="rail">
@@ -139,7 +151,7 @@
     <div class="wrap foot-inner foot-block">
       <div class="foot-brand">
         <a class="brand" href="/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
-        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 licence.</p>
+        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 license.</p>
       </div>
       <nav aria-label="Footer">
         <div><p class="label">Product</p><a href="/features.html">Features</a><a href="/feature-comparison.html">Feature comparison</a><a href="/vsdx-editor.html">Visio alternative</a><a href="/#download">Downloads</a><a href="/browser.html">In your browser</a><a href="/changelog.html">Changelog</a></div>
@@ -147,6 +159,7 @@
         <div><p class="label">Guides</p><a href="/guides/">All guides</a><a href="/guides/getting-started.html">First diagram</a><a href="/guides/file-formats.html">File formats</a><a href="/guides/native-format.html">Native format</a><a href="/guides/command-line.html">Command line</a><a href="/guides/agents.html">AI agents</a></div>
         <div><p class="label">Project</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Issues</a><a href="/privacy.html">Privacy</a></div>
       </nav>
+    <nav class="languages" aria-label="Languages" data-generated="i18n"><a href="/help/shapesheet-design-tab.html" hreflang="en" lang="en" aria-current="page">English</a> <a href="/de/help/shapesheet-design-tab.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/help/shapesheet-design-tab.html" hreflang="es" lang="es">Español</a> <a href="/fr/help/shapesheet-design-tab.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/help/shapesheet-design-tab.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
       <p class="legal">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
     </div>
   </footer>

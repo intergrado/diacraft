@@ -1,5 +1,9 @@
 //! The catalogs of the languages built in (or read from a folder) and the lookups in them.
 
+mod composed;
+mod messages;
+
+use std::cell::Cell;
 use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::sync::OnceLock;
@@ -11,9 +15,16 @@ use crate::caps::cap_catalog;
 use crate::lang::{ENGLISH, LangInfo};
 use crate::limits::MAX_LOCALES;
 use crate::negotiate::best_match;
+use composed::{Budget, MOST_DEPTH, Parts};
+use messages::Messages;
 
-// `OFFERED` (the languages, by code) and `EMBEDDED` (their catalogs), written by `build.rs` from `i18n/languages.toml`.
+// `OFFERED` (the languages, by code), `EMBEDDED` (their catalogs) and `SCRIPTS` (every listed language's scripts), written by `build.rs` from
+// `i18n/languages.toml`.
 include!(concat!(env!("OUT_DIR"), "/languages.rs"));
+
+/// The places of a reason whose value is a reason too, and is looked up in turn. Any other value is a person's or the file's, and stays as it is. A number after the name
+/// (`error2`) tells two places of one row apart.
+const REASONS_IN_REASONS: &[&str] = &["e", "error", "message", "msg", "problem", "reason", "why", "words"];
 
 /// The catalogs of the languages the program is offered in, English first, ready for lookups.
 ///
@@ -26,6 +37,8 @@ pub struct Catalogs {
     langs: Vec<Lang>,
     /// The codes whose catalog holds rows: English has none to need.
     rowed: Vec<String>,
+    /// The reasons of each language but English.
+    messages: Vec<Messages>,
 }
 
 impl Catalogs {
@@ -37,21 +50,25 @@ impl Catalogs {
             let (i18n, problems) = I18n::new(EMBEDDED, &codes);
             log_problems("built-in", &problems);
             let rowed = EMBEDDED.iter().filter(|(_, _, own)| holds_rows(own)).map(|(code, _, _)| (*code).to_owned()).collect();
-            Catalogs::assemble(i18n, OFFERED.to_vec(), rowed)
+            let messages = EMBEDDED.iter().map(|&(code, _, own)| Messages::built_in(code, own)).collect();
+            Catalogs::assemble(i18n, OFFERED.to_vec(), rowed, messages)
         })
     }
 
     /// Catalogs of English and one locale whose catalog is `text`, held to the numbers of [`crate::limits`]. For a test, which gives it to [`crate::install`], and for a
-    /// preview. The locale's code is its name in the list, and its text and the code live to the end of the program.
+    /// preview. The locale's code is its name in the list, its scripts are those `i18n/languages.toml` gives it (else Latin), and its text and the
+    /// code live to the end of the program.
     pub fn from_owned(locale: &str, text: &str) -> Catalogs {
         let code = locale.to_ascii_lowercase();
         let (text, problems) = cap_catalog(text);
         log_problems(&code, &problems);
         let rowed = if holds_rows(&text) { vec![code.clone()] } else { Vec::new() };
+        let messages = vec![Messages::read(&code, &text)];
         let (i18n, problems) = I18n::from_owned([(code.clone(), String::new(), text)], &[code.as_str()]);
         log_problems(&code, &problems);
         let code: &'static str = Box::leak(code.into_boxed_str());
-        Catalogs::assemble(i18n, vec![LangInfo { code, name: code, rtl: false, scripts: &["Latn"], ai: false }], rowed)
+        let scripts = SCRIPTS.iter().find(|(listed, _)| *listed == code).map_or(ENGLISH.scripts, |&(_, scripts)| scripts);
+        Catalogs::assemble(i18n, vec![LangInfo { code, name: code, rtl: false, scripts, ai: false, help: false }], rowed, messages)
     }
 
     /// The built-in catalogs with the rows of `folders` over them: for each (code, text) of a built-in language, the text's rows win over the built-in ones and the rows it
@@ -71,6 +88,7 @@ impl Catalogs {
             owned.push((code.to_owned(), shared.to_owned(), text));
         }
         let rowed = owned.iter().filter(|(_, _, own)| holds_rows(own)).map(|(code, _, _)| code.clone()).collect();
+        let messages = owned.iter().map(|(code, _, own)| Messages::read(code, own)).collect();
         for (code, _) in folders {
             if !OFFERED.iter().any(|info| info.code == code.as_str()) {
                 problems.push(format!("{code}: not a language of this program; left out"));
@@ -79,14 +97,14 @@ impl Catalogs {
         let codes: Vec<&str> = OFFERED.iter().map(|info| info.code).collect();
         let (i18n, found) = I18n::from_owned(owned, &codes);
         problems.extend(found);
-        (Catalogs::assemble(i18n, OFFERED.to_vec(), rowed), problems)
+        (Catalogs::assemble(i18n, OFFERED.to_vec(), rowed, messages), problems)
     }
 
-    fn assemble(i18n: I18n, extra: Vec<LangInfo>, rowed: Vec<String>) -> Catalogs {
+    fn assemble(i18n: I18n, extra: Vec<LangInfo>, rowed: Vec<String>, messages: Vec<Messages>) -> Catalogs {
         let mut infos = vec![ENGLISH];
         infos.extend(extra.into_iter().take(MAX_LOCALES));
         let langs = infos.iter().map(|info| i18n.from_code(info.code).unwrap_or(Lang::EN)).collect();
-        Catalogs { i18n, infos, langs, rowed }
+        Catalogs { i18n, infos, langs, rowed, messages }
     }
 
     /// Whether the texts of `code` can be looked up: English always, and a language whose catalog has a row here.
@@ -126,11 +144,6 @@ impl Catalogs {
         self.i18n.tc(lang, context, source)
     }
 
-    /// A command's label by its `id`: the `@id` row, then the plain row of the English `label`, then `label`.
-    pub fn tid<'a>(&'a self, lang: Lang, id: &str, label: &'a str) -> &'a str {
-        self.i18n.tid(lang, id, label)
-    }
-
     /// The translation of (`context`, `source`) and nothing else: `None` when `lang` has no row for it.
     pub fn get<'a>(&'a self, lang: Lang, context: &str, source: &'a str) -> Option<&'a str> {
         self.i18n.get(lang, context, source)
@@ -139,6 +152,39 @@ impl Catalogs {
     /// The wording of a count: `one` for 1 and `other` for the rest in English, the forms of `lang`'s rows otherwise, with `{n}` filled in.
     pub fn count(&self, lang: Lang, n: u64, one: &str, other: &str) -> String {
         self.i18n.trn(lang, n, one, other)
+    }
+
+    /// A finished English reason in `lang`: the row whose text with places fits it, with the values as they are. The value of a place that holds a reason itself (`{why}`) is
+    /// looked up in turn. A text that no row fits whole is taken apart into the sentences, the names after a sentence and the other parts that do (`composed`). `english` itself
+    /// when nothing fits, or when it repeats a row's words so often that the ways to match them are past [`MAX_REASON_STEPS`](crate::limits::MAX_REASON_STEPS).
+    pub fn reason(&self, lang: Lang, english: &str) -> String {
+        let budget = Budget::new();
+        self.apart(lang, english, MOST_DEPTH, &budget).unwrap_or_else(|| english.to_owned())
+    }
+
+    /// `english` by the rows, taken apart to at most `depth` levels within `budget`; `None` when a part of it has no row.
+    fn apart(&self, lang: Lang, english: &str, depth: usize, budget: &Budget) -> Option<String> {
+        let whole = |text: &str| self.row_of(lang, text, depth, budget);
+        Parts { whole: &whole, budget }.say(english, depth)
+    }
+
+    /// The one row that fits `english` with its values, or `None`. A value of a place that holds a reason is taken apart in turn while `depth` and `budget` last. A row whose value
+    /// would hold the end of one note and the beginning of the next does not fit: `shape {id} went away` is no row of `shape 4 went away; shape 5 went away`.
+    fn row_of(&self, lang: Lang, english: &str, depth: usize, budget: &Budget) -> Option<String> {
+        let code = self.info(lang).code;
+        let messages = self.messages.iter().find(|messages| messages.code == code);
+        if !budget.take_steps(messages.map_or(0, |messages| messages.steps(english))) {
+            return None;
+        }
+        let runs_on = Cell::new(false);
+        let said = self.i18n.message_with(lang, english, &|_, place, value| {
+            // A value is given back whatever the answer is, so that the catalog does not look it up again beside the budget.
+            let is_reason = REASONS_IN_REASONS.contains(&place.trim_end_matches(|c: char| c.is_ascii_digit()));
+            runs_on.set(runs_on.get() || !is_reason && composed::holds_two_notes(value));
+            let taken = depth.checked_sub(1).filter(|_| is_reason).and_then(|depth| self.apart(lang, value, depth, budget));
+            Some(taken.unwrap_or_else(|| value.to_owned()))
+        });
+        (said != english && !runs_on.get()).then_some(said)
     }
 
     /// What is wrong with the catalogs, one line for each row left out: `<locale>/<common|app>: line N: …`.
@@ -171,3 +217,7 @@ fn log_problems(what: &str, problems: &[String]) {
         log::warn!("interface translation ({what}): {problem}");
     }
 }
+
+#[cfg(any(test, feature = "test-support"))]
+#[path = "../../../unit-tests/crates/i18n/src/catalogs/seams.rs"]
+mod seams;

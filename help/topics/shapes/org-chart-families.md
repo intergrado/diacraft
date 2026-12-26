@@ -2,10 +2,14 @@
 id: org-chart-families
 title: Organization chart families
 summary: Draw an organization chart with one of eleven families of shapes, drop each position on its manager, and change a whole chart to another family.
-keywords: org chart, organization chart, organisation chart, family, position, executive, manager, assistant, consultant, vacancy, staff, team frame, change style, change family, position type, hierarchy, reporting, name
+keywords: org chart, organization chart, organisation chart, family, position, executive, manager, assistant, consultant, vacancy, staff, team frame, change style, change family, position type, hierarchy, reporting, name, dotted line
 site: no
 ---
 An organization chart is made of positions joined by reporting lines. DiaCraft has eleven families of position shapes. Each family is a stencil in **More Shapes**, **Business**, **Organization Chart**: Outline, Shaded, Compact, Round, Tab, Stack, Raised, Spacious, Side Bar, Split and Underline. Open a family from **More Shapes**.
+
+To see the families side by side, read [Organization Chart stencils](topic:stencils-org-chart).
+
+A [theme](topic:themes#changes) colors the band and the edge of the cards of seven families, and the ranks get different colors of it. A vacancy stays gray. Shaded, Round, Raised and Compact cards keep their own colors.
 
 Each family has the same positions by rank: Executive, Manager, Position, Assistant, Consultant, Vacancy and Staff. Compact has no Position. Each family except Compact also has a team frame, two shapes for several positions, two title blocks and three reporting lines.
 
@@ -19,7 +23,7 @@ A position that you drop takes the family of the chart. Until you choose a famil
 
 So a Round Position that you drop on an empty page is an Outline Position. To draw in another family, [choose the family](#change-family) first. Compact cards keep their family.
 
-Each drop is one step: one [Cmd+Z](key:Cmd+Z) takes the position and its line away. Type the name and the title on the card or in the Shape Data window. The position shows them. A Vacancy shows "Vacant" until you give it a name.
+Each drop is one step: one [Ctrl+Z](key:Cmd+Z) takes the position and its line away. Type the name and the title on the card or in the Shape Data window. The position shows them. A Vacancy shows "Vacant" until you give it a name.
 
 The name on the card and the name in the Shape Data window are one: a change in either place shows in the other.
 
@@ -27,9 +31,17 @@ To type on the name itself, select it with a third click and type, press [F2](ke
 
 On a Compact card the name is a line that you select with a second click. On a Staff card it is the text of the card.
 
-The title works the same way: the title on the card and the title in the Shape Data window are one. A card that shows a department under its title keeps the title words as you typed them. A change of family or style keeps the name and the title.
+The title works the same way: the title on the card and the title in the Shape Data window are one. A change of family or style keeps the name and the title.
+
+On a card that shows a department under its title, a title typed on its own line is the title too, and the department stays as it was. A title of two lines stays as you typed it.
 
 The parts of a position stay together. A first click selects the position and a second click one of its parts. A drag of a part alone leaves it in its place, and the status bar says why: drag the position to move it. See [Lock and protect shapes](topic:locked-shapes#follows).
+
+## Dotted lines {#dotted-lines}
+
+For a second report that does not change the chart, join two positions with the **Dotted-line report** of a family. The line is dotted and stays joined to both.
+
+A dotted line is no reporting line. A layout puts neither position under the other, and **Export** leaves it out of Reports To.
 
 ## Change the family of a chart {#change-family}
 
@@ -43,13 +55,13 @@ To draw with Compact, open its stencil from **More Shapes**. The stencil of the 
 
 The page keeps the family that you chose, also in the saved drawing. The positions that you drop on the page after that are of this family. On a page with no positions yet, choosing a family does only this, and opens the family's stencil.
 
-Every position of the page becomes the same kind of position in the chosen family. The names, the data, the pictures and the reporting lines stay. Each position keeps its centre and takes the size of the new family.
+Every position of the page becomes the same kind of position in the chosen family. The names, the data, the pictures and the reporting lines stay. Each position keeps its center and takes the size of the new family.
 
-The family is not changed when a position of the chart, or a part of one, is on a locked layer. Nor is it changed when a position it would replace is locked against deletion. A message names the shape.
+The family is not changed when a position of the chart, or a part of one, is on a locked layer. Nor is it changed when a position it would replace is locked against deletion, or holds a part that you locked against deletion. A message names the shape.
 
 Under the families is [Apply Automatic Layouts to Shape Styles](ctl:LayoutApplyToShapeStyle). It is checked at the start, and then the chart is laid out again after the change, as a second step.
 
-- One [Cmd+Z](key:Cmd+Z) takes the layout back and keeps the new family. A second [Cmd+Z](key:Cmd+Z) takes the family back.
+- One [Ctrl+Z](key:Cmd+Z) takes the layout back and keeps the new family. A second [Ctrl+Z](key:Cmd+Z) takes the family back.
 - Clear the item to change the family and leave every position where it is: the change is then one step. DiaCraft keeps the mark until you close the window.
 
 - Compact has no Position. A Position in a Compact drawing is a Compact Staff card, and becomes a Position again when you choose another family.
@@ -59,14 +71,14 @@ Under the families is [Apply Automatic Layouts to Shape Styles](ctl:LayoutApplyT
 
 ## Change the type of one position
 
-Right-click a position and choose **Change Position Type**, then the new kind. The position keeps its name, its data, its picture and its reporting lines. A position locked against deletion keeps its kind, and a message says why.
+Right-click a position and choose **Change Position Type**, then the new kind. The position keeps its name, its data, its picture and its reporting lines. A position locked against deletion, or with a part you locked, keeps its kind, and a message says why.
 
 ## Other items of a position's menu {#position-menu}
 
 - **Arrange Subordinates...** asks how the reports of the position sit: side by side, in a column to the right or the left, or as the whole chart.
 - **Change Picture...**, **Delete Picture** and **Hide Picture** work on the position's picture. A position with no picture, or with its picture hidden or deleted, shows its name and title in the middle of the card, across its width. A picture given with **Change Picture...** moves them back beside it.
 - **Properties** opens the Shape Data window.
-- **Hide Subordinates**, **Synchronize Subordinates** and **Create Synchronized Copy...** are greyed and do nothing.
+- **Hide Subordinates**, **Synchronize Subordinates** and **Create Synchronized Copy...** are grayed and do nothing.
 
 ## Older drawings
 

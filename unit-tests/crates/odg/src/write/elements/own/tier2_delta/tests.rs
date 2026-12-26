@@ -1,5 +1,6 @@
 use super::super::*;
 use super::*;
+use crate::ext::names::Gone;
 
 /// `n` sections named `S0` to `S{n-1}`, each with a row of one cell valued `value`.
 fn sections_of(n: usize, value: f64) -> Vec<std::sync::Arc<diacraft_doc::Section>> {
@@ -12,6 +13,26 @@ fn sections_of(n: usize, value: f64) -> Vec<std::sync::Arc<diacraft_doc::Section
             std::sync::Arc::new(s)
         })
         .collect()
+}
+
+/// Words that leave the markup for the data are a change of the data, whatever else the edit is.
+#[test]
+fn a_text_that_is_hidden_is_data_beside_units() {
+    let delta = Tier2Delta { hidden_text: true, ..Tier2Delta::default() };
+    assert!(!delta.is_empty() && !delta.only_units());
+    assert!(Tier2Delta::default().is_empty());
+}
+
+/// A member of a turned group never says that a turn is gone, whatever else is: its element says the group's. A shape of no such group says so.
+#[test]
+fn a_member_of_a_turned_group_says_of_no_turn_that_it_is_gone() {
+    let gone = |names: &[&str]| -> Vec<Gone> { names.iter().map(|name| Gone::Cell((*name).to_owned())).chain([Gone::Text]).collect() };
+    let every = gone(&["Angle", "LineCap", "FlipX", "FlipY"]);
+    for (in_a_turned_group, left) in [(true, gone(&["LineCap"])), (false, every.clone())] {
+        let mut now = every.clone();
+        Tier2Delta { in_a_turned_group, ..Tier2Delta::default() }.let_go_of_turns(&mut now);
+        assert_eq!(now, left, "{in_a_turned_group}");
+    }
 }
 
 /// The comparison of two lists of sections is told apart by their keys with an index, and every turn of every loop is charged (a search
@@ -78,4 +99,29 @@ fn the_sections_of_two_lists_are_told_apart_by_an_index_and_every_turn_is_charge
     let mut delta = Tier2Delta::default();
     section_delta_into(&twice, &one, Followed::default(), &mut delta, &mut 0);
     assert_eq!(delta.sections.len(), 1, "the first of the key is the one compared, and it is not the same");
+}
+
+/// An outline that is asked for twice, as a resize does, is carried once: the sections that changed and the numbers that are gone, or all of them where none changed. What else is carried stays.
+#[test]
+fn an_outline_that_is_asked_for_twice_is_carried_once() {
+    let sheet = |values: &[f64]| {
+        let mut sheet = Sheet::default();
+        for (ix, value) in (0..).zip(values) {
+            let mut section = (*sections_of(1, *value)[0]).clone();
+            (section.name, section.ix) = (diacraft_doc::SectionName::new("Geometry"), Some(ix));
+            sheet.sections.push(std::sync::Arc::new(section));
+        }
+        sheet
+    };
+    let (was, now) = (sheet(&[1.0, 2.0, 3.0]), sheet(&[1.0, 5.0]));
+    let mut delta = Tier2Delta { sections: sections_of(1, 1.0), ..Tier2Delta::default() };
+    let mut unchanged = Tier2Delta::default();
+    for _ in 0..2 {
+        geometry_into_delta(&was, &now, &mut delta, &mut 0);
+        let carried: Vec<_> = delta.sections.iter().map(|section| (section.name.as_str(), section.ix)).collect();
+        assert_eq!(carried, [("S0", None), ("Geometry", Some(1))]);
+        assert_eq!(delta.removed_sections, [diacraft_doc::SectionKey::new("Geometry", Some(2))]);
+        geometry_into_delta(&was, &was, &mut unchanged, &mut 0);
+        assert_eq!((unchanged.sections.len(), unchanged.removed_sections.len()), (3, 0));
+    }
 }

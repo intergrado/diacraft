@@ -1,0 +1,32 @@
+# DiaCraft's Help in Spanish: the topic `make-a-template`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the Spanish style note of docs/translating.md
+# and by i18n/app/locales/es/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Make and change a template	Crear y cambiar una plantilla
+summary	Save a drawing as a template, start new drawings from your template file, and change a template you made.	Guarde un dibujo como plantilla, empiece dibujos nuevos desde su archivo de plantilla y cambie una plantilla que creó.
+keywords	template, own template, custom template, make, create, save as template, diacraft-template, vstx, vstm, otg, change template, edit template, start, new drawing	plantilla, plantilla propia, plantilla personalizada, hacer, crear, guardar como plantilla, diacraft-template, vstx, vstm, otg, cambiar plantilla, editar plantilla, modificar, empezar, dibujo nuevo
+description	Make your own template in DiaCraft: save a drawing as a .diacraft-template, .vstx, .vstm or .otg file, start new drawings from it, and change it later.	Cree su propia plantilla en DiaCraft: guarde un dibujo como archivo .diacraft-template, .vstx, .vstm u .otg, empiece dibujos desde ella y cámbiela más tarde.
+para	A template is a drawing to start others from: its pages, page setup, theme, stencils and any shapes it holds. Opening a template never changes it: it starts a new drawing made from it. The templates DiaCraft comes with are in File, New: see [Start a drawing from a template](topic:start-from-template).	Una plantilla es un dibujo del que partir para hacer otros: sus páginas, su configuración de página, su tema, sus catálogos de formas y las formas que contenga. Abrir una plantilla nunca la cambia: empieza un dibujo nuevo creado a partir de ella. Las plantillas que vienen con DiaCraft están en Archivo, Nuevo: vea [Empezar un dibujo desde una plantilla](topic:start-from-template).
+heading	Make a template	Crear una plantilla
+item	Set up a drawing the way new drawings should start: the pages and their size, the theme, a title block or a frame, and the shapes every drawing needs.	Prepare un dibujo tal como deben empezar los dibujos nuevos: las páginas y su tamaño, el tema, un cuadro de rotulación o un marco, y las formas que necesita todo dibujo.
+item	Choose [Save As](cmd:file.save_as).	Elija [Guardar como](cmd:file.save_as).
+item	Choose a template type:	Elija un tipo de plantilla:
+item	**DiaCraft template (.diacraft-template)** keeps everything DiaCraft knows about the drawing.	**Plantilla de DiaCraft (.diacraft-template)** conserva todo lo que DiaCraft sabe del dibujo.
+item	`.vstx`, or `.vstm` when the drawing holds macros, makes a VSDX template.	`.vstx`, o `.vstm` cuando el dibujo contiene macros, crea una plantilla VSDX.
+item	**OpenDocument drawing template (.otg)** makes an OpenDocument template.	**Plantilla de dibujo OpenDocument (.otg)** crea una plantilla OpenDocument.
+item	Give it a name and save.	Dele un nombre y guarde.
+para	The drawing you have open is now that template file. Save writes to the template, so start your next drawing from it as below.	El dibujo que tiene abierto es ahora ese archivo de plantilla. Guardar escribe en la plantilla, así que empiece su próximo dibujo desde ella como se explica abajo.
+heading	Start a drawing from your template	Empezar un dibujo desde su plantilla
+item	Choose [Open](cmd:file.open), or press [Ctrl+O](key:Cmd+O) and choose **Browse**.	Elija [Abrir](cmd:file.open), o presione [Ctrl+O](key:Cmd+O) y elija **Explorar**.
+item	Choose the template file.	Elija el archivo de plantilla.
+para	DiaCraft makes a new drawing from it. The new drawing has no file yet: the first Save asks for a name, with `.diacraft` first among the types. The template stays as it was.	DiaCraft crea un dibujo nuevo a partir de ella. El dibujo nuevo aún no tiene archivo: la primera vez que lo guarda, DiaCraft pide un nombre, con `.diacraft` como primer tipo. La plantilla se queda como estaba.
+para	You can also drop a template file on the window.	También puede soltar un archivo de plantilla en la ventana.
+heading	Change a template	Cambiar una plantilla
+para	The window opens a template only as a new drawing. To change the template itself:	La ventana solo abre una plantilla como dibujo nuevo. Para cambiar la propia plantilla:
+item	Open the template. A new drawing is made from it.	Abra la plantilla. Se crea un dibujo nuevo a partir de ella.
+item	Make your changes.	Haga sus cambios.
+item	Choose Save As, choose the template's type, and give the template's own name in its folder.	Elija Guardar como, elija el tipo de la plantilla y dé el nombre de la propia plantilla, en su carpeta.
+item	When the Save dialog asks whether to replace the file, say yes.	Cuando el cuadro de diálogo pregunte si quiere reemplazar el archivo, responda que sí.
+para	A program can open the template file itself instead, with the command `file.open` and `edit_template` set to true. Then Save writes the template.	Un programa puede abrir en cambio el propio archivo de plantilla, con el comando `file.open` y `edit_template` puesto en true. Guardar escribe entonces la plantilla.
+heading	Your templates on the New page	Sus plantillas en la página Nuevo
+para	**Personal** on the New page is grayed: DiaCraft has no folder of your own templates, so your templates are not listed there with the built-in ones. Open them with Open. The search box of the New page finds the built-in templates only: see [Find a template](topic:start-from-template#search).	**Personales**, en la página Nuevo, está atenuado: DiaCraft no tiene una carpeta para sus plantillas, así que no aparecen allí junto a las integradas. Ábralas con Abrir. El cuadro de búsqueda de la página Nuevo solo encuentra las plantillas integradas: vea [Buscar una plantilla](topic:start-from-template#search).

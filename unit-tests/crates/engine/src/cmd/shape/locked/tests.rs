@@ -5,7 +5,7 @@ const READ_BY_THE_REGISTRY: &[&str] = &["id", "ids", "container", "shapes", "gro
 
 /// The other keys whose doc could be one of a shape's `ID` (see [`may_take_a_shape_id`]), for which the call writes no shape. A key that is in neither list fails the sweep.
 const NAMES_NO_SHAPE_THE_CALL_WRITES: &[&str] = &[
-    // Pages, data sets and their rows, rule sets and issues, and the masters of the drawing.
+    // Pages, data sets and their rows, rule sets and issues, the resources of a process, and the masters of the drawing.
     "page",
     "pages",
     "background",
@@ -18,6 +18,10 @@ const NAMES_NO_SHAPE_THE_CALL_WRITES: &[&str] = &[
     "rows",
     "rule_set",
     "issue",
+    "resource",
+    // Flags of the queries `process.subprocesses` and `process.document`, whose accounts of the answer speak of shapes.
+    "led_from",
+    "saved",
     "master",
     "masters",
     // A master's shape, the shape a set is copied from (read only), and the shape of a data conflict, whose lock `data.resolve` asks itself.
@@ -32,6 +36,7 @@ const NAMES_NO_SHAPE_THE_CALL_WRITES: &[&str] = &[
     "edge",
     "fill_pattern",
     "leg",
+    "level",
     "limit",
     "nth",
     "phases",

@@ -1,4 +1,4 @@
-//! DiaCraft metafiles: Enhanced Metafiles (EMF), EMF+ and Windows Metafiles (WMF) read to a display list of filled and stroked paths, bitmaps and text runs in frame coordinates, so that the renderer needs no knowledge of the formats.
+//! DiaCraft metafiles: Enhanced Metafiles (EMF), EMF+, Windows Metafiles (WMF) and StarView metafiles (SVM) read to a display list of filled and stroked paths, bitmaps and text runs in frame coordinates, so that the renderer needs no knowledge of the formats.
 //!
 //! * **Which reader** is chosen from the bytes, never from a name or a label: [`sniff`].
 //! * **Which half of an EMF+ file** is played: the EMF+ records, with the EMF records of GetDC sections, and the EMF records alone only when the EMF+ half
@@ -29,6 +29,7 @@ mod nest;
 #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "the EMF+ record fields and the clamped channel fit")]
 mod plus;
 mod raster;
+mod svm;
 #[cfg(not(any(test, feature = "test-support")))]
 mod test_support;
 mod wmf;
@@ -37,8 +38,8 @@ mod xf;
 pub use bmp::bmp_file_header;
 pub use dib::{PackedBitmap, packed_dib};
 pub use model::{
-    BitmapItem, Cap, Clip, ClipPart, Detail, Drawn, Fill, Font, HAlign, Image, Item, Join, Kind, LinearPaint, Paint, Path, PathItem, Picture,
-    Placement, Pt, RadialPaint, Report, Seg, Stroke, TextItem, VAlign,
+    BitmapItem, Boundary, BoundaryPaint, Cap, Clip, ClipPart, Detail, Drawn, Fill, Font, HAlign, Image, Item, Join, Kind, LinearPaint, Paint, Path,
+    PathItem, Picture, Placement, Pt, RadialPaint, Report, Seg, Stroke, TextItem, VAlign,
 };
 pub use test_support::work;
 
@@ -54,6 +55,8 @@ pub enum Format {
     Emf,
     /// A standard WMF (`01 00 09 00` or `02 00 09 00`), or a placeable one (`D7 CD C6 9A`).
     Wmf,
+    /// A StarView metafile (`VCLMTF`), or its old form (`SVGDI`), which is known and not drawn.
+    Svm,
 }
 
 /// Why no picture came out.
@@ -94,12 +97,19 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// What the bytes are: an EMF, a WMF, or neither. A placeable WMF is a WMF.
+/// Whether `bytes` are a StarView metafile whose header reads: one that is drawn, and can be made into another picture.
+pub fn reads_svm(bytes: &[u8]) -> bool {
+    svm::header_reads(bytes)
+}
+
+/// What the bytes are: an EMF, a WMF, a StarView metafile, or none of them. A placeable WMF is a WMF.
 pub fn sniff(bytes: &[u8]) -> Option<Format> {
     if emf::is_emf(bytes) {
         Some(Format::Emf)
     } else if wmf::is_wmf(bytes) {
         Some(Format::Wmf)
+    } else if svm::is_svm(bytes) {
+        Some(Format::Svm)
     } else {
         None
     }
@@ -124,6 +134,7 @@ pub(crate) fn parse_with(bytes: &[u8], budget: &mut Budget, depth: u32) -> Resul
     match sniff(bytes) {
         Some(Format::Emf) => read_emf(bytes, budget, depth),
         Some(Format::Wmf) => wmf::read(Bytes(bytes), budget),
+        Some(Format::Svm) => svm::read(bytes, budget, depth),
         None => Err(Error::NotMetafile),
     }
 }

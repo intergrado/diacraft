@@ -221,7 +221,7 @@ fn joined(operands: &[Operand], to_work: Affine) -> Result<Vec<Piece>, Problem> 
     Ok(vec![Piece { sections, frame }])
 }
 
-/// Trim's pieces: a shape for each stretch of the paths between the places where they cross or touch, each in a box of its own.
+/// Trim's pieces: a shape for each stretch of each path between the places it is cut at, each in a box of its own.
 fn trimmed(operands: &[Operand], to_work: Affine) -> Result<Vec<Piece>, Problem> {
     let mut runs = runs_of_operands(operands, to_work);
     if runs.is_empty() {
@@ -556,16 +556,14 @@ fn replace_geometry(
 }
 
 /// The frame for the geometry of the shape `shape` that replaces its sections `replaced`, and its pose: a shape that keeps sections of its own,
-/// or that has two ends, whose box runs between them, or that holds its size (`LockCalcWH`), keeps its frame, so that what is kept stays where it is; otherwise the frame is the box `rect` of the new geometry.
+/// or that has two ends, whose box runs between them, or that holds its size (`LockCalcWH`), keeps its frame, so that what is kept stays where it is; otherwise the frame is the box `rect`
+/// of the new geometry. A side of no length of a kept frame (a level line has no height) takes its places as lengths ([`Frame::kept`]).
 fn prior(reader: &Reader<'_>, shape: &Operand, replaced: &BTreeSet<u32>, rect: Rect) -> Result<Prior, Problem> {
     let sheet = SheetRef::Shape(shape.at.clone());
     let effective = reader.resolver().effective_sections(&sheet, "Geometry").map_or(0, |keys| keys.len());
     let keep_frame = effective > replaced.len() || reader.number(&sheet, "LockCalcWH") != 0.0 || reader.is_one_d(&sheet);
     let frame = if keep_frame {
-        if shape.size.0 <= 0.0 || shape.size.1 <= 0.0 {
-            return Err(Problem::failed(format!("shape {} has no width or no height to write the geometry in", shape.id)));
-        }
-        Frame { min: Point::ORIGIN, width: shape.size.0, height: shape.size.1 }
+        Frame::kept(shape.size).ok_or_else(|| Problem::failed(format!("shape {} has no width or no height to write the geometry in", shape.id)))?
     } else {
         Frame::of(rect)
     };

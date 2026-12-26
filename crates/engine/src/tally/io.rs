@@ -17,6 +17,15 @@ pub(crate) fn pattern_tile_drawn() {}
 /// Counts a model that a save looks through for the parts its file holds as embeddings.
 pub(crate) fn natively_looked_for() {}
 
+/// Counts an id that a drawing keeps, looked at to say which of them the BPMN file has another one for.
+pub(crate) fn kept_id_looked_at() {}
+
+/// Counts a picture file of a folder looked at for the name of a person.
+pub(crate) fn photo_file_looked_at() {}
+
+/// Counts a shape of a page that the save of a BPMN file looks up by its `ID`.
+pub(crate) fn process_shape_looked_up() {}
+
 /// Counts the room's model and scratch beside the versions alive during a draw.io finish.
 pub(crate) fn room_finish_peaks(_snapshots: &[Document], _current: &Document, _model: u64, _scratch: u64) {}
 

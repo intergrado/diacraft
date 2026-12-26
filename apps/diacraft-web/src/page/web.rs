@@ -6,8 +6,9 @@
 //! a capture-phase handler on the window calls it for each chord of the command key and each function key a window command has
 //! ([`diacraft_ui_egui::shortcuts::keys_to_take`]) and for the KeyTips keys ([`diacraft_ui_egui::ALT_KEYS_SAFE`]), and stops nothing. The web
 //! runner's own handler for leaving never runs (it listens for `onbeforeunload`, which no browser fires), so while the drawing has unsaved
-//! changes ([`PageHost::guard_leaving`], [`crate::page::LeaveGuard`]) a `beforeunload` handler of ours makes the browser ask. `docs/web-app.md`
-//! gives the keys and leaving the page. Nothing here makes a request or may panic: every browser call that can fail is matched.
+//! changes ([`PageHost::guard_leaving`], [`crate::page::LeaveGuard`]) a `beforeunload` handler of ours makes the browser ask. That handler and one
+//! for a page that is hidden ([`watch_leaving`]) also have the window write what no recovery copy holds, inside the event: a page that goes gets no
+//! other turn. `docs/web-app.md` gives the keys and leaving the page. Nothing here makes a request or may panic: every browser call that can fail is matched.
 
 use std::cell::RefCell;
 
@@ -24,6 +25,9 @@ use crate::web::{describe, wake};
 
 /// The event a browser fires at a page that is closed, reloaded or left, and lets it cancel. The web runner's handler is registered as `onbeforeunload`, which no browser fires.
 const LEAVE_EVENT: &str = "beforeunload";
+
+/// The page's own event at its window, by which the window has its step inside the event of the browser that says the page goes.
+const STEP_EVENT: &str = "diacraftleaving";
 
 /// How long after the page asks the browser to close it a page that is still here is taken to have been kept: the browser closes a window it allows at once.
 const CLOSE_GRACE_MS: i32 = 700;
@@ -214,6 +218,30 @@ impl PageHost for WebPage {
     }
 }
 
+/// Has the window write what no recovery copy holds when the page is hidden or left, and take its copies again when the browser shows a page that it had put aside. The step is the window's own
+/// (`logic`), taken inside the event: no frame may come after it, and nothing promises that the browser ends what it begins.
+pub(crate) fn watch_leaving(runner: &eframe::WebRunner) {
+    let Some(window) = window() else { return };
+    if let Err(e) = runner.add_event_listener(&window, STEP_EVENT, |_: Event, runner| runner.logic()) {
+        log::error!("diacraft-web: no recovery copy is written when the page goes: {}", describe(&e));
+        return;
+    }
+    if let Some(document) = document() {
+        listen(&document, "visibilitychange", false, |_| {
+            let hidden = is_hidden();
+            crate::recovery_store::web::leave(hidden);
+            if hidden {
+                step_now();
+            }
+        });
+    }
+    listen(&window.into(), "pageshow", false, |event| {
+        if flag(&event, "persisted") {
+            crate::recovery_store::web::is_back();
+        }
+    });
+}
+
 /// Runs `f` on the page's state. `f` never calls anything that reaches the state again.
 fn with<R>(f: impl FnOnce(&mut State) -> R) -> Option<R> {
     // A state that is in use (a call inside a call) is left alone and the work is dropped: the page has one thread, so this is a bug that must not abort.
@@ -242,6 +270,10 @@ fn attach_leave_handler() -> Option<Closure<dyn FnMut(Event)>> {
         if let Some(event) = event.dyn_ref::<BeforeUnloadEvent>() {
             event.set_return_value("");
         }
+        // A person who stays has the page as it was.
+        crate::recovery_store::web::leave(true);
+        step_now();
+        crate::recovery_store::web::leave(is_hidden());
     });
     match call(&window, "addEventListener", &[JsValue::from_str(LEAVE_EVENT), handler.as_ref().clone()]) {
         Ok(_) => Some(handler),
@@ -272,6 +304,18 @@ fn refuse(words: String) {
     log::warn!("diacraft-web: {words}");
     let _ = with(|s| s.refusal = Some(words));
     wake(with(|s| s.ctx.clone()).flatten());
+}
+
+/// Gives the window its step now, inside the event that is being handled. A window that is at work already, or has stopped, takes none.
+fn step_now() {
+    let Some(window) = window() else { return };
+    if let Err(e) = Event::new(STEP_EVENT).and_then(|event| window.dispatch_event(&event)) {
+        log::error!("diacraft-web: the window was not told that the page goes: {}", describe(&e));
+    }
+}
+
+fn is_hidden() -> bool {
+    document().is_some_and(|document| flag(&document, "hidden"))
 }
 
 fn window() -> Option<web_sys::Window> {

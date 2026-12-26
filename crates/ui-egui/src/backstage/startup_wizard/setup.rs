@@ -5,7 +5,7 @@ use diacraft_engine::stencil::Units;
 use diacraft_engine::template;
 use serde_json::{Value, json};
 
-use super::{Body, Job};
+use super::{Body, Job, job::Builder};
 use crate::app::DiacraftApp;
 use crate::features::data::reads::DataRead;
 
@@ -24,6 +24,8 @@ pub(crate) struct Setup {
     pub(crate) error: Option<String>,
     pub(super) job: Option<Job>,
     pub(super) reading: Option<Reading>,
+    /// Set by a test that holds a setup's drawing back; the program makes it with `Prepared::create`.
+    pub(super) builder: Option<Builder>,
     /// The stencils the last wait could not get, and their words: a setup whose drawing needs one says so.
     pub(super) failed: Vec<(String, String)>,
     /// Ribbon imports are one undoable edit to the original page and drawing.
@@ -50,6 +52,7 @@ impl Setup {
             error: None,
             job: None,
             reading: None,
+            builder: None,
             failed: Vec::new(),
             existing,
             scope: diacraft_engine::file_access::ScopeHandle::capture(),

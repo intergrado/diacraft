@@ -7,6 +7,13 @@ pub(crate) fn waits_for_the_work_ahead() -> bool {
     false
 }
 
+/// Shipped code reads a page or master part shape by shape from the size that is given.
+pub(crate) fn stream_from(bytes: usize) -> usize {
+    bytes
+}
+
+pub(crate) fn part_streamed() {}
+
 pub(crate) fn ahead_used() {}
 
 pub(crate) fn ahead_abandoned(_: usize) {}
@@ -97,3 +104,10 @@ pub(crate) fn string_sheet() {}
 pub(crate) fn string_sheet_fitted() {}
 
 pub(crate) fn let_go_steps(_: usize) {}
+
+pub(crate) fn part_text(_: usize) {}
+
+/// Shipped code writes a page or master part piece by piece, and never from one tree of all of it but for a part in UTF-16 that it saves into.
+pub(crate) fn makes_trees() -> bool {
+    false
+}

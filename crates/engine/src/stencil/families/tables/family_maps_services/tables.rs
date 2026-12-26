@@ -1296,7 +1296,7 @@ pub(super) static EXTRAS: [Extra; 346] = [
         identity: (910, 8),
         align: (1, 1),
         margins: [0.0, 0.0, 0.0, 0.0],
-        block: Some([50.8, -1.532, 1.505204, 0.564303333]),
+        block: Some([0.508, -1.532, 1.505204, 0.564303333]),
         handles: &HANDLES_5,
         hidden_data: &["ShapeClass", "ShapeType", "SubShapeType", "JunctionType", "PrimaryFittingType"],
         flip_x: Some("FlipH"),
@@ -5899,7 +5899,7 @@ pub(super) static MASTERS_HVAC_DUCTWORK: [MasterSpec; 20] = [
         height: 11.0 / 25.4,
         identity: (910, 20),
         outline: Outline::Paths { paths: &looks::L_HVAC_DUCTWORK_VAV_BOX, text: TextBox::FULL },
-        points: &POINTS_10,
+        points: &POINTS_1,
         more: &MORE_HVAC_DUCTWORK_VAV_BOX,
     },
 ];
@@ -5912,7 +5912,7 @@ pub(super) static MASTERS_HVAC_EQUIPMENT: [MasterSpec; 19] = [
         height: 10.0 / 25.4,
         identity: (911, 1),
         outline: Outline::Paths { paths: &looks::L_HVAC_EQUIPMENT_CENTRIFUGAL_PUMP, text: TextBox::FULL },
-        points: &POINTS_11,
+        points: &POINTS_10,
         more: &MORE_HVAC_EQUIPMENT_CENTRIFUGAL_PUMP,
     },
     MasterSpec {
@@ -5922,7 +5922,7 @@ pub(super) static MASTERS_HVAC_EQUIPMENT: [MasterSpec; 19] = [
         height: 10.0 / 25.4,
         identity: (911, 2),
         outline: Outline::Paths { paths: &looks::L_HVAC_EQUIPMENT_PUMP, text: TextBox::FULL },
-        points: &POINTS_12,
+        points: &POINTS_11,
         more: &MORE_HVAC_EQUIPMENT_PUMP,
     },
     MasterSpec {
@@ -5932,7 +5932,7 @@ pub(super) static MASTERS_HVAC_EQUIPMENT: [MasterSpec; 19] = [
         height: 10.0 / 25.4,
         identity: (911, 3),
         outline: Outline::Paths { paths: &looks::L_HVAC_EQUIPMENT_RECIPROCATING_PUMP, text: TextBox::FULL },
-        points: &POINTS_13,
+        points: &POINTS_12,
         more: &MORE_HVAC_EQUIPMENT_RECIPROCATING_PUMP,
     },
     MasterSpec {
@@ -5942,7 +5942,7 @@ pub(super) static MASTERS_HVAC_EQUIPMENT: [MasterSpec; 19] = [
         height: 10.0 / 25.4,
         identity: (911, 4),
         outline: Outline::Paths { paths: &looks::L_HVAC_EQUIPMENT_ROTARY_PUMP, text: TextBox::FULL },
-        points: &POINTS_14,
+        points: &POINTS_13,
         more: &MORE_HVAC_EQUIPMENT_ROTARY_PUMP,
     },
     MasterSpec {
@@ -5952,7 +5952,7 @@ pub(super) static MASTERS_HVAC_EQUIPMENT: [MasterSpec; 19] = [
         height: 10.0 / 25.4,
         identity: (911, 5),
         outline: Outline::Paths { paths: &looks::L_HVAC_EQUIPMENT_SCREW_PUMP, text: TextBox::FULL },
-        points: &POINTS_15,
+        points: &POINTS_14,
         more: &MORE_HVAC_EQUIPMENT_SCREW_PUMP,
     },
     MasterSpec {
@@ -5962,7 +5962,7 @@ pub(super) static MASTERS_HVAC_EQUIPMENT: [MasterSpec; 19] = [
         height: 10.0 / 25.4,
         identity: (911, 6),
         outline: Outline::Paths { paths: &looks::L_HVAC_EQUIPMENT_AXIAL_FAN, text: TextBox::FULL },
-        points: &POINTS_16,
+        points: &POINTS_15,
         more: &MORE_HVAC_EQUIPMENT_AXIAL_FAN,
     },
     MasterSpec {
@@ -5972,7 +5972,7 @@ pub(super) static MASTERS_HVAC_EQUIPMENT: [MasterSpec; 19] = [
         height: 11.5 / 25.4,
         identity: (911, 7),
         outline: Outline::Paths { paths: &looks::L_HVAC_EQUIPMENT_CENTRIFUGAL_FAN, text: TextBox::FULL },
-        points: &POINTS_17,
+        points: &POINTS_16,
         more: &MORE_HVAC_EQUIPMENT_CENTRIFUGAL_FAN,
     },
     MasterSpec {
@@ -5992,7 +5992,7 @@ pub(super) static MASTERS_HVAC_EQUIPMENT: [MasterSpec; 19] = [
         height: 5.0 / 25.4,
         identity: (911, 9),
         outline: Outline::Paths { paths: &looks::L_HVAC_EQUIPMENT_PROPELLER_FAN, text: TextBox::FULL },
-        points: &POINTS_18,
+        points: &POINTS_17,
         more: &MORE_HVAC_EQUIPMENT_PROPELLER_FAN,
     },
     MasterSpec {
@@ -6002,7 +6002,7 @@ pub(super) static MASTERS_HVAC_EQUIPMENT: [MasterSpec; 19] = [
         height: 10.0 / 25.4,
         identity: (911, 10),
         outline: Outline::Paths { paths: &looks::L_HVAC_EQUIPMENT_CHILLER, text: TextBox::FULL },
-        points: &POINTS_19,
+        points: &POINTS_18,
         more: &MORE_HVAC_EQUIPMENT_CHILLER,
     },
     MasterSpec {
@@ -6012,7 +6012,7 @@ pub(super) static MASTERS_HVAC_EQUIPMENT: [MasterSpec; 19] = [
         height: 15.0 / 25.4,
         identity: (911, 11),
         outline: Outline::Paths { paths: &looks::L_HVAC_EQUIPMENT_CONDENSER_1, text: TextBox::FULL },
-        points: &POINTS_20,
+        points: &POINTS_19,
         more: &MORE_HVAC_EQUIPMENT_CONDENSER_1,
     },
     MasterSpec {
@@ -6022,7 +6022,7 @@ pub(super) static MASTERS_HVAC_EQUIPMENT: [MasterSpec; 19] = [
         height: 10.0 / 25.4,
         identity: (911, 12),
         outline: Outline::Paths { paths: &looks::L_HVAC_EQUIPMENT_CONDENSER_2, text: TextBox::FULL },
-        points: &POINTS_21,
+        points: &POINTS_20,
         more: &MORE_HVAC_EQUIPMENT_CONDENSER_2,
     },
     MasterSpec {
@@ -6032,7 +6032,7 @@ pub(super) static MASTERS_HVAC_EQUIPMENT: [MasterSpec; 19] = [
         height: 10.0 / 25.4,
         identity: (911, 13),
         outline: Outline::Paths { paths: &looks::L_HVAC_EQUIPMENT_PIPE_COIL, text: TextBox::FULL },
-        points: &POINTS_22,
+        points: &POINTS_21,
         more: &MORE_HVAC_EQUIPMENT_PIPE_COIL,
     },
     MasterSpec {
@@ -6042,7 +6042,7 @@ pub(super) static MASTERS_HVAC_EQUIPMENT: [MasterSpec; 19] = [
         height: 15.0 / 25.4,
         identity: (911, 14),
         outline: Outline::Paths { paths: &looks::L_HVAC_EQUIPMENT_REFRIGERANT_RECEIVER, text: TextBox::FULL },
-        points: &POINTS_23,
+        points: &POINTS_22,
         more: &MORE_HVAC_EQUIPMENT_REFRIGERANT_RECEIVER,
     },
     MasterSpec {
@@ -6052,7 +6052,7 @@ pub(super) static MASTERS_HVAC_EQUIPMENT: [MasterSpec; 19] = [
         height: 2.5 / 25.4,
         identity: (911, 15),
         outline: Outline::Paths { paths: &looks::L_HVAC_EQUIPMENT_ACCESS_DOOR, text: TextBox::FULL },
-        points: &POINTS_24,
+        points: &POINTS_23,
         more: &MORE_HVAC_EQUIPMENT_ACCESS_DOOR,
     },
     MasterSpec {
@@ -6062,7 +6062,7 @@ pub(super) static MASTERS_HVAC_EQUIPMENT: [MasterSpec; 19] = [
         height: 10.0 / 25.4,
         identity: (911, 16),
         outline: Outline::Paths { paths: &looks::L_HVAC_EQUIPMENT_AIR_FILTER, text: TextBox::FULL },
-        points: &POINTS_25,
+        points: &POINTS_24,
         more: &MORE_HVAC_EQUIPMENT_AIR_FILTER,
     },
     MasterSpec {
@@ -6072,7 +6072,7 @@ pub(super) static MASTERS_HVAC_EQUIPMENT: [MasterSpec; 19] = [
         height: 10.0 / 25.4,
         identity: (911, 17),
         outline: Outline::Paths { paths: &looks::L_HVAC_EQUIPMENT_DRIER, text: TextBox::FULL },
-        points: &POINTS_26,
+        points: &POINTS_25,
         more: &MORE_HVAC_EQUIPMENT_DRIER,
     },
     MasterSpec {
@@ -6082,7 +6082,7 @@ pub(super) static MASTERS_HVAC_EQUIPMENT: [MasterSpec; 19] = [
         height: 10.0 / 25.4,
         identity: (911, 18),
         outline: Outline::Paths { paths: &looks::L_HVAC_EQUIPMENT_MOISTURE_ELIMINATOR, text: TextBox::FULL },
-        points: &POINTS_25,
+        points: &POINTS_24,
         more: &MORE_HVAC_EQUIPMENT_MOISTURE_ELIMINATOR,
     },
     MasterSpec {
@@ -6092,7 +6092,7 @@ pub(super) static MASTERS_HVAC_EQUIPMENT: [MasterSpec; 19] = [
         height: 10.0 / 25.4,
         identity: (911, 19),
         outline: Outline::Paths { paths: &looks::L_HVAC_EQUIPMENT_SILENCER, text: TextBox::FULL },
-        points: &POINTS_25,
+        points: &POINTS_24,
         more: &MORE_HVAC_EQUIPMENT_SILENCER,
     },
 ];
@@ -6135,7 +6135,7 @@ pub(super) static MASTERS_REGISTERS_GRILLS_DIFFUSERS: [MasterSpec; 6] = [
         height: 12.0 / 25.4,
         identity: (912, 4),
         outline: Outline::Paths { paths: &looks::L_REGISTERS_GRILLS_DIFFUSERS_TROFFER_DIFFUSER, text: TextBox::FULL },
-        points: &POINTS_18,
+        points: &POINTS_17,
         more: &MORE_REGISTERS_GRILLS_DIFFUSERS_TROFFER_DIFFUSER,
     },
     MasterSpec {
@@ -6145,7 +6145,7 @@ pub(super) static MASTERS_REGISTERS_GRILLS_DIFFUSERS: [MasterSpec; 6] = [
         height: 3.0 / 25.4,
         identity: (912, 5),
         outline: Outline::Paths { paths: &looks::L_REGISTERS_GRILLS_DIFFUSERS_GRILLE_SIDE, text: TextBox::FULL },
-        points: &POINTS_27,
+        points: &POINTS_26,
         more: &MORE_REGISTERS_GRILLS_DIFFUSERS_GRILLE_SIDE,
     },
     MasterSpec {
@@ -6155,7 +6155,7 @@ pub(super) static MASTERS_REGISTERS_GRILLS_DIFFUSERS: [MasterSpec; 6] = [
         height: 10.0 / 25.4,
         identity: (912, 6),
         outline: Outline::Paths { paths: &looks::L_REGISTERS_GRILLS_DIFFUSERS_GRILLE_DIFFUSER, text: TextBox::FULL },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_REGISTERS_GRILLS_DIFFUSERS_GRILLE_DIFFUSER,
     },
 ];
@@ -6168,7 +6168,7 @@ pub(super) static MASTERS_HVAC_CONTROLS: [MasterSpec; 24] = [
         height: 10.0 / 25.4,
         identity: (913, 1),
         outline: Outline::Paths { paths: &looks::L_SENSOR_AQ, text: TextBox::FULL },
-        points: &POINTS_29,
+        points: &POINTS_28,
         more: &MORE_HVAC_CONTROLS_AIR_QUALITY,
     },
     MasterSpec {
@@ -6178,7 +6178,7 @@ pub(super) static MASTERS_HVAC_CONTROLS: [MasterSpec; 24] = [
         height: 10.0 / 25.4,
         identity: (913, 2),
         outline: Outline::Paths { paths: &looks::L_SENSOR_A, text: TextBox::FULL },
-        points: &POINTS_29,
+        points: &POINTS_28,
         more: &MORE_HVAC_CONTROLS_CURRENT,
     },
     MasterSpec {
@@ -6188,7 +6188,7 @@ pub(super) static MASTERS_HVAC_CONTROLS: [MasterSpec; 24] = [
         height: 10.0 / 25.4,
         identity: (913, 3),
         outline: Outline::Paths { paths: &looks::L_SENSOR_E, text: TextBox::FULL },
-        points: &POINTS_29,
+        points: &POINTS_28,
         more: &MORE_HVAC_CONTROLS_ENTHALPY,
     },
     MasterSpec {
@@ -6198,7 +6198,7 @@ pub(super) static MASTERS_HVAC_CONTROLS: [MasterSpec; 24] = [
         height: 10.0 / 25.4,
         identity: (913, 4),
         outline: Outline::Paths { paths: &looks::L_SENSOR_F, text: TextBox::FULL },
-        points: &POINTS_29,
+        points: &POINTS_28,
         more: &MORE_HVAC_CONTROLS_FLOW,
     },
     MasterSpec {
@@ -6208,7 +6208,7 @@ pub(super) static MASTERS_HVAC_CONTROLS: [MasterSpec; 24] = [
         height: 10.0 / 25.4,
         identity: (913, 5),
         outline: Outline::Paths { paths: &looks::L_SENSOR_BLANK, text: TextBox::FULL },
-        points: &POINTS_29,
+        points: &POINTS_28,
         more: &MORE_HVAC_CONTROLS_GENERAL,
     },
     MasterSpec {
@@ -6218,7 +6218,7 @@ pub(super) static MASTERS_HVAC_CONTROLS: [MasterSpec; 24] = [
         height: 10.0 / 25.4,
         identity: (913, 6),
         outline: Outline::Paths { paths: &looks::L_SENSOR_H, text: TextBox::FULL },
-        points: &POINTS_29,
+        points: &POINTS_28,
         more: &MORE_HVAC_CONTROLS_HUMIDITY,
     },
     MasterSpec {
@@ -6228,7 +6228,7 @@ pub(super) static MASTERS_HVAC_CONTROLS: [MasterSpec; 24] = [
         height: 10.0 / 25.4,
         identity: (913, 7),
         outline: Outline::Paths { paths: &looks::L_SENSOR_L, text: TextBox::FULL },
-        points: &POINTS_29,
+        points: &POINTS_28,
         more: &MORE_HVAC_CONTROLS_LEVEL,
     },
     MasterSpec {
@@ -6238,7 +6238,7 @@ pub(super) static MASTERS_HVAC_CONTROLS: [MasterSpec; 24] = [
         height: 10.0 / 25.4,
         identity: (913, 8),
         outline: Outline::Paths { paths: &looks::L_SENSOR_LT, text: TextBox::FULL },
-        points: &POINTS_29,
+        points: &POINTS_28,
         more: &MORE_HVAC_CONTROLS_LIGHT,
     },
     MasterSpec {
@@ -6248,7 +6248,7 @@ pub(super) static MASTERS_HVAC_CONTROLS: [MasterSpec; 24] = [
         height: 10.0 / 25.4,
         identity: (913, 9),
         outline: Outline::Paths { paths: &looks::L_SENSOR_W, text: TextBox::FULL },
-        points: &POINTS_29,
+        points: &POINTS_28,
         more: &MORE_HVAC_CONTROLS_POWER,
     },
     MasterSpec {
@@ -6258,7 +6258,7 @@ pub(super) static MASTERS_HVAC_CONTROLS: [MasterSpec; 24] = [
         height: 10.0 / 25.4,
         identity: (913, 10),
         outline: Outline::Paths { paths: &looks::L_SENSOR_P, text: TextBox::FULL },
-        points: &POINTS_29,
+        points: &POINTS_28,
         more: &MORE_HVAC_CONTROLS_PRESSURE,
     },
     MasterSpec {
@@ -6268,7 +6268,7 @@ pub(super) static MASTERS_HVAC_CONTROLS: [MasterSpec; 24] = [
         height: 10.0 / 25.4,
         identity: (913, 11),
         outline: Outline::Paths { paths: &looks::L_SENSOR_R, text: TextBox::FULL },
-        points: &POINTS_29,
+        points: &POINTS_28,
         more: &MORE_HVAC_CONTROLS_ROTATION,
     },
     MasterSpec {
@@ -6278,7 +6278,7 @@ pub(super) static MASTERS_HVAC_CONTROLS: [MasterSpec; 24] = [
         height: 10.0 / 25.4,
         identity: (913, 12),
         outline: Outline::Paths { paths: &looks::L_SENSOR_SM, text: TextBox::FULL },
-        points: &POINTS_29,
+        points: &POINTS_28,
         more: &MORE_HVAC_CONTROLS_SMOKE,
     },
     MasterSpec {
@@ -6288,7 +6288,7 @@ pub(super) static MASTERS_HVAC_CONTROLS: [MasterSpec; 24] = [
         height: 10.0 / 25.4,
         identity: (913, 13),
         outline: Outline::Paths { paths: &looks::L_SENSOR_T, text: TextBox::FULL },
-        points: &POINTS_29,
+        points: &POINTS_28,
         more: &MORE_HVAC_CONTROLS_TEMPERATURE,
     },
     MasterSpec {
@@ -6298,7 +6298,7 @@ pub(super) static MASTERS_HVAC_CONTROLS: [MasterSpec; 24] = [
         height: 10.0 / 25.4,
         identity: (913, 14),
         outline: Outline::Paths { paths: &looks::L_SENSOR_VEL, text: TextBox::FULL },
-        points: &POINTS_29,
+        points: &POINTS_28,
         more: &MORE_HVAC_CONTROLS_VELOCITY,
     },
     MasterSpec {
@@ -6308,7 +6308,7 @@ pub(super) static MASTERS_HVAC_CONTROLS: [MasterSpec; 24] = [
         height: 10.0 / 25.4,
         identity: (913, 15),
         outline: Outline::Paths { paths: &looks::L_SENSOR_VIB, text: TextBox::FULL },
-        points: &POINTS_29,
+        points: &POINTS_28,
         more: &MORE_HVAC_CONTROLS_VIBRATION,
     },
     MasterSpec {
@@ -6318,7 +6318,7 @@ pub(super) static MASTERS_HVAC_CONTROLS: [MasterSpec; 24] = [
         height: 10.0 / 25.4,
         identity: (913, 16),
         outline: Outline::Paths { paths: &looks::L_SENSOR_V, text: TextBox::FULL },
-        points: &POINTS_29,
+        points: &POINTS_28,
         more: &MORE_HVAC_CONTROLS_VOLTAGE,
     },
     MasterSpec {
@@ -6328,7 +6328,7 @@ pub(super) static MASTERS_HVAC_CONTROLS: [MasterSpec; 24] = [
         height: 5.0 / 25.4,
         identity: (913, 17),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_HVAC_CONTROLS_ACTUATOR },
-        points: &POINTS_30,
+        points: &POINTS_29,
         more: &MORE_HVAC_CONTROLS_ACTUATOR,
     },
     MasterSpec {
@@ -6338,7 +6338,7 @@ pub(super) static MASTERS_HVAC_CONTROLS: [MasterSpec; 24] = [
         height: 2.5 / 25.4,
         identity: (913, 18),
         outline: Outline::Paths { paths: &looks::L_HVAC_CONTROLS_END_SWITCH, text: TextBox::FULL },
-        points: &POINTS_12,
+        points: &POINTS_11,
         more: &MORE_HVAC_CONTROLS_END_SWITCH,
     },
     MasterSpec {
@@ -6368,7 +6368,7 @@ pub(super) static MASTERS_HVAC_CONTROLS: [MasterSpec; 24] = [
         height: 10.0 / 25.4,
         identity: (913, 21),
         outline: Outline::Paths { paths: &looks::L_HVAC_CONTROLS_TIMER, text: TextBox::FULL },
-        points: &POINTS_29,
+        points: &POINTS_28,
         more: &MORE_HVAC_CONTROLS_TIMER,
     },
     MasterSpec {
@@ -6451,7 +6451,7 @@ pub(super) static MASTERS_HVAC_CONTROLS_EQUIPMENT: [MasterSpec; 32] = [
         height: 10.0 / 25.4,
         identity: (914, 5),
         outline: Outline::Paths { paths: &looks::L_HVAC_CONTROLS_EQUIPMENT_AIR_FLOW_STATION, text: TextBox::FULL },
-        points: &POINTS_31,
+        points: &POINTS_30,
         more: &MORE_HVAC_CONTROLS_EQUIPMENT_AIR_FLOW_STATION,
     },
     MasterSpec {
@@ -6461,7 +6461,7 @@ pub(super) static MASTERS_HVAC_CONTROLS_EQUIPMENT: [MasterSpec; 32] = [
         height: 10.0 / 25.4,
         identity: (914, 6),
         outline: Outline::Paths { paths: &looks::L_HVAC_CONTROLS_EQUIPMENT_CENTRIFUGAL_FAN, text: TextBox::FULL },
-        points: &POINTS_18,
+        points: &POINTS_17,
         more: &MORE_HVAC_CONTROLS_EQUIPMENT_CENTRIFUGAL_FAN,
     },
     MasterSpec {
@@ -6471,7 +6471,7 @@ pub(super) static MASTERS_HVAC_CONTROLS_EQUIPMENT: [MasterSpec; 32] = [
         height: 10.0 / 25.4,
         identity: (914, 7),
         outline: Outline::Paths { paths: &looks::L_HVAC_CONTROLS_EQUIPMENT_DAMPER, text: TextBox::FULL },
-        points: &POINTS_32,
+        points: &POINTS_31,
         more: &MORE_HVAC_CONTROLS_EQUIPMENT_DAMPER,
     },
     MasterSpec {
@@ -6501,7 +6501,7 @@ pub(super) static MASTERS_HVAC_CONTROLS_EQUIPMENT: [MasterSpec; 32] = [
         height: 10.0 / 25.4,
         identity: (914, 10),
         outline: Outline::Paths { paths: &looks::L_HVAC_CONTROLS_EQUIPMENT_FILTER, text: TextBox::FULL },
-        points: &POINTS_33,
+        points: &POINTS_32,
         more: &MORE_HVAC_CONTROLS_EQUIPMENT_FILTER,
     },
     MasterSpec {
@@ -6511,7 +6511,7 @@ pub(super) static MASTERS_HVAC_CONTROLS_EQUIPMENT: [MasterSpec; 32] = [
         height: 10.0 / 25.4,
         identity: (914, 11),
         outline: Outline::Paths { paths: &looks::L_HVAC_CONTROLS_EQUIPMENT_HTG_CLG_COIL, text: TextBox::FULL },
-        points: &POINTS_34,
+        points: &POINTS_33,
         more: &MORE_HVAC_CONTROLS_EQUIPMENT_HTG_CLG_COIL,
     },
     MasterSpec {
@@ -6521,7 +6521,7 @@ pub(super) static MASTERS_HVAC_CONTROLS_EQUIPMENT: [MasterSpec; 32] = [
         height: 10.0 / 25.4,
         identity: (914, 12),
         outline: Outline::Paths { paths: &looks::L_HVAC_CONTROLS_EQUIPMENT_HUMIDIFIER, text: TextBox::FULL },
-        points: &POINTS_35,
+        points: &POINTS_34,
         more: &MORE_HVAC_CONTROLS_EQUIPMENT_HUMIDIFIER,
     },
     MasterSpec {
@@ -6561,7 +6561,7 @@ pub(super) static MASTERS_HVAC_CONTROLS_EQUIPMENT: [MasterSpec; 32] = [
         height: 10.0 / 25.4,
         identity: (914, 16),
         outline: Outline::Paths { paths: &looks::L_HVAC_CONTROLS_EQUIPMENT_VANE_AXIAL_FAN, text: TextBox::FULL },
-        points: &POINTS_36,
+        points: &POINTS_35,
         more: &MORE_HVAC_CONTROLS_EQUIPMENT_VANE_AXIAL_FAN,
     },
     MasterSpec {
@@ -6581,7 +6581,7 @@ pub(super) static MASTERS_HVAC_CONTROLS_EQUIPMENT: [MasterSpec; 32] = [
         height: 15.0 / 25.4,
         identity: (914, 18),
         outline: Outline::Paths { paths: &looks::L_HVAC_CONTROLS_EQUIPMENT_BOILER, text: TextBox::FULL },
-        points: &POINTS_37,
+        points: &POINTS_36,
         more: &MORE_HVAC_CONTROLS_EQUIPMENT_BOILER,
     },
     MasterSpec {
@@ -6591,7 +6591,7 @@ pub(super) static MASTERS_HVAC_CONTROLS_EQUIPMENT: [MasterSpec; 32] = [
         height: 15.0 / 25.4,
         identity: (914, 19),
         outline: Outline::Paths { paths: &looks::L_HVAC_CONTROLS_EQUIPMENT_CHILLER, text: TextBox::FULL },
-        points: &POINTS_38,
+        points: &POINTS_37,
         more: &MORE_HVAC_CONTROLS_EQUIPMENT_CHILLER,
     },
     MasterSpec {
@@ -6601,7 +6601,7 @@ pub(super) static MASTERS_HVAC_CONTROLS_EQUIPMENT: [MasterSpec; 32] = [
         height: 15.0 / 25.4,
         identity: (914, 20),
         outline: Outline::Paths { paths: &looks::L_HVAC_CONTROLS_EQUIPMENT_CONVERTER, text: TextBox::FULL },
-        points: &POINTS_39,
+        points: &POINTS_38,
         more: &MORE_HVAC_CONTROLS_EQUIPMENT_CONVERTER,
     },
     MasterSpec {
@@ -6611,7 +6611,7 @@ pub(super) static MASTERS_HVAC_CONTROLS_EQUIPMENT: [MasterSpec; 32] = [
         height: 25.0 / 25.4,
         identity: (914, 21),
         outline: Outline::Paths { paths: &looks::L_HVAC_CONTROLS_EQUIPMENT_COOLING_TOWER, text: TextBox::FULL },
-        points: &POINTS_40,
+        points: &POINTS_39,
         more: &MORE_HVAC_CONTROLS_EQUIPMENT_COOLING_TOWER,
     },
     MasterSpec {
@@ -6621,7 +6621,7 @@ pub(super) static MASTERS_HVAC_CONTROLS_EQUIPMENT: [MasterSpec; 32] = [
         height: 15.0 / 25.4,
         identity: (914, 22),
         outline: Outline::Paths { paths: &looks::L_HVAC_CONTROLS_EQUIPMENT_EQUIPMENT, text: TextBox::FULL },
-        points: &POINTS_37,
+        points: &POINTS_36,
         more: &MORE_HVAC_CONTROLS_EQUIPMENT_EQUIPMENT,
     },
     MasterSpec {
@@ -6631,7 +6631,7 @@ pub(super) static MASTERS_HVAC_CONTROLS_EQUIPMENT: [MasterSpec; 32] = [
         height: 15.0 / 25.4,
         identity: (914, 23),
         outline: Outline::Paths { paths: &looks::L_HVAC_CONTROLS_EQUIPMENT_HEAT_EXCHANGER, text: TextBox::FULL },
-        points: &POINTS_41,
+        points: &POINTS_40,
         more: &MORE_HVAC_CONTROLS_EQUIPMENT_HEAT_EXCHANGER,
     },
     MasterSpec {
@@ -6641,7 +6641,7 @@ pub(super) static MASTERS_HVAC_CONTROLS_EQUIPMENT: [MasterSpec; 32] = [
         height: 5.0 / 25.4,
         identity: (914, 24),
         outline: Outline::Paths { paths: &looks::L_HVAC_CONTROLS_EQUIPMENT_PUMP, text: TextBox::FULL },
-        points: &POINTS_33,
+        points: &POINTS_32,
         more: &MORE_HVAC_CONTROLS_EQUIPMENT_PUMP,
     },
     MasterSpec {
@@ -6651,7 +6651,7 @@ pub(super) static MASTERS_HVAC_CONTROLS_EQUIPMENT: [MasterSpec; 32] = [
         height: 5.0 / 25.4,
         identity: (914, 25),
         outline: Outline::Fixed1D { look: line_look(1, 0.75), paths: &looks::L_HVAC_CONTROLS_EQUIPMENT_VALVE },
-        points: &POINTS_42,
+        points: &POINTS_41,
         more: &MORE_HVAC_CONTROLS_EQUIPMENT_VALVE,
     },
     MasterSpec {
@@ -6661,7 +6661,7 @@ pub(super) static MASTERS_HVAC_CONTROLS_EQUIPMENT: [MasterSpec; 32] = [
         height: 2.5 / 25.4,
         identity: (914, 26),
         outline: Outline::Paths { paths: &looks::L_HVAC_CONTROLS_EQUIPMENT_WATER_FLOW_METER, text: TextBox::FULL },
-        points: &POINTS_43,
+        points: &POINTS_42,
         more: &MORE_HVAC_CONTROLS_EQUIPMENT_WATER_FLOW_METER,
     },
     MasterSpec {
@@ -6671,7 +6671,7 @@ pub(super) static MASTERS_HVAC_CONTROLS_EQUIPMENT: [MasterSpec; 32] = [
         height: 5.0 / 25.4,
         identity: (914, 27),
         outline: Outline::Paths { paths: &looks::L_HVAC_CONTROLS_EQUIPMENT_STARTER, text: TextBox::FULL },
-        points: &POINTS_44,
+        points: &POINTS_43,
         more: &MORE_HVAC_CONTROLS_EQUIPMENT_STARTER,
     },
     MasterSpec {
@@ -6681,7 +6681,7 @@ pub(super) static MASTERS_HVAC_CONTROLS_EQUIPMENT: [MasterSpec; 32] = [
         height: 5.0 / 25.4,
         identity: (914, 28),
         outline: Outline::Paths { paths: &looks::L_HVAC_CONTROLS_EQUIPMENT_VSD, text: TextBox::FULL },
-        points: &POINTS_45,
+        points: &POINTS_44,
         more: &MORE_HVAC_CONTROLS_EQUIPMENT_VSD,
     },
     MasterSpec {
@@ -6691,7 +6691,7 @@ pub(super) static MASTERS_HVAC_CONTROLS_EQUIPMENT: [MasterSpec; 32] = [
         height: 2.5 / 25.4,
         identity: (914, 29),
         outline: Outline::Paths { paths: &looks::L_HVAC_CONTROLS_EQUIPMENT_PIPE_FLOW_ARROW, text: TextBox::FULL },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_HVAC_CONTROLS_EQUIPMENT_PIPE_FLOW_ARROW,
     },
     MasterSpec {
@@ -6701,7 +6701,7 @@ pub(super) static MASTERS_HVAC_CONTROLS_EQUIPMENT: [MasterSpec; 32] = [
         height: 15.0 / 25.4,
         identity: (914, 30),
         outline: Outline::Fixed1D { look: line_look(1, 0.75), paths: &looks::L_HVAC_CONTROLS_EQUIPMENT_SIDE_TO_BOTTOM_PIPE },
-        points: &POINTS_46,
+        points: &POINTS_45,
         more: &MORE_HVAC_CONTROLS_EQUIPMENT_SIDE_TO_BOTTOM_PIPE,
     },
     MasterSpec {
@@ -6711,7 +6711,7 @@ pub(super) static MASTERS_HVAC_CONTROLS_EQUIPMENT: [MasterSpec; 32] = [
         height: 15.0 / 25.4,
         identity: (914, 31),
         outline: Outline::Fixed1D { look: line_look(1, 0.75), paths: &looks::L_HVAC_CONTROLS_EQUIPMENT_SIDE_TO_SIDE_PIPE },
-        points: &POINTS_47,
+        points: &POINTS_46,
         more: &MORE_HVAC_CONTROLS_EQUIPMENT_SIDE_TO_SIDE_PIPE,
     },
     MasterSpec {
@@ -6721,7 +6721,7 @@ pub(super) static MASTERS_HVAC_CONTROLS_EQUIPMENT: [MasterSpec; 32] = [
         height: 15.0 / 25.4,
         identity: (914, 32),
         outline: Outline::Fixed1D { look: line_look(1, 0.75), paths: &looks::L_HVAC_CONTROLS_EQUIPMENT_TOP_TO_BOTTOM_PIPE },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_HVAC_CONTROLS_EQUIPMENT_TOP_TO_BOTTOM_PIPE,
     },
 ];
@@ -6734,7 +6734,7 @@ pub(super) static MASTERS_PLUMBING: [MasterSpec; 22] = [
         height: 30.0 / 25.4,
         identity: (915, 1),
         outline: Outline::Paths { paths: &looks::L_PLUMBING_BOILER, text: TextBox::FULL },
-        points: &POINTS_48,
+        points: &POINTS_47,
         more: &MORE_PLUMBING_BOILER,
     },
     MasterSpec {
@@ -6744,7 +6744,7 @@ pub(super) static MASTERS_PLUMBING: [MasterSpec; 22] = [
         height: 2.5 / 25.4,
         identity: (915, 2),
         outline: Outline::Paths { paths: &looks::L_PLUMBING_CONVECTOR, text: TextBox::FULL },
-        points: &POINTS_49,
+        points: &POINTS_48,
         more: &MORE_PLUMBING_CONVECTOR,
     },
     MasterSpec {
@@ -6754,7 +6754,7 @@ pub(super) static MASTERS_PLUMBING: [MasterSpec; 22] = [
         height: 10.0 / 25.4,
         identity: (915, 3),
         outline: Outline::Paths { paths: &looks::L_PLUMBING_HEATER_COOLER, text: TextBox::FULL },
-        points: &POINTS_50,
+        points: &POINTS_49,
         more: &MORE_PLUMBING_HEATER_COOLER,
     },
     MasterSpec {
@@ -6774,7 +6774,7 @@ pub(super) static MASTERS_PLUMBING: [MasterSpec; 22] = [
         height: 10.0 / 25.4,
         identity: (915, 5),
         outline: Outline::Paths { paths: &looks::L_PLUMBING_PUMP, text: TextBox::FULL },
-        points: &POINTS_14,
+        points: &POINTS_13,
         more: &MORE_PLUMBING_PUMP,
     },
     MasterSpec {
@@ -6784,7 +6784,7 @@ pub(super) static MASTERS_PLUMBING: [MasterSpec; 22] = [
         height: 2.5 / 25.4,
         identity: (915, 6),
         outline: Outline::Paths { paths: &looks::L_PLUMBING_RADIANT_PANEL_PLAN, text: TextBox::FULL },
-        points: &POINTS_51,
+        points: &POINTS_50,
         more: &MORE_PLUMBING_RADIANT_PANEL_PLAN,
     },
     MasterSpec {
@@ -6794,7 +6794,7 @@ pub(super) static MASTERS_PLUMBING: [MasterSpec; 22] = [
         height: 10.0 / 25.4,
         identity: (915, 7),
         outline: Outline::Paths { paths: &looks::L_PLUMBING_RADIANT_PANEL_FACE, text: TextBox::FULL },
-        points: &POINTS_52,
+        points: &POINTS_51,
         more: &MORE_PLUMBING_RADIANT_PANEL_FACE,
     },
     MasterSpec {
@@ -6804,7 +6804,7 @@ pub(super) static MASTERS_PLUMBING: [MasterSpec; 22] = [
         height: 2.5 / 25.4,
         identity: (915, 8),
         outline: Outline::Paths { paths: &looks::L_PLUMBING_RADIATOR, text: TextBox::FULL },
-        points: &POINTS_53,
+        points: &POINTS_52,
         more: &MORE_PLUMBING_RADIATOR,
     },
     MasterSpec {
@@ -6814,7 +6814,7 @@ pub(super) static MASTERS_PLUMBING: [MasterSpec; 22] = [
         height: 10.0 / 25.4,
         identity: (915, 9),
         outline: Outline::Paths { paths: &looks::L_PLUMBING_PIPE_COILS, text: TextBox::FULL },
-        points: &POINTS_54,
+        points: &POINTS_53,
         more: &MORE_PLUMBING_PIPE_COILS,
     },
     MasterSpec {
@@ -6824,7 +6824,7 @@ pub(super) static MASTERS_PLUMBING: [MasterSpec; 22] = [
         height: 15.0 / 25.4,
         identity: (915, 10),
         outline: Outline::Paths { paths: &looks::L_PLUMBING_TANK_OPEN_CLOSED, text: TextBox::FULL },
-        points: &POINTS_55,
+        points: &POINTS_54,
         more: &MORE_PLUMBING_TANK_OPEN_CLOSED,
     },
     MasterSpec {
@@ -6834,7 +6834,7 @@ pub(super) static MASTERS_PLUMBING: [MasterSpec; 22] = [
         height: 2.5 / 25.4,
         identity: (915, 11),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PLUMBING_WATER_SURFACE },
-        points: &POINTS_24,
+        points: &POINTS_23,
         more: &MORE_PLUMBING_WATER_SURFACE,
     },
     MasterSpec {
@@ -6844,7 +6844,7 @@ pub(super) static MASTERS_PLUMBING: [MasterSpec; 22] = [
         height: 10.0 / 25.4,
         identity: (915, 12),
         outline: Outline::Paths { paths: &looks::L_PLUMBING_BASIN, text: TextBox::FULL },
-        points: &POINTS_56,
+        points: &POINTS_55,
         more: &MORE_PLUMBING_BASIN,
     },
     MasterSpec {
@@ -6854,7 +6854,7 @@ pub(super) static MASTERS_PLUMBING: [MasterSpec; 22] = [
         height: 10.0 / 25.4,
         identity: (915, 13),
         outline: Outline::Paths { paths: &looks::L_PLUMBING_BATH, text: TextBox::FULL },
-        points: &POINTS_57,
+        points: &POINTS_56,
         more: &MORE_PLUMBING_BATH,
     },
     MasterSpec {
@@ -6864,7 +6864,7 @@ pub(super) static MASTERS_PLUMBING: [MasterSpec; 22] = [
         height: 5.0 / 25.4,
         identity: (915, 14),
         outline: Outline::Paths { paths: &looks::L_PLUMBING_SHOWER_HEAD, text: TextBox::FULL },
-        points: &POINTS_58,
+        points: &POINTS_57,
         more: &MORE_PLUMBING_SHOWER_HEAD,
     },
     MasterSpec {
@@ -6874,7 +6874,7 @@ pub(super) static MASTERS_PLUMBING: [MasterSpec; 22] = [
         height: 10.0 / 25.4,
         identity: (915, 15),
         outline: Outline::Paths { paths: &looks::L_PLUMBING_SINK_UNIT, text: TextBox::FULL },
-        points: &POINTS_59,
+        points: &POINTS_58,
         more: &MORE_PLUMBING_SINK_UNIT,
     },
     MasterSpec {
@@ -6884,7 +6884,7 @@ pub(super) static MASTERS_PLUMBING: [MasterSpec; 22] = [
         height: 10.0 / 25.4,
         identity: (915, 16),
         outline: Outline::Paths { paths: &looks::L_PLUMBING_TOILET_1, text: TextBox::FULL },
-        points: &POINTS_60,
+        points: &POINTS_59,
         more: &MORE_PLUMBING_TOILET_1,
     },
     MasterSpec {
@@ -6894,7 +6894,7 @@ pub(super) static MASTERS_PLUMBING: [MasterSpec; 22] = [
         height: 10.0 / 25.4,
         identity: (915, 17),
         outline: Outline::Paths { paths: &looks::L_PLUMBING_TOILET_2, text: TextBox::FULL },
-        points: &POINTS_60,
+        points: &POINTS_59,
         more: &MORE_PLUMBING_TOILET_2,
     },
     MasterSpec {
@@ -6904,7 +6904,7 @@ pub(super) static MASTERS_PLUMBING: [MasterSpec; 22] = [
         height: 0.5 / 25.4,
         identity: (915, 18),
         outline: Outline::Paths { paths: &looks::L_PLUMBING_TOWEL_RAIL, text: TextBox::FULL },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PLUMBING_TOWEL_RAIL,
     },
     MasterSpec {
@@ -6914,7 +6914,7 @@ pub(super) static MASTERS_PLUMBING: [MasterSpec; 22] = [
         height: 5.0 / 25.4,
         identity: (915, 19),
         outline: Outline::Paths { paths: &looks::L_PLUMBING_BASIN_SIDE, text: TextBox::FULL },
-        points: &POINTS_61,
+        points: &POINTS_60,
         more: &MORE_PLUMBING_BASIN_SIDE,
     },
     MasterSpec {
@@ -6924,7 +6924,7 @@ pub(super) static MASTERS_PLUMBING: [MasterSpec; 22] = [
         height: 5.0 / 25.4,
         identity: (915, 20),
         outline: Outline::Paths { paths: &looks::L_PLUMBING_BATH_SIDE, text: TextBox::FULL },
-        points: &POINTS_62,
+        points: &POINTS_61,
         more: &MORE_PLUMBING_BATH_SIDE,
     },
     MasterSpec {
@@ -6934,7 +6934,7 @@ pub(super) static MASTERS_PLUMBING: [MasterSpec; 22] = [
         height: 5.0 / 25.4,
         identity: (915, 21),
         outline: Outline::Paths { paths: &looks::L_PLUMBING_END_VIEW, text: TextBox::FULL },
-        points: &POINTS_63,
+        points: &POINTS_62,
         more: &MORE_PLUMBING_END_VIEW,
     },
     MasterSpec {
@@ -6944,7 +6944,7 @@ pub(super) static MASTERS_PLUMBING: [MasterSpec; 22] = [
         height: 10.0 / 25.4,
         identity: (915, 22),
         outline: Outline::Paths { paths: &looks::L_PLUMBING_TOILET_SIDE, text: TextBox::FULL },
-        points: &POINTS_64,
+        points: &POINTS_63,
         more: &MORE_PLUMBING_TOILET_SIDE,
     },
 ];
@@ -6957,7 +6957,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 2.0 / 25.4,
         identity: (916, 1),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_CROSS },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_1_CROSS,
     },
     MasterSpec {
@@ -6967,7 +6967,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 0.0 / 25.4,
         identity: (916, 2),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_CROSSINGS },
-        points: &POINTS_65,
+        points: &POINTS_64,
         more: &MORE_PIPES_1_CROSSINGS,
     },
     MasterSpec {
@@ -6977,7 +6977,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 5.0 / 25.4,
         identity: (916, 3),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_DOUBLE_BRANCH },
-        points: &POINTS_66,
+        points: &POINTS_65,
         more: &MORE_PIPES_1_DOUBLE_BRANCH,
     },
     MasterSpec {
@@ -6987,7 +6987,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 8.0 / 25.4,
         identity: (916, 4),
         outline: Outline::Paths { paths: &looks::L_PIPES_1_ELBOW_45, text: TextBox::FULL },
-        points: &POINTS_67,
+        points: &POINTS_66,
         more: &MORE_PIPES_1_ELBOW_45,
     },
     MasterSpec {
@@ -6997,7 +6997,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 10.42 / 25.4,
         identity: (916, 5),
         outline: Outline::Paths { paths: &looks::L_PIPES_1_ELBOW_90, text: TextBox::FULL },
-        points: &POINTS_68,
+        points: &POINTS_67,
         more: &MORE_PIPES_1_ELBOW_90,
     },
     MasterSpec {
@@ -7007,7 +7007,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 5.0 / 25.4,
         identity: (916, 6),
         outline: Outline::Fixed1D { look: line_look(1, 0.75), paths: &looks::L_PIPES_1_JUNCTIONS },
-        points: &POINTS_69,
+        points: &POINTS_68,
         more: &MORE_PIPES_1_JUNCTIONS,
     },
     MasterSpec {
@@ -7017,7 +7017,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 1.33 / 25.4,
         identity: (916, 7),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_CAPILLARY_LINE },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_1_CAPILLARY_LINE,
     },
     MasterSpec {
@@ -7027,7 +7027,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 1.05 / 25.4,
         identity: (916, 8),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_ELECTRIC_LINE },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_1_ELECTRIC_LINE,
     },
     MasterSpec {
@@ -7037,7 +7037,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 1.33 / 25.4,
         identity: (916, 9),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_HYDRAULIC_LINE },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_1_HYDRAULIC_LINE,
     },
     MasterSpec {
@@ -7047,7 +7047,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 1.82 / 25.4,
         identity: (916, 10),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_INTERNAL_CONNECTION },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_1_INTERNAL_CONNECTION,
     },
     MasterSpec {
@@ -7057,7 +7057,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 1.33 / 25.4,
         identity: (916, 11),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_PNEUMATIC_LINE },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_1_PNEUMATIC_LINE,
     },
     MasterSpec {
@@ -7067,7 +7067,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 1.67 / 25.4,
         identity: (916, 12),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_ROUTE_RADIATION },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_1_ROUTE_RADIATION,
     },
     MasterSpec {
@@ -7077,7 +7077,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 1.43 / 25.4,
         identity: (916, 13),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_SIGNAL_LINE },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_1_SIGNAL_LINE,
     },
     MasterSpec {
@@ -7087,7 +7087,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 1.18 / 25.4,
         identity: (916, 14),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_HEATED_OR_COOLED },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_1_HEATED_OR_COOLED,
     },
     MasterSpec {
@@ -7097,7 +7097,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 5.0 / 25.4,
         identity: (916, 15),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_INDICATION_OF_FLOW },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_1_INDICATION_OF_FLOW,
     },
     MasterSpec {
@@ -7107,7 +7107,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 5.0 / 25.4,
         identity: (916, 16),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_JACKETED },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_1_JACKETED,
     },
     MasterSpec {
@@ -7117,7 +7117,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 5.0 / 25.4,
         identity: (916, 17),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_LAGGED },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_1_LAGGED,
     },
     MasterSpec {
@@ -7127,7 +7127,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 5.0 / 25.4,
         identity: (916, 18),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_PIPE_BORE_CHANGE },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_1_PIPE_BORE_CHANGE,
     },
     MasterSpec {
@@ -7137,7 +7137,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 5.0 / 25.4,
         identity: (916, 19),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_REDUCER },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_1_REDUCER,
     },
     MasterSpec {
@@ -7147,7 +7147,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 5.0 / 25.4,
         identity: (916, 20),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_SLEEVED },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_1_SLEEVED,
     },
     MasterSpec {
@@ -7157,7 +7157,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 5.0 / 25.4,
         identity: (916, 21),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_ELECTRICAL_DEVICE },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_1_ELECTRICAL_DEVICE,
     },
     MasterSpec {
@@ -7167,7 +7167,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 1.6 / 25.4,
         identity: (916, 22),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_MECHANICAL_LINKAGE },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_1_MECHANICAL_LINKAGE,
     },
     MasterSpec {
@@ -7197,7 +7197,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 5.0 / 25.4,
         identity: (916, 25),
         outline: Outline::Paths { paths: &looks::L_PIPES_1_STIRRING_FAN, text: TextBox::FULL },
-        points: &POINTS_70,
+        points: &POINTS_69,
         more: &MORE_PIPES_1_STIRRING_FAN,
     },
     MasterSpec {
@@ -7207,7 +7207,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 3.33 / 25.4,
         identity: (916, 26),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_VIBRATORY_DEVICE },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_1_VIBRATORY_DEVICE,
     },
     MasterSpec {
@@ -7217,7 +7217,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 10.0 / 25.4,
         identity: (916, 27),
         outline: Outline::Paths { paths: &looks::L_PIPES_1_WEIGHT_DEVICE, text: TextBox::FULL },
-        points: &POINTS_71,
+        points: &POINTS_70,
         more: &MORE_PIPES_1_WEIGHT_DEVICE,
     },
     MasterSpec {
@@ -7227,7 +7227,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 4.0 / 25.4,
         identity: (916, 28),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_ACCESS_POINTS },
-        points: &POINTS_72,
+        points: &POINTS_71,
         more: &MORE_PIPES_1_ACCESS_POINTS,
     },
     MasterSpec {
@@ -7237,7 +7237,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 10.0 / 25.4,
         identity: (916, 29),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_ANCHOR },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_1_ANCHOR,
     },
     MasterSpec {
@@ -7247,7 +7247,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 10.0 / 25.4,
         identity: (916, 30),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_BASIC_SUPPORT },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_1_BASIC_SUPPORT,
     },
     MasterSpec {
@@ -7257,7 +7257,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 10.0 / 25.4,
         identity: (916, 31),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_GUIDE_1 },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_1_GUIDE_1,
     },
     MasterSpec {
@@ -7267,7 +7267,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 10.0 / 25.4,
         identity: (916, 32),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_GUIDE_2 },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_1_GUIDE_2,
     },
     MasterSpec {
@@ -7277,7 +7277,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 5.0 / 25.4,
         identity: (916, 33),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_HANGERS },
-        points: &POINTS_73,
+        points: &POINTS_72,
         more: &MORE_PIPES_1_HANGERS,
     },
     MasterSpec {
@@ -7287,7 +7287,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 10.0 / 25.4,
         identity: (916, 34),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_STOPPER },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_1_STOPPER,
     },
     MasterSpec {
@@ -7297,7 +7297,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 5.0 / 25.4,
         identity: (916, 35),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_SUPPORTS_ANCHOR },
-        points: &POINTS_24,
+        points: &POINTS_23,
         more: &MORE_PIPES_1_SUPPORTS_ANCHOR,
     },
     MasterSpec {
@@ -7307,7 +7307,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 5.0 / 25.4,
         identity: (916, 36),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_BELLOWS },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_1_BELLOWS,
     },
     MasterSpec {
@@ -7317,7 +7317,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 5.0 / 25.4,
         identity: (916, 37),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_EXPANSION_LOOP },
-        points: &POINTS_73,
+        points: &POINTS_72,
         more: &MORE_PIPES_1_EXPANSION_LOOP,
     },
     MasterSpec {
@@ -7327,7 +7327,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 5.0 / 25.4,
         identity: (916, 38),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_FLEXIBILITY_PROVISION },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_1_FLEXIBILITY_PROVISION,
     },
     MasterSpec {
@@ -7337,7 +7337,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 5.0 / 25.4,
         identity: (916, 39),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_FLEXIBLE_HOSE },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_1_FLEXIBLE_HOSE,
     },
     MasterSpec {
@@ -7357,7 +7357,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 2.5 / 25.4,
         identity: (916, 41),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_1_SLEEVE_EXTENSION },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_1_SLEEVE_EXTENSION,
     },
     MasterSpec {
@@ -7367,7 +7367,7 @@ pub(super) static MASTERS_PIPES_1: [MasterSpec; 42] = [
         height: 10.0 / 25.4,
         identity: (916, 42),
         outline: Outline::Paths { paths: &looks::L_PIPES_1_TRAPS, text: TextBox::FULL },
-        points: &POINTS_74,
+        points: &POINTS_73,
         more: &MORE_PIPES_1_TRAPS,
     },
 ];
@@ -7380,7 +7380,7 @@ pub(super) static MASTERS_PIPES_2: [MasterSpec; 28] = [
         height: 5.0 / 25.4,
         identity: (917, 1),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_2_BUTT_WELDS },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_2_BUTT_WELDS,
     },
     MasterSpec {
@@ -7390,7 +7390,7 @@ pub(super) static MASTERS_PIPES_2: [MasterSpec; 28] = [
         height: 5.0 / 25.4,
         identity: (917, 2),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_2_ELECTRICALLY_BONDED },
-        points: &POINTS_75,
+        points: &POINTS_74,
         more: &MORE_PIPES_2_ELECTRICALLY_BONDED,
     },
     MasterSpec {
@@ -7400,7 +7400,7 @@ pub(super) static MASTERS_PIPES_2: [MasterSpec; 28] = [
         height: 5.0 / 25.4,
         identity: (917, 3),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_2_ELECTRICALLY_INSULATED },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_2_ELECTRICALLY_INSULATED,
     },
     MasterSpec {
@@ -7410,7 +7410,7 @@ pub(super) static MASTERS_PIPES_2: [MasterSpec; 28] = [
         height: 5.0 / 25.4,
         identity: (917, 4),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_2_FLANGED_BOLTED },
-        points: &POINTS_76,
+        points: &POINTS_75,
         more: &MORE_PIPES_2_FLANGED_BOLTED,
     },
     MasterSpec {
@@ -7420,7 +7420,7 @@ pub(super) static MASTERS_PIPES_2: [MasterSpec; 28] = [
         height: 2.5 / 25.4,
         identity: (917, 5),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_2_GENERAL_JOINT },
-        points: &POINTS_76,
+        points: &POINTS_75,
         more: &MORE_PIPES_2_GENERAL_JOINT,
     },
     MasterSpec {
@@ -7430,7 +7430,7 @@ pub(super) static MASTERS_PIPES_2: [MasterSpec; 28] = [
         height: 5.0 / 25.4,
         identity: (917, 6),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_2_SCREWED_JOINTS },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_2_SCREWED_JOINTS,
     },
     MasterSpec {
@@ -7440,7 +7440,7 @@ pub(super) static MASTERS_PIPES_2: [MasterSpec; 28] = [
         height: 5.0 / 25.4,
         identity: (917, 7),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_2_SLEEVE_JOINTS },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_2_SLEEVE_JOINTS,
     },
     MasterSpec {
@@ -7450,7 +7450,7 @@ pub(super) static MASTERS_PIPES_2: [MasterSpec; 28] = [
         height: 5.0 / 25.4,
         identity: (917, 8),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_2_SOCKET_AND_SPIGOT },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_2_SOCKET_AND_SPIGOT,
     },
     MasterSpec {
@@ -7460,7 +7460,7 @@ pub(super) static MASTERS_PIPES_2: [MasterSpec; 28] = [
         height: 5.0 / 25.4,
         identity: (917, 9),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_2_SOCKET_WELDS },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_2_SOCKET_WELDS,
     },
     MasterSpec {
@@ -7470,7 +7470,7 @@ pub(super) static MASTERS_PIPES_2: [MasterSpec; 28] = [
         height: 5.0 / 25.4,
         identity: (917, 10),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_2_SOLDERED_SOLVENT },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_2_SOLDERED_SOLVENT,
     },
     MasterSpec {
@@ -7480,7 +7480,7 @@ pub(super) static MASTERS_PIPES_2: [MasterSpec; 28] = [
         height: 5.0 / 25.4,
         identity: (917, 11),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_2_SWIVEL_JOINTS },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_2_SWIVEL_JOINTS,
     },
     MasterSpec {
@@ -7490,7 +7490,7 @@ pub(super) static MASTERS_PIPES_2: [MasterSpec; 28] = [
         height: 5.0 / 25.4,
         identity: (917, 12),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_2_BELL_MOUTH },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_2_BELL_MOUTH,
     },
     MasterSpec {
@@ -7500,7 +7500,7 @@ pub(super) static MASTERS_PIPES_2: [MasterSpec; 28] = [
         height: 3.33 / 25.4,
         identity: (917, 13),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_2_BURSTING_DISC },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_2_BURSTING_DISC,
     },
     MasterSpec {
@@ -7510,7 +7510,7 @@ pub(super) static MASTERS_PIPES_2: [MasterSpec; 28] = [
         height: 5.0 / 25.4,
         identity: (917, 14),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_2_END_CAPS_1 },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_2_END_CAPS_1,
     },
     MasterSpec {
@@ -7520,7 +7520,7 @@ pub(super) static MASTERS_PIPES_2: [MasterSpec; 28] = [
         height: 5.0 / 25.4,
         identity: (917, 15),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_2_END_CAPS_2 },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_2_END_CAPS_2,
     },
     MasterSpec {
@@ -7530,7 +7530,7 @@ pub(super) static MASTERS_PIPES_2: [MasterSpec; 28] = [
         height: 5.0 / 25.4,
         identity: (917, 16),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_2_END_CAPS_3 },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_2_END_CAPS_3,
     },
     MasterSpec {
@@ -7540,7 +7540,7 @@ pub(super) static MASTERS_PIPES_2: [MasterSpec; 28] = [
         height: 5.0 / 25.4,
         identity: (917, 17),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_2_EXHAUST_HEAD },
-        points: &POINTS_16,
+        points: &POINTS_15,
         more: &MORE_PIPES_2_EXHAUST_HEAD,
     },
     MasterSpec {
@@ -7550,7 +7550,7 @@ pub(super) static MASTERS_PIPES_2: [MasterSpec; 28] = [
         height: 5.0 / 25.4,
         identity: (917, 18),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_2_HYDRANT },
-        points: &POINTS_73,
+        points: &POINTS_72,
         more: &MORE_PIPES_2_HYDRANT,
     },
     MasterSpec {
@@ -7560,7 +7560,7 @@ pub(super) static MASTERS_PIPES_2: [MasterSpec; 28] = [
         height: 5.0 / 25.4,
         identity: (917, 19),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_2_OPEN_VENT },
-        points: &POINTS_73,
+        points: &POINTS_72,
         more: &MORE_PIPES_2_OPEN_VENT,
     },
     MasterSpec {
@@ -7570,7 +7570,7 @@ pub(super) static MASTERS_PIPES_2: [MasterSpec; 28] = [
         height: 5.0 / 25.4,
         identity: (917, 20),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_2_SYPHON_DRAIN },
-        points: &POINTS_24,
+        points: &POINTS_23,
         more: &MORE_PIPES_2_SYPHON_DRAIN,
     },
     MasterSpec {
@@ -7580,7 +7580,7 @@ pub(super) static MASTERS_PIPES_2: [MasterSpec; 28] = [
         height: 5.0 / 25.4,
         identity: (917, 21),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_2_TUNDISH },
-        points: &POINTS_16,
+        points: &POINTS_15,
         more: &MORE_PIPES_2_TUNDISH,
     },
     MasterSpec {
@@ -7590,7 +7590,7 @@ pub(super) static MASTERS_PIPES_2: [MasterSpec; 28] = [
         height: 5.0 / 25.4,
         identity: (917, 22),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_2_DRAIN_SILENCER },
-        points: &POINTS_16,
+        points: &POINTS_15,
         more: &MORE_PIPES_2_DRAIN_SILENCER,
     },
     MasterSpec {
@@ -7600,7 +7600,7 @@ pub(super) static MASTERS_PIPES_2: [MasterSpec; 28] = [
         height: 5.0 / 25.4,
         identity: (917, 23),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_2_EXHAUST_SILENCER },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_2_EXHAUST_SILENCER,
     },
     MasterSpec {
@@ -7610,7 +7610,7 @@ pub(super) static MASTERS_PIPES_2: [MasterSpec; 28] = [
         height: 3.33 / 25.4,
         identity: (917, 24),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_2_FLAME_ARRESTER },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_2_FLAME_ARRESTER,
     },
     MasterSpec {
@@ -7620,7 +7620,7 @@ pub(super) static MASTERS_PIPES_2: [MasterSpec; 28] = [
         height: 10.0 / 25.4,
         identity: (917, 25),
         outline: Outline::Paths { paths: &looks::L_PIPES_2_LIQUID_SEAL_OPEN_CLOSED, text: TextBox::FULL },
-        points: &POINTS_77,
+        points: &POINTS_76,
         more: &MORE_PIPES_2_LIQUID_SEAL_OPEN_CLOSED,
     },
     MasterSpec {
@@ -7630,7 +7630,7 @@ pub(super) static MASTERS_PIPES_2: [MasterSpec; 28] = [
         height: 5.0 / 25.4,
         identity: (917, 26),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_2_SEPARATOR },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_2_SEPARATOR,
     },
     MasterSpec {
@@ -7640,7 +7640,7 @@ pub(super) static MASTERS_PIPES_2: [MasterSpec; 28] = [
         height: 5.0 / 25.4,
         identity: (917, 27),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_PIPES_2_STRAINER },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_PIPES_2_STRAINER,
     },
     MasterSpec {
@@ -7650,7 +7650,7 @@ pub(super) static MASTERS_PIPES_2: [MasterSpec; 28] = [
         height: 5.0 / 25.4,
         identity: (917, 28),
         outline: Outline::Paths { paths: &looks::L_PIPES_2_Y_STRAINER, text: TextBox::FULL },
-        points: &POINTS_78,
+        points: &POINTS_77,
         more: &MORE_PIPES_2_Y_STRAINER,
     },
 ];
@@ -7663,7 +7663,7 @@ pub(super) static MASTERS_VALVES_1: [MasterSpec; 21] = [
         height: 5.0 / 25.4,
         identity: (918, 1),
         outline: Outline::Paths { paths: &looks::L_VALVES_1_3_WAY_PLUG_VALVES, text: TextBox::FULL },
-        points: &POINTS_79,
+        points: &POINTS_78,
         more: &MORE_VALVES_1_3_WAY_PLUG_VALVES,
     },
     MasterSpec {
@@ -7673,7 +7673,7 @@ pub(super) static MASTERS_VALVES_1: [MasterSpec; 21] = [
         height: 5.0 / 25.4,
         identity: (918, 2),
         outline: Outline::Paths { paths: &looks::L_VALVES_1_BALL_VALVES, text: TextBox::FULL },
-        points: &POINTS_80,
+        points: &POINTS_79,
         more: &MORE_VALVES_1_BALL_VALVES,
     },
     MasterSpec {
@@ -7683,7 +7683,7 @@ pub(super) static MASTERS_VALVES_1: [MasterSpec; 21] = [
         height: 5.0 / 25.4,
         identity: (918, 3),
         outline: Outline::Paths { paths: &looks::L_VALVES_1_BUTTERFLY_VALVES, text: TextBox::FULL },
-        points: &POINTS_81,
+        points: &POINTS_80,
         more: &MORE_VALVES_1_BUTTERFLY_VALVES,
     },
     MasterSpec {
@@ -7693,7 +7693,7 @@ pub(super) static MASTERS_VALVES_1: [MasterSpec; 21] = [
         height: 5.0 / 25.4,
         identity: (918, 4),
         outline: Outline::Paths { paths: &looks::L_VALVES_1_DIAPHRAGM_VALVES, text: TextBox::FULL },
-        points: &POINTS_80,
+        points: &POINTS_79,
         more: &MORE_VALVES_1_DIAPHRAGM_VALVES,
     },
     MasterSpec {
@@ -7703,7 +7703,7 @@ pub(super) static MASTERS_VALVES_1: [MasterSpec; 21] = [
         height: 5.0 / 25.4,
         identity: (918, 5),
         outline: Outline::Paths { paths: &looks::L_VALVES_1_FLANGED_VALVE, text: TextBox::FULL },
-        points: &POINTS_82,
+        points: &POINTS_81,
         more: &MORE_VALVES_1_FLANGED_VALVE,
     },
     MasterSpec {
@@ -7713,7 +7713,7 @@ pub(super) static MASTERS_VALVES_1: [MasterSpec; 21] = [
         height: 5.0 / 25.4,
         identity: (918, 6),
         outline: Outline::Paths { paths: &looks::L_VALVES_1_GATE_VALVE, text: TextBox::FULL },
-        points: &POINTS_81,
+        points: &POINTS_80,
         more: &MORE_VALVES_1_GATE_VALVE,
     },
     MasterSpec {
@@ -7723,7 +7723,7 @@ pub(super) static MASTERS_VALVES_1: [MasterSpec; 21] = [
         height: 5.0 / 25.4,
         identity: (918, 7),
         outline: Outline::Paths { paths: &looks::L_VALVES_1_GLOBE_VALVES, text: TextBox::FULL },
-        points: &POINTS_80,
+        points: &POINTS_79,
         more: &MORE_VALVES_1_GLOBE_VALVES,
     },
     MasterSpec {
@@ -7733,7 +7733,7 @@ pub(super) static MASTERS_VALVES_1: [MasterSpec; 21] = [
         height: 5.0 / 25.4,
         identity: (918, 8),
         outline: Outline::Paths { paths: &looks::L_VALVES_1_IN_LINE_VALVES, text: TextBox::FULL },
-        points: &POINTS_83,
+        points: &POINTS_82,
         more: &MORE_VALVES_1_IN_LINE_VALVES,
     },
     MasterSpec {
@@ -7743,7 +7743,7 @@ pub(super) static MASTERS_VALVES_1: [MasterSpec; 21] = [
         height: 5.0 / 25.4,
         identity: (918, 9),
         outline: Outline::Paths { paths: &looks::L_VALVES_1_NEEDLE_VALVES, text: TextBox::FULL },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_VALVES_1_NEEDLE_VALVES,
     },
     MasterSpec {
@@ -7753,7 +7753,7 @@ pub(super) static MASTERS_VALVES_1: [MasterSpec; 21] = [
         height: 5.0 / 25.4,
         identity: (918, 10),
         outline: Outline::Paths { paths: &looks::L_VALVES_1_PLUG_VALVES, text: TextBox::FULL },
-        points: &POINTS_80,
+        points: &POINTS_79,
         more: &MORE_VALVES_1_PLUG_VALVES,
     },
     MasterSpec {
@@ -7763,7 +7763,7 @@ pub(super) static MASTERS_VALVES_1: [MasterSpec; 21] = [
         height: 5.0 / 25.4,
         identity: (918, 11),
         outline: Outline::Paths { paths: &looks::L_VALVES_1_SCREW_DOWN_VALVES, text: TextBox::FULL },
-        points: &POINTS_80,
+        points: &POINTS_79,
         more: &MORE_VALVES_1_SCREW_DOWN_VALVES,
     },
     MasterSpec {
@@ -7773,7 +7773,7 @@ pub(super) static MASTERS_VALVES_1: [MasterSpec; 21] = [
         height: 5.0 / 25.4,
         identity: (918, 12),
         outline: Outline::Paths { paths: &looks::L_VALVES_1_WEDGE_PARALLEL, text: TextBox::FULL },
-        points: &POINTS_80,
+        points: &POINTS_79,
         more: &MORE_VALVES_1_WEDGE_PARALLEL,
     },
     MasterSpec {
@@ -7783,7 +7783,7 @@ pub(super) static MASTERS_VALVES_1: [MasterSpec; 21] = [
         height: 7.5 / 25.4,
         identity: (918, 13),
         outline: Outline::Paths { paths: &looks::L_VALVES_1_ANGLE_VALVES, text: TextBox::FULL },
-        points: &POINTS_84,
+        points: &POINTS_83,
         more: &MORE_VALVES_1_ANGLE_VALVES,
     },
     MasterSpec {
@@ -7793,7 +7793,7 @@ pub(super) static MASTERS_VALVES_1: [MasterSpec; 21] = [
         height: 5.0 / 25.4,
         identity: (918, 14),
         outline: Outline::Paths { paths: &looks::L_VALVES_1_CHECK_VALVES, text: TextBox::FULL },
-        points: &POINTS_85,
+        points: &POINTS_84,
         more: &MORE_VALVES_1_CHECK_VALVES,
     },
     MasterSpec {
@@ -7803,7 +7803,7 @@ pub(super) static MASTERS_VALVES_1: [MasterSpec; 21] = [
         height: 7.5 / 25.4,
         identity: (918, 15),
         outline: Outline::Paths { paths: &looks::L_VALVES_1_RELIEF_ANGLE, text: TextBox::FULL },
-        points: &POINTS_86,
+        points: &POINTS_85,
         more: &MORE_VALVES_1_RELIEF_ANGLE,
     },
     MasterSpec {
@@ -7813,7 +7813,7 @@ pub(super) static MASTERS_VALVES_1: [MasterSpec; 21] = [
         height: 5.0 / 25.4,
         identity: (918, 16),
         outline: Outline::Paths { paths: &looks::L_VALVES_1_RELIEF_VALVES, text: TextBox::FULL },
-        points: &POINTS_81,
+        points: &POINTS_80,
         more: &MORE_VALVES_1_RELIEF_VALVES,
     },
     MasterSpec {
@@ -7823,7 +7823,7 @@ pub(super) static MASTERS_VALVES_1: [MasterSpec; 21] = [
         height: 5.0 / 25.4,
         identity: (918, 17),
         outline: Outline::Paths { paths: &looks::L_VALVES_1_CHARACTERISED_PORT, text: TextBox::FULL },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_VALVES_1_CHARACTERISED_PORT,
     },
     MasterSpec {
@@ -7833,7 +7833,7 @@ pub(super) static MASTERS_VALVES_1: [MasterSpec; 21] = [
         height: 5.0 / 25.4,
         identity: (918, 18),
         outline: Outline::Paths { paths: &looks::L_VALVES_1_FLOAT_OPERATED, text: TextBox::FULL },
-        points: &POINTS_81,
+        points: &POINTS_80,
         more: &MORE_VALVES_1_FLOAT_OPERATED,
     },
     MasterSpec {
@@ -7843,7 +7843,7 @@ pub(super) static MASTERS_VALVES_1: [MasterSpec; 21] = [
         height: 5.0 / 25.4,
         identity: (918, 19),
         outline: Outline::Paths { paths: &looks::L_VALVES_1_MIXING_VALVE, text: TextBox::FULL },
-        points: &POINTS_87,
+        points: &POINTS_86,
         more: &MORE_VALVES_1_MIXING_VALVE,
     },
     MasterSpec {
@@ -7853,7 +7853,7 @@ pub(super) static MASTERS_VALVES_1: [MasterSpec; 21] = [
         height: 5.0 / 25.4,
         identity: (918, 20),
         outline: Outline::Paths { paths: &looks::L_VALVES_1_POWERED_VALVES, text: TextBox::FULL },
-        points: &POINTS_80,
+        points: &POINTS_79,
         more: &MORE_VALVES_1_POWERED_VALVES,
     },
     MasterSpec {
@@ -7863,7 +7863,7 @@ pub(super) static MASTERS_VALVES_1: [MasterSpec; 21] = [
         height: 5.0 / 25.4,
         identity: (918, 21),
         outline: Outline::Paths { paths: &looks::L_VALVES_1_REDUCING_VALVES, text: TextBox::FULL },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_VALVES_1_REDUCING_VALVES,
     },
 ];
@@ -7876,7 +7876,7 @@ pub(super) static MASTERS_VALVES_2: [MasterSpec; 17] = [
         height: 5.0 / 25.4,
         identity: (919, 1),
         outline: Outline::Paths { paths: &looks::L_VALVES_2_IN_LINE_VALVES, text: TextBox::FULL },
-        points: &POINTS_83,
+        points: &POINTS_82,
         more: &MORE_VALVES_2_IN_LINE_VALVES,
     },
     MasterSpec {
@@ -7886,7 +7886,7 @@ pub(super) static MASTERS_VALVES_2: [MasterSpec; 17] = [
         height: 5.0 / 25.4,
         identity: (919, 2),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_VALVES_2_CHAIN_OPERATED },
-        points: &POINTS_88,
+        points: &POINTS_87,
         more: &MORE_VALVES_2_CHAIN_OPERATED,
     },
     MasterSpec {
@@ -7906,7 +7906,7 @@ pub(super) static MASTERS_VALVES_2: [MasterSpec; 17] = [
         height: 5.0 / 25.4,
         identity: (919, 4),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_VALVES_2_MANUAL_ISOLATION },
-        points: &POINTS_89,
+        points: &POINTS_88,
         more: &MORE_VALVES_2_MANUAL_ISOLATION,
     },
     MasterSpec {
@@ -7926,7 +7926,7 @@ pub(super) static MASTERS_VALVES_2: [MasterSpec; 17] = [
         height: 7.5 / 25.4,
         identity: (919, 6),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_VALVES_2_DIAPHRAGM },
-        points: &POINTS_71,
+        points: &POINTS_70,
         more: &MORE_VALVES_2_DIAPHRAGM,
     },
     MasterSpec {
@@ -7956,7 +7956,7 @@ pub(super) static MASTERS_VALVES_2: [MasterSpec; 17] = [
         height: 10.0 / 25.4,
         identity: (919, 9),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_VALVES_2_REMOTE_CONTROL },
-        points: &POINTS_90,
+        points: &POINTS_89,
         more: &MORE_VALVES_2_REMOTE_CONTROL,
     },
     MasterSpec {
@@ -7976,7 +7976,7 @@ pub(super) static MASTERS_VALVES_2: [MasterSpec; 17] = [
         height: 10.0 / 25.4,
         identity: (919, 11),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_VALVES_2_DASH_POT_PISTON },
-        points: &POINTS_89,
+        points: &POINTS_88,
         more: &MORE_VALVES_2_DASH_POT_PISTON,
     },
     MasterSpec {
@@ -8006,7 +8006,7 @@ pub(super) static MASTERS_VALVES_2: [MasterSpec; 17] = [
         height: 10.0 / 25.4,
         identity: (919, 14),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_VALVES_2_REGULATING },
-        points: &POINTS_47,
+        points: &POINTS_46,
         more: &MORE_VALVES_2_REGULATING,
     },
     MasterSpec {
@@ -8016,7 +8016,7 @@ pub(super) static MASTERS_VALVES_2: [MasterSpec; 17] = [
         height: 10.0 / 25.4,
         identity: (919, 15),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_VALVES_2_SPRING_LOADED },
-        points: &POINTS_91,
+        points: &POINTS_90,
         more: &MORE_VALVES_2_SPRING_LOADED,
     },
     MasterSpec {
@@ -8289,7 +8289,7 @@ pub(super) static MASTERS_SHOP_FLOOR_MACHINES: [MasterSpec; 25] = [
         height: 7.72 / 25.4,
         identity: (920, 25),
         outline: Outline::Paths { paths: &looks::L_SHOP_FLOOR_MACHINES_OPERATOR, text: TextBox::FULL },
-        points: &POINTS_92,
+        points: &POINTS_91,
         more: &MORE_SHOP_FLOOR_MACHINES_OPERATOR,
     },
 ];
@@ -8322,7 +8322,7 @@ pub(super) static MASTERS_WAREHOUSE_SHIPPING: [MasterSpec; 19] = [
         height: 1.0 / 25.4,
         identity: (921, 3),
         outline: Outline::Paths { paths: &looks::L_WAREHOUSE_SHIPPING_LOADING_BAY, text: TextBox::FULL },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_WAREHOUSE_SHIPPING_LOADING_BAY,
     },
     MasterSpec {
@@ -8352,7 +8352,7 @@ pub(super) static MASTERS_WAREHOUSE_SHIPPING: [MasterSpec; 19] = [
         height: 1.0 / 25.4,
         identity: (921, 6),
         outline: Outline::Paths { paths: &looks::L_WAREHOUSE_SHIPPING_INSULATED_DOOR, text: TextBox::FULL },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_WAREHOUSE_SHIPPING_INSULATED_DOOR,
     },
     MasterSpec {
@@ -8362,7 +8362,7 @@ pub(super) static MASTERS_WAREHOUSE_SHIPPING: [MasterSpec; 19] = [
         height: 1.0 / 25.4,
         identity: (921, 7),
         outline: Outline::Paths { paths: &looks::L_WAREHOUSE_SHIPPING_ROLLER_SHUTTER, text: TextBox::FULL },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_WAREHOUSE_SHIPPING_ROLLER_SHUTTER,
     },
     MasterSpec {
@@ -8372,7 +8372,7 @@ pub(super) static MASTERS_WAREHOUSE_SHIPPING: [MasterSpec; 19] = [
         height: 1.0 / 25.4,
         identity: (921, 8),
         outline: Outline::Paths { paths: &looks::L_WAREHOUSE_SHIPPING_SWING_DOOR_1, text: TextBox::FULL },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_WAREHOUSE_SHIPPING_SWING_DOOR_1,
     },
     MasterSpec {
@@ -8382,7 +8382,7 @@ pub(super) static MASTERS_WAREHOUSE_SHIPPING: [MasterSpec; 19] = [
         height: 1.0 / 25.4,
         identity: (921, 9),
         outline: Outline::Paths { paths: &looks::L_WAREHOUSE_SHIPPING_SWING_DOOR_2, text: TextBox::FULL },
-        points: &POINTS_28,
+        points: &POINTS_27,
         more: &MORE_WAREHOUSE_SHIPPING_SWING_DOOR_2,
     },
     MasterSpec {
@@ -8565,7 +8565,7 @@ pub(super) static MASTERS_SHOP_FLOOR_STORAGE: [MasterSpec; 27] = [
         height: 8.0 / 25.4,
         identity: (922, 8),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_SHOP_FLOOR_STORAGE_ANGLED_ROLLER },
-        points: &POINTS_93,
+        points: &POINTS_92,
         more: &MORE_SHOP_FLOOR_STORAGE_ANGLED_ROLLER,
     },
     MasterSpec {
@@ -8575,7 +8575,7 @@ pub(super) static MASTERS_SHOP_FLOOR_STORAGE: [MasterSpec; 27] = [
         height: 20.0 / 25.4,
         identity: (922, 9),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_SHOP_FLOOR_STORAGE_CONVEYOR_BELT },
-        points: &POINTS_94,
+        points: &POINTS_93,
         more: &MORE_SHOP_FLOOR_STORAGE_CONVEYOR_BELT,
     },
     MasterSpec {
@@ -8585,7 +8585,7 @@ pub(super) static MASTERS_SHOP_FLOOR_STORAGE: [MasterSpec; 27] = [
         height: 22.0 / 25.4,
         identity: (922, 10),
         outline: Outline::Fixed1D { look: line_look(1, 0.24), paths: &looks::L_SHOP_FLOOR_STORAGE_ROLLER_CONVEYOR },
-        points: &POINTS_95,
+        points: &POINTS_94,
         more: &MORE_SHOP_FLOOR_STORAGE_ROLLER_CONVEYOR,
     },
     MasterSpec {
@@ -13509,7 +13509,7 @@ static ACTIONS_55: [ActionRow; 2] =
 
 static USER_1: [UserRow; 10] = [
     UserRow { name: "HideTB2Text", value: UserValue::Formula("FALSE") },
-    UserRow { name: "FlipH", value: UserValue::Formula("FALSE") },
+    UserRow { name: "FlipH", value: UserValue::Formula("TRUE") },
     UserRow { name: "DuctShape", value: UserValue::Formula("0") },
     UserRow { name: "TB2Text", value: UserValue::Text("6MM x 6MM") },
     UserRow { name: "TB2HasText", value: UserValue::Formula("TRUE") },
@@ -15221,15 +15221,14 @@ static POINTS_3: [Point; 4] =
 static POINTS_4: [Point; 3] = [pt(0.0, 0.5, 1.0, 0.0), pt(0.5, -1.25, 0.0, 1.0), pt(1.0, 0.5, -1.0, 0.0)];
 static POINTS_5: [Point; 3] = [pt(0.0, 0.5, 1.0, 0.0), pt(0.962, -0.481, -0.923086, 0.384594), pt(1.0, 0.5, -1.0, 0.0)];
 static POINTS_6: [Point; 2] = [pt(0.5, 0.0, 0.0, 1.0), pt(1.0, 0.5, -1.0, 0.0)];
-static POINTS_7: [Point; 3] = [pt(0.0, 0.5, 1.0, 0.0), pt(1.75, 1.25, 0.0, -1.0), pt(1.375, -0.125, 0.0, 1.0)];
+static POINTS_7: [Point; 3] = [pt(0.0, 0.5, 1.0, 0.0), pt(1.5, 1.25, 0.0, -1.0), pt(1.375, 0.15, 0.0, 1.0)];
 static POINTS_8: [Point; 2] = [pt(0.4, 0.0, 0.0, 1.0), pt(1.0, 0.6, -1.0, 0.0)];
 static POINTS_9: [Point; 4] =
-    [pt(0.0, 0.5, 1.0, 0.0), pt(32.191, -46.994, -0.707107, 0.707107), pt(1.0, 0.5, -1.0, 0.0), pt(32.191, 47.994, -0.707107, -0.707107)];
-static POINTS_10: [Point; 2] = [pt(0.0, 42.423, 1.0, 0.0), pt(1.0, 28.282, -1.0, 0.0)];
-static POINTS_11: [Point; 4] = [pt(0.0, -0.25, 0.0, 0.0), pt(0.0, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(1.0, 1.25, 0.0, 0.0)];
-static POINTS_12: [Point; 4] = [pt(0.0, 0.5, 0.0, 0.0), pt(0.5, 1.0, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0)];
-static POINTS_13: [Point; 4] = [pt(0.25, 1.0, 0.0, 0.0), pt(0.5, 1.25, 0.0, 0.0), pt(0.0, 1.0, 0.0, 0.0), pt(1.0, 1.5, 0.0, 0.0)];
-static POINTS_14: [Point; 7] = [
+    [pt(0.0, 0.5, 1.0, 0.0), pt(1.4, -1.1, -0.707107, 0.707107), pt(1.0, 0.5, -1.0, 0.0), pt(1.4, 2.1, -0.707107, -0.707107)];
+static POINTS_10: [Point; 4] = [pt(0.0, -0.25, 0.0, 0.0), pt(0.0, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(1.0, 1.25, 0.0, 0.0)];
+static POINTS_11: [Point; 4] = [pt(0.0, 0.5, 0.0, 0.0), pt(0.5, 1.0, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0)];
+static POINTS_12: [Point; 4] = [pt(0.25, 1.0, 0.0, 0.0), pt(0.5, 1.25, 0.0, 0.0), pt(0.0, 1.0, 0.0, 0.0), pt(1.0, 1.5, 0.0, 0.0)];
+static POINTS_13: [Point; 7] = [
     pt(0.5, 0.5, 0.0, 0.0),
     pt(0.5, 1.0, 0.0, 0.0),
     pt(1.5, 1.0, 0.0, 0.0),
@@ -15238,7 +15237,7 @@ static POINTS_14: [Point; 7] = [
     pt(0.5, 0.0, 0.0, 0.0),
     pt(1.0, 0.5, 0.0, 0.0),
 ];
-static POINTS_15: [Point; 8] = [
+static POINTS_14: [Point; 8] = [
     pt(0.0, 0.75, 0.0, 0.0),
     pt(1.0, 0.25, 0.0, 0.0),
     pt(0.0, 0.25, 0.0, 0.0),
@@ -15248,19 +15247,19 @@ static POINTS_15: [Point; 8] = [
     pt(0.5, 1.0, 0.0, 0.0),
     pt(0.5, 0.0, 0.0, 0.0),
 ];
-static POINTS_16: [Point; 1] = [pt(0.0, 0.5, 0.0, 0.0)];
-static POINTS_17: [Point; 8] = [
+static POINTS_15: [Point; 1] = [pt(0.0, 0.5, 0.0, 0.0)];
+static POINTS_16: [Point; 8] = [
     pt(0.5, 0.0, 0.0, 0.0),
     pt(0.5, 1.0, 0.0, 0.0),
     pt(1.0, 0.5, 0.0, 0.0),
     pt(0.0, 0.5, 0.0, 0.0),
     pt(0.5, 0.5, 0.0, 0.0),
-    pt(-0.25, 1.0, 0.0, 0.0),
-    pt(-0.25, 0.65, 0.0, 0.0),
-    pt(-0.25, 0.825, 0.0, 0.0),
+    pt(0.084, 0.777, 0.0, 0.0),
+    pt(0.023, 0.65, 0.0, 0.0),
+    pt(0.12, 0.825, 0.0, 0.0),
 ];
-static POINTS_18: [Point; 1] = [pt(0.5, 0.5, 0.0, 0.0)];
-static POINTS_19: [Point; 9] = [
+static POINTS_17: [Point; 1] = [pt(0.5, 0.5, 0.0, 0.0)];
+static POINTS_18: [Point; 9] = [
     pt(0.0, 0.75, 0.0, 0.0),
     pt(1.0, 0.5, 0.0, 0.0),
     pt(0.25, 1.0, 0.0, 0.0),
@@ -15271,8 +15270,8 @@ static POINTS_19: [Point; 9] = [
     pt(0.75, 0.0, 0.0, 0.0),
     pt(0.0, 0.25, 0.0, 0.0),
 ];
-static POINTS_20: [Point; 2] = [pt(0.0, 0.333, 0.0, 0.0), pt(0.0, 0.833, 0.0, 0.0)];
-static POINTS_21: [Point; 8] = [
+static POINTS_19: [Point; 2] = [pt(0.0, 0.333, 0.0, 0.0), pt(0.0, 0.833, 0.0, 0.0)];
+static POINTS_20: [Point; 8] = [
     pt(0.0, 0.5, 0.0, 0.0),
     pt(0.5, 1.0, 0.0, 0.0),
     pt(0.5, 0.0, 0.0, 0.0),
@@ -15282,11 +15281,11 @@ static POINTS_21: [Point; 8] = [
     pt(0.75, 0.0, 0.0, 0.0),
     pt(0.75, 1.0, 0.0, 0.0),
 ];
-static POINTS_22: [Point; 2] = [pt(0.0, 1.0, 0.0, 0.0), pt(0.0, 0.0, 0.0, 0.0)];
-static POINTS_23: [Point; 4] = [pt(0.5, 1.0, 0.0, 0.0), pt(1.0, 0.333, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0), pt(0.0, 0.333, 0.0, 0.0)];
-static POINTS_24: [Point; 2] = [pt(0.0, 1.0, 0.0, 0.0), pt(1.0, 1.0, 0.0, 0.0)];
-static POINTS_25: [Point; 4] = [pt(0.0, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(0.5, 1.0, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0)];
-static POINTS_26: [Point; 8] = [
+static POINTS_21: [Point; 2] = [pt(0.0, 1.0, 0.0, 0.0), pt(0.0, 0.0, 0.0, 0.0)];
+static POINTS_22: [Point; 4] = [pt(0.5, 1.0, 0.0, 0.0), pt(1.0, 0.333, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0), pt(0.0, 0.333, 0.0, 0.0)];
+static POINTS_23: [Point; 2] = [pt(0.0, 1.0, 0.0, 0.0), pt(1.0, 1.0, 0.0, 0.0)];
+static POINTS_24: [Point; 4] = [pt(0.0, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(0.5, 1.0, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0)];
+static POINTS_25: [Point; 8] = [
     pt(0.0, 0.5, 0.0, 0.0),
     pt(1.0, 0.5, 0.0, 0.0),
     pt(0.25, 1.0, 0.0, 0.0),
@@ -15296,18 +15295,18 @@ static POINTS_26: [Point; 8] = [
     pt(0.5, 0.0, 0.0, 0.0),
     pt(0.75, 0.0, 0.0, 0.0),
 ];
-static POINTS_27: [Point; 2] = [pt(0.5, 1.0, 0.0, 1.0), pt(0.5, 0.0, 0.0, 0.0)];
-static POINTS_28: [Point; 2] = [pt(0.0, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0)];
-static POINTS_29: [Point; 1] = [pt(0.5, -0.75, 0.0, 0.0)];
-static POINTS_30: [Point; 1] = [pt(1.0, 0.5, 0.0, 0.0)];
-static POINTS_31: [Point; 1] = [pt(0.6, -0.125, 0.0, 0.0)];
-static POINTS_32: [Point; 4] = [pt(0.5, 0.0, 0.0, 0.0), pt(0.5, 1.0, 0.0, 0.0), pt(0.25, 0.25, 0.0, 0.0), pt(0.25, 0.75, 0.0, 0.0)];
-static POINTS_33: [Point; 2] = [pt(0.5, 0.0, 0.0, 0.0), pt(0.5, 1.0, 0.0, 0.0)];
-static POINTS_34: [Point; 3] = [pt(0.0, 0.0, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0), pt(1.0, 0.0, 0.0, 0.0)];
-static POINTS_35: [Point; 2] = [pt(0.0, -0.5, 0.0, 0.0), pt(1.0, -0.25, 0.0, 0.0)];
-static POINTS_36: [Point; 1] = [pt(0.0, -0.25, 0.0, 0.0)];
-static POINTS_37: [Point; 4] = [pt(0.0, 0.333, 0.0, 0.0), pt(0.0, 0.667, 0.0, 0.0), pt(1.0, 0.667, 0.0, 0.0), pt(1.0, 0.333, 0.0, 0.0)];
-static POINTS_38: [Point; 8] = [
+static POINTS_26: [Point; 2] = [pt(0.5, 1.0, 0.0, 1.0), pt(0.5, 0.0, 0.0, 0.0)];
+static POINTS_27: [Point; 2] = [pt(0.0, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0)];
+static POINTS_28: [Point; 1] = [pt(0.5, -0.75, 0.0, 0.0)];
+static POINTS_29: [Point; 1] = [pt(1.0, 0.5, 0.0, 0.0)];
+static POINTS_30: [Point; 1] = [pt(0.6, -0.125, 0.0, 0.0)];
+static POINTS_31: [Point; 4] = [pt(0.5, 0.0, 0.0, 0.0), pt(0.5, 1.0, 0.0, 0.0), pt(0.25, 0.25, 0.0, 0.0), pt(0.25, 0.75, 0.0, 0.0)];
+static POINTS_32: [Point; 2] = [pt(0.5, 0.0, 0.0, 0.0), pt(0.5, 1.0, 0.0, 0.0)];
+static POINTS_33: [Point; 3] = [pt(0.0, 0.0, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0), pt(1.0, 0.0, 0.0, 0.0)];
+static POINTS_34: [Point; 2] = [pt(0.0, -0.5, 0.0, 0.0), pt(1.0, -0.25, 0.0, 0.0)];
+static POINTS_35: [Point; 1] = [pt(0.0, -0.25, 0.0, 0.0)];
+static POINTS_36: [Point; 4] = [pt(0.0, 0.333, 0.0, 0.0), pt(0.0, 0.667, 0.0, 0.0), pt(1.0, 0.667, 0.0, 0.0), pt(1.0, 0.333, 0.0, 0.0)];
+static POINTS_37: [Point; 8] = [
     pt(0.0, 0.333, 0.0, 0.0),
     pt(1.0, 0.333, 0.0, 0.0),
     pt(1.0, 0.167, 0.0, 0.0),
@@ -15317,26 +15316,26 @@ static POINTS_38: [Point; 8] = [
     pt(1.0, 0.8, 0.0, 0.0),
     pt(1.0, 0.933, 0.0, 0.0),
 ];
-static POINTS_39: [Point; 3] = [pt(0.4, 0.917, 0.0, 0.0), pt(1.0, 0.333, 0.0, 0.0), pt(1.0, 0.667, 0.0, 0.0)];
-static POINTS_40: [Point; 4] = [pt(0.0, 0.8, 0.0, 0.0), pt(1.0, 0.8, 0.0, 0.0), pt(0.0, 0.2, 0.0, 0.0), pt(1.0, 0.2, 0.0, 0.0)];
-static POINTS_41: [Point; 4] = [pt(0.0, 0.667, 0.0, 0.0), pt(0.0, 0.333, 0.0, 0.0), pt(1.0, 0.667, 0.0, 0.0), pt(1.0, 0.333, 0.0, 0.0)];
-static POINTS_42: [Point; 2] = [pt(0.5, 1.516, 0.0, 0.0), pt(0.5, 0.26, 0.0, 0.0)];
-static POINTS_43: [Point; 3] = [pt(0.0, 1.0, 0.0, 0.0), pt(1.0, 1.0, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0)];
+static POINTS_38: [Point; 3] = [pt(0.4, 0.917, 0.0, 0.0), pt(1.0, 0.333, 0.0, 0.0), pt(1.0, 0.667, 0.0, 0.0)];
+static POINTS_39: [Point; 4] = [pt(0.0, 0.8, 0.0, 0.0), pt(1.0, 0.8, 0.0, 0.0), pt(0.0, 0.2, 0.0, 0.0), pt(1.0, 0.2, 0.0, 0.0)];
+static POINTS_40: [Point; 4] = [pt(0.0, 0.667, 0.0, 0.0), pt(0.0, 0.333, 0.0, 0.0), pt(1.0, 0.667, 0.0, 0.0), pt(1.0, 0.333, 0.0, 0.0)];
+static POINTS_41: [Point; 2] = [pt(0.5, 1.516, 0.0, 0.0), pt(0.5, 0.26, 0.0, 0.0)];
+static POINTS_42: [Point; 3] = [pt(0.146, 0.854, 0.0, 0.0), pt(0.854, 0.854, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0)];
+static POINTS_43: [Point; 9] = [
+    pt(0.5, 0.0, 0.0, 0.0),
+    pt(0.0, 0.25, 0.0, 0.0),
+    pt(0.0, 0.75, 0.0, 0.0),
+    pt(1.0, 0.25, 0.0, 0.0),
+    pt(1.0, 0.75, 0.0, 0.0),
+    pt(0.25, 1.0, 0.0, 0.0),
+    pt(0.75, 1.0, 0.0, 0.0),
+    pt(0.25, 0.0, 0.0, 0.0),
+    pt(0.75, 0.0, 0.0, 0.0),
+];
 static POINTS_44: [Point; 9] = [
     pt(0.5, 0.0, 0.0, 0.0),
     pt(0.0, 0.25, 0.0, 0.0),
     pt(0.0, 0.75, 0.0, 0.0),
-    pt(1.0, 0.25, 0.0, 0.0),
-    pt(1.0, 0.75, 0.0, 0.0),
-    pt(0.25, 1.0, 0.0, 0.0),
-    pt(0.75, 1.0, 0.0, 0.0),
-    pt(0.25, 0.0, 0.0, 0.0),
-    pt(0.75, 0.0, 0.0, 0.0),
-];
-static POINTS_45: [Point; 9] = [
-    pt(0.5, 0.0, 0.0, 0.0),
-    pt(0.0, 0.25, 0.0, 0.0),
-    pt(0.0, 0.75, 0.0, 0.0),
     pt(0.25, 1.0, 0.0, 0.0),
     pt(0.75, 1.0, 0.0, 0.0),
     pt(1.0, 0.75, 0.0, 0.0),
@@ -15344,9 +15343,9 @@ static POINTS_45: [Point; 9] = [
     pt(0.75, 0.0, 0.0, 0.0),
     pt(0.25, 0.0, 0.0, 0.0),
 ];
-static POINTS_46: [Point; 3] = [pt(0.0, 1.0, 0.0, 0.0), pt(1.0, 1.0, 0.0, 0.0), pt(1.0, 0.0, 0.0, 0.0)];
-static POINTS_47: [Point; 2] = [pt(0.5, 1.0, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0)];
-static POINTS_48: [Point; 12] = [
+static POINTS_45: [Point; 3] = [pt(0.0, 1.0, 0.0, 0.0), pt(1.0, 1.0, 0.0, 0.0), pt(1.0, 0.0, 0.0, 0.0)];
+static POINTS_46: [Point; 2] = [pt(0.5, 1.0, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0)];
+static POINTS_47: [Point; 12] = [
     pt(0.0, 0.167, 0.0, 0.0),
     pt(0.0, 0.333, 0.0, 0.0),
     pt(0.0, 0.5, 0.0, 0.0),
@@ -15360,9 +15359,9 @@ static POINTS_48: [Point; 12] = [
     pt(0.5, 0.0, 0.0, 0.0),
     pt(0.5, 1.0, 0.0, 0.0),
 ];
-static POINTS_49: [Point; 6] =
+static POINTS_48: [Point; 6] =
     [pt(0.0, 1.0, 0.0, 0.0), pt(0.0, 0.5, 0.0, 0.0), pt(0.0, 0.0, 0.0, 0.0), pt(1.0, 1.0, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(1.0, 0.0, 0.0, 0.0)];
-static POINTS_50: [Point; 12] = [
+static POINTS_49: [Point; 12] = [
     pt(0.0, 0.25, 0.0, 0.0),
     pt(0.0, 0.5, 0.0, 0.0),
     pt(0.0, 0.75, 0.0, 0.0),
@@ -15376,7 +15375,7 @@ static POINTS_50: [Point; 12] = [
     pt(0.25, 0.0, 0.0, 0.0),
     pt(1.0, 0.5, 0.0, 0.0),
 ];
-static POINTS_51: [Point; 10] = [
+static POINTS_50: [Point; 10] = [
     pt(0.0, 0.0, 0.0, 0.0),
     pt(0.0, 0.5, 0.0, 0.0),
     pt(0.0, 1.0, 0.0, 0.0),
@@ -15388,7 +15387,7 @@ static POINTS_51: [Point; 10] = [
     pt(1.167, 0.0, 0.0, 0.0),
     pt(1.167, 1.0, 0.0, 0.0),
 ];
-static POINTS_52: [Point; 12] = [
+static POINTS_51: [Point; 12] = [
     pt(0.0, 0.5, 0.0, 0.0),
     pt(0.5, 1.0, 0.0, 0.0),
     pt(0.5, 0.0, 0.0, 0.0),
@@ -15402,10 +15401,10 @@ static POINTS_52: [Point; 12] = [
     pt(0.125, 0.0, 0.0, 0.0),
     pt(0.875, 0.0, 0.0, 0.0),
 ];
-static POINTS_53: [Point; 6] =
+static POINTS_52: [Point; 6] =
     [pt(0.0, 0.0, 0.0, 0.0), pt(1.0, 0.0, 0.0, 0.0), pt(0.0, 1.0, 0.0, 0.0), pt(0.0, 0.5, 0.0, 0.0), pt(1.0, 1.0, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0)];
-static POINTS_54: [Point; 3] = [pt(0.0, 1.0, 0.0, 0.0), pt(0.0, 0.5, 0.0, 0.0), pt(0.0, 0.0, 0.0, 0.0)];
-static POINTS_55: [Point; 10] = [
+static POINTS_53: [Point; 3] = [pt(0.0, 1.0, 0.0, 0.0), pt(0.0, 0.5, 0.0, 0.0), pt(0.0, 0.0, 0.0, 0.0)];
+static POINTS_54: [Point; 10] = [
     pt(0.0, 0.333, 0.0, 0.0),
     pt(0.0, 0.667, 0.0, 0.0),
     pt(0.25, 0.0, 0.0, 0.0),
@@ -15417,7 +15416,7 @@ static POINTS_55: [Point; 10] = [
     pt(0.5, 1.0, 0.0, 0.0),
     pt(0.75, 1.0, 0.0, 0.0),
 ];
-static POINTS_56: [Point; 6] = [
+static POINTS_55: [Point; 6] = [
     pt(0.25, 1.0, 0.0, 0.0),
     pt(0.5, 1.0, 0.0, 0.0),
     pt(0.75, 1.0, 0.0, 0.0),
@@ -15425,7 +15424,7 @@ static POINTS_56: [Point; 6] = [
     pt(0.5, 0.0, 0.0, 0.0),
     pt(1.0, 0.5, 0.0, 0.0),
 ];
-static POINTS_57: [Point; 6] = [
+static POINTS_56: [Point; 6] = [
     pt(1.0, 0.25, 0.0, 0.0),
     pt(0.5, 1.0, 0.0, 0.0),
     pt(1.0, 0.75, 0.0, 0.0),
@@ -15433,8 +15432,8 @@ static POINTS_57: [Point; 6] = [
     pt(0.5, 0.0, 0.0, 0.0),
     pt(1.0, 0.5, 0.0, 0.0),
 ];
-static POINTS_58: [Point; 3] = [pt(0.0, 1.0, 0.0, 0.0), pt(1.0, 1.0, 0.0, 0.0), pt(0.5, 1.0, 0.0, 0.0)];
-static POINTS_59: [Point; 6] = [
+static POINTS_57: [Point; 3] = [pt(0.146, 0.854, 0.0, 0.0), pt(0.854, 0.854, 0.0, 0.0), pt(0.5, 1.0, 0.0, 0.0)];
+static POINTS_58: [Point; 6] = [
     pt(0.75, 1.0, 0.0, 0.0),
     pt(0.75, 0.0, 0.0, 0.0),
     pt(1.0, 0.5, 0.0, 0.0),
@@ -15442,7 +15441,7 @@ static POINTS_59: [Point; 6] = [
     pt(0.625, 1.0, 0.0, 0.0),
     pt(0.875, 1.0, 0.0, 0.0),
 ];
-static POINTS_60: [Point; 6] = [
+static POINTS_59: [Point; 6] = [
     pt(0.0, 0.75, 0.0, 0.0),
     pt(0.5, 1.0, 0.0, 0.0),
     pt(1.0, 0.75, 0.0, 0.0),
@@ -15450,51 +15449,51 @@ static POINTS_60: [Point; 6] = [
     pt(0.25, 1.0, 0.0, 0.0),
     pt(0.75, 1.0, 0.0, 0.0),
 ];
-static POINTS_61: [Point; 4] = [pt(0.25, 1.0, 0.0, 0.0), pt(0.5, 1.0, 0.0, 0.0), pt(0.0, 0.5, 0.0, 0.0), pt(0.25, 0.0, 0.0, 0.0)];
-static POINTS_62: [Point; 4] = [pt(0.75, 1.0, 0.0, 0.0), pt(0.875, 1.0, 0.0, 0.0), pt(0.875, 0.0, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0)];
-static POINTS_63: [Point; 4] = [pt(0.25, 1.0, 0.0, 0.0), pt(0.75, 1.0, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0), pt(0.5, 1.0, 0.0, 0.0)];
-static POINTS_64: [Point; 4] = [pt(0.0, 1.0, 0.0, 0.0), pt(0.0, 0.75, 0.0, 0.0), pt(0.0, 0.5, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0)];
-static POINTS_65: [Point; 4] = [pt(0.0, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0), pt(0.5, 1.0, 0.0, 0.0)];
-static POINTS_66: [Point; 3] = [pt(-0.125, 1.0, 0.0, 0.0), pt(-0.125, 0.0, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0)];
-static POINTS_67: [Point; 2] = [pt(1.0, 0.0, 0.0, 0.0), pt(0.0, 1.0, 0.0, 0.0)];
-static POINTS_68: [Point; 2] = [pt(0.0, 1.0, 0.0, 0.0), pt(1.0, 0.0, 0.0, 0.0)];
-static POINTS_69: [Point; 5] =
+static POINTS_60: [Point; 4] = [pt(0.25, 1.0, 0.0, 0.0), pt(0.5, 1.0, 0.0, 0.0), pt(0.0, 0.5, 0.0, 0.0), pt(0.25, 0.0, 0.0, 0.0)];
+static POINTS_61: [Point; 4] = [pt(0.75, 1.0, 0.0, 0.0), pt(0.875, 1.0, 0.0, 0.0), pt(0.875, 0.0, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0)];
+static POINTS_62: [Point; 4] = [pt(0.25, 1.0, 0.0, 0.0), pt(0.75, 1.0, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0), pt(0.5, 1.0, 0.0, 0.0)];
+static POINTS_63: [Point; 4] = [pt(0.0, 1.0, 0.0, 0.0), pt(0.0, 0.75, 0.0, 0.0), pt(0.0, 0.5, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0)];
+static POINTS_64: [Point; 4] = [pt(0.0, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0), pt(0.5, 1.0, 0.0, 0.0)];
+static POINTS_65: [Point; 3] = [pt(-0.125, 1.0, 0.0, 0.0), pt(-0.125, 0.0, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0)];
+static POINTS_66: [Point; 2] = [pt(1.0, 0.95, 0.0, 0.0), pt(0.0, 0.2, 0.0, 0.0)];
+static POINTS_67: [Point; 2] = [pt(0.5, 1.0, 0.0, 0.0), pt(0.0, 0.5, 0.0, 0.0)];
+static POINTS_68: [Point; 5] =
     [pt(0.0, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(0.5, 3.0, 0.0, 0.0), pt(0.5, -2.0, 0.0, 0.0), pt(0.5, 0.5, 0.0, 0.0)];
-static POINTS_70: [Point; 2] = [pt(0.5, 1.6, 0.0, 0.0), pt(0.5, 0.5, 0.0, 0.0)];
-static POINTS_71: [Point; 1] = [pt(0.5, 0.0, 0.0, 0.0)];
-static POINTS_72: [Point; 4] = [pt(0.0, 0.0, 0.0, 0.0), pt(1.0, 0.0, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0)];
-static POINTS_73: [Point; 2] = [pt(0.0, 0.0, 0.0, 0.0), pt(1.0, 0.0, 0.0, 0.0)];
-static POINTS_74: [Point; 2] = [pt(0.5, 0.5, 0.0, 0.0), pt(0.5, 0.5, 0.0, 0.0)];
-static POINTS_75: [Point; 2] = [pt(1.0, 0.26, 0.0, 0.0), pt(0.0, 0.26, 0.0, 0.0)];
-static POINTS_76: [Point; 2] = [pt(1.0, 0.5, 0.0, 0.0), pt(0.0, 0.5, 0.0, 0.0)];
-static POINTS_77: [Point; 1] = [pt(0.357, 0.0, 0.0, 0.0)];
-static POINTS_78: [Point; 9] = [
-    pt(0.75, -1.25, 0.0, 0.0),
-    pt(1.0, 0.5, 0.0, 0.0),
-    pt(0.0, 0.5, 0.0, 0.0),
+static POINTS_69: [Point; 2] = [pt(0.5, 1.0, 0.0, 0.0), pt(0.5, 0.5, 0.0, 0.0)];
+static POINTS_70: [Point; 1] = [pt(0.5, 0.0, 0.0, 0.0)];
+static POINTS_71: [Point; 4] = [pt(0.0, 0.0, 0.0, 0.0), pt(1.0, 0.0, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0)];
+static POINTS_72: [Point; 2] = [pt(0.0, 0.0, 0.0, 0.0), pt(1.0, 0.0, 0.0, 0.0)];
+static POINTS_73: [Point; 2] = [pt(0.5, 0.5, 0.0, 0.0), pt(0.5, 0.5, 0.0, 0.0)];
+static POINTS_74: [Point; 2] = [pt(1.0, 0.26, 0.0, 0.0), pt(0.0, 0.26, 0.0, 0.0)];
+static POINTS_75: [Point; 2] = [pt(1.0, 0.5, 0.0, 0.0), pt(0.0, 0.5, 0.0, 0.0)];
+static POINTS_76: [Point; 1] = [pt(0.357, 0.15, 0.0, 0.0)];
+static POINTS_77: [Point; 9] = [
+    pt(0.675, 0.15, 0.0, 0.0),
+    pt(1.0, 0.7, 0.0, 0.0),
+    pt(0.0, 0.7, 0.0, 0.0),
     pt(0.0, 0.0, 0.0, 0.0),
     pt(0.0, 1.0, 0.0, 0.0),
     pt(1.0, 1.0, 0.0, 0.0),
     pt(1.0, 0.0, 0.0, 0.0),
-    pt(0.652, -1.562, 0.0, 0.0),
-    pt(0.848, -0.938, 0.0, 0.0),
+    pt(0.6, 0.1, 0.0, 0.0),
+    pt(0.75, 0.2, 0.0, 0.0),
 ];
-static POINTS_79: [Point; 4] = [pt(0.5, -0.5, 0.0, 0.0), pt(0.0, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(0.5, 0.5, 0.0, 0.0)];
-static POINTS_80: [Point; 3] = [pt(0.0, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(0.5, 0.5, 0.0, 0.0)];
-static POINTS_81: [Point; 3] = [pt(0.0, 0.5, 0.0, 0.0), pt(0.5, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0)];
-static POINTS_82: [Point; 3] = [pt(0.5, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(0.0, 0.5, 0.0, 0.0)];
-static POINTS_83: [Point; 5] =
+static POINTS_78: [Point; 4] = [pt(0.5, -0.5, 0.0, 0.0), pt(0.0, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(0.5, 0.5, 0.0, 0.0)];
+static POINTS_79: [Point; 3] = [pt(0.0, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(0.5, 0.5, 0.0, 0.0)];
+static POINTS_80: [Point; 3] = [pt(0.0, 0.5, 0.0, 0.0), pt(0.5, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0)];
+static POINTS_81: [Point; 3] = [pt(0.5, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(0.0, 0.5, 0.0, 0.0)];
+static POINTS_82: [Point; 5] =
     [pt(0.0, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(0.5, 0.5, 0.0, 0.0), pt(0.5, 0.5, 0.0, 0.0), pt(0.5, 0.5, 0.0, 0.0)];
-static POINTS_84: [Point; 3] = [pt(0.0, 0.667, 0.0, 0.0), pt(0.667, 0.667, 0.0, 0.0), pt(0.667, 0.0, 0.0, 0.0)];
-static POINTS_85: [Point; 3] = [pt(0.0, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0)];
-static POINTS_86: [Point; 3] = [pt(0.653, 0.68, 0.0, 0.0), pt(0.653, -0.013, 0.0, 0.0), pt(-0.867, 0.667, 0.0, 0.0)];
-static POINTS_87: [Point; 4] = [pt(0.0, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(0.5, -0.5, 0.0, 0.0), pt(0.5, 0.5, 0.0, 0.0)];
-static POINTS_88: [Point; 1] = [pt(0.5, 0.909, 0.0, 0.0)];
-static POINTS_89: [Point; 1] = [pt(0.5, 1.0, 0.0, 0.0)];
-static POINTS_90: [Point; 2] = [pt(0.75, 1.0, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0)];
-static POINTS_91: [Point; 2] = [pt(0.05, 1.0, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0)];
-static POINTS_92: [Point; 4] = [pt(0.5, 0.0, 0.0, 0.0), pt(0.0, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(0.5, 1.0, 0.0, 0.0)];
-static POINTS_93: [Point; 10] = [
+static POINTS_83: [Point; 3] = [pt(0.0, 0.667, 0.0, 0.0), pt(0.667, 0.667, 0.0, 0.0), pt(0.667, 0.0, 0.0, 0.0)];
+static POINTS_84: [Point; 3] = [pt(0.0, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0)];
+static POINTS_85: [Point; 3] = [pt(0.653, 0.68, 0.0, 0.0), pt(0.653, -0.013, 0.0, 0.0), pt(-0.867, 0.667, 0.0, 0.0)];
+static POINTS_86: [Point; 4] = [pt(0.0, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(0.5, -0.5, 0.0, 0.0), pt(0.5, 0.5, 0.0, 0.0)];
+static POINTS_87: [Point; 1] = [pt(0.5, 0.909, 0.0, 0.0)];
+static POINTS_88: [Point; 1] = [pt(0.5, 1.0, 0.0, 0.0)];
+static POINTS_89: [Point; 2] = [pt(0.75, 1.0, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0)];
+static POINTS_90: [Point; 2] = [pt(0.05, 1.0, 0.0, 0.0), pt(0.5, 0.0, 0.0, 0.0)];
+static POINTS_91: [Point; 4] = [pt(0.5, 0.0, 0.0, 0.0), pt(0.0, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(0.5, 1.0, 0.0, 0.0)];
+static POINTS_92: [Point; 10] = [
     pt(0.0, 0.0, 0.0, 0.0),
     pt(1.0, 0.0, 0.0, 0.0),
     pt(1.333, 1.0, 0.0, 0.0),
@@ -15506,13 +15505,13 @@ static POINTS_93: [Point; 10] = [
     pt(0.0, 0.0, 0.0, 0.0),
     pt(0.0, 0.0, 0.0, 0.0),
 ];
-static POINTS_94: [Point; 4] = [pt(0.0, 0.0, 0.0, 0.0), pt(0.0, 1.0, 0.0, 0.0), pt(1.0, 0.0, 0.0, 0.0), pt(1.0, 1.0, 0.0, 0.0)];
-static POINTS_95: [Point; 4] = [pt(0.0, 0.0, 0.0, 0.0), pt(1.0, 0.0, 0.0, 0.0), pt(1.0, 0.975, 0.0, 0.0), pt(0.0, 0.975, 0.0, 0.0)];
+static POINTS_93: [Point; 4] = [pt(0.0, 0.0, 0.0, 0.0), pt(0.0, 1.0, 0.0, 0.0), pt(1.0, 0.0, 0.0, 0.0), pt(1.0, 1.0, 0.0, 0.0)];
+static POINTS_94: [Point; 4] = [pt(0.0, 0.0, 0.0, 0.0), pt(1.0, 0.0, 0.0, 0.0), pt(1.0, 0.975, 0.0, 0.0), pt(0.0, 0.975, 0.0, 0.0)];
 
 static HANDLES_1: [Handle; 3] = [
     Handle { row: "Row_1", x: 0.5, y: -0.282, y_inches: false, xcon: 2, ycon: 7, glue: false, tip: "Reposition Text" },
     Handle { row: "Row_2", x: 0.5, y: 1.282, y_inches: false, xcon: 2, ycon: 4, glue: false, tip: "Reposition Text" },
-    Handle { row: "Row_3", x: 0.0, y: -50.0, y_inches: false, xcon: 1, ycon: 2, glue: false, tip: "Resize Transition" },
+    Handle { row: "Row_3", x: 0.0, y: -0.5, y_inches: false, xcon: 1, ycon: 2, glue: false, tip: "Resize Transition" },
 ];
 static HANDLES_2: [Handle; 1] = [Handle { row: "Row_1", x: 0.5, y: -0.106, y_inches: false, xcon: 2, ycon: 7, glue: true, tip: "Reposition text" }];
 static HANDLES_3: [Handle; 2] = [
@@ -15522,23 +15521,23 @@ static HANDLES_3: [Handle; 2] = [
 static HANDLES_4: [Handle; 4] = [
     Handle { row: "Row_1", x: 0.9, y: -1.0, y_inches: false, xcon: 0, ycon: 2, glue: true, tip: "Set branch duct angle" },
     Handle { row: "Row_2", x: 0.9, y: 2.0, y_inches: false, xcon: 0, ycon: 2, glue: true, tip: "Set branch duct angle" },
-    Handle { row: "Row_3", x: 50.8, y: 129.693, y_inches: false, xcon: 4, ycon: 9, glue: false, tip: "Reposition text" },
+    Handle { row: "Row_3", x: 0.508, y: 1.29693, y_inches: false, xcon: 4, ycon: 9, glue: false, tip: "Reposition text" },
     Handle { row: "Row_4", x: 0.25, y: -1.782, y_inches: false, xcon: 2, ycon: 7, glue: false, tip: "Reposition text" },
 ];
 static HANDLES_5: [Handle; 2] = [
-    Handle { row: "Row_1", x: 50.8, y: 1.282, y_inches: false, xcon: 4, ycon: 9, glue: false, tip: "Reposition Text" },
-    Handle { row: "Row_2", x: 50.8, y: -1.532, y_inches: false, xcon: 4, ycon: 7, glue: false, tip: "Reposition Text" },
+    Handle { row: "Row_1", x: 0.508, y: 1.282, y_inches: false, xcon: 4, ycon: 9, glue: false, tip: "Reposition Text" },
+    Handle { row: "Row_2", x: 0.508, y: -1.532, y_inches: false, xcon: 4, ycon: 7, glue: false, tip: "Reposition Text" },
 ];
 static HANDLES_6: [Handle; 3] = [
-    Handle { row: "Row_1", x: 85.355, y: -88.388, y_inches: false, xcon: 0, ycon: 2, glue: true, tip: "Set branch duct angle" },
+    Handle { row: "Row_1", x: 0.85355, y: -0.88388, y_inches: false, xcon: 0, ycon: 2, glue: true, tip: "Set branch duct angle" },
     Handle { row: "Row_2", x: 0.5, y: 1.282, y_inches: false, xcon: 2, ycon: 9, glue: false, tip: "Reposition Text" },
     Handle { row: "Row_3", x: 0.5, y: -1.532, y_inches: false, xcon: 2, ycon: 7, glue: false, tip: "Reposition Text" },
 ];
 static HANDLES_7: [Handle; 4] = [
     Handle { row: "Row_1", x: 1.0, y: -0.141, y_inches: false, xcon: 4, ycon: 7, glue: false, tip: "Reposition Text" },
     Handle { row: "Row_2", x: 0.5, y: 1.141, y_inches: false, xcon: 2, ycon: 9, glue: false, tip: "Reposition Text" },
-    Handle { row: "Row_3", x: 50.0, y: 0.0, y_inches: false, xcon: 2, ycon: 1, glue: false, tip: "Resize Duct" },
-    Handle { row: "Row_4", x: 1.0, y: 50.0, y_inches: false, xcon: 1, ycon: 9, glue: false, tip: "Resize Duct" },
+    Handle { row: "Row_3", x: 0.5, y: 0.0, y_inches: false, xcon: 2, ycon: 1, glue: false, tip: "Resize Duct" },
+    Handle { row: "Row_4", x: 1.0, y: 0.5, y_inches: false, xcon: 1, ycon: 9, glue: false, tip: "Resize Duct" },
 ];
 static HANDLES_8: [Handle; 1] = [Handle { row: "Row_1", x: 0.5, y: -0.282, y_inches: false, xcon: 2, ycon: 7, glue: false, tip: "Reposition Text" }];
 static HANDLES_9: [Handle; 3] = [
@@ -15572,8 +15571,8 @@ static HANDLES_14: [Handle; 2] = [
 static HANDLES_15: [Handle; 4] = [
     Handle { row: "Row_1", x: 0.5, y: -0.154, y_inches: false, xcon: 2, ycon: 7, glue: false, tip: "Reposition Text" },
     Handle { row: "Row_2", x: 0.5, y: 1.154, y_inches: false, xcon: 2, ycon: 9, glue: false, tip: "Reposition Text" },
-    Handle { row: "Row_3", x: 0.0, y: 84.545, y_inches: false, xcon: 1, ycon: 2, glue: true, tip: "Resize Duct" },
-    Handle { row: "Row_4", x: 1.0, y: 56.364, y_inches: false, xcon: 1, ycon: 2, glue: true, tip: "Resize Duct" },
+    Handle { row: "Row_3", x: 0.0, y: 0.84545, y_inches: false, xcon: 1, ycon: 2, glue: true, tip: "Resize Duct" },
+    Handle { row: "Row_4", x: 1.0, y: 0.56364, y_inches: false, xcon: 1, ycon: 2, glue: true, tip: "Resize Duct" },
 ];
 static HANDLES_16: [Handle; 1] = [Handle { row: "Row_1", x: 0.5, y: -0.419, y_inches: false, xcon: 2, ycon: 7, glue: true, tip: "Reposition Text" }];
 static HANDLES_17: [Handle; 1] = [Handle { row: "Row_1", x: 0.5, y: -0.169, y_inches: false, xcon: 2, ycon: 7, glue: true, tip: "Reposition Text" }];

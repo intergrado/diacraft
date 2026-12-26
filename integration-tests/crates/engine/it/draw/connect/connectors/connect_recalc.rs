@@ -256,7 +256,7 @@ fn follower() -> Session {
     assert_eq!(drop_shape(&mut s, "rectangle", 2.0, 2.0), 2);
     assert_eq!(drop_shape(&mut s, "rectangle", 7.0, 4.0), 3);
     run(&mut s, "sheet.set_cell", json!({"id": 2, "cell": "Width", "formula": "Sheet.1!Width"}));
-    assert_eq!(id_of(&run(&mut s, "connector.add", json!({"from": {"id": 2}, "to": {"id": 3}}))), 4);
+    assert_eq!(id_of(&crate::support::facing::join_points(&mut s, 1, 2, 3)), 4);
     holds(&s, &[4], "the connector the steps make");
     s
 }
@@ -293,7 +293,7 @@ fn sized_by(formula: &str) -> Session {
     assert_eq!(drop_shape(&mut s, "rectangle", 2.0, 2.0), 2);
     assert_eq!(drop_shape(&mut s, "rectangle", 7.0, 4.0), 3);
     run(&mut s, "sheet.set_cell", json!({"id": 2, "cell": "Width", "formula": formula}));
-    assert_eq!(id_of(&run(&mut s, "connector.add", json!({"from": {"id": 2}, "to": {"id": 3}}))), 4);
+    assert_eq!(id_of(&crate::support::facing::join_points(&mut s, 1, 2, 3)), 4);
     holds(&s, &[4], "the connector the steps make");
     s
 }
@@ -320,7 +320,7 @@ fn a_cell_of_the_documents_sheet_that_a_shape_reads_routes_the_connectors_glued_
     assert_eq!(drop_shape(&mut s, "rectangle", 2.0, 2.0), 1);
     assert_eq!(drop_shape(&mut s, "rectangle", 7.0, 4.0), 2);
     run(&mut s, "sheet.set_cell", json!({"id": 1, "cell": "Width", "formula": "TheDoc!User.Rate"}));
-    assert_eq!(id_of(&run(&mut s, "connector.add", json!({"from": {"id": 1}, "to": {"id": 2}}))), 3);
+    assert_eq!(id_of(&crate::support::facing::join_points(&mut s, 1, 1, 2)), 3);
     holds(&s, &[3], "the connector the steps make");
     run(&mut s, "sheet.set_cell", json!({"document": true, "cell": "User.Rate", "formula": "5"}));
     assert_eq!(num(doc(&s), 1, "Width"), 5.0, "the shape reads the document's cell");

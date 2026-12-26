@@ -15,7 +15,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 19] = [
         height: 1.0,
         identity: (322, 1),
         outline: FIGURE,
-        points: &[pt(0.5, 0.0, 0.0, -1.0), pt(0.5, 1.0, 0.0, 0.0), pt(0.0, 0.5, -1.0, 0.0), pt(1.0, 0.5, 1.0, 0.0), pt(0.5, 1.0, 0.0, 1.0)],
+        points: &[pt(0.5, 0.0, 0.0, 1.0), pt(0.5, 1.0, 0.0, 0.0), pt(0.0, 0.5, 1.0, 0.0), pt(1.0, 0.5, -1.0, 0.0), pt(0.5, 1.0, 0.0, -1.0)],
         more: &DEPTH_20,
     },
     MasterSpec {
@@ -25,7 +25,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 19] = [
         height: 0.984251969,
         identity: (322, 2),
         outline: FIGURE,
-        points: &[pt(0.0, 0.5, -1.0, 0.0), pt(1.0, 0.5, 1.0, 0.0), pt(0.5, 1.0, 0.0, 1.0), pt(0.5, 0.0, 0.0, -1.0)],
+        points: &[pt(0.0, 0.5, 1.0, 0.0), pt(1.0, 0.5, -1.0, 0.0), pt(0.5, 1.0, 0.0, -1.0), pt(0.5, 0.0, 0.0, 1.0)],
         more: &DEPTH_10,
     },
     MasterSpec {

@@ -1,11 +1,13 @@
 //! Validate the source hierarchy and preserve only contiguous laminar groups.
 //! Assembly uses an interval stack; no recursive walk or repeated scan of scene elements.
+mod rings;
+
 use super::{
     cells::{formula, put},
     price::SHAPE,
 };
 use crate::{
-    ErrorKind, ImportError,
+    ImportError,
     geom::{Bounds, PageTransform, Point},
     scene::{Scene, memory},
     work::Budget,
@@ -41,7 +43,7 @@ struct Frame {
 
 pub(super) fn plan(scene: &Scene, world_bounds: &[Option<Bounds>], b: &mut Budget<'_>) -> Result<GroupPlan, ImportError> {
     let (mut groups, mut members) = chains(scene, world_bounds, b)?;
-    check_cycles(&groups, b)?;
+    rings::break_rings(&mut groups, b)?;
     mark_gaps(&mut groups, b)?;
     settle(&mut groups, &mut members, b)?;
     note_flattened(&groups, b)?;
@@ -56,13 +58,16 @@ fn chains(scene: &Scene, world_bounds: &[Option<Bounds>], b: &mut Budget<'_>) ->
     let mut edges = BTreeSet::new();
     let mut order = 0usize;
     for (element, e) in scene.elements.iter().enumerate() {
-        // Selection helpers have no hierarchy. A deleted element is not drawn and has no say in the groups that are, but a cycle through its
-        // groups still refuses the file.
+        // Selection helpers have no hierarchy.
         if e.kind == "selection" {
             continue;
         }
-        let bounds = world_bounds.get(element).copied().ok_or_else(ImportError::malformed)?;
         b.charge(1, 512)?;
+        // Nor has any other element that is not drawn a say in the groups: its groups are not looked at.
+        if e.deleted {
+            continue;
+        }
+        let bounds = world_bounds.get(element).copied().ok_or_else(ImportError::malformed)?.ok_or_else(ImportError::malformed)?;
         let mut chain = Vec::new();
         chain.try_reserve(e.groups.len()).map_err(|_| memory())?;
         for name in &e.groups {
@@ -94,13 +99,11 @@ fn chains(scene: &Scene, world_bounds: &[Option<Bounds>], b: &mut Budget<'_>) ->
             b.charge(1, 0)?;
             let parent = chain.get(at + 1).copied();
             let group = groups.get_mut(index).ok_or_else(ImportError::malformed)?;
-            if !e.deleted {
-                if group.seen && group.parent != parent {
-                    group.broken = true;
-                } else {
-                    group.parent = parent;
-                    group.seen = true;
-                }
+            if group.seen && group.parent != parent {
+                group.broken = true;
+            } else {
+                group.parent = parent;
+                group.seen = true;
             }
             if let Some(parent) = parent {
                 b.charge(1, 128)?;
@@ -109,19 +112,14 @@ fn chains(scene: &Scene, world_bounds: &[Option<Bounds>], b: &mut Budget<'_>) ->
                     group.parents.push(parent);
                 }
             }
-            if !e.deleted {
-                group.first = group.first.min(order);
-                group.last = order;
-                group.count = group.count.checked_add(1).ok_or_else(ImportError::limit)?;
-                let bounds = bounds.ok_or_else(ImportError::malformed)?;
-                if let Some(current) = &mut group.bounds { current.include(bounds) } else { group.bounds = Some(bounds) }
-            }
+            group.first = group.first.min(order);
+            group.last = order;
+            group.count = group.count.checked_add(1).ok_or_else(ImportError::limit)?;
+            if let Some(current) = &mut group.bounds { current.include(bounds) } else { group.bounds = Some(bounds) }
         }
-        if !e.deleted {
-            members.try_reserve(1).map_err(|_| memory())?;
-            members.push(chain);
-            order = order.checked_add(1).ok_or_else(ImportError::limit)?;
-        }
+        members.try_reserve(1).map_err(|_| memory())?;
+        members.push(chain);
+        order = order.checked_add(1).ok_or_else(ImportError::limit)?;
     }
     Ok((groups, members))
 }
@@ -183,72 +181,6 @@ fn note_flattened(groups: &[Group], b: &mut Budget<'_>) -> Result<(), ImportErro
     for group in groups {
         if group.broken && group.count > 0 {
             b.note("group_flattened", &group.name)?;
-        }
-    }
-    Ok(())
-}
-
-fn check_cycles(groups: &[Group], b: &mut Budget<'_>) -> Result<(), ImportError> {
-    b.charge(
-        u64::try_from(groups.len()).map_err(|_| ImportError::limit())?,
-        u64::try_from(groups.len()).map_err(|_| ImportError::limit())?.saturating_mul(64),
-    )?;
-    let mut colours = Vec::<u8>::new();
-    colours.try_reserve_exact(groups.len()).map_err(|_| memory())?;
-    colours.resize(groups.len(), 0);
-    let mut depths = vec![1usize; groups.len()];
-    let mut stack = Vec::new();
-    stack.try_reserve(b.limits.max_group_depth.min(64).saturating_add(1)).map_err(|_| memory())?;
-    for start in 0..groups.len() {
-        if colours.get(start) != Some(&0) {
-            continue;
-        }
-        if let Some(c) = colours.get_mut(start) {
-            *c = 1;
-        }
-        stack.push((start, 0usize));
-        while let Some((at, next)) = stack.last_mut() {
-            b.charge(1, 0)?;
-            let parent = groups.get(*at).and_then(|g| g.parents.get(*next)).copied();
-            if let Some(parent) = parent {
-                *next = next.checked_add(1).ok_or_else(ImportError::limit)?;
-                match colours.get(parent).copied().ok_or_else(ImportError::malformed)? {
-                    1 => {
-                        return Err(ImportError::new(
-                            ErrorKind::InvalidReference,
-                            "scenejson_group_cycle",
-                            "the scene group hierarchy contains a cycle",
-                        ));
-                    }
-                    0 => {
-                        if stack.len() >= b.limits.max_group_depth.min(64) {
-                            return Err(ImportError::limit());
-                        }
-                        if let Some(c) = colours.get_mut(parent) {
-                            *c = 1;
-                        }
-                        stack.push((parent, 0));
-                    }
-                    _ => {
-                        let depth = depths.get(parent).copied().ok_or_else(ImportError::malformed)?.checked_add(1).ok_or_else(ImportError::limit)?;
-                        let own = depths.get_mut(*at).ok_or_else(ImportError::malformed)?;
-                        *own = (*own).max(depth);
-                    }
-                }
-            } else {
-                let depth = depths.get(*at).copied().ok_or_else(ImportError::malformed)?;
-                if depth > b.limits.max_group_depth.min(64) {
-                    return Err(ImportError::limit());
-                }
-                if let Some(c) = colours.get_mut(*at) {
-                    *c = 2;
-                }
-                stack.pop();
-                if let Some((parent, _)) = stack.last() {
-                    let own = depths.get_mut(*parent).ok_or_else(ImportError::malformed)?;
-                    *own = (*own).max(depth.checked_add(1).ok_or_else(ImportError::limit)?);
-                }
-            }
         }
     }
     Ok(())

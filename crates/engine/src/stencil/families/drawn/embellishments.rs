@@ -790,7 +790,7 @@ const fn four(f: Frame, left: (f64, f64), bottom: (f64, f64), top: (f64, f64), r
     const fn on(f: Frame, (x, y): (f64, f64), dx: f64, dy: f64) -> Point {
         pt(tidy(x / f.width), tidy(y / f.height), dx, dy)
     }
-    [on(f, left, -1.0, 0.0), on(f, bottom, 0.0, -1.0), on(f, top, 0.0, 1.0), on(f, right, 1.0, 0.0)]
+    [on(f, left, 1.0, 0.0), on(f, bottom, 0.0, 1.0), on(f, top, 0.0, -1.0), on(f, right, -1.0, 0.0)]
 }
 
 /// A master of the stencil: its ordinal `at` in the series, its id, its default size in inches, its figure and its connection points.

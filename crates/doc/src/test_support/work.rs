@@ -16,6 +16,8 @@ pub(crate) fn resolver_built() {}
 
 pub(crate) fn row_table_built() {}
 
+pub(crate) fn row_looked() {}
+
 pub(crate) fn section_examined() {}
 
 pub(crate) fn rows_merge(_rows: usize) {}

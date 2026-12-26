@@ -12,10 +12,12 @@ use std::sync::Arc;
 use diacraft_doc::{Cell, CellAddr, CellName, Row, RowKey, Section, Shape, Sheet, Text, TextPart, Value};
 
 use super::{Glyph, LINE_IN, hue_of, stencil_of};
+use crate::formatting::Rgb;
 use crate::iconset::{IconDef, IconSeg};
 use crate::stencil::build::put_cell as set;
 use crate::stencil::group_master::{Factor, drop_factor};
 use crate::stencil::meta::Units;
+use crate::stencil::theme_call::{self, Asks};
 use crate::stencil::{MAX_ROWS, MasterSpec, number_text};
 
 /// The share of the tile the glyph's square takes, and the margin round it.
@@ -381,7 +383,7 @@ fn end_of_seg(seg: IconSeg) -> (f64, f64) {
     }
 }
 
-/// A container.
+/// A container. **A theme gives its edge and its band the colours it gives a plain shape**: the hue and its tint are what they show with no theme.
 #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "the tint channel is rounded and clamped to 0 to 255 before the cast")]
 fn container(spec: &MasterSpec, glyph: &Glyph, tinted: bool, badge: bool, shape: &mut Shape) {
     let hue = hue_of(spec);
@@ -422,9 +424,10 @@ fn container(spec: &MasterSpec, glyph: &Glyph, tinted: bool, badge: bool, shape:
     let left = if badge { BAND_IN } else { PLAIN_TEXT_IN };
     let sheet = Arc::make_mut(&mut shape.sheet);
     replace_geometry(sheet, sections);
-    direct(sheet, "FillForegnd", formula(&rgb(tint)));
+    let (tint, hue) = (Rgb(tint.0, tint.1, tint.2), Rgb(hue.0, hue.1, hue.2));
+    direct(sheet, "FillForegnd", formula(&theme_call::formula(Asks::Fill, tint)));
     direct(sheet, "FillPattern", plain(if tinted { 1.0 } else { 0.0 }));
-    direct(sheet, "LineColor", formula(&rgb(hue)));
+    direct(sheet, "LineColor", formula(&theme_call::formula(Asks::Line, hue)));
     direct(sheet, "LinePattern", plain(1.0));
     direct(sheet, "LineWeight", points(FRAME_PT));
     direct(sheet, "LineCap", plain(0.0));

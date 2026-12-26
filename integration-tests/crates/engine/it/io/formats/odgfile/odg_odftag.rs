@@ -88,7 +88,7 @@ fn a_pasted_odf_shape_is_saved_and_the_save_says_what_of_its_markup_it_did_not_w
     run(&mut s, "edit.paste", json!({}));
     let saved = run(&mut s, "file.save", json!({}));
     let words: Vec<String> = saved["warnings"].as_array().unwrap().iter().filter_map(|w| w.as_str().map(str::to_owned)).collect();
-    assert!(words.iter().any(|w| w.contains("attribute") && w.contains("element")), "{words:?}");
+    assert!(words.iter().any(|w| w.contains("had settings of another program")), "{words:?}");
     // The second save is no edit.
     let again = run(&mut s, "file.save", json!({}));
     assert_eq!(again["edited"], json!(false), "{again}");

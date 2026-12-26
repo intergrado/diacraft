@@ -21,8 +21,10 @@ pub(in crate::stencil) fn draw(sys: &Sys, p: &mut Pen) {
         "enterprise-application.user" => user(p),
         "enterprise-application.servers" => three(p, server_boxes(), |b| server(b, false)),
         "enterprise-application.mainframes" => three(p, overlapping(), mainframe),
-        "enterprise-application.workstations" => three(p, overlapping(), workstation),
-        "enterprise-application.laptops" => three(p, overlapping(), laptop),
+        // The three machines, each hiding the parts of those behind it, are the drawing of `assets/stencil-art/`, put on this one member.
+        "enterprise-application.workstations" | "enterprise-application.laptops" => {
+            p.member(member_in("Devices", vec![rect(0.0, 0.0, 1.0, 1.0).open().unlined()], whole));
+        }
         "enterprise-application.boundary" => {
             p.member(dashed(Member::new("Edge", vec![rect(0.0, 0.0, 1.0, 1.0).open()])));
         }

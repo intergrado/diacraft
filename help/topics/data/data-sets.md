@@ -20,7 +20,7 @@ A script or an agent can do all of this too, and also change data sets, make sha
 - A data set from a workbook's sheet is named after the sheet. A data set from a text file is named after the file, and one from a named range after the file and the range. A name that another data set has gets a number.
 - For a workbook it takes the first sheet, or the sheet, named range or range that you give, such as `Sheet1!A1:D20`.
 - For a text file it tells the delimiter and the encoding from the file, and you can give either.
-- The first row holds the headings, unless you say that it does not. A heading that is empty is named after its place, such as `F2`, and a repeated heading gets a number, such as `Cost1`.
+- The first row holds the headings, unless you say that it does not. Then the columns are named after their places, `F1`, `F2` and so on. A heading that is empty is named the same way, such as `F2`, and a repeated heading gets a number, such as `Cost1`.
 - Each column gets a type from its values: number, date, true or false, or text. A code that starts with a zero, such as `007`, stays text.
 - A key tells the rows apart when the file is read again. DiaCraft takes the first column whose values are all there and all different, else the order of the rows, unless you give the key.
 - You can keep only some of the columns and rows.
@@ -37,9 +37,9 @@ Some data sets are read only, for example one that comes from a database or from
 ## Read the data sets {#read}
 
 - [Data Sets](cmd:data.sets) lists each data set of the drawing: its name, the file it came from, its columns, its settings, and how many rows it has and are linked.
-- [Data Set Rows](cmd:data.rows) reads the rows of one data set, a part at a time, with the shapes linked to each row.
+- [Data Set Rows](cmd:data.rows) reads the rows of one data set, a part at a time or the ones you name by their ids, with the shapes linked to each row.
 
-The commands below, from linking to the tabs, are greyed until the drawing holds a data set.
+The commands below, from linking to the tabs, are grayed until the drawing holds a data set.
 
 ## Link a row to shapes {#link}
 
@@ -52,7 +52,7 @@ A shape holds one row of a data set, and can hold rows of several data sets. If 
 
 A shape that has no data graphic gets one:
 
-- the data graphic of another shape on the page linked to the same row, the first such shape if there are several;
+- the data graphic of another shape linked to the same row, on any page. When several shapes of the row show one, the shape with the lowest ID number gives it, wherever it stands in the stacking order;
 - else the design you used last on the page, or the data graphic of its data set.
 
 If you copy or duplicate a linked shape, the copy is linked to the same row. Deleting a shape takes its link away, and Undo brings it back. If you type a new value into a linked field, that field stops following the data, so a later refresh keeps what you typed.

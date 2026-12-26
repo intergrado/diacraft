@@ -2,7 +2,7 @@
 
 use diacraft_doc::Connect;
 
-use super::{Targets, TierCtx};
+use super::{LineGlue, Targets, TierCtx};
 use crate::write::changes::compare::{NewShape, PageDiff};
 use crate::write::markup::emit::Pfx;
 
@@ -14,6 +14,8 @@ pub(super) struct LineText<'a, 't> {
     pub(super) id: Option<&'a str>,
     pub(super) z: Option<i64>,
     pub(super) tc: &'a TierCtx<'t>,
+    /// How its connection points are named.
+    pub(super) glue: Option<&'a LineGlue>,
 }
 
 /// The arguments of [`super::Editor::connector_text`].

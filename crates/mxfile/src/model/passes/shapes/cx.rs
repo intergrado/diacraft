@@ -3,11 +3,13 @@
 use diacraft_doc::Cell as DocCell;
 
 use super::Turned;
+use crate::model::connectors::points::Posed;
 use crate::model::drawing::groups::Frame;
+use crate::model::figures::outlines::Ctx;
 use crate::model::passes::builder::PageFacts;
 use crate::model::passes::walk::Place;
 use crate::read::cells::{Cell, CellId};
-use crate::style::{Direction, Key, Paints, Style};
+use crate::style::{Direction, Paints, Style};
 
 /// What the writing of one shape's cells shares.
 pub(super) struct Cx<'a> {
@@ -23,6 +25,8 @@ pub(super) struct Cx<'a> {
     pub(super) hidden: bool,
     /// How `direction` turns the shape's frame, for the one kind of shape that is turned so.
     pub(super) turned: Option<Turned>,
+    /// How its fixed points stand in its frame.
+    pub(super) posed: Posed,
     /// The pin of a figure on a connector, which its box does not give.
     pub(super) figure: Option<(DocCell, DocCell)>,
 }
@@ -39,12 +43,18 @@ impl Cx<'_> {
         if self.group {
             return (false, false);
         }
-        let file = (self.style.flag(Key::FlipH), self.style.flag(Key::FlipV));
+        let file = self.style.flips();
         self.turned.map_or(file, |turned| turned.flips(file))
     }
 
     /// The direction that turns the shape's outline inside its box: none for a shape whose frame is turned, which is built in the turned frame.
     pub(super) fn direction(&self) -> Direction {
         if self.turned.is_some() { Direction::East } else { self.style.direction() }
+    }
+
+    /// What the shape's outline is built from.
+    pub(super) fn outline(&self, body_filled: bool) -> Ctx<'_> {
+        let (w, h) = self.frame_px();
+        Ctx { style: self.style, w, h, direction: self.direction(), body_filled }
     }
 }

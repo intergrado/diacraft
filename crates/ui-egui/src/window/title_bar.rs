@@ -5,13 +5,17 @@
 //! default). The account does nothing yet, so it is drawn quiet. The search box and its list are `help/search.rs`; a box
 //! collapsed to a magnifier, or a window too narrow for the box, shows the magnifier at the right end.
 
-use diacraft_help::tables::Place;
+mod quick_access;
+mod undo_list;
+
+pub(crate) use quick_access::{Entry, MOST_BUTTONS, QuickAccess, QuickAccessPrefs, element_of, entry_for, entry_of, refusal};
+pub(crate) use undo_list::UndoList;
+
+use diacraft_i18n::tl;
 use egui::{Align, Align2, CornerRadius, Frame, Layout, Rect, Sense, Stroke, Ui, UiBuilder, Vec2, ViewportCommand, pos2, vec2};
-use serde_json::json;
 
 use crate::app::{DiacraftApp, TOP_BAR_MARGIN, TOP_BAR_ROW_HEIGHT, handed_to_os, window_button};
 use crate::help::ScreenTips as _;
-use crate::ribbon::keytips::Target;
 use crate::window::icons::{self, Base, Icon};
 use crate::window::theme::{self, Tokens, size};
 use crate::window::widgets::{self, text_width, tip};
@@ -19,15 +23,13 @@ use crate::window::widgets::{self, text_width, tip};
 /// The application name, as the bar shows it after the drawing's.
 pub(crate) const APP_NAME: &str = "DiaCraft";
 
-/// The Quick Access Toolbar's default controls, with the engine command each runs (`None`: nothing yet).
-pub(crate) const QAT: [(&str, Base, Option<&str>); 3] =
-    [("Save", Base::Save, Some("file.save")), ("Undo", Base::Undo, Some("edit.undo")), ("Redo", Base::Redo, Some("edit.redo"))];
-
 const QAT_BUTTON: f32 = 28.0;
 const SEARCH_MAX: f32 = 300.0;
 const SEARCH_MIN: f32 = 110.0;
 const SEARCH_H: f32 = 26.0;
 const MAGNIFIER: f32 = 28.0;
+/// The room the toolbar leaves for the drawing's name before it puts buttons in More Controls.
+const NAME_ROOM: f32 = 120.0;
 
 impl DiacraftApp {
     pub(crate) fn title_bar(&mut self, ui: &mut Ui, t: Tokens) {
@@ -85,8 +87,11 @@ impl DiacraftApp {
                 left = r.right() + 2.0;
             }
         }
-        // The Quick Access Toolbar starts directly after any left-side window buttons.
-        left = self.quick_access(ui, t, left, bar);
+        // The Quick Access Toolbar starts directly after any left-side window buttons, and takes at most the room that leaves the name and the search's
+        // magnifier before the account, the comments and the window buttons at the right.
+        let right_buttons = buttons.as_ref().map_or(0, |b| b.right.len());
+        let end = bar.right() - 2.0 - 34.0 * right_buttons as f32 - 35.0 - 33.0 - NAME_ROOM - MAGNIFIER - 16.0;
+        left = self.title_bar_toolbar(ui, t, left, bar, end);
         // The right end: the window buttons, then the account.
         let mut right = bar.right() - 2.0;
         if let Some(b) = &buttons {
@@ -101,70 +106,16 @@ impl DiacraftApp {
         self.name_and_search(ui, t, left + 6.0, right - 6.0, bar);
     }
 
-    fn quick_access(&mut self, ui: &mut Ui, t: &Tokens, mut x: f32, bar: Rect) -> f32 {
-        for (label, base, command) in QAT {
-            let enabled = self.toolbar_enabled(label);
-            // Undo and Redo name the step they would take; the element's id stays the button's own word.
-            let name = self.step_name(label);
-            let r = Rect::from_min_size(pos2(x, bar.center().y - QAT_BUTTON / 2.0), Vec2::splat(QAT_BUTTON));
-            let resp = ui.interact(r, ui.scope_id().with(("qat", label)), if enabled { Sense::click() } else { Sense::hover() });
-            widgets::name_button(&resp, enabled, &name);
-            widgets::paint_button_bg(ui, r, &resp, enabled, false, t, 4);
-            icons::paint(ui.painter(), r.shrink(5.0), Icon::of(base), t, enabled);
-            self.note(format!("qat.{label}"), r, enabled);
-            // A click, or the button's KeyTip (`ribbon/keytips.rs`).
-            let keyed = self.keytips_take(Target::Toolbar(label)) && enabled;
-            let places: Vec<Place> = command.map(|c| Place::Command(c.to_owned())).into_iter().collect();
-            let clicked = resp.clicked();
-            self.command_tip(&resp, &name, command, &places, enabled);
-            if (clicked || keyed)
-                && let Some(c) = command
-            {
-                if c == "file.save" {
-                    // Save asks for a file first when the drawing has none.
-                    self.save(ui.ctx());
-                } else if let Err(e) = self.execute(c, &json!({})) {
-                    self.set_notice(&e.to_string());
-                }
-            }
-            x = r.right() + 1.0;
-        }
-        // The drop-down that customises the toolbar: nothing yet.
-        let r = Rect::from_min_size(pos2(x, bar.center().y - 12.0), vec2(16.0, 24.0));
-        let resp = ui.interact(r, ui.scope_id().with("qat_customise"), Sense::hover());
-        widgets::name_button(&resp, false, "Customize Quick Access Toolbar");
-        icons::chevron(ui.painter(), r.center(), 2.5, t.text_disabled);
-        self.note("qat.customize", r, false);
-        resp.menu_tip(tip("Customize Quick Access Toolbar", false));
-        r.right() + 4.0
-    }
-
-    /// Whether the Quick Access Toolbar's button `button` can be used now.
-    pub(crate) fn toolbar_enabled(&self, button: &str) -> bool {
-        let command = QAT.iter().find(|(label, ..)| *label == button).and_then(|(.., command)| *command);
-        command.is_some_and(|c| self.command_enabled(c).is_ok()) && (button != "Save" || self.can_save())
-    }
-
-    /// What the Quick Access Toolbar's button `button` is called: "Undo <label>" and "Redo <label>" with the name of the step the history would take back or put again (`History::next_undo_label`,
-    /// `next_redo_label`), and the button's own word with no step, or for a button that names none.
-    fn step_name(&self, button: &str) -> String {
-        let history = self.session().history();
-        let step = match button {
-            "Undo" => history.and_then(|h| h.next_undo_label()),
-            "Redo" => history.and_then(|h| h.next_redo_label()),
-            _ => None,
-        };
-        step.map_or_else(|| button.to_owned(), |step| format!("{button} {step}"))
-    }
-
     fn account(&mut self, ui: &mut Ui, t: &Tokens, right: f32, bar: Rect) -> f32 {
         let r = Rect::from_center_size(pos2(right - 14.0, bar.center().y), Vec2::splat(26.0));
         let resp = ui.interact(r, ui.scope_id().with("account"), Sense::hover());
-        widgets::name_button(&resp, false, "Account");
+        // i18n: The picture of a person at the right of the title bar, for the account. It does nothing yet.
+        let account = tl!("Account");
+        widgets::name_button(&resp, false, account);
         ui.painter().circle(r.center(), 12.0, t.icon_fill_disabled, Stroke::new(1.0, t.input_border));
         icons::paint(ui.painter(), r.shrink(6.0), Icon::of(Base::Person), t, false);
         self.note("titlebar.account", r, false);
-        resp.screen_tip(tip("Account", false));
+        resp.screen_tip(tip(account, false));
         r.left() - 8.0
     }
 

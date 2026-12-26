@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use diacraft_container::xml::{El, Node};
 use diacraft_doc::{ELEMENT_IDS, Held, HeldGroup, Passthrough, RawAttrs, RawNode};
 
-use super::level_read::{self, LevelIn, LevelOut};
+use super::level_read::{self, Last, LevelIn, LevelOut};
 use super::{Built, element_cost, raw_element_in, shape_kind};
 use crate::error::OdgError;
 use crate::read::values::names::{Names, Ns};
@@ -66,11 +66,16 @@ pub(super) fn read_link<'t>(
             _ => {}
         }
     }
-    // What stands after the last shape is held by that shape, after it.
+    // What stands after the last shape is held by that shape, after it, and goes with one that was let go of.
     let waiting = input.links.pop().map(|link| link.waiting).unwrap_or_default();
+    let last = match out.last {
+        Last::InTheList => out.shapes.last_mut().map(|built| &mut built.shape),
+        Last::Noted(group) => input.sc.notes.group_mut(group),
+        Last::Gone => None,
+    };
     if !waiting.is_empty()
-        && let Some(last) = out.shapes.last_mut()
-        && let Some(held) = last.shape.ext.make_mut().odf.held.iter_mut().filter(|h| h.group == HeldGroup::Link).nth(place)
+        && let Some(last) = last
+        && let Some(held) = last.ext.make_mut().odf.held.iter_mut().filter(|h| h.group == HeldGroup::Link).nth(place)
     {
         for node in waiting {
             held.kept.push(1, node);
@@ -104,11 +109,26 @@ pub(super) fn hold(r: &mut Reader, links: &mut [OpenLink], built: &mut Built) ->
             kept.push(0, node);
         }
         held.push(Held { group: HeldGroup::Link, stamp: None, attrs: link.attrs.clone(), kept });
-        if ELEMENT_IDS.iter().any(|id| link.attrs.get(id).is_some()) {
-            let rest: Vec<(&str, &str)> = link.attrs.iter().filter(|(name, _)| !ELEMENT_IDS.contains(name)).collect();
-            charge(r, rest.iter().map(|(name, value)| name.len() + value.len()))?;
-            link.attrs = RawAttrs::from_pairs(rest);
-        }
+        without_ids(r, link)?;
+    }
+    Ok(())
+}
+
+/// Passes a shape in the hyperlinks `links` that the read skips: what waited for it, and the `xml:id` that is the first shape's, go with it.
+pub(super) fn pass(r: &mut Reader, links: &mut [OpenLink]) -> Result<(), OdgError> {
+    for link in links {
+        link.waiting.clear();
+        without_ids(r, link)?;
+    }
+    Ok(())
+}
+
+/// Takes the names of the element out of the attributes that the next shape in `link` holds.
+fn without_ids(r: &mut Reader, link: &mut OpenLink) -> Result<(), OdgError> {
+    if ELEMENT_IDS.iter().any(|id| link.attrs.get(id).is_some()) {
+        let rest: Vec<(&str, &str)> = link.attrs.iter().filter(|(name, _)| !ELEMENT_IDS.contains(name)).collect();
+        charge(r, rest.iter().map(|(name, value)| name.len() + value.len()))?;
+        link.attrs = RawAttrs::from_pairs(rest);
     }
     Ok(())
 }

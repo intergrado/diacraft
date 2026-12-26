@@ -219,7 +219,12 @@ pub(crate) fn sources<'a>(worked: &Worked<'a>, visit: &Visit<'a, '_>, within: Wi
             None => match master_text_of(worked, visit, work)? {
                 Some(master) => {
                     let at = ShapeRef { owner: Owner::Page(visit.page), path: visit.path.to_vec() };
-                    (diacraft_calc::inherited_parts(worked.resolver(), &at, &master.parts), true)
+                    (
+                        diacraft_calc::inherited_parts_with(worked.resolver(), &at, &master.parts, &mut |sheet, addr| {
+                            worked.worked_value(sheet, addr)
+                        }),
+                        true,
+                    )
                 }
                 None => (Cow::Borrowed(&[][..]), true),
             },

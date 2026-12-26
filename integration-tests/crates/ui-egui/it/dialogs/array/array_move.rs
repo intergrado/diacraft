@@ -2,6 +2,9 @@
 //! The pointer and the keys are given to egui as a person's would be; what is checked is the drawing the commands changed
 //! and what the window drew.
 
+use diacraft_engine::Session;
+use diacraft_ui_egui::DiacraftApp;
+use diacraft_ui_egui::render_worker::bundled_drawer;
 use egui::{Key, Modifiers};
 use serde_json::{Value, json};
 
@@ -10,6 +13,9 @@ use crate::files::saving::ctrl;
 use crate::support::{Rest, Window, click, press, run_command};
 
 const TOL: f64 = 1.0e-5;
+
+/// What OK and Apply say with nothing selected.
+const NOTHING_SELECTED: &str = "Select at least one shape first.";
 
 fn undo_steps(w: &Window) -> usize {
     w.state().session().history().map_or(0, |h| h.undo_len())
@@ -73,13 +79,30 @@ fn select(w: &mut Window, ids: &[u32]) {
 
 /// A window on the Home tab with one rectangle 1 by 0.5 in at (2, 2), selected.
 fn window_with_one() -> (Window, u32) {
-    let mut w = edit_window([1400.0, 900.0]);
-    let id =
-        w.state_mut().execute("shape.drop", &json!({"master": "rectangle", "page": 1, "x": 2.0, "y": 2.0})).unwrap()["id"].as_u64().unwrap() as u32;
-    w.state_mut().execute("shape.resize", &json!({"id": id, "x": 1.5, "y": 1.75, "width": 1.0, "height": 0.5})).unwrap();
-    run_command(&mut w, "window.tab", json!({"tab": "Home"}));
+    let mut w = empty_window();
+    let id = rectangle(&mut w, 2.0, 2.0, 1.0, 0.5);
     select(&mut w, &[id]);
     (w, id)
+}
+
+/// A window on the Home tab with no shape.
+fn empty_window() -> Window {
+    let mut w = edit_window([1400.0, 900.0]);
+    run_command(&mut w, "window.tab", json!({"tab": "Home"}));
+    w
+}
+
+/// Drops a rectangle `width` by `height` in with its pin at (`x`, `y`) → its id.
+fn rectangle(w: &mut Window, x: f64, y: f64, width: f64, height: f64) -> u32 {
+    let id = w.state_mut().execute("shape.drop", &json!({"master": "rectangle", "page": 1, "x": x, "y": y})).unwrap()["id"].as_u64().unwrap() as u32;
+    resize(w, id, (x, y), (width, height));
+    id
+}
+
+/// Makes the shape `id` `width` by `height` in, its pin at `pin`.
+fn resize(w: &mut Window, id: u32, pin: (f64, f64), (width, height): (f64, f64)) {
+    let params = json!({"id": id, "x": pin.0 - width / 2.0, "y": pin.1 - height / 2.0, "width": width, "height": height});
+    w.state_mut().execute("shape.resize", &params).unwrap();
 }
 
 fn array_dialog(w: &Window) -> Value {
@@ -93,6 +116,27 @@ fn move_dialog(w: &Window) -> Value {
 fn open(w: &mut Window, command: &str) {
     run_command(w, command, json!({}));
     w.rest();
+}
+
+/// The text of the field `name` of a dialog's state.
+fn field(dialog: &Value, name: &str) -> String {
+    dialog[name].as_str().unwrap_or_else(|| panic!("no {name} in {dialog}")).to_owned()
+}
+
+/// Opens Array Shapes and closes it → the Rows spacing and the Columns spacing it offered.
+fn offered_array(w: &mut Window) -> [String; 2] {
+    open(w, "arrange.array_shapes");
+    let d = array_dialog(w);
+    run_command(w, "arrange.array_shapes", json!({"close": true}));
+    ["row_spacing", "column_spacing"].map(|name| field(&d, name))
+}
+
+/// Opens Move Shapes and closes it → the Horizontal, Vertical, Distance and Angle it offered.
+fn offered_move(w: &mut Window) -> [String; 4] {
+    open(w, "arrange.move_shapes");
+    let d = move_dialog(w);
+    run_command(w, "arrange.move_shapes", json!({"close": true}));
+    ["x", "y", "distance", "angle"].map(|name| field(&d, name))
 }
 
 // ---- where the two entries stand ------------------------------------------------------------------------------------------------------
@@ -133,27 +177,197 @@ fn add_ons_extras_holds_the_same_two_entries() {
     assert!(!move_dialog(&w).is_null(), "Move Shapes is open");
 }
 
+/// With nothing selected the two entries and Add-Ons are live. With no drawing open both commands are greyed.
 #[test]
-fn both_entries_and_add_ons_are_greyed_with_nothing_selected() {
+fn with_nothing_selected_both_entries_and_add_ons_are_live_and_grey_only_without_a_drawing() {
     let (mut w, _) = window_with_one();
     select(&mut w, &[]);
     for command in ["arrange.array_shapes", "arrange.move_shapes"] {
-        let why = w.state().command_enabled(command).expect_err("greyed with nothing selected");
-        assert!(why.contains("nothing is selected"), "{command}: {why}");
-        assert!(w.state_mut().execute(command, &json!({})).is_err(), "{command} opens nothing");
+        assert_eq!(w.state().command_enabled(command), Ok(()), "{command}");
     }
     press(&mut w, "ribbon.Home.PositionMenu");
     w.rest();
-    assert!(!enabled(&w, "menu.ArrayShapes") && !enabled(&w, "menu.MoveShapes"));
+    assert!(enabled(&w, "menu.ArrayShapes") && enabled(&w, "menu.MoveShapes"));
     press(&mut w, "ribbon.Home.PositionMenu");
     run_command(&mut w, "window.tab", json!({"tab": "View"}));
     w.rest();
-    assert!(!enabled(&w, "ribbon.View.AddOnsMenu"));
+    assert!(enabled(&w, "ribbon.View.AddOnsMenu"));
+
+    let app = DiacraftApp::new(Session::new(), None).with_inline_pictures(bundled_drawer());
+    let mut w = crate::support::window(app, [1400.0, 900.0]);
+    w.rest();
+    for command in ["arrange.array_shapes", "arrange.move_shapes"] {
+        assert_eq!(w.state().command_enabled(command), Err("no document open".to_owned()), "{command}");
+        assert!(w.state_mut().execute(command, &json!({})).is_err(), "{command} opens nothing");
+    }
+}
+
+// ---- the first values: the size of what is selected ----------------------------------------------------------------------------------
+
+/// The Rows and Columns spacings are the height and the width of the box of the shapes selected, with 2 rows and 3 columns; Horizontal and Vertical are its width and height, and
+/// Distance and Angle the same offset.
+#[test]
+fn the_dialogs_open_on_the_size_of_the_shape_selected() {
+    let mut w = empty_window();
+    let id = rectangle(&mut w, 3.0, 3.0, 2.0, 0.75);
+    select(&mut w, &[id]);
+    open(&mut w, "arrange.array_shapes");
+    let d = array_dialog(&w);
+    assert_eq!(
+        (field(&d, "rows"), field(&d, "row_spacing"), field(&d, "columns"), field(&d, "column_spacing"), field(&d, "between")),
+        ("2".to_owned(), "0.75 in".to_owned(), "3".to_owned(), "2 in".to_owned(), "centers".to_owned()),
+        "{d}"
+    );
+    assert_eq!(d["match_rotation"], json!(false));
+    run_command(&mut w, "arrange.array_shapes", json!({"close": true}));
+    assert_eq!(offered_move(&mut w), ["2 in", "0.75 in", "2.136 in", "20.55605 deg"]);
+}
+
+/// The box is the one round all the shapes selected: two rectangles 1 by 0.5 in at (2, 2) and (4, 2) are 3 by 0.5 in.
+#[test]
+fn two_shapes_are_offered_the_box_round_both() {
+    let mut w = empty_window();
+    let a = rectangle(&mut w, 2.0, 2.0, 1.0, 0.5);
+    let b = rectangle(&mut w, 4.0, 2.0, 1.0, 0.5);
+    select(&mut w, &[a, b]);
+    assert_eq!(offered_array(&mut w), ["0.5 in", "3 in"]);
+    assert_eq!(offered_move(&mut w)[..2], ["3 in", "0.5 in"]);
+}
+
+/// A turned shape counts by the box round it: 1 by 0.5 in turned 30 deg is 1.116 by 0.933 in.
+#[test]
+fn a_turned_shape_is_offered_the_box_round_it() {
+    let (mut w, a) = window_with_one();
+    w.state_mut().execute("shape.rotate", &json!({"ids": [a], "angle": 30})).unwrap();
+    w.rest();
+    assert_eq!(offered_array(&mut w), ["0.933 in", "1.116 in"]);
+    assert_eq!(offered_move(&mut w)[..2], ["1.116 in", "0.933 in"]);
+}
+
+/// A level line has no height, which is offered as 0: it is the size.
+#[test]
+fn a_level_line_is_offered_a_height_of_0() {
+    let mut w = empty_window();
+    let line = json!({"from": {"x": 1.0, "y": 1.0}, "to": {"x": 3.0, "y": 1.0}, "page": 1});
+    let id = w.state_mut().execute("connector.add", &line).unwrap()["id"].as_u64().unwrap() as u32;
+    select(&mut w, &[id]);
+    assert_eq!(offered_array(&mut w), ["0 in", "2 in"]);
+    assert_eq!(offered_move(&mut w), ["2 in", "0 in", "2 in", "0 deg"]);
+}
+
+/// On a metric page the size is written in millimetres: 20 by 10 mm is 10 mm rows and 20 mm columns.
+#[test]
+fn a_metric_page_offers_the_size_of_the_selection_in_millimetres() {
+    let mut w = empty_window();
+    w.state_mut().execute("page.units", &json!({"units": "mm"})).unwrap();
+    let id = rectangle(&mut w, 3.0, 3.0, 20.0 / 25.4, 10.0 / 25.4);
+    select(&mut w, &[id]);
+    assert_eq!(offered_array(&mut w), ["10 mm", "20 mm"]);
+    assert_eq!(offered_move(&mut w), ["20 mm", "10 mm", "22.36068 mm", "26.56505 deg"]);
+}
+
+/// On a page at 1:10 the numbers are the drawing's lengths, not the paper's: a shape 1 by 0.5 in on paper is 10 by 5 in.
+#[test]
+fn a_scaled_page_offers_the_drawings_lengths() {
+    let mut w = empty_window();
+    w.state_mut().execute("page.scale", &json!({"paper": 1, "paper_unit": "in", "drawing": 10, "drawing_unit": "in"})).unwrap();
+    // Made after the scale, from paper inches: the scale itself leaves the shapes of a page as they are in the drawing.
+    let id = rectangle(&mut w, 2.0, 2.0, 1.0, 0.5);
+    select(&mut w, &[id]);
+    assert_eq!(offered_array(&mut w), ["5 in", "10 in"]);
+    assert_eq!(offered_move(&mut w)[..2], ["10 in", "5 in"]);
+}
+
+/// OK on the numbers offered for a shape 2 by 0.75 in: six places whose edges touch.
+#[test]
+fn ok_on_the_offer_makes_six_places_that_touch() {
+    let mut w = empty_window();
+    let id = rectangle(&mut w, 2.0, 2.0, 2.0, 0.75);
+    select(&mut w, &[id]);
+    open(&mut w, "arrange.array_shapes");
+    click_on(&mut w, "array.ok");
+    near_all(&positions(&w), &[(2.0, 2.0), (4.0, 2.0), (6.0, 2.0), (2.0, 2.75), (4.0, 2.75), (6.0, 2.75)]);
+}
+
+/// A selection that changes while a dialog is open does not change its numbers, which are the person's by then; the next opening reads the selection again.
+#[test]
+fn a_selection_that_changes_while_the_dialog_is_open_keeps_its_numbers() {
+    let mut w = empty_window();
+    let a = rectangle(&mut w, 2.0, 2.0, 2.0, 0.75);
+    let b = rectangle(&mut w, 2.0, 5.0, 1.0, 0.5);
+    select(&mut w, &[a]);
+    open(&mut w, "arrange.array_shapes");
+    select(&mut w, &[b]);
+    let d = array_dialog(&w);
+    assert_eq!([field(&d, "row_spacing"), field(&d, "column_spacing")], ["0.75 in", "2 in"], "{d}");
+    run_command(&mut w, "arrange.array_shapes", json!({"close": true}));
+    assert_eq!(offered_array(&mut w), ["0.5 in", "1 in"]);
+
+    select(&mut w, &[a]);
+    open(&mut w, "arrange.move_shapes");
+    select(&mut w, &[b]);
+    let d = move_dialog(&w);
+    assert_eq!([field(&d, "x"), field(&d, "y")], ["2 in", "0.75 in"], "{d}");
+    run_command(&mut w, "arrange.move_shapes", json!({"close": true}));
+    assert_eq!(offered_move(&mut w)[..2], ["1 in", "0.5 in"]);
+}
+
+/// With nothing selected Array Shapes opens on Rows 3 in and Columns 2 in, and OK and Apply are refused in words with no step and the dialog open. The check is made when they are pressed.
+#[test]
+fn with_nothing_selected_array_shapes_opens_and_ok_is_refused() {
+    let (mut w, a) = window_with_one();
+    select(&mut w, &[]);
+    let before = (undo_steps(&w), undo_label(&w), positions(&w));
+    open(&mut w, "arrange.array_shapes");
+    let d = array_dialog(&w);
+    assert_eq!([field(&d, "rows"), field(&d, "row_spacing"), field(&d, "columns"), field(&d, "column_spacing")], ["2", "3 in", "3", "2 in"], "{d}");
+    for button in ["array.ok", "array.apply"] {
+        click_on(&mut w, button);
+        let d = array_dialog(&w);
+        assert_eq!((d["error"].as_str(), d["applied"].as_bool()), (Some(NOTHING_SELECTED), Some(false)), "{button}: {d}");
+    }
+    assert_eq!((undo_steps(&w), undo_label(&w), positions(&w)), before);
+    select(&mut w, &[a]);
+    click_on(&mut w, "array.ok");
+    assert!(array_dialog(&w).is_null(), "{}", array_dialog(&w));
+    near_all(&positions(&w), &[(2.0, 2.0), (4.0, 2.0), (6.0, 2.0), (2.0, 5.0), (4.0, 5.0), (6.0, 5.0)]);
+}
+
+/// With nothing selected Move Shapes opens on 2 in and 3 in, and OK and Apply are refused in words with no step and the dialog open.
+#[test]
+fn with_nothing_selected_move_shapes_opens_and_ok_is_refused() {
+    let (mut w, a) = window_with_one();
+    select(&mut w, &[]);
+    let before = (undo_steps(&w), undo_label(&w), positions(&w));
+    open(&mut w, "arrange.move_shapes");
+    let d = move_dialog(&w);
+    assert_eq!([field(&d, "x"), field(&d, "y"), field(&d, "distance"), field(&d, "angle")], ["2 in", "3 in", "3.60555 in", "56.30993 deg"], "{d}");
+    for button in ["move.ok", "move.apply"] {
+        click_on(&mut w, button);
+        let d = move_dialog(&w);
+        assert_eq!((d["error"].as_str(), d["applied"].as_bool()), (Some(NOTHING_SELECTED), Some(false)), "{button}: {d}");
+    }
+    assert_eq!((undo_steps(&w), undo_label(&w), positions(&w)), before);
+    select(&mut w, &[a]);
+    click_on(&mut w, "move.ok");
+    assert!(move_dialog(&w).is_null(), "{}", move_dialog(&w));
+    near_all(&positions(&w), &[(4.0, 5.0)]);
+}
+
+/// With nothing selected a metric page offers the equals of the inches, in millimetres.
+#[test]
+fn with_nothing_selected_a_metric_page_offers_millimetres() {
+    let mut w = empty_window();
+    w.state_mut().execute("page.units", &json!({"units": "mm"})).unwrap();
+    w.rest();
+    assert_eq!(offered_array(&mut w), ["76.2 mm", "50.8 mm"]);
+    assert_eq!(offered_move(&mut w)[..2], ["50.8 mm", "76.2 mm"]);
 }
 
 // ---- Array Shapes ----------------------------------------------------------------------------------------------------------------------
 
-/// The read: Between shape centers, 2 rows at 0.5 in, 3 columns at 1 in and the box clear. OK makes the array in one step, "Arraying Selection", and selects the copies alone.
+/// Between shape centers, 2 rows and 3 columns, their spacings the height and the width of the shape selected (0.5 in and 1 in here), and the box clear. OK makes the array in one step,
+/// "Arraying Selection", and selects the copies alone.
 #[test]
 fn array_shapes_opens_with_the_read_values_and_ok_makes_the_array() {
     let (mut w, a) = window_with_one();
@@ -239,17 +453,18 @@ fn a_refused_array_stays_in_the_dialog_and_cancel_changes_nothing() {
     assert_eq!((undo_steps(&w), positions(&w).len()), (before, 1));
 }
 
-/// A metric page opens the spacings at 10 mm and 25 mm, and on a plan the lengths typed are the drawing's.
+/// A metric page opens the spacings at the size of the shape, 10 mm and 25 mm for one 25 by 10 mm, and on a plan the lengths typed are the drawing's.
 #[test]
 fn the_spacings_are_10_mm_on_a_metric_page_and_the_lengths_are_the_drawings() {
-    let (mut w, _) = window_with_one();
+    let (mut w, a) = window_with_one();
+    resize(&mut w, a, (2.0, 2.0), (25.0 / 25.4, 10.0 / 25.4));
     w.state_mut().execute("page.units", &json!({"units": "mm"})).unwrap();
     open(&mut w, "arrange.array_shapes");
     let d = array_dialog(&w);
     assert_eq!((d["row_spacing"].as_str(), d["column_spacing"].as_str()), (Some("10 mm"), Some("25 mm")), "{d}");
     run_command(&mut w, "arrange.array_shapes", json!({"close": true}));
     w.state_mut().execute("page.units", &json!({"units": "IN"})).unwrap();
-    // A plan where 12 inches of the drawing are one of paper: the shape drawn before is 12 times as large in the drawing.
+    // A plan where 12 inches of the drawing are one of paper. The shape drawn before keeps its place and size in the drawing.
     w.state_mut().execute("page.scale", &json!({"paper": 1, "paper_unit": "in", "drawing": 12, "drawing_unit": "in"})).unwrap();
     w.rest();
     let was = positions(&w);
@@ -337,7 +552,7 @@ fn a_refused_apply_stays_in_the_dialog() {
 
 // ---- Move Shapes -----------------------------------------------------------------------------------------------------------------------
 
-/// The read: it opens on Horizontal/Vertical with 1 in across and 0.5 in up, the same offset as 1.11803 in at 26.56505 deg, and Duplicate clear.
+/// It opens on Horizontal/Vertical with the width across and the height up of the shape selected (1 in and 0.5 in here), the same offset as 1.11803 in at 26.56505 deg, and Duplicate clear.
 #[test]
 fn move_shapes_opens_with_an_inch_across_and_half_an_inch_up() {
     let (mut w, _) = window_with_one();
@@ -350,10 +565,11 @@ fn move_shapes_opens_with_an_inch_across_and_half_an_inch_up() {
     );
 }
 
-/// A metric page offers 25 mm across and 12.5 mm up, and the same offset as a distance and an angle.
+/// A metric page offers the size of the shape, 25 mm across and 12.5 mm up for one 25 by 12.5 mm, and the same offset as a distance and an angle.
 #[test]
 fn a_metric_page_offers_25_mm_and_12_5_mm() {
-    let (mut w, _) = window_with_one();
+    let (mut w, a) = window_with_one();
+    resize(&mut w, a, (2.0, 2.0), (25.0 / 25.4, 12.5 / 25.4));
     w.state_mut().execute("page.units", &json!({"units": "mm"})).unwrap();
     open(&mut w, "arrange.move_shapes");
     let d = move_dialog(&w);
@@ -417,7 +633,7 @@ fn v55_apply_then_ok() {
     assert_eq!((move_dialog(&w)["x"].clone(), move_dialog(&w)["y"].clone()), (json!("1 in"), json!("0.5 in")));
 }
 
-/// OK with the boxes as the dialog offered them moves the shape 1 in across and 0.5 in up.
+/// OK with the boxes as the dialog offered them moves the shape by its own width across and its height up, 1 in and 0.5 in here.
 #[test]
 fn ok_on_the_offer_moves_by_the_offer() {
     let (mut w, _) = window_with_one();

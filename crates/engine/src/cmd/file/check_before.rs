@@ -1,7 +1,7 @@
 //! `file.check_compatibility`: what a save would carry and lose, answered **with no file written and nothing in the session changed**.
 //!
-//! A save is two halves (`Made` in `cmd/file.rs`): the file made in memory (the target judged, the writer run, the file read back and compared, `carried` and `checked` made of what was read back),
-//! and the file committed (the disk write through the crash-safe replacement, then the session told the drawing is saved). This command is the first half alone, so that **what it answers is what
+//! A save makes its file before it writes it (`cmd/file/save_job.rs`): the target is judged, the writer run in memory, and the file read back and compared, with `carried` and `checked` made of
+//! what was read back. This command stops there, so that **what it answers is what
 //! the save then answers**, by the same code, and **it fails as the save would** (a macro project the type cannot hold, a changed file on the disk, a link, a `.fodg`, a stencil to `.odg`, a refusal
 //! of a writer: the same kind of error in the same words). It is a query: no undo step, no journal entry, and the drawing is not marked as changed.
 //!
@@ -12,7 +12,8 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use super::{Form, SaveAsk, make_save};
+use super::save_job::After;
+use super::{Form, SaveAsk, SaveJob, in_a_row};
 use crate::Result;
 use crate::Session;
 use crate::across::Options;
@@ -29,7 +30,8 @@ pub(super) fn specs() -> Vec<CommandSpec> {
         "path: where the drawing would be written, as file.save_as takes it (its extension says which kind of file it is). Left out, it means the drawing's own file, as file.save saves \
          it; drop_macros: true to leave the macro project out of the file, as file.save_as takes it. It is false when left out, and given only with a path; drop_objects: true to leave \
          the embedded objects of the other format out of the file, as file.save_as takes it. It is false when left out, and given only with a path; force: true to ask as a save with \
-         force would. Such a save writes over the drawing's own file even if something else has changed it on the disk after the drawing was opened or last saved (false when left out)",
+         force would. Such a save writes over the drawing's own file even if something else has changed it on the disk after the drawing was opened or last saved (false when left out); \
+         drop_unread: true to replace a .bpmn file that holds things the drawing was not given, as file.save_as takes it (false when left out)",
         has_document,
         check_compatibility
     )]
@@ -40,15 +42,24 @@ pub(super) fn specs() -> Vec<CommandSpec> {
 /// replace a file that changed on the disk, without `force`) is refused here with the same error in the same words. The drawing, its history, `file.status`, the working file, the dirty flag, the
 /// identifier ledger and every baseline are as they were, and no file is made or changed. → `{writer, format, variant, carried, checked, bytes}`:
 /// * `writer` is the writer that made the file: `diacraft` (DiaCraft's own format), `vsdx_model` and `odg_model` (the file written from the drawing alone: a `.diacraft` drawing, a new one, or a save
-///   across the VSDX and OpenDocument formats), and `vsdx_splice` and `odg_splice` (the edit spliced into the file the drawing was opened from);
+///   across the VSDX and OpenDocument formats), `vsdx_splice` and `odg_splice` (the edit spliced into the file the drawing was opened from), and `drawio_model`, `excalidraw_model` and
+///   `bpmn_model` (those files, written from the drawing alone). For `bpmn_model` the answer also holds `written`, as the save would give it;
 /// * `format` is the format of the file (`diacraft`, `vsdx` or `odg`) and `variant` its type (the extension without the dot: `vsdx`, `vsdm`, `odg`, `otg`, `diacraft`...);
 /// * `carried` is the field the save's result holds (what the file carries of the other format's data, macro projects and objects, and the signatures that will no longer match);
 /// * `checked` is the field the save's result holds: the check of the file read back (`{done, classes, ..}`), or `null` where the save is not checked (a `.diacraft` file written from a `.diacraft` drawing or a new one, and a draw.io file);
-/// * `bytes` is the size of the file the save would write.
+/// * `bytes` is the size of the file the save would write;
+/// * `notes` is there when the drawing holds a document, a picture or a fill picture that no shape shows: a line for each, which says it is saved with the drawing.
 fn check_compatibility(s: &mut Session, p: &Value) -> Result<Value> {
+    let job = begin(s, p)?;
+    in_a_row(s, job)
+}
+
+/// [`check_compatibility`], begun ([`Session::begin_save`]).
+pub(in crate::cmd) fn begin(s: &mut Session, p: &Value) -> Result<SaveJob> {
     const ID: &str = "file.check_compatibility";
     let force = optional_bool(p, "force", ID)?.unwrap_or(false);
     let (drop_macros, drop_objects) = (optional_bool(p, "drop_macros", ID)?.unwrap_or(false), optional_bool(p, "drop_objects", ID)?.unwrap_or(false));
+    let drop_unread = optional_bool(p, "drop_unread", ID)?.unwrap_or(false);
     let (path, by_extension, options) = match p.get("path") {
         None | Some(Value::Null) => {
             // As `file.save`: the drawing's own file, in its own format, and a Save has no choice of what to leave out.
@@ -58,10 +69,12 @@ fn check_compatibility(s: &mut Session, p: &Value) -> Result<Value> {
                     "`drop_macros` and `drop_objects` go with a `path`: a save into the drawing's own file has no choice of what to leave out",
                 ));
             }
+            // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
             let own = s.path().map(Path::to_path_buf).ok_or_else(|| failed(ID, "this drawing has no file yet: use file.save_as to give it one"))?;
             (own, false, Options::default())
         }
         Some(_) => (Path::new(required_text(p, "path", ID)?).to_path_buf(), true, Options { drop_macros, drop_objects }),
     };
-    Ok(make_save(s, ID, &path, SaveAsk { by_extension, force, options, form: Form::default() })?.answer())
+    let form = Form { drop_unread, ..Form::default() };
+    Ok(SaveJob::begin(s, ID, &path, SaveAsk { by_extension, force, options, form })?.then(After::Check))
 }

@@ -5,9 +5,10 @@
 | --- | --- | --- | --- | --- | --- |
 | `app.version` | Version |  |  | none | query |
 | `command.batch` | Run Commands Together |  |  | commands: array of {command, params} objects, at most 256, run in order and numbered from 0 in errors; label: text, the name of the one undo step they make (optional, default "Batch") | edit |
-| `edit.redo` | Redo | Edit | `Cmd+Shift+Z` | none | edit |
-| `edit.undo` | Undo | Edit | `Cmd+Z` | none | edit |
-| `help.search` | Search Help |  |  | query: text, the words to look for. Each must start a word of a command's label, menu or keywords, or of a help topic. The first 255 characters and 16 words are read; limit: whole number from 1 to 50, optional (default 10). It is the most commands and the most topics answered; topics: true or false, optional (default true), whether to search the help topics too; lang: text, optional, a language tag such as de. The topics are in that language where the help has it (default en, English) | query |
+| `edit.history` | Show Undo Steps | Edit |  | none | query |
+| `edit.redo` | Redo | Edit | `Cmd+Shift+Z` | steps: whole number from 1, optional (default 1). The steps put again, the next one first, each as one Redo puts it. A number larger than the history holds is refused, with nothing changed | edit |
+| `edit.undo` | Undo | Edit | `Cmd+Z` | steps: whole number from 1, optional (default 1). The steps taken back, newest first, each as one Undo takes it. A number larger than the history holds is refused, with nothing changed | edit |
+| `help.search` | Search Help |  |  | query: text, the words to look for. Each must start a word of a command's label, menu or keywords, or of a help topic. When no command matches so, a word of five letters or more may be one letter from the start of a word (added, left out, changed or swapped with the next, and the first letter stays), and the commands found say `near`. The first 255 characters and 16 words are read; limit: whole number from 1 to 50, optional (default 10). It is the most commands and the most topics answered; topics: true or false, optional (default true), whether to search the help topics too; lang: text, optional, a language tag such as de. The topics are in that language where the help has it (default en, English) | query |
 | `help.topic` | Read a Help Topic |  |  | id: text, the id of a topic, as help.topics and help.search answer it; lang: text, optional, a language tag such as de, the language of the topic where the help has it (default en, English) | query |
 | `help.topics` | List Help Topics |  |  | none | query |
 | `window.settings` | Window Settings | View > Show |  | none | query |
@@ -20,8 +21,9 @@
 |---|---|
 | `app.version` | A query that needs no drawing: `{app, version, git, year}`, the program's name `diacraft`, its version, the build line and the year of that build's commit. The build line is `0.2.0` for a build of its tag, `0.2.0-dev+aab1664d` before the tag exists, or `unknown` |
 | `command.batch` | `{results}`: each step's answer, in order. The steps are one undo step named `label`, all or nothing. A failed step is named by its number, from 0, and its command. A batch holds no batch, no undo or redo, and no command that opens, makes, saves or exports a drawing |
-| `edit.redo` | `{label}`: puts back the step that Undo took back, and answers its name ([Undo step names](#undo-step-names)) |
-| `edit.undo` | `{label}`: takes back the latest step and answers its name. The step of a Delete or a Cut answers `{label, selected, page}` |
+| `edit.history` | A query: `{undo, redo}`, the names of the steps, the next one first in each ([Several steps](#several-steps)) |
+| `edit.redo` | `{label}` or `{label, selected, page}`: puts back the step that Undo took back. It answers the step's name ([Undo step names](#undo-step-names)) and what was selected just after the step. `steps` puts back several ([Several steps](#several-steps)) |
+| `edit.undo` | `{label}` or `{label, selected, page}`: takes back the latest step. It answers the step's name and what was selected before the step. `steps` takes back several ([Several steps](#several-steps)) |
 | `help.search` | A query: `{commands: [{id, label, menu, shortcut, enabled, disabled_reason?, matched}], topics: [{id, title, summary, url?}]}`, at most `limit` of each ([Help for programs](#help-for-programs)) |
 | `help.topic` | A query: `{id, title, summary, markdown, url?, links}`, the body of one topic ([Help for programs](#help-for-programs)) |
 | `help.topics` | A query: `[{id, title, section}]`, in the order of the help home. `section` is `null` for a topic no section lists |
@@ -32,12 +34,13 @@
 
 **What each step of the undo history is called.** A step is named as the reference application names it,
 by what the edit did. The Quick Access Toolbar's Undo and Redo show the name. `edit.undo` and `edit.redo` answer it as
-`{label}`, and an Undo of a Delete or a Cut answers more.
+`{label}`, with what to select beside it.
 
 - **Drop On Page** is a master dropped: by `shape.drop`, from a stencil file, or as a group a rule builds. So is
   `connector.autoconnect` with a `master`, which drops it and joins it, and with a
   drawn line as `to`.
 - **Add Segment** is a path that goes on: `shape.draw` with `continue`, from either vertex.
+- **Go To Page** is a change of the page on view that no other step holds.
 - **Move Object** is a shape moved by `shape.move`. With `keys: true`, which the window's arrow keys send, the step is
   **Move Objects**.
 - **The result chooses** between those and the two list names, after the step is settled: shapes have joined classifiers' lists
@@ -54,17 +57,27 @@ The other names:
 | `shape.move_control` | Modify Control |
 | `connector.edit_path` | Manual Edit |
 | `shape.set_text` | Set Text |
+| `text.autocorrect` | AutoCorrect |
 | `shape.duplicate` | Duplicate |
+| `page.ruler_grid` with `grid_follows` that moves only rulers' zeros | Move Ruler Zero |
 | `shape.change` | Change Shape |
 | `shape.flip` | Flip Shape |
 | `connector.reverse_ends` | Swap Ends |
+| `connector.style` for `right_angle`, `straight` and `curved`, with `ids` or without | Right-Angle Connector, Straight Connector and Curved Connector |
+| `connector.reset` | Reroute Connector |
 | `shape.order` to the front or the back | Bring to Front and Send to Back |
+| `shape.order` forward or backward | Bring Forward and Send Backward |
+| `shape.vertex_move`, `shape.segment_bend` and `shape.arc_eccentricity`, a drag of a mark in the window | Edit Segment |
+| `shape.vertex_add` | Add Vertex |
+| `shape.vertex_delete` | Delete |
+| A page edge dragged with Ctrl: one `command.batch` | Change Page Dimensions |
 | `shape.rotate` by a quarter turn: `by` of 90 or -90, and no `about` | Rotate Shape |
 | `shape.run_action` of a behaviour of a master, or of a formula that sets cells | Shape Action. Set to Default Size keeps its own |
 | `shapedata.set` | Shape Data |
 | `comment.add` and `comment.edit` | Modify Comment Text |
 | `swimlane.insert`, and the Swimlane tile dropped on a lane | Insert Swimlane |
 | `orgchart.picture_set` | Insert Picture |
+| `orgchart.pictures_from_folder` | Insert Picture |
 | `orgchart.picture_hide` | Hide Picture or Show Picture |
 | `orgchart.picture_delete` | Delete Picture |
 | The Text dialog's OK: `format.text` with `label` | Character Properties. An OK whose changes are all of the Font or the Paragraph tab keeps Format text |
@@ -77,27 +90,66 @@ The other names:
 - These steps keep DiaCraft's own names:
   - a drag or an arrow key of several shapes ("Move shapes"), a resize, and a turn by the rotation handle or to an angle
     ("Rotate shapes");
-  - Group, Ungroup, Reconnect, Reset connector, Bring Forward and Send Backward;
+  - Group, Ungroup and Reconnect connector, and `connector.style` with another style ("Connector style");
   - the ribbon's Fill, Line, Font Size and Bold on a selected shape, the Format Shape pane, Size & Position, a ShapeSheet
     cell and the Card Styles gallery;
   - an AutoConnect that names no master (a copy or a join), Insert › Container, and the drawing and Connector tools.
 - Inside an undo group (`command.batch`) the group's name stands, and its steps' names are not shown.
-- An edit that changes nothing is no step and renames no older one.
+- An edit that changes nothing is no step and renames no older one. `shape.update_alignment_box` still makes its step when
+  every box fits already: the step holds no change, Undo and Redo of it leave the drawing as it is, and it marks nothing unsaved. A batch whose other edits net nothing records no step.
 
-**What one Undo of a Delete or a Cut selects again.** The step of `shape.delete` and of `edit.cut` keeps the
-page and the ids the command was given, each once, in their order: what was selected when the step was made. It does so by
-whatever route: the Delete key, Ctrl+X, Home › Cut, the system clipboard's cut or a program.
+**What an Undo and a Redo select again.** A step keeps two lists of ids, each with its page: what was selected
+before the step, and what was selected just after it. An Undo selects the first again, and a Redo the second.
 
-- `edit.undo` of that step answers `{label, selected, page}`. `selected` is those ids that a shape of the page has again, a
-  member of a group among them.
-- Every other step answers `{label}`, and so does `edit.redo`.
-- A step that a batch holds is the batch's, and keeps nothing.
-- The history holds the list with the step, in no file and not in the drawing, and counts its bytes with the step's.
-- **In the window**, after an Undo that answers `selected`, the window shows that page and selects those shapes. They take
-  the place of any selection made after the step. Then it drops from the selection what cannot be selected there, as after
-  any edit: a shape on a locked or hidden layer.
-- An Undo that answers no `selected` leaves the selection as it was, less the shapes that are gone. What the Delete or the
-  Cut itself selects after is unchanged.
+- `edit.undo` of a step that keeps the first list answers `{label, selected, page}`, and so does `edit.redo` of a step that
+  keeps the second. `page` is the page that was on view. `selected` is the ids of the list that a shape of that page has after the
+  call, in their order, a member of a group and a guide among them. An empty `selected` says that nothing was selected.
+- A step that does not keep the list answers `{label}`.
+- **The engine has no selection.** A frontend that has one tells it, by `Session::note_selection`, for the step with a given
+  number in the history. A number that no step has any more does nothing.
+- **Three commands keep the first list themselves**, and no frontend changes it. The step of `shape.delete` and of `edit.cut`
+  keeps the ids the command was given. The step of `shape.drop` keeps that nothing was selected. So these three answer in a
+  session with no window as well, and there every other Undo and every Redo answers `{label}`.
+- A batch is one step, and its lists are of the whole of it. A Delete, a Cut or a drop in it keeps none of its own.
+- The history holds the lists with the step, in no file and not in the drawing. It counts four bytes for each id.
+
+In the window:
+
+- **Every step has both lists** (Go To Page holds two empty ones). The window notes what is selected before the outermost command that makes the step, whoever
+  sent it: a gesture, a key, the ribbon or a program on the control channel. It notes what is selected after it when the next
+  command begins or the frame ends, so a shape that the gesture selects once it is made is in the list.
+- A text being typed that a command ends is a step of its own, with lists of its own.
+- After an Undo or a Redo that answers `selected`, the window shows that page and selects those shapes and guides, or nothing.
+  They take the place of whatever is selected. Then it drops what cannot be selected there, as after any edit: a shape on a
+  locked or hidden layer.
+- While a gesture with the pointer is under way on that page, the shapes it holds stay selected and it goes on.
+- So the Undo of an added page shows the page that was on view, and the Undo of a deleted page shows that page again.
+- **A change of the page on view is a step of its own, Go To Page**, when a person makes it and the command made no other step.
+  A page tab, the All Pages list, the Drawing Explorer, a link followed and Find on another page make one. So does a comment, an
+  issue or a finding that is shown. The first Undo goes back to the page, with nothing selected, and the next takes back the step
+  before it. It changes nothing in the drawing, so it does not mark it unsaved, and like any other step it ends the redo steps.
+- A command that makes a step makes no Go To Page step: the page is part of its step, also where a second command shows the page.
+  A program's command, Undo, Redo, and a change of drawing or of window make none either. Presentation Mode makes none
+  while it runs, and one when a person ends it on another page than it began on.
+- `edit.undo` of such a step answers `{label: "Go To Page", page, selected: []}`, `page` the one that was on view.
+- What a Delete or a Cut itself selects after is unchanged, and a Redo of it selects that.
+- An Undo of a step of a master window or of a stencil (`document.run`) does not touch the selection in the drawing.
+
+### Several steps
+
+`edit.undo` and `edit.redo` take `steps`, a whole number from 1, and 1 when it is left out.
+
+- The steps are taken newest first, each as one Undo or one Redo takes it. Each stays a step of its own, so that the other
+  command takes them back one at a time, or several with its own `steps`.
+- A number larger than the history holds is refused, and the words say how many there are. 0 and a number that is not whole are
+  refused too. Nothing changes.
+- The answer is that of the last step taken: its `label`, and `selected` and `page` where one Undo of that step gives them.
+  With `steps` given it has `steps` too.
+- The history's limit of bytes holds as for single steps: taking back many large steps may let go of the farthest Redo steps,
+  and Redo then says so.
+- `edit.history` answers `{undo, redo}`, two lists of names: the undo steps with the newest first, the redo steps with the one
+  that Redo puts back first. Each name is the one that the button's tip shows. With nothing done, both are empty.
+- A history holds at most 1,000 steps in each direction.
 
 ## Window settings
 
@@ -194,19 +246,24 @@ Three queries let a script or an agent ask DiaCraft what it can do: `help.search
 - They answer from the help the program was built with, so they need no network.
 - The browser version holds no topics, as it fetches them for its own Help pane. There `help.search` finds commands only,
   and `help.topic` is refused.
-- DiaCraft ships its help in English.
+- DiaCraft's help is written in English. The translations of a language whose Help is translated (`help` in
+  [`i18n/languages.toml`](../../i18n/languages.toml)) are built in beside it.
 - **Which commands.** The commands of the engine, queries included, and not the window's own commands: the window's search
   box lists those. A word of the query must start a word of the command's English label, of its menu path, or of its
   keywords in the help.
-- `matched` says how: `label_start` (the label starts with the words), `label` (every word is in the label), or `other` (a
-  word was in the menu path or a keyword). The commands come in that order, then in the order of `engine.commands`.
+- **A word with one small typo.** Only when no command matches so, a word of five letters or more also counts when one edit
+  makes it the start of a word: one letter added, left out or changed, or two neighbours swapped. Its first letter stays. A
+  word with a digit, or with a Chinese or Japanese character, gets no such rule. The topics have none.
+- `matched` says how: `label_start` (the label starts with the words), `label` (every word is in the label), `other` (a
+  word was in the menu path or a keyword), or `near` (some word was found only with one small typo). The commands come in
+  that order, then in the order of `engine.commands`.
 - A command that cannot run at that moment is listed with `enabled: false` and the reason.
 - **Which topics.** Every word of the query must start a word of the topic's title, headings, keywords, summary or text. A
   match in the title comes first, then a heading, the keywords, the summary and the text. Ties go to the number of matching
   words in the text, and then to the order of the help home.
 - **`help.topic`** answers the body of the topic in [Help Markdown](../../help/README.md), without its header. `links` is
   the link targets in it, each once, as written: `topic:id#anchor`, `#anchor`, `ctl:ControlId`, `cmd:command.id`,
-  `key:Cmd+Z`, or a web address.
+  `stencil:id`, `key:Cmd+Z`, or a web address.
 - `url` is the topic's page on the website, for a topic that is published there.
 - An unknown id is refused in words. The topics `keyboard-shortcuts` and `all-commands` are made by the app on screen and
   have no text here, and the refusal says so.
@@ -234,6 +291,12 @@ It writes the results under the `Evaluation` origin, so the saved `V` values are
   not move them a rounding away from them.
 - **An edit outside the page** (a style, the theme, a master's formulas) cannot be followed cell by cell. It works out every
   formula cell of the page, **measured from the document the command began with**.
+- **Four changes reach no formula by themselves.**
+  - A changed drawing order. `LISTORDER`, `CONTAINERSHEETREF` and the other functions of lists and containers are worked out
+    with the next edit that changes a cell of the page.
+  - A theme cell typed in the ShapeSheet. `theme.apply` works out every formula of the page.
+  - A cell named by a text that a formula reads as a number. A change of the text or of the formula works it out.
+  - A cell that a master's shape reads, when no shape on a page comes from the master. A change of the formula works it out.
 - The cells that the edit changed of the masters the page's instances use are worked out. So an instance that leaves a cell
   to its master reads the changed value through it.
 - An instance is given a cell it inherits and does not hold only where the edit changed what the cell works out to on it,

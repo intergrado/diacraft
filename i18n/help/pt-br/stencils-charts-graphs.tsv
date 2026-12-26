@@ -1,0 +1,24 @@
+# DiaCraft's Help in Brazilian Portuguese: the topic `stencils-charts-graphs`.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the Brazilian Portuguese style note in
+# docs/translating.md and the glossary i18n/app/locales/pt-br/glossary.tsv. No other program's translation was consulted.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Charts and Graphs stencils	Estênceis de quadros e gráficos
+summary	Shapes for charts and graphs: bar graphs, pie charts, line graphs, SWOT and other matrices, cycle diagrams, pyramids, funnels and marketing diagrams.	Formas para gráficos: gráficos de barras, de pizza e de linhas, SWOT e outras matrizes, diagramas de ciclo, pirâmides, funis e diagramas de marketing.
+keywords	charts, graphs, bar chart, bar graph, column chart, pie chart, line graph, axis, matrix, swot, boston matrix, ansoff, cycle, circular arrows, pyramid, funnel, cone, target, marketing, comparison table	gráficos, quadros, gráfico de barras, gráfico de colunas, gráfico de pizza, gráfico de linhas, eixo, matriz, swot, fofa, matriz bcg, ansoff, ciclo, seta circular, pirâmide, funil, cone, alvo, marketing, tabela comparativa
+description	Every shape in DiaCraft's Charts and Graphs stencils, for bar, pie and other charts: a picture of each stencil and the names of all its shapes.	Todas as formas dos estênceis de quadros e gráficos do DiaCraft, para gráficos de barras, de pizza e outros: uma imagem de cada estêncil e os nomes das formas.
+para	Explain numbers, steps or choices with a figure. Start with [Charting Shapes](stencil:charting) or with the template **Charts and Graphs** in File, New. The template **Marketing Charts and Diagrams** adds the marketing shapes, and **Cycle Diagram** opens the cycles. [Brainstorming, charts and business figures](topic:business-figures) explains how to set the values of a chart.	Explique números, etapas ou escolhas com uma figura. Comece com [Charting Shapes](stencil:charting) ou com o modelo **Quadros e gráficos** em Arquivo, Novo. O modelo **Gráficos e diagramas de marketing** acrescenta as formas de marketing, e **Diagrama de ciclo** abre os ciclos. [Brainstorming, gráficos e figuras de negócios](topic:business-figures) explica como definir os valores de um gráfico.
+heading	Charting Shapes	Charting Shapes
+para	40 shapes. [Open this stencil](stencil:charting)	40 formas. [Abrir este estêncil](stencil:charting)
+alt	Shapes of Charting Shapes	Formas do estêncil Charting Shapes
+heading	Cycle Diagram Shapes	Cycle Diagram Shapes
+para	20 shapes. [Open this stencil](stencil:cycle)	20 formas. [Abrir este estêncil](stencil:cycle)
+alt	Shapes of Cycle Diagram Shapes	Formas do estêncil Cycle Diagram Shapes
+heading	Marketing Diagrams	Marketing Diagrams
+para	30 shapes. [Open this stencil](stencil:marketing)	30 formas. [Abrir este estêncil](stencil:marketing)
+alt	Shapes of Marketing Diagrams	Formas do estêncil Marketing Diagrams
+heading	Matrix Diagram Shapes	Matrix Diagram Shapes
+para	15 shapes. [Open this stencil](stencil:matrix)	15 formas. [Abrir este estêncil](stencil:matrix)
+alt	Shapes of Matrix Diagram Shapes	Formas do estêncil Matrix Diagram Shapes
+heading	Pyramid Shapes	Pyramid Shapes
+para	11 shapes. [Open this stencil](stencil:pyramid)	11 formas. [Abrir este estêncil](stencil:pyramid)
+alt	Shapes of Pyramid Shapes	Formas do estêncil Pyramid Shapes

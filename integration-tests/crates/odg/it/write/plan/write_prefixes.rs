@@ -224,7 +224,7 @@ fn a_page_added_with_a_comment_to_a_package_that_binds_svg_to_the_w3c_namespace_
 }
 
 /// The names of elements and attributes under `el` whose prefix nothing round them declares.
-fn unbound(el: &xml::El, bound: &[&str]) -> Vec<String> {
+pub(crate) fn unbound(el: &xml::El, bound: &[&str]) -> Vec<String> {
     let mut bound = bound.to_vec();
     bound.extend(el.attrs.iter().filter_map(|(name, _)| name.strip_prefix("xmlns:")));
     let names = std::iter::once(&el.name).chain(el.attrs.iter().map(|(name, _)| name).filter(|name| !name.starts_with("xmlns")));
@@ -238,15 +238,22 @@ fn unbound(el: &xml::El, bound: &[&str]) -> Vec<String> {
 }
 
 /// **A comment on a page is written under the prefixes that its own page binds**, whichever pages of the file have comments already: the part stays well formed for every program, and the comment is there when the
-/// file is read. The declarations of a page before it are none of its own.
+/// file is read. The declarations of a page before it are none of its own. **The root of the file declares none of DiaCraft's**, as in every file that DiaCraft writes, or it does.
 #[test]
 fn a_comment_added_to_one_page_of_a_file_with_comments_on_others_is_under_prefixes_of_its_own_page() {
     let rect = r#"<draw:rect svg:x="1cm" svg:y="1cm" svg:width="2cm" svg:height="1cm"/>"#;
-    for shapes in [["", "", ""], [rect, "", rect], [rect, rect, rect]] {
+    let with_the_root = Drawing::a4();
+    let mut bare = Drawing::a4();
+    bare.ns = bare.ns.replace(&format!(" xmlns:diacraft=\"{}\"", diacraft_doc::DIACRAFT_URN), "");
+    assert_ne!(bare.ns, with_the_root.ns, "the drawings of the tests declare it on the root");
+    let of_shapes = [["", "", ""], [rect, "", rect], [rect, rect, rect]];
+    for (drawing, shapes) in [bare, with_the_root].iter().flat_map(|drawing| of_shapes.map(|shapes| (drawing, shapes))) {
         for first in 0..8u32 {
             for then in 0..3usize {
-                let what = format!("shapes {:?}, comments on the pages {first:03b}, then on {then}", shapes.map(|shape| !shape.is_empty()));
-                let mut file = open(&shapes.into_iter().fold(Drawing::a4(), Drawing::page));
+                let root = drawing.ns.contains("xmlns:diacraft");
+                let filled = shapes.map(|shape| !shape.is_empty());
+                let what = format!("root {root}, shapes {filled:?}, comments on the pages {first:03b}, then on {then}");
+                let mut file = open(&shapes.into_iter().fold(drawing.clone(), Drawing::page));
                 let pages: Vec<u32> = file.doc.pages.iter().filter(|page| !page.background).map(|page| page.id).collect();
                 let mut texts = Vec::new();
                 for (at, page) in pages.iter().enumerate().filter(|(at, _)| first & (1 << at) != 0) {

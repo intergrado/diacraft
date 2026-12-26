@@ -2,7 +2,7 @@
 id: accessibility-check
 title: Check a drawing's accessibility
 summary: Find the shapes and pages a screen reader cannot describe, give them alt text, and fix the page names and links the Accessibility Assistant points out.
-keywords: accessibility, accessible, check accessibility, accessibility checker, accessibility assistant, alt text, alternative text, screen reader, title, description, errors, warnings, recheck, page name, hyperlink, fix, a11y
+keywords: accessibility, accessible, check accessibility, accessibility checker, accessibility assistant, alt text, alternative text, screen reader, title, description, errors, warnings, recheck, page name, hyperlink, fix, a11y, read aloud, hear, selected shape
 aliases: accessibility-assistant
 description: Find the shapes and pages a screen reader cannot describe, give them alt text, and fix the page names and links that the Accessibility Assistant points out.
 ---
@@ -54,13 +54,23 @@ On a very large drawing, the check stops after many findings or many shapes. The
 
 The text is kept when you press [Enter](key:Enter) in the Title box or leave the box. [Esc](key:Escape) puts the old text back. **Clear Alt Text** empties both boxes. See [Format shapes in the Format Shape pane](topic:format-shape#alt-text).
 
-A shape dropped from a stencil may show its master's text in grey: the text it has until you type its own. **Use master's title** or **Use master's description** brings the master's back.
+A shape dropped from a stencil may show its master's text in gray: the text it has until you type its own. **Use master's title** or **Use master's description** brings the master's back.
 
 A page's alt text is on the Alt Text tab of [Page Setup](topic:page-setup#alt-text).
 
 ## Where alt text goes {#exports}
 
 Alt text is saved with the drawing. An SVG export writes each shape's title and description into the picture, where a screen reader finds them.
+
+## What a screen reader says as you work {#screen-reader}
+
+With a screen reader on, DiaCraft tells you what you select and what opens:
+
+- A shape you select is said by its text or its name, then by what it is, such as *Pump, Rectangle*. A connector also names the two shapes it joins.
+- With several shapes selected, you hear how many there are and what the first is called.
+- A pane is said when it opens and when it closes, and the title of each pane is a heading. See [Open and arrange the task panes](topic:task-panes#open).
+
+DiaCraft does not read the shapes of a page in order.
 
 ## What the check leaves out {#not-yet}
 

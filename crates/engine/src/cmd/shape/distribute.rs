@@ -65,10 +65,13 @@ fn distribute(s: &mut Session, p: &Value) -> Result<Value> {
     let Asked { ids, along, way, guides, label, page } = ask(s, p, ID)?;
     let above = if guides { s.id_floor(page) } else { 0 };
     let out = s.edit_if(&label, |doc| {
+        let before = doc.clone();
         if !guides {
             let done = draw::distribute_shapes(doc, page, &ids, along, way).map_err(|problem| problem.into_engine(ID))?;
             if done.moved > 0 {
                 draw::fit_page(doc, page, &ids).map_err(|problem| problem.into_engine(ID))?;
+                // A member moved goes on following its group.
+                draw::tie_again(doc, &before, page).map_err(|problem| problem.into_engine(ID))?;
             }
             crate::cmd::protect::held_whole(ID, done.moved > 0, &done.locked)?;
             let mut out = json!({ "page": page, "moved": done.moved });
@@ -77,6 +80,7 @@ fn distribute(s: &mut Session, p: &Value) -> Result<Value> {
         }
         let done = draw::distribute_with_guides(doc, page, &ids, along, way, above).map_err(|problem| problem.into_engine(ID))?;
         draw::fit_page(doc, page, &ids).map_err(|problem| problem.into_engine(ID))?;
+        draw::tie_again(doc, &before, page).map_err(|problem| problem.into_engine(ID))?;
         crate::cmd::protect::held_whole(ID, done.moved.moved > 0, &done.moved.locked)?;
         let mut out = json!({ "page": page, "moved": done.moved.moved, "guides": done.guides, "held": done.held, "loose": done.loose });
         crate::cmd::shape::note_move_locks(&done.moved.locked, &mut out);

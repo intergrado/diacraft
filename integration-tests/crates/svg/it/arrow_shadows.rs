@@ -119,3 +119,67 @@ fn an_oblique_shadow_puts_a_marks_tip_where_the_lines_own_shadow_ends() {
         );
     }
 }
+
+/// `sb` with a grey shadow 60 percent clear, 0.8 inch below.
+fn see_through(sb: ShapeBuilder) -> ShapeBuilder {
+    shadowed(sb, 0.0, -0.8).cell("ShdwForegndTrans", "0.6")
+}
+
+#[test]
+fn a_see_through_shadow_of_a_box_with_a_line_or_of_an_arrow_is_one_path() {
+    // Two paths in a see-through colour are darker where they overlap. One path is one shade, filled by the winding rule at 40 percent.
+    let boxed = rect(1, 1.0, 2.0, 1.5, 1.0).cell("FillForegnd", "#FF0000").cell("LineWeight", "0.1").cell("LineCap", "1");
+    let ell = [(0.0, 0.0), (1.5, 0.0), (1.5, 0.4), (0.4, 0.4), (0.4, 1.0), (0.0, 1.0), (0.0, 0.0)];
+    let rows = ell.iter().enumerate().map(|(i, (x, y))| (if i == 0 { "MoveTo" } else { "LineTo" }, vec![("X", *x), ("Y", *y)])).collect();
+    let bent = geometry_of(shape_at(1, 1.0, 2.0, 1.5, 1.0), rows).cell("FillForegnd", "#FF0000").cell("LineWeight", "0.1").cell("LineCap", "1");
+    // The box of each: the shape's and half the line's weight round it, 0.8 inch lower, in pixels.
+    let around = (91.2, 384.0 - 2.25 * 96.0, 244.8, 384.0 - 1.15 * 96.0);
+    // The points that shape the arrow's round cap may lie a little past it.
+    let arrow = line(0.5, 2.5, 2.5, 0.0, 0.2).cell("EndArrow", "4").cell("EndArrowSize", "6");
+    for (what, shape, expected, within) in
+        [("a box", boxed, around, 0.5), ("an L", bent, around, 0.5), ("an arrow", arrow, (38.4, 220.8 - 43.2, 288.0, 220.8 + 43.2), 3.5)]
+    {
+        let root = export_one(see_through(shape));
+        let shadow = shadow_paths(&root);
+        assert_eq!((shadow.len(), filled(&shadow)), (1, 1), "{what}: one path, filled");
+        assert_ne!(shadow[0].attr("fill-rule"), Some("evenodd"), "{what}");
+        let opacity: f64 = attr(shadow[0], "fill-opacity").parse().expect("a number");
+        assert!((opacity - 0.4).abs() < 0.005, "{what}: {opacity}");
+        let (x0, y0, x1, y1) = bbox(attr(shadow[0], "d"));
+        let (ex0, ey0, ex1, ey1) = expected;
+        assert!(
+            [(x0, ex0), (y0, ey0), (x1, ex1), (y1, ey1)].iter().all(|(a, b)| (a - b).abs() < within),
+            "{what}: {:?} for {expected:?}",
+            (x0, y0, x1, y1)
+        );
+    }
+}
+
+#[test]
+fn the_shadow_of_a_dashed_line_is_a_dashed_path_and_that_of_a_compound_line_has_its_bands() {
+    let dashes = |el: &El| el.attr("stroke-dasharray").map(numbers);
+    let root = export_one(shadowed(line(0.5, 2.5, 2.5, 0.0, 0.1).cell("LinePattern", "2"), 0.0, -0.8));
+    let shadow = shadow_paths(&root);
+    assert_eq!(shadow.len(), 1);
+    let own = named(&root, "path").into_iter().find(|p| p.attr("stroke") == Some("#000000")).expect("the line");
+    assert!(dashes(own).is_some(), "the line is dashed");
+    assert_eq!(dashes(shadow[0]), dashes(own), "and its shadow is with the same marks");
+    let bands = export_one(shadowed(line(0.5, 2.5, 2.5, 0.0, 0.3).cell("CompoundType", "1"), 0.0, -0.8));
+    let shadow = shadow_paths(&bands);
+    assert_eq!((shadow.len(), filled(&shadow)), (2, 0), "a stroke for each band");
+    for band in shadow {
+        let width: f64 = attr(band, "stroke-width").parse().expect("a number");
+        assert!(close(width, 9.6), "a third of the weight: {width}");
+    }
+}
+
+#[test]
+fn a_shadow_of_half_the_size_is_stroked_half_as_wide_the_outline_of_a_mark_too() {
+    let width = |el: &El| attr(el, "stroke-width").parse::<f64>().expect("a number");
+    let root = export_one(connector(0.04, 14).cell("ShapeShdwScaleFactor", "0.5"));
+    let stroked: Vec<&El> = shadow_paths(&root).into_iter().filter(|p| p.attr("stroke") == Some("#808080")).collect();
+    assert_eq!(stroked.len(), 2, "the shaft and the outline of the head");
+    for path in stroked {
+        assert!(close(width(path), 0.02 * 96.0), "{}", width(path));
+    }
+}

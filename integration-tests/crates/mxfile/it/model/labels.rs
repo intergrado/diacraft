@@ -5,3 +5,4 @@ pub(crate) mod label_borders;
 pub(crate) mod line_feeds;
 pub(crate) mod line_labels;
 pub(crate) mod text_beside;
+pub(crate) mod whole_words;

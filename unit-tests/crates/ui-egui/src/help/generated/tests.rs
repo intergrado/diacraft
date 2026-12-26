@@ -37,6 +37,14 @@ fn the_shortcuts_topic_reads_cleanly_and_lists_each_systems_own_keys() {
 }
 
 #[test]
+fn the_shortcuts_topic_says_what_tab_does_on_the_drawing_and_how_to_leave_it() {
+    let nix = lines(&read("keyboard-shortcuts", OperatingSystem::Nix)).join("\n");
+    assert!(nix.contains("`Tab`") && nix.contains("`F6`") && nix.contains("`F10`"), "{nix}");
+    let mac = lines(&read("keyboard-shortcuts", OperatingSystem::Mac)).join("\n");
+    assert!(mac.contains("`F6`") && !mac.contains("`F10`"), "a Mac shows no KeyTips with F10: {mac}");
+}
+
+#[test]
 fn the_all_commands_topic_reads_cleanly_and_holds_what_can_be_run() {
     let all = lines(&read("all-commands", OperatingSystem::Nix)).join("\n");
     assert!(all.contains("Format Painter") && all.contains("`Cmd+Shift+P`"));
@@ -57,4 +65,19 @@ fn runnable_means_nothing_has_to_be_typed() {
     assert!(runnable("close: true to close the dialog"));
     assert!(!runnable("name: text, the new name, compared without regard to case"));
     assert!(!runnable("name: text, the new name; id: whole number, optional"));
+}
+
+#[test]
+fn a_key_that_runs_a_command_with_a_value_has_the_windows_name_for_it() {
+    let all = lines(&read("keyboard-shortcuts", OperatingSystem::Nix));
+    for name in ["All Caps", "Small Caps", "Double Underline", "Subscript", "Superscript", "Double Connection Points", "Halve Connection Points"] {
+        assert!(all.iter().any(|line| line.starts_with(&format!("{name}: `"))), "{name}: {all:#?}");
+    }
+    // A value as a program writes it, such as `small_caps`, is no word of the window: no key is named by one.
+    for os in [OperatingSystem::Nix, OperatingSystem::Windows, OperatingSystem::Mac] {
+        for key in crate::commands::shortcuts::key_list(os, false).into_iter().filter(|key| known(key.command) && !key.params.is_empty()) {
+            let name = name_of(key.command, key.params);
+            assert!(!name.contains(": "), "{os:?}, {}: {name}", key.key);
+        }
+    }
 }

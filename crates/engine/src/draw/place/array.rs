@@ -16,6 +16,9 @@ use crate::draw::read::Reader;
 use crate::draw::route::P;
 use crate::draw::{MAX_COORD, PasteRoute, Pasted, Placement, Problem, copy_shapes};
 
+/// The directions of the page: a row runs across it and a column up it.
+const UPRIGHT: (P, P) = ((1.0, 0.0), (0.0, 1.0));
+
 /// What a spacing measures.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Between {
@@ -49,8 +52,7 @@ impl ArrayGrid {
         let targets = targets(doc, &reader, page, ids)?;
         let points: Vec<P> = targets.iter().flat_map(|t| page_points(&reader, t)).collect();
         let (u, v) = self.axes(&reader, targets.first());
-        let along = |p: P, axis: P| p.0 * axis.0 + p.1 * axis.1;
-        let size = Rect::of(points.iter().map(|p| (along(*p, u), along(*p, v))))?;
+        let size = box_along(&points, (u, v))?;
         let across = self.step(self.column_spacing, size.x1 - size.x0, self.columns, "column")?;
         let up = self.step(self.row_spacing, size.y1 - size.y0, self.rows, "row")?;
         // The noise of the sines and cosines is taken off, so a quarter turn moves along one page axis.
@@ -82,14 +84,14 @@ impl ArrayGrid {
 
     /// The directions of a row and of a column, each one unit long: the page's, or the primary shape's own x and y axes.
     fn axes(&self, reader: &Reader<'_>, primary: Option<&Target>) -> (P, P) {
-        let Some(t) = primary.filter(|_| self.match_rotation) else { return ((1.0, 0.0), (0.0, 1.0)) };
+        let Some(t) = primary.filter(|_| self.match_rotation) else { return UPRIGHT };
         let (from, to) = (reader.to_page(&t.at, (0.0, 0.0)), reader.to_page(&t.at, (1.0, 0.0)));
         // A shape flipped left to right has its x axis pointing back: its rotation is the other way round.
         let sign = if reader.pose(&SheetRef::Shape(t.at.clone())).flip_x { -1.0 } else { 1.0 };
         let (x, y) = (sign * (to.0 - from.0), sign * (to.1 - from.1));
         let length = x.hypot(y);
         if !(length.is_finite() && length > SAME_PLACE) {
-            return ((1.0, 0.0), (0.0, 1.0));
+            return UPRIGHT;
         }
         let u = (x / length, y / length);
         (u, (-u.1, u.0))
@@ -106,6 +108,7 @@ impl ArrayGrid {
         };
         if step.abs() < SAME_PLACE {
             return Err(Problem::bad(format!(
+                // i18n: axis = column | row
                 "the copies would lie on top of each other: give a {axis} spacing that is not 0 or measure between edges"
             )));
         }
@@ -119,6 +122,22 @@ pub(crate) fn array_shapes(doc: &mut Document, page: u32, ids: &[u32], grid: &Ar
     let offsets = grid.places(doc, page, ids, clip.shape_count())?;
     let places: Vec<Placement> = offsets.into_iter().map(|(dx, dy)| Placement::Offset(dx, dy)).collect();
     paste_at_each(doc, page, &clip, &places, above, PasteRoute::Duplicate)
+}
+
+/// The width and the height, in drawing inches, of the box round the shapes `ids` of page `page`: the upright box of everything named, turned shapes included, which an array between
+/// edges steps by. `None` where a shape named is not on the page, or a box is not a number.
+pub fn array_box(doc: &Document, page: u32, ids: &[u32]) -> Option<(f64, f64)> {
+    let reader = Reader::new(doc);
+    let targets = targets(doc, &reader, page, ids).ok()?;
+    let points: Vec<P> = targets.iter().flat_map(|t| page_points(&reader, t)).collect();
+    let size = box_along(&points, UPRIGHT).ok()?;
+    Some((size.x1 - size.x0, size.y1 - size.y0))
+}
+
+/// The box of the shapes' `points` on the page, measured along the axes `u` and `v`, each one unit long.
+fn box_along(points: &[P], (u, v): (P, P)) -> Result<Rect, Problem> {
+    let along = |p: P, axis: P| p.0 * axis.0 + p.1 * axis.1;
+    Rect::of(points.iter().map(|p| (along(*p, u), along(*p, v))))
 }
 
 /// Refuses a grid one of whose far places lies past the coordinate limit: the box of the shapes moved by each of `offsets`.

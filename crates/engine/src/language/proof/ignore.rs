@@ -7,7 +7,7 @@ use diacraft_doc::Document;
 use diacraft_doc::lang::Tag;
 
 use super::passed::{Full, MAX_PASSED, Place};
-use super::scope::{Reading, page_shapes};
+use super::scope::{Reading, place_of};
 use super::shape_text::{self, ShapeText};
 use super::state::Proofing;
 use crate::draw::Problem;
@@ -40,15 +40,13 @@ impl Proofing {
         end: usize,
         word: &str,
     ) -> Result<bool, Problem> {
-        let step = page_shapes(doc, place.page)
-            .into_iter()
-            .find(|step| step.id == place.id && step.nth == place.nth)
-            .ok_or_else(|| Problem::bad(format!("page {} has no shape {}", place.page, place.id)))?;
+        let at =
+            place_of(doc, place.page, place.id, place.nth).ok_or_else(|| Problem::bad(format!("page {} has no shape {}", place.page, place.id)))?;
         let mut reading = Reading::new(doc);
-        if reading.standing(place.page, &step.at).is_none() {
+        if reading.standing(place.page, &at).is_none() {
             return Err(Problem::failed(format!("the text of shape {} is not checked", place.id)));
         }
-        let text = shape_text::read(&reading.res, &step.at, document).at(place);
+        let text = shape_text::read(&reading.res, &at, document).at(place);
         self.pass_over(&text, start, end, word)
     }
 }

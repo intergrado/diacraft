@@ -51,6 +51,12 @@ impl DiacraftApp {
         self.ui.options_dialog.as_ref().map(|d| d.language.editing.languages_shown().to_vec())
     }
 
+    /// Every command listed at the left of the Quick Access Toolbar page, the rows out of view too, as `(id, name)` in the order shown (`None`: the dialog is closed). For
+    /// tests and agents.
+    pub fn options_dialog_quick_access_listed(&self) -> Option<Vec<(String, String)>> {
+        self.ui.options_dialog.as_ref().map(|d| d.quick.listed().map(|(id, name)| (id.to_owned(), name.to_owned())).collect())
+    }
+
     /// What the dialog's box "Show this number of Recent Documents" shows now (`None`: the dialog is closed). For tests and agents.
     pub fn options_dialog_recent_text(&self) -> Option<String> {
         self.ui.options_dialog.as_ref().map(|d| d.recent.clone())

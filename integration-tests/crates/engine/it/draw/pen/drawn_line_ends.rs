@@ -149,7 +149,7 @@ fn the_freeform_curve_from_the_begin_is_one_curve_row_before_the_line_and_the_ar
     let mut a = blank_session();
     let line = the_line(&mut a);
     go_on(&mut a, line, "arc", "start", json!([[2, 2], [1, 3]]));
-    assert_eq!(kinds(doc(&a), line), ["MoveTo", "ArcTo", "LineTo"]);
+    assert_eq!(kinds(doc(&a), line), ["MoveTo", "EllipticalArcTo", "LineTo"]);
     // Drawn out from (2, 2) to (1, 3) the arc bows to the left of the way it went: toward the lower left of its chord.
     let path = on_page(doc(&a), line);
     let middle = path[path.len() / 4];

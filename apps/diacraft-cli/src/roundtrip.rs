@@ -67,8 +67,10 @@ fn engine_error(e: &EngineError) -> (&'static str, Option<&'static str>) {
         EngineError::CannotOpen { problem, .. } => ("cannot_open", Some(problem.word())),
         EngineError::ChangedOnDisk { .. } => ("changed_on_disk", None),
         EngineError::MacrosNotAllowed { .. } => ("macros_not_allowed", None),
+        EngineError::RemovesUnread { .. } => ("removes_unread", None),
         EngineError::StencilUnavailable { .. } => ("stencil_unavailable", None),
         EngineError::NotLoaded { .. } => ("not_loaded", None),
+        EngineError::FlowForbidden { .. } => ("flow_forbidden", None),
         EngineError::Internal { .. } => ("internal", None),
     }
 }
@@ -87,12 +89,17 @@ pub fn compare(args: &CompareArgs) -> Result<(), Failure> {
 
 /// `compare --changes OLDER NEWER`: the second file is opened as the drawing on view, the first as the other, and `drawing.compare` lists what changed from the first
 /// to the second, as one JSON line. **The line carries the files' texts and values**: these are a person's own files, which the harness forms of `compare` never print. A file that cannot be
-/// read is status 1.
+/// read is status 1. `--results` is never one of the two files: an imported drawing opens with no path, so the engine cannot tell the second one's file from another.
 fn changes(args: &CompareArgs) -> Result<(), Failure> {
     let mut session = crate::new_session();
     session
         .execute("file.open", &json!({ "path": args.second, "edit_template": true }))
         .map_err(|e| Failure::Message(format!("cannot open the second drawing: {}", engine_words(&e))))?;
+    if let Some(results) = &args.results {
+        for drawing in [&args.first, &args.second] {
+            crate::export::refuse_the_same_file(drawing, results, "--results is one of the drawings compared: it would be written over")?;
+        }
+    }
     let mut params = json!({ "other": args.first, "this_is": "newer" });
     if let (Some(results), Some(map)) = (&args.results, params.as_object_mut()) {
         map.insert("results".to_owned(), json!(results));

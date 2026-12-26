@@ -1,7 +1,7 @@
 //! Insert, Illustrations, Pictures: a picture from a file, through the desktop's own file chooser, as a Foreign shape (`insert.picture`).
 //!
 //! **Pictures...** shows the chooser (the desktop app's native dialog on a thread of its own, given with [`DiacraftApp::with_picture_picker`]; this crate depends on no dialog library; in the browser the page's host chooses the file, `file_host.rs`), and the file chosen goes to the engine's `insert.picture`, which reads it within the readers' budgets and refuses in words what is no picture, is too big or would make the
-//! drawing hold more pictures than a file may. The new picture is the selection. A GIF and a TIFF are kept and drawn as a placeholder, and the engine's note says so in the status bar. The window
+//! drawing hold more pictures than a file may. The new picture is the selection. A TIFF of a form that DiaCraft does not draw is shown as a placeholder, and the engine's note says so in the status bar. The window
 //! command is `window.insertPicture {path?}`: no `path` is the chooser, a `path` the file, with no dialog (a program's way).
 //!
 //! This file also holds `InsertState`, the window's state for the Insert tab: the picture chooser, the dialogs of Link, Field and Symbol, and the address a click is to open.
@@ -9,6 +9,7 @@
 use std::path::Path;
 
 use diacraft_engine::{EngineError, Result};
+use diacraft_i18n::tl;
 use egui::Context;
 use serde_json::{Value, json};
 
@@ -19,7 +20,7 @@ use crate::files::chooser::{self, Answer, Chooser};
 use crate::files::file_dialog::FileDialog;
 use crate::files::file_open::FilePicker;
 use crate::host::file_host::Want;
-use crate::window::sentence::sentence;
+use crate::window::sentence::{reason_joined, sentence};
 
 /// What the window keeps for the Insert tab.
 #[derive(Default)]
@@ -48,6 +49,8 @@ pub(crate) struct InsertState {
     pub field: Option<crate::insert::field::FieldDialog>,
     /// The Symbol dialog while it is open (`insert/symbol.rs`).
     pub symbol: Option<crate::insert::symbol::SymbolDialog>,
+    /// The symbols used last by a window that has no settings to keep them (`insert/symbol/recent.rs`).
+    pub(crate) recent_symbols: Vec<String>,
     /// A web or mail address a person's click on a link (or `window.followLink` of a program started with `--automation-open-links`) asked to open: the next frame hands it to the system
     /// (`link_open.rs`), which the window has a context for and a command has not.
     pub open_url: Option<String>,
@@ -55,9 +58,22 @@ pub(crate) struct InsertState {
     pub(crate) links_out: crate::files::link_open::LinkOpening,
     /// The last address handed to the system, for `ui.inspect` (`openedUrl`) and the tests.
     pub last_url: Option<String>,
-    /// What the engine said of the picture just inserted (a GIF or a TIFF is drawn as a placeholder): put in the status bar once the command that inserted it has ended, which would take a
+    /// What the engine said of the picture just inserted (a TIFF of a form that DiaCraft does not draw, shown as a placeholder): put in the status bar once the command that inserted it has ended, which would take a
     /// notice made inside it away.
     pub note: Option<String>,
+}
+
+impl InsertState {
+    /// Gives the state of the drawing that comes to the front, `to`, what is the window's: the choosers of files, the addresses on their way to the system and
+    /// the symbols used last.
+    pub(crate) fn hand_over(&mut self, to: &mut InsertState) {
+        to.picker = self.picker.take();
+        to.link_picker = self.link_picker.take();
+        to.open_url = self.open_url.take();
+        to.last_url = self.last_url.take();
+        std::mem::swap(&mut to.links_out, &mut self.links_out);
+        to.recent_symbols = std::mem::take(&mut self.recent_symbols);
+    }
 }
 
 impl DiacraftApp {
@@ -94,7 +110,7 @@ impl DiacraftApp {
             return;
         }
         let Some(picker) = self.ui.insert.picker.clone() else {
-            self.set_notice("Inserting a picture needs a file dialog, which this build does not have.");
+            self.set_notice(tl!("Inserting a picture needs a file dialog, which this build does not have."));
             return;
         };
         if !self.can_pick_picture() {
@@ -110,6 +126,7 @@ impl DiacraftApp {
     /// chooser (`insert/links.rs`) and hands a link's address to the system (`link_open.rs`).
     pub(crate) fn advance_insert(&mut self, ctx: &Context) {
         self.advance_link_file(ctx);
+        self.advance_org(ctx);
         if std::mem::take(&mut self.ui.insert.want_dialog) {
             self.pick_picture(ctx);
         }
@@ -127,7 +144,7 @@ impl DiacraftApp {
                 };
                 match done {
                     Ok(_) => self.say_picture_note(),
-                    Err(e) => self.set_notice(&e.to_string()),
+                    Err(e) => self.say_failure(&e),
                 }
                 // The picture is in the drawing now, or was refused: what the host kept of the file is not needed.
                 self.release_file(&path);
@@ -139,7 +156,7 @@ impl DiacraftApp {
     }
 
     /// `insert.picture` of the file at `path` on the page on view, and the new picture is the selection. → the engine's answer; a refusal is the engine's, in words that hold nothing of the file.
-    /// A format that is kept and drawn as a placeholder says so in the status bar.
+    /// A picture that is kept and drawn as a placeholder says so in the status bar.
     pub(crate) fn insert_picture_file(&mut self, path: &Path) -> Result<Value> {
         self.insert_picture_at(path, None)
     }
@@ -206,9 +223,9 @@ impl DiacraftApp {
     }
 }
 
-/// An answer's `note` as a sentence; a note that says nothing stays empty.
+/// An answer's `note` as a sentence in the display language; a note that says nothing stays empty.
 pub(crate) fn note_sentence(note: &str) -> String {
-    if note.is_empty() { String::new() } else { sentence(note) }
+    if note.is_empty() { String::new() } else { sentence(&reason_joined(note, "; ")) }
 }
 
 #[cfg(test)]

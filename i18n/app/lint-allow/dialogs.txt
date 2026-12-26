@@ -1,0 +1,114 @@
+# Lines of the dialogs area whose literals are not looked up on purpose (`cargo xtask i18n`). An entry is `path :: whole line`; one that covers no line is an error.
+# The names of the Unicode blocks (the Symbol dialog) are Unicode's own and are not translated.
+# A measurement in the form the window's boxes read, the same in every language.
+crates/ui-egui/src/dialogs/page_setup/routing.rs :: filled(form, &[("group", name), ("side", side), ("example", "0.25 in")])
+
+# The names a new page takes in the drawing, which are the document's and not the window's.
+crates/ui-egui/src/dialogs/page_setup.rs :: NewPage::Foreground => next_page_id(doc).map_or_else(|| "Page".to_owned(), |id| doc.default_page_name(id)),
+crates/ui-egui/src/dialogs/page_setup.rs :: .map(|n| format!("Background-{n}"))
+crates/ui-egui/src/dialogs/page_setup.rs :: .unwrap_or_else(|| "Background".to_owned())
+
+# Measurements in the form the window's boxes read, the same in every language.
+crates/ui-egui/src/dialogs/page_setup.rs :: format!("{} mm x {} mm", number_text((width * 25.4).round()), number_text((height * 25.4).round()))
+crates/ui-egui/src/dialogs/page_setup.rs :: format!("{} in x {} in", number_text(width), number_text(height))
+crates/ui-egui/src/dialogs/page_setup/preview.rs :: format!("{} x {}", length_text(width, unit), length_text(height, unit))
+
+# The groups and names of the engine's paper sizes, which the code compares and shows as they are.
+crates/ui-egui/src/dialogs/page_setup.rs :: let metric = preset.group == "Metric (ISO)" || preset.group == "JIS";
+crates/ui-egui/src/dialogs/page_setup.rs :: if preset.group == "ANSI Architectural" {
+crates/ui-egui/src/dialogs/page_setup/draft.rs :: size_preset(id).or_else(|| SIZES.first()).map_or(("Standard", "letter"), |s| (s.group, s.id))
+crates/ui-egui/src/dialogs/page_setup/preview.rs :: known.or_else(|| paper(DEFAULT_PAPER)).map_or((DEFAULT_PAPER, "Letter", 8.5, 11.0), |p| (p.kind, p.name, p.width, p.height));
+crates/ui-egui/src/dialogs/page_setup/size_choice.rs :: [("Standard", "letter"), ("Metric (ISO)", "a5"), ("JIS", "b5_jis"), ("ANSI Engineering", "ansi_a"), ("ANSI Architectural", "arch_a")];
+
+# A unit symbol, the same in every language.
+crates/ui-egui/src/dialogs/text/font_sections.rs :: if let Some(n) = number_list(ui, tl!("Sizes"), "textdialog.size.list", &SIZE_LIST, " pt", seen) {
+
+# The names of a calendar's languages, each in its own words.
+crates/ui-egui/src/dialogs/schedule.rs :: const LANGUAGES: [&str; 7] = ["English", "Deutsch", "Español", "Français", "Italiano", "Nederlands", "Português"];
+
+# A date format, which is no words: the dates it writes are written by the date code, not the lookup.
+crates/ui-egui/src/dialogs/date_picker.rs :: match diacraft_calc::serial_to_iso(serial).and_then(|iso| DateTime::strptime("%Y-%m-%dT%H:%M:%S", iso).ok()) {
+crates/ui-egui/src/dialogs/date_picker.rs :: jiff::fmt::strtime::format("%Y-%m-%dT%H:%M:%S", day.to_datetime(time)).ok()
+
+# A formula's own name for a field.
+crates/ui-egui/src/dialogs/shape_data/field_boxes.rs :: let shown = ui.label(RichText::new(format!("Prop.{row}")).font(theme::font(size::LABEL)).color(t.text_dim));
+
+# The name the dialog's help goes by for the tab.
+crates/ui-egui/src/dialogs/colors.rs :: crate::window::widgets::dialog_help(ui, "colors", Some(if dialog.tab == Tab::Standard { "Standard" } else { "Custom" }));
+
+# The name proposed for a new set of colours, which goes into the drawing.
+crates/ui-egui/src/dialogs/theme_colours.rs :: const PROPOSED: &str = "Custom Colors";
+
+# A reason why OK is quiet, which stays in English with the other reasons (and is in the window state).
+crates/ui-egui/src/dialogs/theme_colours.rs :: name_taken(doc, &d.name, own).then(|| format!("the drawing already has a set or a master called `{}`", diacraft_engine::shown(&d.name, 64)))
+
+# The two letters of a text sample.
+crates/ui-egui/src/dialogs/theme_colours.rs :: painter.text(box_.center(), Align2::CENTER_CENTER, "Aa", theme::font(size::TAB), light);
+crates/ui-egui/src/dialogs/theme_colours.rs :: painter.text(oval.center(), Align2::CENTER_CENTER, "Aa", theme::font(size::TAB), light);
+
+# The names of the plant's Shape Data rows, which the code looks up.
+crates/ui-egui/src/dialogs/garden.rs :: let variety = field("Variety").map(|f| text(f, "shown")).unwrap_or("");
+crates/ui-egui/src/dialogs/garden.rs :: let spacing = field("Spacing").and_then(|f| {
+
+# The name the default file of a report that cannot be found would have, a file name.
+crates/ui-egui/src/dialogs/reports.rs :: let name = diacraft_engine::report::find(chosen).map_or("Report", |r| r.name);
+
+# A file type's name, as every dialog that names a file type shows it.
+crates/ui-egui/src/dialogs/reports_run.rs :: pub(crate) const CSV_KIND: SaveKind = SaveKind { label: "CSV file (.csv)", extension: "csv" };
+
+# The characters of a set, which are what the dialog inserts.
+crates/ui-egui/src/insert/symbol/sets.rs :: (nc_!("dialog.symbol", "Common"), "©®™°±×÷µ¶§†‡•…‰′″¿¡«»‹›“”‘’„–—¼½¾¹²³№"),
+crates/ui-egui/src/insert/symbol/sets.rs :: (nc_!("dialog.symbol", "Math"), "±×÷−∓∞≈≠≡≤≥∑∏√∫∂∆∇∈∉∩∪⊂⊃⊆⊇∧∨¬∀∃∅π"),
+crates/ui-egui/src/insert/symbol/sets.rs :: (nc_!("dialog.symbol", "Greek"), "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩαβγδεζηθικλμνξοπρστυφχψω"),
+
+# The reason a call of a program gets back, not words of the window.
+crates/ui-egui/src/insert/symbol.rs :: let refused = || bad(ID, format!("`{name}` is not in the list of fonts"));
+
+# A tab's name as the ribbon's table holds it, compared and not shown.
+crates/ui-egui/src/backstage/options_dialog.rs :: let working = tab.label == "Developer";
+
+# The codes of Find what, which the search reads.
+crates/ui-egui/src/dialogs/find.rs :: [(n_!("Tab character"), "^t"), (n_!("Manual line break"), "^l"), (n_!("Optional hyphen"), "^-"), (n_!("Any character"), "^?")];
+
+# The name a new page would have, which is written into the drawing.
+crates/ui-egui/src/dialogs/drop/off_page.rs :: let name = next_page_id(doc).map_or_else(|| "Page".to_owned(), |next| doc.default_page_name(next));
+
+# The key of a zoom in a link's ExtraInfo cell, which a program reads.
+crates/ui-egui/src/insert/link_target/target_picker.rs :: const ZOOM_KEY: &str = "zoom=";
+
+# The note a program's call gets back, not words of the window.
+crates/ui-egui/src/insert/links.rs :: Ok(()) if self.ui.insert.open_url.is_some() => Some("another address is still being opened: try again when it has opened".to_owned()),
+crates/ui-egui/src/insert/links.rs :: "this call opened nothing: only a person's click opens an address, unless DiaCraft was started with --automation-open-links"
+
+# Why the command is off, a reason a program's call gets back, not words of the window.
+crates/ui-egui/src/insert/picture.rs :: _ if self.ui.insert.picker.is_none() && !self.has_file_host() => "there is no file dialog in this build: give a `path`".to_owned(),
+crates/ui-egui/src/insert/picture.rs :: None => "a picture file is being chosen".to_owned(),
+
+# Names of undo steps: the history keeps them and the Undo list shows them as kept, as it does the engine's.
+crates/ui-egui/src/dialogs/page_setup/dialog.rs :: Some(_) if self.draft.background => "Add background page",
+
+# The forms of a date as a cell holds them, and one day written in each: what the drawing shows, not words of the window.
+crates/ui-egui/src/dialogs/schedule.rs :: "d MMM yyyy",
+crates/ui-egui/src/dialogs/schedule.rs :: "M/d/yyyy",
+crates/ui-egui/src/dialogs/schedule.rs :: "dddd, MMMM d, yyyy",
+crates/ui-egui/src/dialogs/schedule.rs :: "MMMM d, yyyy",
+crates/ui-egui/src/dialogs/schedule.rs :: "M/d/yy",
+crates/ui-egui/src/dialogs/schedule.rs :: "M.d.yyyy",
+crates/ui-egui/src/dialogs/schedule.rs :: "MMM. d, yy",
+crates/ui-egui/src/dialogs/schedule.rs :: "d MMMM yyyy",
+crates/ui-egui/src/dialogs/schedule.rs :: "MMMM yy",
+crates/ui-egui/src/dialogs/schedule.rs :: "M/d/yyyy h:mm am/pm",
+crates/ui-egui/src/dialogs/schedule.rs :: "M/d/yyyy h:mm:ss am/pm",
+crates/ui-egui/src/dialogs/schedule.rs :: "h:mm am/pm",
+crates/ui-egui/src/dialogs/schedule.rs :: "h:mm:ss am/pm",
+crates/ui-egui/src/dialogs/schedule.rs :: "28 Nov 2026",
+crates/ui-egui/src/dialogs/schedule.rs :: "Saturday, November 28, 2026",
+crates/ui-egui/src/dialogs/schedule.rs :: "November 28, 2026",
+crates/ui-egui/src/dialogs/schedule.rs :: "Nov. 28, 26",
+crates/ui-egui/src/dialogs/schedule.rs :: "28 November 2026",
+crates/ui-egui/src/dialogs/schedule.rs :: "November 26",
+crates/ui-egui/src/dialogs/schedule.rs :: "Nov-26",
+crates/ui-egui/src/dialogs/schedule.rs :: "11/28/2026 12:00 AM",
+crates/ui-egui/src/dialogs/schedule.rs :: "11/28/2026 12:00:00 AM",
+crates/ui-egui/src/dialogs/schedule.rs :: "12:00 AM",
+crates/ui-egui/src/dialogs/schedule.rs :: "12:00:00 AM",

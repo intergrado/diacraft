@@ -1,16 +1,22 @@
 //! The phases of comparing one page of the model with its page of the file.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use diacraft_doc::cells_of;
 
 use super::args::ComparePage;
 use super::connects_from::ConnectsFrom;
 use super::face_edit::face_edit;
+use super::file_shapes::FileShapes;
+use super::page_shadows::PageShadows;
+use super::turned_glue::{stands_upright, turned_glue};
 use super::{
-    Changes, FrameChange, GlueTo, Home, Joined, Node, Nodes, PageDiff, Pair, ShapeDiff, classify, classify_shape, deleted, glued_to_groups, levels,
-    news_of, pose_cells_same, same_page_pose, turned_glue, unkept_in_file,
+    Changes, FrameChange, GlueTo, Home, Joined, Node, Nodes, PageDiff, Pair, ShapeDiff, classify, classify_shape, deleted, glued_to_groups,
+    hidden_texts, levels, news_of, pose_cells_same, same_page_pose, unkept_in_file,
 };
+use crate::ext::member_positions::any_formula;
+use crate::ext::native::frame_of_master::is_moved;
 use crate::index::PageShapes;
 use crate::write::elements::own::{self, PageTurn};
 use crate::write::{WriteError, WriteWork, elements, splice, styling};
@@ -27,6 +33,7 @@ pub(super) struct PageLoop<'d> {
     places: styling::shadow::Places,
     resolver: diacraft_doc::Resolver<'d>,
     connects_from: ConnectsFrom<'d>,
+    files: FileShapes<'d>,
     moved: Vec<bool>,
     regrouped: bool,
 }
@@ -74,7 +81,8 @@ pub(super) fn named_ids(
     }
     let regrouped = nodes.doc.iter().any(|d| nodes.by_ord.get(&d.ord).and_then(|b| nodes.base.get(*b)).is_some_and(|b| b.home != d.home))
         || page.new.iter().any(|n| n.in_group.is_some());
-    if !page.new.is_empty() || !page.deleted.is_empty() || !page.levels.is_empty() || regrouped {
+    let moves = !page.new.is_empty() || !page.deleted.is_empty() || !page.levels.is_empty() || regrouped;
+    if moves {
         work.moved_pages.insert(ctx.at);
     }
     if regrouped {
@@ -89,7 +97,34 @@ pub(super) fn named_ids(
         page.stamped.extend(work.kept_glue.named(ctx.doc.id).filter(|id| !held.contains(id)));
     }
     page.stamped.extend(work.stamps.range((ctx.at, 0)..=(ctx.at, u32::MAX)).map(|(_, id)| *id));
+    page.stamped.extend(named_from_outside(ctx, &nodes.doc, moves, work)?);
     Ok((moved, regrouped))
+}
+
+/// The shapes of the file (`doc`) that a comment, a link of a data set or an issue of Check Diagram names and that the file would number otherwise than the model does.
+/// On a page that `moves` places, such a shape keeps its number only when the file holds its own `ID`; a data link or an issue, which names the model's
+/// number as it is, is asked on any page. **A group's `ID` rides in DiaCraft's document file**, which a flat drawing has none of: a comment asks for no group of a flat drawing, and a data link or an
+/// issue asks for one only when its number is another in the file, for then the save is refused.
+fn named_from_outside(ctx: &ComparePage<'_, '_>, doc: &[Node<'_>], moves: bool, work: &mut WriteWork) -> Result<Vec<u32>, WriteError> {
+    let outside = Arc::clone(&work.named_outside);
+    // (A comment's tie goes by the number the file gives its shape, so only a page that moves places needs its `ID`.)
+    let comments = if moves { outside.comments(ctx.doc.id) } else { &[] };
+    let data = outside.data(ctx.doc.id);
+    if comments.is_empty() && data.is_empty() {
+        return Ok(Vec::new());
+    }
+    let fresh = ctx.tier2_in_file;
+    work.charge_steps(comments.len().saturating_add(data.len()).saturating_add(doc.len()).saturating_add(fresh.ordinal_map().len()))?;
+    let named: HashSet<u32> = comments.iter().chain(data).copied().collect();
+    let read_as: HashMap<u32, u32> = fresh.ordinal_map().iter().map(|(id, ord)| (*ord, *id)).collect();
+    let by_data: HashSet<u32> = if work.flat { data.iter().copied().collect() } else { HashSet::new() };
+    let asked = doc.iter().filter(|n| named.contains(&n.id) && (!work.flat || !own::is_drawn_group(n.shape) || by_data.contains(&n.id)));
+    let renumbered = |n: &&Node<'_>| {
+        let group = own::is_drawn_group(n.shape);
+        let holds = if group { work.flat } else { fresh.has_tier2(n.id) };
+        read_as.get(&n.ord) != Some(&n.id) || (moves && !holds)
+    };
+    Ok(asked.filter(renumbered).map(|n| n.id).collect())
 }
 
 /// The shapes of the file only, among those something names.
@@ -99,21 +134,24 @@ pub(super) fn file_shapes_only(held: &PageShapes, page: &mut PageDiff, new_ids: 
     page.stamped.retain(|id| !new_ids.contains(id) && held.ordinal(*id).is_some() && !deleted.contains(&held.ordinal(*id).unwrap_or(0)));
 }
 
-/// The flips of the shapes connectors are glued to anew.
-pub(super) fn glued_target_flips(page: &mut PageDiff, nodes: &Nodes<'_>, work: &mut WriteWork) {
-    // The flips of the shapes connectors are glued to anew: one look at each shape of the page, when any is.
+/// The poses of the shapes connectors are glued to anew.
+pub(super) fn glued_target_poses(page: &mut PageDiff, nodes: &Nodes<'_>, work: &mut WriteWork) {
+    // The poses of the shapes connectors are glued to anew: one look at each shape of the page, when any is.
     if !page.new_connects.is_empty() || page.glue.iter().any(|g| g.to.is_some()) {
         let glued_to = page.glue.iter().filter_map(|g| g.to.map(|to| to.target));
         let targets: HashSet<u32> = page.new_connects.iter().map(|c| c.to_sheet).chain(glued_to).collect();
-        // The flips as the page shows them (R38 under R60: a target's glue ids are numbered by its page flips).
-        let flips = |sheet: &diacraft_doc::Sheet, outer: PageTurn| own::page_flips(sheet, outer).map(|(x, y)| (x == -1.0, y == -1.0));
+        // The flips as the page shows them (R38 under R60: a target's glue ids are numbered by its page flips), and the turn of one whose element does not say it.
+        let pose = |shape: &diacraft_doc::Shape, outer: PageTurn| {
+            let angle = if stands_upright(shape) { outer.then(&shape.sheet)?.angle } else { 0.0 };
+            Some(PageTurn { angle, flips: own::page_flips(&shape.sheet, outer)? })
+        };
         work.order_steps = work.order_steps.saturating_add((nodes.doc.len() + page.new.len()) as u64);
-        let of_file = nodes.doc.iter().map(|n| (n.id, &*n.shape.sheet, n.outer_turn));
-        let of_new = page.new.iter().map(|n| (n.shape.id, &*n.shape.sheet, n.outer_turn));
-        page.target_flips = of_file
+        let of_file = nodes.doc.iter().map(|n| (n.id, n.shape, n.outer_turn));
+        let of_new = page.new.iter().map(|n| (n.shape.id, &*n.shape, n.outer_turn));
+        page.target_poses = of_file
             .chain(of_new)
             .filter(|(id, _, _)| targets.contains(id))
-            .filter_map(|(id, sheet, outer)| flips(sheet, outer).filter(|f| *f != (false, false)).map(|f| (id, f)))
+            .filter_map(|(id, shape, outer)| pose(shape, outer).filter(|pose| !pose.is_upright()).map(|pose| (id, pose)))
             .collect();
     }
 }
@@ -186,10 +224,30 @@ pub(super) fn prepare_loop<'d>(
         places: styling::shadow::Places::default(),
         resolver: diacraft_doc::Resolver::new(ctx.fills.document),
         connects_from: ConnectsFrom::default(),
+        // The shapes the page of the file reads as, found when a changed shape of a page that a save of the session wrote first asks.
+        files: FileShapes::of_page(ctx.file),
         moved,
         regrouped,
     };
     Ok(state)
+}
+
+/// The ends that lost their glue, by the ordinal of their connector: found once for the page, however many of its shapes change.
+fn unglued_ends(page: &PageDiff) -> HashMap<u32, [bool; 2]> {
+    let mut unglued: HashMap<u32, [bool; 2]> = HashMap::new();
+    for lost in page.glue.iter().filter(|end| end.to.is_none()) {
+        unglued.entry(lost.ord).or_default()[usize::from(!lost.start)] = true;
+    }
+    unglued
+}
+
+/// Counts the group `d` that is given its `ID` by this save. A flat drawing has no document file for a group's ID: the group counts only when a pass before found that the file gives it another number
+/// than the drawing does, and its ID stays its own otherwise.
+fn stamp_group(ctx: &ComparePage<'_, '_>, page: &mut PageDiff, d: &Node<'_>, work: &mut WriteWork) {
+    if own::is_drawn_group(d.shape) && page.stamped.contains(&d.id) && (!work.flat || work.stamps.contains(&(ctx.at, d.id))) {
+        page.stamped_groups.push(d.id);
+        work.stamped_groups.insert((ctx.doc.id, d.id));
+    }
 }
 
 /// The per-shape loop of a page's comparison.
@@ -211,14 +269,13 @@ pub(super) fn compare_shapes<'d>(
         places,
         resolver,
         connects_from,
+        files,
         moved,
         regrouped,
     } = run;
-    // The ends that lost their glue, by the ordinal of their connector: found once for the page, however many of its shapes change.
-    let mut unglued: HashMap<u32, [bool; 2]> = HashMap::new();
-    for lost in page.glue.iter().filter(|end| end.to.is_none()) {
-        unglued.entry(lost.ord).or_default()[usize::from(!lost.start)] = true;
-    }
+    let file = ctx.shadows.file_with(ctx.base);
+    let shadows = PageShadows::new(ctx, &file, work);
+    let unglued = unglued_ends(page);
     for (i, d) in nodes.doc.iter().enumerate() {
         page.survivors.push((d.id, d.ord));
         let Some(&bi) = nodes.by_ord.get(&d.ord) else { return Err(WriteError::Mismatch("a shape of the drawing is not in the file")) };
@@ -237,6 +294,7 @@ pub(super) fn compare_shapes<'d>(
         let pair = Pair {
             base: b,
             doc: d,
+            file: files.of((b, d), ctx.tier2_in_file, work)?.unwrap_or(b.shape),
             fills: ctx.fills,
             // The cells of a shape moved into or out of a group are another frame's, whatever they say: its page pose is worked out through each side's map of the groups around it.
             pose_may_differ: changed_own[i] || changed_above[i] || dh != 0.0 || moved[i],
@@ -249,32 +307,47 @@ pub(super) fn compare_shapes<'d>(
             glue_now,
             stale: ctx.tier2_in_file.stale(b.id),
             natives: ctx.tier2_in_file.natives(b.id),
+            words: ctx.tier2_in_file.markup_words(b.id),
+            restyled: ctx.shadows.words.restyled(b.shape.sheet.links, d.shape.sheet.links, work)?,
             held: ctx.indexes.0,
-            stamp: d.shape.children.is_empty() && page.stamped.contains(&d.id),
+            stamp: !own::is_drawn_group(d.shape) && page.stamped.contains(&d.id),
             moved: moved[i],
             remeasured: moved[i] || (*regrouped && changed_above[i]),
             page: ctx.doc,
             places: &*places,
             resolver: &*resolver,
+            shadows: &shadows,
         };
-        if !d.shape.children.is_empty() && page.stamped.contains(&d.id) {
-            page.stamped_groups.push(d.id);
-            work.stamped_groups.insert((ctx.doc.id, d.id));
-        }
+        stamp_group(ctx, page, d, work);
         if let Some(change) = classify(&pair, work).map_err(|e| e.on_shape(ctx.at, d.id, &d.shape.sheet))? {
             record_shape_change(ctx, page, (d, b), &pair, change, (glued_rows, layers_made, &unglued), work)?;
         }
         // The figure a group of the file draws itself.
-        if !d.shape.children.is_empty() {
+        if own::is_drawn_group(d.shape) {
             let stands = pair.remeasured && dh == 0.0 && same_page_pose(b, d);
             let figured = Pair { pose_may_differ: pair.pose_may_differ && !stands, ..pair };
-            let face = (ctx.indexes.1.face_of_group(d.ord), work.figures.get(&(ctx.doc.id, d.id)).cloned());
-            if let Some(edit) = face_edit(&figured, face, work).map_err(|e| e.on_shape(ctx.at, d.id, &d.shape.sheet))? {
-                page.faces.push(edit);
-            }
+            compare_face(ctx, page, &figured, work)?;
         }
     }
     Ok(*layers_made)
+}
+
+/// What the save does to the figure that the group of `figured` draws itself.
+fn compare_face(ctx: &ComparePage<'_, '_>, page: &mut PageDiff, figured: &Pair<'_>, work: &mut WriteWork) -> Result<(), WriteError> {
+    let (b, d) = (figured.base, figured.doc);
+    let figure = work.figures.get(&(ctx.doc.id, d.id)).cloned();
+    let given = ctx.shadows.words.master_gives_others((b.shape, d.shape, figure.as_deref()), ctx.tier2_in_file, &mut work.cells_compared);
+    let face = (ctx.indexes.1.face_of_group(d.ord), figure, given);
+    let Some(mut edit) = face_edit(figured, face, work).map_err(|e| e.on_shape(ctx.at, d.id, &d.shape.sheet))? else { return Ok(()) };
+    // Words that are hidden, or were in the file, go from the face to the group's entry or come from there: the paragraphs of the file's face are not theirs.
+    let hides = hidden_texts::is_hidden(figured, work) || hidden_texts::was_hidden(figured, work);
+    work.hidden_words_moved |= hides;
+    if let (Some(element), Some(now), false) = (edit.file, &edit.now, hides) {
+        let group = (b.shape, d.shape, now.figure.as_deref());
+        edit.words = ctx.shadows.words.kept(element, group, (ctx.doc, ctx.base), ctx.tier2_in_file, &mut work.cells_compared);
+    }
+    page.faces.push(edit);
+    Ok(())
 }
 
 /// What a changed shape carries into the page's result.
@@ -292,6 +365,7 @@ fn record_shape_change(
     // (A line or a connector is left as it is: the reader takes no turn of the group off its flips, which its markup does not say.)
     if let Some(edit) = change.tier2.as_mut().filter(|_| !change.one_d) {
         if d.outer_turn != own::PageTurn::NONE {
+            edit.delta.in_a_turned_group = true;
             own::carry_long_turn(&mut edit.delta, &d.shape.sheet);
             edit.delta.read_as = cells_of(
                 ["Angle", "FlipX", "FlipY"].into_iter().filter_map(|name| edit.delta.cells.get_key_value(name)).map(|(n, c)| (n.clone(), c.clone())),
@@ -300,8 +374,12 @@ fn record_shape_change(
         crate::ext::native::turn_cells_on_page(&mut edit.delta.cells, d.outer_turn);
     }
     // A member of a group of the file, and a shape of the file put into a new group (its group is no node, but its `home` is not the page's).
-    if (d.parent.is_some() || d.home == Home::New) && change.tier2.as_ref().is_some_and(|t| crate::ext::member_positions::any_formula(&t.delta.cells))
-    {
+    // (So has one whose data says anew which cells of its frame are its master's.)
+    let says_places = |edit: &own::Tier2Edit| {
+        let of_the_frame = edit.of_master.is_some() && (d.of_changed_master || is_moved(&b.shape.sheet, &d.shape.sheet));
+        any_formula(&edit.delta.cells) || of_the_frame && any_formula(&d.shape.sheet.cells)
+    };
+    if (d.parent.is_some() || d.home == Home::New) && change.tier2.as_ref().is_some_and(says_places) {
         work.member_positions = true;
     }
     // The ends of this shape that lost their glue: a segment the file holds as a polyline carries its glue in DiaCraft's data, which the edit of its tier 2 takes them out of.
@@ -309,6 +387,9 @@ fn record_shape_change(
         && let Some(&[begin, end]) = unglued.get(&d.ord)
     {
         edit.unglued = [edit.unglued[0] || begin, edit.unglued[1] || end];
+    }
+    if change.tier2.is_some() && ctx.tier2_in_file.has_top_words(b.id) {
+        change.style = classify_shape::say_top(pair, change.style);
     }
     if matches!(change.frame, FrameChange::Reshape { .. }) && !change.group {
         change.turned_glue = turned_glue(ctx.doc, pair, glued_rows, work);
@@ -346,7 +427,7 @@ pub(super) fn unkept_groups(ctx: &ComparePage<'_, '_>, page: &mut PageDiff, node
     let figures = std::sync::Arc::clone(&work.figures);
     let changes = Changes { own: &run.changed_own, deleted: &page.deleted, new: &page.new, moved: run.regrouped };
     page.unkept = unkept_in_file(nodes, &changes, (page.page_at, ctx.tier2_in_file), (&figures, ctx.doc.id), work);
-    if !page.unkept.is_empty() || page.new.iter().any(|n| !n.shape.children.is_empty()) {
+    if !page.unkept.is_empty() || page.new.iter().any(|n| own::is_drawn_group(&n.shape)) {
         page.glued_to_groups = glued_to_groups(ctx.doc, nodes, &page.new);
         page.kept_frames = elements::groups::kept_frames(ctx.doc, &mut work.order_steps);
     }

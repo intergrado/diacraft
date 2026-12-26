@@ -53,7 +53,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
              and every formula of the page that names one of them is written again with its changed number. A formula that named the row itself reads #REF! \
              (REF()), as the Connect rows of a connection point are (the one glued to a point that went is dropped). A row a master or a style gives is \
              dropped by a deleted row (Del) of the sheet's, with its key and no cell, and the numbers of the other rows stay. A master's own rows keep their \
-             numbers too. The first row of a Geometry section cannot go while the rows after it do not begin a path. Answers {sheet, section, label, row, how, \
+             numbers too. A named row of Connection Points, Controls or Actions of a master or a style is read by its place, so only the last one is deleted there. The first row of a Geometry section cannot go while the rows after it do not begin a path. Answers {sheet, section, label, row, how, \
              renumbered}: how is removed or marked, and renumbered as sheet.add_row gives it. A refusal is in words and changes nothing; page: whole number, \
              the page, whose sheet is changed when it is alone; master: whole number, the master, whose page sheet is changed when it is alone. With id it is \
              the master's shape; style: whole number, the style, whose sheet is changed; document: true. The document's sheet is changed; section: text, the \

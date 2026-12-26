@@ -3,7 +3,8 @@
 //! **A page the writer renames is named by DiaCraft and not by the person**, so no formula may be left reading `#REF!` for it: every formula that names such a page,
 //! by the name it had (the `NameU` a file's formulas use, or its `Name`) or by a number (`Pages[2]`, a page by its `NameU`), is rewritten
 //! to name the page by its new name, and keeps its value. A formula names a page by `Pages[<page>]!` before a reference or a call; the bytes between the brackets
-//! are replaced by the page's new universal name and every other byte of the formula is kept ([`diacraft_formula::page_index_spans`]). The links of a drawing follow
+//! are replaced by the page's new universal name and every other byte of the formula is kept ([`diacraft_formula::page_index_spans`]), but that a cell of the page's own sheet is named in
+//! full, as in every formula a save writes (`common_form.rs`). The links of a drawing follow
 //! the page too. [`follow_renames`] says which pages a name finds and which cells are rewritten; an
 //! `.odg`'s own page links are markup and follow in `hrefs.rs`.
 
@@ -16,17 +17,23 @@ use targets::Targets;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use diacraft_doc::{
-    Cell, CellAddr, CellEdit, CellWrite, Document, FormulaSlot, MAX_SHAPE_DEPTH, Owner, Shape, ShapeList, ShapeRef, Sheet, SheetRef, Value,
-    WriteOrigin,
-};
-use diacraft_formula::page_index_spans;
+use diacraft_doc::{Cell, CellAddr, Document, FormulaSlot, Lookup, MAX_SHAPE_DEPTH, Shape, ShapeList, Sheet, Value};
+use diacraft_formula::{Formula, mentions_pages, page_cells_in_full, page_index_spans, parse};
+
+use crate::pages::place::{Place, sheet_mut};
+
+/// A cell to write, and the sheet it is of, **by its place**: two pages, masters or styles of a damaged file may have one `ID`, which finds the first of them.
+struct Write {
+    place: Place,
+    addr: CellAddr,
+    cell: Cell,
+}
 
 /// What a walk of the sheets finds to write: the formulas that follow a page and the links that do.
 #[derive(Default)]
 struct Found {
-    formulas: Vec<(SheetRef, CellWrite)>,
-    links: Vec<(SheetRef, CellWrite)>,
+    formulas: Vec<Write>,
+    links: Vec<Write>,
 }
 
 /// The pages the writer renamed, as the walk of a sheet needs them.
@@ -69,32 +76,31 @@ fn followed(source: &str, was: &Finder, now: &Finder, renamed: &HashMap<usize, A
     Some(out)
 }
 
-/// Whether a formula's text holds a qualifier that may name a page: the word `Pages` in any case and a bracket. A cheap test, so that a cell is looked at only when it may need the work.
-fn mentions_pages(source: &str) -> bool {
-    source.as_bytes().windows(6).any(|w| w.get(..5).is_some_and(|word| word.eq_ignore_ascii_case(b"pages")) && w.get(5) == Some(&b'['))
-}
-
-/// The cells of `sheet` whose formula is their own and may name a page, with their addresses: those directly under it, under each section, and in each row.
-fn candidates(sheet: &Sheet) -> Vec<(CellAddr, &Cell)> {
-    let may = |cell: &Cell| matches!(&cell.formula, FormulaSlot::Local(f) if mentions_pages(&f.source));
-    let mut out: Vec<(CellAddr, &Cell)> = Vec::new();
-    for (name, cell) in &sheet.cells {
-        if may(cell) {
-            out.push((CellAddr::direct(name.as_str()), cell));
+/// The cells of `sheet` whose formula is their own and has a text that `asked` says to look at, with their addresses: those directly under it, under each section, and in each row. **A cell its address does not find is
+/// left out**: one in a section or a row that is deleted, and one of the second of two sections or rows of one key in a hostile sheet, whose text would be written over the first's.
+pub(crate) fn own_formulas<'s>(sheet: &'s Sheet, asked: fn(&str) -> bool) -> Vec<(CellAddr, &'s Cell, &'s Arc<Formula>)> {
+    let mut out: Vec<(CellAddr, &Cell, &Arc<Formula>)> = Vec::new();
+    let mut take = |cell: &'s Cell, address: &dyn Fn() -> CellAddr| {
+        let Cell { formula: FormulaSlot::Local(formula), .. } = cell else { return };
+        if !asked(&formula.source) {
+            return;
         }
+        let addr = address();
+        if matches!(sheet.lookup(&addr), Lookup::Found(found) if std::ptr::eq(found, cell)) {
+            out.push((addr, cell, formula));
+        }
+    };
+    for (name, cell) in &sheet.cells {
+        take(cell, &|| CellAddr::direct(name.as_str()));
     }
     for section in &sheet.sections {
         for (name, cell) in &section.cells {
-            if may(cell) {
-                out.push((CellAddr::in_section(section.name.as_str(), section.ix, name.as_str()), cell));
-            }
+            take(cell, &|| CellAddr::in_section(section.name.as_str(), section.ix, name.as_str()));
         }
         for row in &section.rows {
             let Some(key) = row.key(section.name.as_str()) else { continue };
             for (name, cell) in &row.cells {
-                if may(cell) {
-                    out.push((CellAddr::in_row(section.name.as_str(), section.ix, key.clone(), name.as_str()), cell));
-                }
+                take(cell, &|| CellAddr::in_row(section.name.as_str(), section.ix, key.clone(), name.as_str()));
             }
         }
     }
@@ -138,12 +144,11 @@ fn is_sub_address(addr: &CellAddr) -> bool {
 }
 
 /// The writes that make the formulas and the links of `sheet` follow the pages that were renamed, appended to `found`.
-fn follow_sheet(at: &dyn Fn() -> SheetRef, sheet: &Sheet, renames: &Renames<'_>, found: &mut Found) {
-    let mut place: Option<SheetRef> = None;
-    for (addr, cell) in candidates(sheet) {
-        let FormulaSlot::Local(formula) = &cell.formula else { continue };
+fn follow_sheet(at: &dyn Fn() -> Place, sheet: &Sheet, renames: &Renames<'_>, found: &mut Found) {
+    for (addr, cell, formula) in own_formulas(sheet, mentions_pages) {
         let Some(source) = followed(&formula.source, renames.before, renames.after, renames.renamed) else { continue };
-        let rewritten = diacraft_formula::parse(&source);
+        // The save writes the formula, so a cell of the page's own sheet is named in full in it.
+        let rewritten = page_cells_in_full(&source).unwrap_or_else(|| parse(&source));
         // A formula that read is one that reads still: a rewrite that would not is left out.
         if formula.ast.is_ok() && rewritten.ast.is_err() {
             continue;
@@ -154,25 +159,16 @@ fn follow_sheet(at: &dyn Fn() -> SheetRef, sheet: &Sheet, renames: &Renames<'_>,
         if link && let Some(new) = cell.value.as_ref().and_then(|value| renames.targets.followed(value.text())) {
             next.value = Some(Value::from_text(&new));
         }
-        let sheet_ref = place.get_or_insert_with(at).clone();
         let list = if link { &mut found.links } else { &mut found.formulas };
-        list.push((sheet_ref, CellWrite { addr, edit: CellEdit::Cell(next), origin: WriteOrigin::AutomationForce }));
+        list.push(Write { place: at(), addr, cell: next });
     }
-    for (addr, next) in link_cells(sheet, renames.targets) {
-        let sheet_ref = place.get_or_insert_with(at).clone();
-        found.links.push((sheet_ref, CellWrite { addr, edit: CellEdit::Cell(next), origin: WriteOrigin::AutomationForce }));
-    }
+    found.links.extend(link_cells(sheet, renames.targets).into_iter().map(|(addr, cell)| Write { place: at(), addr, cell }));
 }
 
 /// Walks the shapes of `list` depth first, without recursion and no deeper than the model allows, giving each one's path.
-pub(crate) fn each_shape<'l>(list: &'l ShapeList, visit: impl FnMut(&[u32], &'l Shape)) {
-    each_shape_under(list, &[], visit);
-}
-
-/// [`each_shape`] for the shapes of `list` that are the members of the shape at `prefix`: every path starts with it, and the walk goes no deeper than the model allows for the whole path.
-pub(crate) fn each_shape_under<'l>(list: &'l ShapeList, prefix: &[u32], mut visit: impl FnMut(&[u32], &'l Shape)) {
+pub(crate) fn each_shape<'l>(list: &'l ShapeList, mut visit: impl FnMut(&[u32], &'l Shape)) {
     let mut stack: Vec<(&ShapeList, usize)> = vec![(list, 0)];
-    let mut path: Vec<u32> = prefix.to_vec();
+    let mut path: Vec<u32> = Vec::new();
     while let Some(frame) = stack.last_mut() {
         let (items, at) = *frame;
         let Some(shape) = items.get(at) else {
@@ -180,22 +176,25 @@ pub(crate) fn each_shape_under<'l>(list: &'l ShapeList, prefix: &[u32], mut visi
             continue;
         };
         frame.1 = at.saturating_add(1);
-        path.truncate(prefix.len().saturating_add(stack.len()).saturating_sub(1));
+        path.truncate(stack.len().saturating_sub(1));
         path.push(u32::try_from(at).unwrap_or(u32::MAX));
         visit(&path, shape.as_ref());
-        if prefix.len().saturating_add(stack.len()) < MAX_SHAPE_DEPTH {
+        if stack.len() < MAX_SHAPE_DEPTH {
             stack.push((&shape.children, 0));
         }
     }
 }
 
-/// Writes the cells, in one batch (all or nothing); when the document refuses the batch (a cell in a row that is deleted here), each alone, the ones it refuses left out. → how many were written.
-fn write_all(now: &mut Document, writes: Vec<(SheetRef, CellWrite)>) -> usize {
-    let count = writes.len();
-    if count == 0 || now.write_batch(writes.clone()).is_ok() {
-        return count;
+/// Writes each cell in the sheet at its place, with the unit a text cell says; one the sheet refuses (a cell in a row that is deleted here) is left out. → how many were written.
+fn write_all(now: &mut Document, writes: Vec<Write>) -> usize {
+    let mut written = 0_usize;
+    for Write { place, addr, mut cell } in writes {
+        cell.fit_string_unit(addr.section.as_ref().map(|section| section.name.as_str()), addr.cell.as_str());
+        if sheet_mut(now, &place).is_some_and(|sheet| sheet.set_cell(&addr, cell).is_ok()) {
+            written = written.saturating_add(1);
+        }
     }
-    writes.into_iter().filter(|(sheet, write)| now.write_cells(sheet, vec![write.clone()]).is_ok()).count()
+    written
 }
 
 /// Makes the formulas and the links of `now` that named a page of `was` that was renamed name it by its new name. `renamed` holds the new universal name of each page renamed, by its position in the
@@ -220,22 +219,26 @@ pub(crate) fn follow_renames(now: &mut Document, was: &Document, renamed: &HashM
     let targets = Targets::of(was, now);
     let renames = Renames { before: &before, after: &after, renamed, targets: &targets };
     let mut found = Found::default();
-    follow_sheet(&|| SheetRef::Document, &now.sheet, &renames, &mut found);
-    for style in now.styles.iter() {
-        follow_sheet(&|| SheetRef::Style(style.id), &style.sheet, &renames, &mut found);
+    follow_sheet(&|| Place::Document, &now.sheet, &renames, &mut found);
+    for (at, style) in now.styles.iter().enumerate() {
+        follow_sheet(&|| Place::Style(at), &style.sheet, &renames, &mut found);
     }
-    for master in now.masters.iter() {
-        follow_sheet(&|| SheetRef::Master(master.id), &master.sheet, &renames, &mut found);
+    for (at, master) in now.masters.iter().enumerate() {
+        follow_sheet(&|| Place::Master(at), &master.sheet, &renames, &mut found);
         each_shape(&master.shapes, |path, shape| {
-            follow_sheet(&|| SheetRef::Shape(ShapeRef { owner: Owner::Master(master.id), path: path.to_vec() }), &shape.sheet, &renames, &mut found);
+            follow_sheet(&|| Place::MasterShape(at, path.to_vec()), &shape.sheet, &renames, &mut found);
         });
     }
-    for page in now.pages.iter() {
-        follow_sheet(&|| SheetRef::Page(page.id), &page.sheet, &renames, &mut found);
+    for (at, page) in now.pages.iter().enumerate() {
+        follow_sheet(&|| Place::Page(at), &page.sheet, &renames, &mut found);
         each_shape(&page.shapes, |path, shape| {
-            follow_sheet(&|| SheetRef::Shape(ShapeRef { owner: Owner::Page(page.id), path: path.to_vec() }), &shape.sheet, &renames, &mut found);
+            follow_sheet(&|| Place::PageShape(at, path.to_vec()), &shape.sheet, &renames, &mut found);
         });
     }
     let Found { formulas, links } = found;
     Followed { formulas: write_all(now, formulas), links: write_all(now, links) }
 }
+
+#[cfg(test)]
+#[path = "../../../../unit-tests/crates/vsdx/src/pages/follow/tests.rs"]
+mod tests;

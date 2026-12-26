@@ -8,7 +8,7 @@ use crate::stencil::flowchart_tests::Dir;
 
 // ---- the event kinds ------------------------------------------------------------------------------------------------------------------
 
-const EVENT_MASTERS: [&str; 3] = ["bpmn.start-event", "bpmn.intermediate-event", "bpmn.end-event"];
+pub(super) const EVENT_MASTERS: [&str; 3] = ["bpmn.start-event", "bpmn.intermediate-event", "bpmn.end-event"];
 
 const NONE: (&str, &str) = ("NoTriggerResult", "None");
 const MESSAGE: (&str, &str) = ("Message", "Message");
@@ -33,7 +33,7 @@ const INTERMEDIATE_ITEMS: &[(&str, &str)] =
 const THROWING_ITEMS: &[(&str, &str)] = &[NONE, MESSAGE, COMPENSATION, LINK, SIGNAL, MULTIPLE, ESCALATION];
 const END_ITEMS: &[(&str, &str)] = &[NONE, MESSAGE, ERROR, CANCEL, COMPENSATION, SIGNAL, TERMINATE, MULTIPLE, ESCALATION];
 
-const KINDS: [Kind; 6] = [
+pub(super) const KINDS: [Kind; 6] = [
     Kind {
         row: "Start",
         word: "Start",
@@ -77,11 +77,11 @@ const KINDS: [Kind; 6] = [
     Kind { row: "End", word: "End", native: "bpmn.end-event", look: (true, false, false), triggers: END_ITEMS, data_row: "BpmnTriggerOrResult_End" },
 ];
 
-const FILES: [&str; 3] = ["kind.vsdx", "kind.diacraft", "kind.odg"];
+pub(super) const FILES: [&str; 3] = ["kind.vsdx", "kind.diacraft", "kind.odg"];
 
 // ---- the flows -------------------------------------------------------------------------------------------------------------------------
 
-const FLOW_MASTERS: [&str; 4] = ["bpmn.sequence-flow", "bpmn.message-flow", "bpmn.association", "bpmn.data-association"];
+pub(super) const FLOW_MASTERS: [&str; 4] = ["bpmn.sequence-flow", "bpmn.message-flow", "bpmn.association", "bpmn.data-association"];
 
 /// The menu row that sets each kind of flow, the word it writes and the master whose drop is of that kind.
 const FLOW_KINDS: [(&str, &str, &str); 3] = [
@@ -106,19 +106,19 @@ const UPPER: (f64, f64) = (0.0, 0.17);
 const MARKERS: [(&str, &str); 3] = [("BpmnLoopType", "Standard"), ("BpmnIsForCompensation", "true"), ("BpmnAdHoc", "true")];
 
 /// What an event of one kind looks like, offers and lists.
-struct Kind {
+pub(super) struct Kind {
     /// The menu row that sets the kind.
-    row: &'static str,
+    pub(super) row: &'static str,
     /// The word the row writes in `BpmnEventType`.
-    word: &'static str,
+    pub(super) word: &'static str,
     /// The master whose drop is of this kind.
-    native: &'static str,
+    pub(super) native: &'static str,
     /// The ring is thick, dashed, and there is a second ring inside it.
     look: (bool, bool, bool),
     /// The trigger items the Trigger/Result menu holds, each with its row, in the menu's order.
-    triggers: &'static [(&'static str, &'static str)],
+    pub(super) triggers: &'static [(&'static str, &'static str)],
     /// The Shape Data row that holds the trigger the window shows.
-    data_row: &'static str,
+    pub(super) data_row: &'static str,
 }
 
 /// What the ring of a picture of an event with no trigger looks like: (thick, dashed, double). A thin ring is 0.72 point wide and a thick one 3 points, so that only the thick one has ink
@@ -128,7 +128,7 @@ fn ring_look(r: &Rendered) -> (bool, bool, bool) {
 }
 
 /// A new drawing with `master` set to `kind` by its menu item.
-fn event_of(master: &str, kind: &Kind) -> (Session, u32) {
+pub(super) fn event_of(master: &str, kind: &Kind) -> (Session, u32) {
     let (mut s, shape) = one(master);
     choose(&mut s, shape, kind.row);
     (s, shape)
@@ -191,7 +191,7 @@ fn the_menu_and_the_trigger_row_of_an_event_follow_its_type() {
 }
 
 /// Save `s` under `name` in `dir` and open it again → the opened session and its one shape.
-fn reopened(s: &mut Session, dir: &Dir, name: &str) -> (Session, u32) {
+pub(super) fn reopened(s: &mut Session, dir: &Dir, name: &str) -> (Session, u32) {
     let path = dir.path(name);
     run(s, "file.save_as", json!({ "path": path }));
     let mut again = Session::new();
@@ -516,8 +516,9 @@ fn choices(items: &[draw::actions::Item], into: &mut Vec<String>) {
     }
 }
 
-/// Every item a freshly dropped master offers and can run changes what it draws. The exceptions are named: with no trigger an intermediate event that throws looks like one that catches (its
-/// marker is what is filled), and a lane's Multi-Instance has no marker in the lane's look (M18).
+/// Every item a freshly dropped master offers and can run changes what it draws, a lane's Multi-Instance among them. The exceptions are named: with no trigger an intermediate event that
+/// throws looks like one that catches (its marker is what is filled), and Automatic, which a note drops with, puts the bracket of a note tied to nothing on the left, where Left puts it
+/// (M12).
 #[test]
 fn every_choice_of_every_menu_changes_the_picture() {
     let mut unchanged = Vec::new();
@@ -541,5 +542,39 @@ fn every_choice_of_every_menu_changes_the_picture() {
         }
     }
     assert!(tried >= 100, "the menus were walked: {tried} choices");
-    assert_eq!(unchanged, ["bpmn.intermediate-event IntermediateThrowing", "bpmn.lane Row_1"]);
+    assert_eq!(unchanged, ["bpmn.intermediate-event IntermediateThrowing", "bpmn.text-annotation OrientLeft"]);
+}
+
+// ---- the pool's own picture --------------------------------------------------------------------------------------------------------------
+
+/// The Pool as the window shows it has a name strip half an inch wide. The line beside the strip stands there, from the bottom of the box to its top.
+#[test]
+fn the_picture_of_the_pool_has_a_name_strip_half_an_inch_wide() {
+    let mut doc = Document::new_blank();
+    let id = crate::stencil::ensure_master(&mut doc, master("bpmn.pool")).unwrap();
+    let sheet = SheetRef::Shape(diacraft_doc::ShapeRef { owner: Owner::Master(id), path: vec![0] });
+    let at = |row: u32, name: &str| {
+        let found = Resolver::new(&doc).resolve(&sheet, &CellAddr::in_row("Geometry", Some(1), diacraft_doc::RowKey::Ix(row), name));
+        found.and_then(|found| found.value.cell.and_then(|cell| cell.value.as_ref()).and_then(|value| value.number()))
+    };
+    assert_eq!([at(1, "X"), at(1, "Y"), at(2, "X"), at(2, "Y")], [Some(0.5), Some(0.0), Some(0.5), Some(POOL.1)]);
+}
+
+/// The name of an event is under it, in a block 3.84 times as wide as the event, whatever its text block turns about.
+#[test]
+fn the_name_of_an_event_stands_under_it() {
+    for master in EVENT_MASTERS {
+        let (s, shape) = one(master);
+        let (doc, page) = (s.document().unwrap(), first_page(&s));
+        let of = |cell: &str| number(doc, page, shape, cell).unwrap_or_else(|| panic!("{master}: {cell}"));
+        let (width, height) = (of("Width"), of("Height"));
+        for (what, got, want) in [
+            ("left end", of("TxtPinX") - of("TxtLocPinX"), -1.42 * width),
+            ("foot", of("TxtPinY") - of("TxtLocPinY"), -1.408 * height),
+            ("width", of("TxtWidth"), 3.84 * width),
+            ("height", of("TxtHeight"), 1.152 * height),
+        ] {
+            assert!((got - want).abs() < 1e-6, "{master}: the {what} is {got}, not {want}");
+        }
+    }
 }

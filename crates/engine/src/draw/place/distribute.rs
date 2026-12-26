@@ -101,8 +101,6 @@ pub(in crate::draw) fn layout(spans: &[Span], way: Way) -> Option<Layout> {
     let (first, last) = (order.first()?, order.last()?);
     let steps = (n - 1) as f64;
     let mut keys = Vec::with_capacity(n);
-    let mut before = Vec::with_capacity(n);
-    let mut behind = 0.0;
     if way == Way::Spacing {
         let interior: f64 = order.iter().take(n - 1).skip(1).map(Span::size).sum();
         let gap = (last.low - first.high - interior) / steps;
@@ -110,18 +108,15 @@ pub(in crate::draw) fn layout(spans: &[Span], way: Way) -> Option<Layout> {
         for (i, s) in order.iter().enumerate() {
             let low = if i == 0 || i + 1 == n { s.low } else { at };
             keys.push(low);
-            before.push(behind);
-            behind += s.size();
             at = low + s.size() + gap;
         }
     } else {
         let (from, to) = (first.key(way), last.key(way));
         for (i, s) in order.iter().enumerate() {
             keys.push(if i == 0 || i + 1 == n { s.key(way) } else { from + (to - from) * (i as f64) / steps });
-            before.push(0.0);
         }
     }
-    keys.iter().chain(before.iter()).all(|v| v.is_finite()).then_some(Layout { order, keys, before })
+    keys.iter().all(|v| v.is_finite()).then_some(Layout { order, keys })
 }
 
 /// The shapes `ids` that take part in a distribution along `along`, each with its extent on the page. Refused in words when there are fewer than [`LEAST`].

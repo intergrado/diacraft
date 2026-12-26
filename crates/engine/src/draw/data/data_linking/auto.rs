@@ -10,8 +10,10 @@ use std::sync::Arc;
 use diacraft_doc::Document;
 use diacraft_doc::data_sets::{Column, LinkRule, LinkTarget};
 
+use crate::draw::worked::Worked;
+
 use super::{
-    Decorated, Linked, Matched, Problem, compared, data_set, data_set_mut, graphics_after_link, guarded_note, kind_of, link, matching,
+    Decorated, GraphicRoom, Linked, Matched, Problem, compared, data_set, data_set_mut, graphics_after_link, kind_of, link, matching, notes_of,
     page_candidates, require_shape_indexed, shape_side, value_of,
 };
 
@@ -34,7 +36,7 @@ impl Auto {
 }
 
 /// Links the shapes of page `page` that match a row of data set `set_id` by every pair of `rules`, and gives them their data graphic: `matching`, `link` and `graphics_after_link` in
-/// one edit. The pairs are kept with the data set. New `ID`s are above `above`.
+/// one edit. The pairs are kept with the data set.
 pub(crate) fn autolink(
     doc: &mut Document,
     page: u32,
@@ -42,7 +44,7 @@ pub(crate) fn autolink(
     rules: &[LinkRule],
     shapes: Option<&[u32]>,
     replace: bool,
-    above: u32,
+    room: GraphicRoom,
 ) -> Result<Auto, Problem> {
     let matched = matching(doc, page, set_id, rules, shapes, replace, None)?;
     // Pairs not used before are kept with the data set, which changes the drawing even when no shape matches them.
@@ -51,8 +53,8 @@ pub(crate) fn autolink(
         data_set_mut(doc, set_id)?.set_link_rules(rules.to_vec()).map_err(|e| Problem::bad(e.to_string()))?;
     }
     let (linked, left) = link(doc, page, set_id, &matched.pairs)?;
-    let mut decorated = graphics_after_link(doc, page, set_id, &linked, above, Linked::ByHand)?;
-    decorated.notes.extend(guarded_note(left));
+    let mut decorated = graphics_after_link(doc, page, set_id, &linked, room, Linked::ByHand)?;
+    decorated.notes.extend(notes_of(&left));
     Ok(Auto { matched, linked, decorated, new_rules })
 }
 
@@ -62,9 +64,11 @@ fn column_to_link_by(doc: &Document, page: u32, set_id: u32) -> Result<Option<Co
     let set = data_set(doc, set_id)?;
     let (shapes, _locked) = page_candidates(doc, page)?;
     let mut texts: HashSet<String> = HashSet::new();
+    // One reader for the texts of all the shapes.
+    let worked = Worked::new(doc);
     for id in shapes {
         let at = require_shape_indexed(doc, page, id)?;
-        texts.extend(shape_side(doc, &at, id, &[], &LinkTarget::Text));
+        texts.extend(shape_side(&worked, &at, id, &[], &LinkTarget::Text));
     }
     if texts.is_empty() {
         return Ok(None);
@@ -75,11 +79,11 @@ fn column_to_link_by(doc: &Document, page: u32, set_id: u32) -> Result<Option<Co
 
 /// Links the rows of the data set that was just added to the shapes of page `page` whose text is a value of the data, by the column [`column_to_link_by`] finds, and gives the shapes
 /// their data graphic. A link that is refused leaves the drawing as it was, and says why, so that the import stands.
-pub(crate) fn quick_link(doc: &mut Document, page: u32, set_id: u32, above: u32) -> Result<Quick, Problem> {
+pub(crate) fn quick_link(doc: &mut Document, page: u32, set_id: u32, room: GraphicRoom) -> Result<Quick, Problem> {
     let Some(column) = column_to_link_by(doc, page, set_id)? else { return Ok(Quick::NoColumn) };
     let rule = LinkRule { column: Arc::clone(&column.identity), target: LinkTarget::Text };
     let mut trial = doc.clone();
-    match autolink(&mut trial, page, set_id, &[rule], None, true, above) {
+    match autolink(&mut trial, page, set_id, &[rule], None, true, room) {
         Ok(auto) => {
             *doc = trial;
             Ok(Quick::Linked { column: Arc::clone(&column.display_name), auto })

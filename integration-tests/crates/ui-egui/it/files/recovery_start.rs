@@ -2,6 +2,9 @@
 //! **a start that brings back drawings shows those and no blank drawing beside them**. Every window here has a store in a folder of its own, a profile in memory and the clock
 //! of the tests, so nothing reads or writes the person's settings or copies, and the interval passes when the test says so.
 
+mod keep_last;
+mod page;
+
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -23,7 +26,7 @@ const SIZE: [f32; 2] = [900.0, 600.0];
 const INTERVAL: u64 = 10;
 
 /// A window that starts as the program does, on a new blank drawing, with its recovery store in `root`.
-fn start(root: &Path) -> Window {
+pub(crate) fn start(root: &Path) -> Window {
     let prefs = Profile::<WindowPrefs>::in_memory(LocaleSource::Fixed(None));
     let mut w = window(DiacraftApp::new(start_session(), None).with_prefs(prefs).with_recovery(root.to_path_buf()), SIZE);
     w.rest();
@@ -31,7 +34,7 @@ fn start(root: &Path) -> Window {
 }
 
 /// Lets the interval pass and the copy it asks for be written.
-fn let_the_interval_pass(w: &mut Window) {
+pub(crate) fn let_the_interval_pass(w: &mut Window) {
     w.advance(Duration::from_secs(INTERVAL * 60));
     w.rest();
 }
@@ -55,15 +58,15 @@ pub(crate) fn copies_on_disk(root: &Path) -> usize {
     std::fs::read_dir(root).unwrap().flatten().filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir())).count()
 }
 
-fn copies(w: &Window) -> u64 {
+pub(crate) fn copies(w: &Window) -> u64 {
     w.state().window_state()["recovery"]["copies"].as_u64().unwrap()
 }
 
-fn card_open(w: &Window) -> bool {
+pub(crate) fn card_open(w: &Window) -> bool {
     w.state().window_state()["recovery"]["card"].as_bool().unwrap()
 }
 
-fn shapes_on_view(w: &Window) -> usize {
+pub(crate) fn shapes_on_view(w: &Window) -> usize {
     w.state().session().document().unwrap().first_foreground_page().unwrap().shapes.len()
 }
 
@@ -97,7 +100,7 @@ fn opening_a_copy_at_start_leaves_no_blank_drawing_beside_it() {
     assert!(w.state().element("recovery.open.0").is_some_and(|e| e.enabled), "an untouched drawing does not stop Open");
     press(&mut w, "recovery.open.0");
     w.rest();
-    assert!(!card_open(&w), "Open closes the card");
+    assert!(!card_open(&w), "the card has nothing left to show, and closes");
     assert_eq!(shapes_on_view(&w), 1, "the drawing on view is the recovered one, with the shape that was dropped");
     assert!(w.state().display_name().contains("(Recovered)"), "{}", w.state().display_name());
     assert!(w.state().is_dirty(), "it is unsaved");
@@ -174,17 +177,18 @@ fn discard_deletes_the_copy() {
 }
 
 /// The window is asked to close, as its own button or Alt+F4 asks it, and the frame that answers is drawn.
-fn close_the_window(w: &mut Window) {
+pub(crate) fn close_the_window(w: &mut Window) {
     w.input_mut().viewports.entry(egui::ViewportId::ROOT).or_default().events.push(egui::ViewportEvent::Close);
     w.step();
 }
 
-/// Closing a drawing without saving removes its copy before the window's end returns, so that the process may end at once: the folder holds no copy of the
-/// drawing that was thrown away (the Options text says closing the drawing on purpose removes its copy), and a window that starts later offers nothing.
+/// With the box that keeps the last version clear, closing a drawing without saving removes its copy before the window's end returns, so that the process may end at once: the
+/// folder holds no copy of the drawing that was thrown away, and a window that starts later offers nothing.
 #[test]
 fn closing_without_saving_leaves_no_copy_under_the_store() {
     let root = TempDir::new("recovery-closed");
     let mut w = start(root.path());
+    run_command(&mut w, "window.keepLastVersion", json!({"on": false}));
     run_command(&mut w, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 2.0, "y": 2.0}));
     let_the_interval_pass(&mut w);
     assert_eq!(copies_on_disk(root.path()), 1, "the copy was written while the window worked");
@@ -259,11 +263,12 @@ fn save_at_close_with_a_master_window_in_front_writes_the_drawing() {
     assert_eq!(copies_on_disk(root.path()), 0, "and the copy goes");
 }
 
-/// The same question, answered Don't Save: the changes are thrown away on purpose, and the copy goes with them.
+/// The same question, answered Don't Save with the box that keeps the last version clear: the changes are thrown away on purpose, and the copy goes with them.
 #[test]
 fn dont_save_at_close_with_a_master_window_in_front_takes_the_copy_away() {
     let (root, own) = (TempDir::new("recovery-master-discard"), TempDir::new("recovery-master-discard-drawing"));
     let mut w = a_changed_drawing_behind_a_master_window(root.path(), own.path());
+    run_command(&mut w, "window.keepLastVersion", json!({"on": false}));
     close_the_window(&mut w);
     w.rest();
     let sent = click_on(&mut w, "prompt.dont_save");
@@ -273,10 +278,10 @@ fn dont_save_at_close_with_a_master_window_in_front_takes_the_copy_away() {
     assert_eq!(saved_shapes(&own.path().join("plan.diacraft")), 1, "the file is as it was");
 }
 
-/// A master window with changes of its own stays in front: the question names the drawing, Save writes nothing and closes nothing, and says why. Catches a Save that closes the window
-/// over the master window's changes, and one that does nothing with no word.
+/// A master window in front with changes of its own is asked about first, by its own name: Save puts the change into the master, and the drawing is asked about, saved, and the window closes.
+/// Catches a close over the master window's changes, and a question about the drawing whose Save is refused.
 #[test]
-fn save_at_close_with_a_changed_master_window_in_front_says_why_and_stays() {
+fn a_changed_master_window_in_front_is_asked_about_first() {
     let (root, own) = (TempDir::new("recovery-master-changed"), TempDir::new("recovery-master-changed-drawing"));
     let mut w = a_changed_drawing_behind_a_master_window(root.path(), own.path());
     let shape = w.state().session().document().unwrap().pages.iter().next().unwrap().shapes.iter().next().unwrap().id;
@@ -284,25 +289,49 @@ fn save_at_close_with_a_changed_master_window_in_front_says_why_and_stays() {
     assert!(w.state().session().is_dirty(), "the master window has changes");
     close_the_window(&mut w);
     w.rest();
-    assert!(w.query_by_label_contains("save changes to plan.diacraft").is_some(), "the question names the drawing");
+    assert!(w.query_by_label_contains("save changes to plan.diacraft").is_none(), "the drawing is not asked about yet");
+    assert!(w.query_by_label_contains("(Document Stencil)?").is_some(), "the question names the master window");
     let sent = click_on(&mut w, "prompt.save");
     assert!(!sent.iter().any(|c| matches!(c, ViewportCommand::Close)), "the window stays");
-    assert!(!w.state().prompt_open(), "the card is gone");
-    assert!(w.state().notice().is_some_and(|words| words.contains("master window")), "{:?}", w.state().notice());
-    assert_eq!(saved_shapes(&own.path().join("plan.diacraft")), 1, "and nothing was written");
+    w.rest();
+    assert!(w.query_by_label_contains("save changes to plan.diacraft").is_some(), "then the drawing is asked about");
+    assert_eq!(saved_shapes(&own.path().join("plan.diacraft")), 1, "and nothing was written yet");
+    let sent = click_on(&mut w, "prompt.save");
+    assert!(sent.iter().any(|c| matches!(c, ViewportCommand::Close)), "the window closes");
+    let plan = own.path().join("plan.diacraft");
+    assert_eq!((saved_shapes(&plan), master_fill(&plan)), (2, "4".to_owned()), "with the drawing's change and the master's");
 }
 
-/// A drawing with unsaved changes on view is never replaced by Open: the button is greyed, and the card says to save first.
+/// The fill colour of the shape of the first master of the drawing saved at `file`, as its cell says it.
+fn master_fill(file: &Path) -> String {
+    let mut session = diacraft_engine::Session::new();
+    session.execute("file.open", &json!({"path": file})).unwrap();
+    let master = session.document().unwrap().masters.iter().next().map(|master| master.id).unwrap();
+    session.execute("master.edit", &json!({"master": master})).unwrap();
+    let shape = session.document().unwrap().pages.iter().next().unwrap().shapes.iter().next().unwrap().id;
+    let cell = session.execute("sheet.cell", &json!({"id": shape, "page": 1, "cell": "FillForegnd"})).unwrap();
+    cell["shown"].as_str().unwrap_or_default().to_owned()
+}
+
+/// With the box that keeps the last version clear, closing one drawing on purpose takes its copy away, as closing the program does, and the program goes on: File > Close,
+/// answered Don't Save.
 #[test]
-fn open_waits_while_the_drawing_on_view_has_unsaved_changes() {
-    let root = TempDir::new("recovery-dirty");
-    leave_a_copy(root.path());
+fn closing_a_drawing_without_saving_leaves_no_copy_of_it() {
+    let root = TempDir::new("recovery-file-close");
     let mut w = start(root.path());
-    w.state_mut().execute("shape.drop", &json!({"master": "rectangle", "page": 1, "x": 4.0, "y": 4.0})).unwrap();
+    run_command(&mut w, "window.keepLastVersion", json!({"on": false}));
+    run_command(&mut w, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 2.0, "y": 2.0}));
+    let_the_interval_pass(&mut w);
+    assert_eq!(copies_on_disk(root.path()), 1, "the copy was written while the drawing was open");
+    run_command(&mut w, "window.backstage", json!({"page": "Home"}));
+    press(&mut w, "backstage.Close");
+    press(&mut w, "prompt.dont_save");
     w.rest();
-    assert!(card_open(&w));
-    assert!(!w.state().element("recovery.open.0").unwrap().enabled, "Open is greyed over unsaved changes");
-    assert!(w.state().element("recovery.discard.0").unwrap().enabled, "Discard is not");
+    assert!(w.state().session().document().is_none(), "the drawing is closed");
+    eframe::App::on_exit(w.state_mut());
+    drop(w);
+    let again = start(root.path());
+    assert_eq!((copies(&again), copies_on_disk(root.path())), (0, 0), "a later start offers nothing");
 }
 
 /// Once Open has put a copy on view, the list no longer holds it: the card would offer an Open and a Discard of the drawing on view, which its own

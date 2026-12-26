@@ -10,7 +10,10 @@
 
 mod digest;
 mod fp;
+mod kept_outline;
 mod key;
+mod master_frame;
+mod master_geometry;
 mod outline;
 
 use diacraft_doc::{Cell, Cells, FormulaSlot, Sheet};
@@ -20,21 +23,37 @@ use crate::read::kept::stamps::{cells_key, row_items};
 use crate::read::values::cells::long_text_bytes;
 pub(crate) use digest::Digest;
 pub(crate) use fp::{DIGITS, Fp};
+pub(crate) use kept_outline::kept_outline_fp;
 pub(crate) use key::Key;
+pub(crate) use master_frame::master_frame_fp;
+pub(crate) use master_geometry::master_geometry_fp;
 pub(crate) use outline::Outline;
 
 // ------------------------------------------------------------------------------------------------------------------ the formatting of a text
 
 /// The cells of a `Character` row that the fingerprint of a text's formatting covers: what a run's style says as a value that stays what it is under a LibreOffice save (a flag, a colour, a
-/// name, a size in points to a tenth). **Lengths a save rounds are left out** (`Letterspace`, a paragraph's indents and spacing).
-pub(crate) const RUN_CELLS: [&str; 12] =
-    ["Style", "Size", "Case", "DblUnderline", "Strikethru", "DoubleStrikethrough", "Overline", "Pos", "Color", "FontScale", "Font", "AsianFont"];
+/// name, a size in points to a tenth, a transparency to a whole percent). **Lengths a save rounds are left out** (`Letterspace`, a paragraph's indents and spacing).
+pub(crate) const RUN_CELLS: [&str; 13] = [
+    "Style",
+    "Size",
+    "Case",
+    "DblUnderline",
+    "Strikethru",
+    "DoubleStrikethrough",
+    "Overline",
+    "Pos",
+    "Color",
+    "ColorTrans",
+    "FontScale",
+    "Font",
+    "AsianFont",
+];
 
 /// The cells of a `Paragraph` row that the fingerprint covers.
 pub(crate) const PARAGRAPH_CELLS: [&str; 5] = ["HorzAlign", "Flags", "Bullet", "BulletStr", "BulletFont"];
 
-/// The cells of a run's row whose 0 is what no cell says: the normal case, no double underline, no line through, no overline, the normal position.
-const OFF_AT_ZERO: [&str; 6] = ["Case", "DblUnderline", "Strikethru", "DoubleStrikethrough", "Overline", "Pos"];
+/// The cells of a run's row whose 0 is what no cell says: the normal case, no double underline, no line through, no overline, the normal position, opaque letters.
+const OFF_AT_ZERO: [&str; 7] = ["Case", "DblUnderline", "Strikethru", "DoubleStrikethrough", "Overline", "Pos", "ColorTrans"];
 
 /// The view box a new custom shape's geometry element is written with (`write/elements/shapes.rs`), and its `draw:type`: what the fingerprint of the outline of a new shape
 /// is made from beside the path it writes.
@@ -117,6 +136,9 @@ pub(crate) struct RowDigests {
     held_items: usize,
 }
 
+/// The fingerprint of the characters of a text ([`text_fp`]), and that of their formatting ([`format_fp`]) when it was asked for.
+pub(crate) type WordsFps = (Fp, Option<Fp>);
+
 /// A stretch of characters and the formatting they have: the run's row and the paragraph's, as digests, `None` for none.
 type Stretch = (Option<Fp>, Option<Fp>, u64);
 
@@ -189,6 +211,8 @@ pub(crate) fn plain_of(text: &diacraft_doc::Text) -> String {
         match part {
             TextPart::Chars(c) => out.push_str(c),
             TextPart::Fld { text, .. } => out.push_str(text),
+            // Words another program hid are characters the markup holds: a program that takes them out or changes them makes the text another, and data carried beside it is told stale.
+            TextPart::Hidden(words) => out.push_str(words),
             TextPart::Cp(_) | TextPart::Pp(_) | TextPart::Tp(_) | TextPart::Raw(_) | TextPart::OdfRaw(_) | TextPart::NativeRaw(_) => {}
         }
     }
@@ -196,12 +220,13 @@ pub(crate) fn plain_of(text: &diacraft_doc::Text) -> String {
 }
 
 /// What a cell says, as the fingerprint of a formatting takes it: the value (the writer writes the cached value of a formula, and the reader gives one), a whole number as its integer, a
-/// font size in points to a tenth, any other number to four places, a text in lower case.
+/// font size in points to a tenth, a transparency to a whole percent (another program keeps no finer one), any other number to four places, a text in lower case.
 pub(crate) fn format_value(name: &str, cell: &Cell) -> String {
     match cell.value.as_ref() {
         None => "empty".to_owned(),
         Some(v) => match v.number() {
             Some(n) if name == "Size" && n.is_finite() => format!("pt {:.1}", n * 72.0),
+            Some(n) if name == "ColorTrans" && n.is_finite() => format!("percent {:.0}", n * 100.0),
             Some(n) if n.is_finite() && n.fract() == 0.0 && n.abs() < 1e15 => format!("integer {n:.0}"),
             Some(n) => format!("number {n:.4}"),
             None => format!("text {}", v.text().to_ascii_lowercase()),
@@ -209,12 +234,19 @@ pub(crate) fn format_value(name: &str, cell: &Cell) -> String {
     }
 }
 
-/// Whether a cell says what no cell says, for the fingerprint of a formatting: **a mark that is off** ([`OFF_AT_ZERO`] at 0). Another program writes such a property or leaves it out as it sees fit,
+/// Whether a cell says what no cell says, for the fingerprint of a formatting: **a mark that is off** ([`OFF_AT_ZERO`] at 0), or a transparency that no style can say (no share from 0 to 1). Another program writes such a property or leaves it out as it sees fit,
 /// and the reader makes a cell of what a style writes of its own: LibreOffice 26.8.2.2 added `fo:text-transform="none"` beside a `fo:font-variant` and left out a `style:text-underline-style="none"` that
 /// its own default style says (measured on a null save of an `.odg` DiaCraft wrote), which made the rows of a run that rode in DiaCraft's data stale though nothing was edited, so
 /// DiaCraft's model changed in a shape the other program did not change (measured: 50 of 111 bold edits changed more than one shape).
+/// **An automatic colour is one too**: the letters of a text whose styles say no colour are of it as well, and a file written before the reader gave it a cell stays the same.
 fn is_said_as_none(name: &str, cell: &Cell) -> bool {
-    OFF_AT_ZERO.contains(&name) && cell.formula.text().is_none() && cell.value.as_ref().and_then(diacraft_doc::Value::number) == Some(0.0)
+    if cell.is_automatic_colour() {
+        return true;
+    }
+    let Some(number) = cell.value.as_ref().and_then(diacraft_doc::Value::number) else { return false };
+    let off = OFF_AT_ZERO.contains(&name) && number == 0.0;
+    let unsayable = name == "ColorTrans" && !(0.0..=1.0).contains(&number);
+    cell.formula.text().is_none() && (off || unsayable)
 }
 
 /// The digest of what each of `cells` says, by its name: `None` for no cell.
@@ -270,7 +302,7 @@ pub(crate) fn format_fp(text: &diacraft_doc::Text, sheet: &diacraft_doc::Sheet, 
     for part in &text.parts {
         *steps = steps.saturating_add(1);
         let count = match part {
-            TextPart::Chars(c) => c.chars().count(),
+            TextPart::Chars(c) | TextPart::Hidden(c) => c.chars().count(),
             TextPart::Fld { text, .. } => text.chars().count(),
             TextPart::Cp(ix) => {
                 run = runs.get(ix).copied();
@@ -286,12 +318,21 @@ pub(crate) fn format_fp(text: &diacraft_doc::Text, sheet: &diacraft_doc::Sheet, 
             continue;
         }
         let count = u64::try_from(count).unwrap_or(u64::MAX);
+        // A stretch of hidden words is another formatting than the same words shown.
+        let run = if matches!(part, TextPart::Hidden(_)) { Some(hidden_formatting(run)) } else { run };
         match stretches.last_mut() {
             Some(last) if last.0 == run && last.1 == para => last.2 = last.2.saturating_add(count),
             _ => stretches.push((run, para, count)),
         }
     }
     stretches_fp(&stretches)
+}
+
+/// The formatting of hidden words whose run has the formatting `run`.
+fn hidden_formatting(run: Option<Fp>) -> Fp {
+    let mut d = Digest::new("hidden-run");
+    d.bytes(&run.map_or([0u8; 8], |f| f.0.to_le_bytes()));
+    d.finish()
 }
 
 /// The fingerprint of the formatting of a text of `characters` characters that has none: what a save writes of a text it writes as plain characters, and what a reader makes of it.

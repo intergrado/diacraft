@@ -61,7 +61,7 @@ fn a_refusal_is_said_in_the_windows_words() {
     let error = |request: Value| execute_args(request.as_object().unwrap()).map(|_| ()).unwrap_err();
     assert_eq!(error(json!({})), "`engine.execute` needs a string `command`: the id of the command to run");
     assert_eq!(error(json!({"command": "x", "params": 1})), "`engine.execute`: `params` must be an object");
-    assert_eq!(error(json!({"extra": 1})), "unknown key `extra`; `engine.execute` takes: command, params");
+    assert_eq!(error(json!({"extra": 1})), "unknown key `extra`; `engine.execute` takes: command, params, drawing");
     let given = json!({"extra": 1});
     let refused = only_keys(given.as_object().unwrap(), "ui.inspect", &[]).unwrap_err();
     assert_eq!(refused, "unknown key `extra`; `ui.inspect` takes no parameters");

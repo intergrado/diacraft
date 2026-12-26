@@ -2,6 +2,7 @@
 //! the reader says what an object is in a `User` row for the renderer's placeholder, and says once for the document how many
 //! shapes it drew as boxes for want of a kind it knows.
 
+use diacraft_doc::package::NamedLeads;
 use diacraft_doc::{CellAddr, RowKey, Shape, ShapeType};
 
 use crate::support::drawing::{Drawing, cell_at, only, rows, shape};
@@ -76,10 +77,13 @@ fn odg_shapes_a_label_is_given_only_to_an_object_with_no_picture() {
 #[test]
 fn odg_shapes_the_markers_of_many_objects_are_counted_and_charged() {
     let table = r#"<draw:frame svg:width="1cm" svg:height="1cm"><table:table table:name="T"/></draw:frame>"#;
-    let one = Drawing::a4().page(table).read().1;
-    let many = Drawing::a4().page(&table.repeat(1_000)).read().1;
+    let (doc_of_one, one) = Drawing::a4().page(table).read();
+    let (doc_of_many, many) = Drawing::a4().page(&table.repeat(1_000)).read();
     assert_eq!(many.object_placeholders, 1_000);
-    let (items_one, items_many) = (one.work.items, many.work.items);
+    // The note of where each object stands, by which a save knows one that an undo brought back, is charged once for the drawing: its bytes for each table are no whole number of items.
+    let noted = [&doc_of_one, &doc_of_many].map(NamedLeads::most_bytes);
+    assert_eq!(noted[1], noted[0] * 1_000, "the same for each table");
+    let (items_one, items_many) = (one.work.items - noted[0].div_ceil(64), many.work.items - noted[1].div_ceil(64));
     let per_object = (items_many - items_one) / 999;
     // The shape and its frame cells, and the marker: a section, a row and one cell (read.rs). Measured: 84 items for each table (83 until the model's
     // rows gained a slot for their extension data), which a charge of the marker by another rule (one that multiplied the section by the row, or

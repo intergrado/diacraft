@@ -7,42 +7,57 @@
 //! A shape of more than [`MAX_ROWS`] rows is refused before any is read, and one of more than [`MAX_FIELDS`] fields as a whole. The text a call reads
 //! is charged to [`MAX_READ_BYTES`] and cut at [`MAX_TEXT_CHARS`] or [`MAX_VALUE_CHARS`]; a list has at most [`MAX_ITEMS`] items.
 
+mod applied;
+mod carried;
+mod entered;
 mod field;
+mod field_spec;
 mod kind;
 mod link_write;
 mod linked_value;
 mod listed;
+pub(crate) mod page;
 mod plan;
 mod queue;
+mod read_text;
+mod reading;
 mod rename_rows;
+mod resource_rows;
+mod typed;
 mod written;
 
+pub use applied::Applied;
+pub use entered::{enter, enter_at};
 pub use field::Field;
+pub use field_spec::FieldSpec;
 pub use kind::{Kind, type_number};
 pub use listed::Listed;
 pub use plan::{MAX_LANG_CHARS, MAX_NAME_CHARS, is_language_tag, new_field_name};
+
+pub(crate) use carried::{Carried, cells_of};
 pub(crate) use written::{once, settle_written};
 
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use diacraft_calc::{
-    SetatrefTarget, Value as Calc, decode, encode, field_text, format_number, iso_to_serial, parse_decimal, read_quantity, setatref_target,
-};
+use diacraft_calc::{SetatrefTarget, Value as Calc, decode, field_text, format_number, parse_decimal, setatref_target};
 use diacraft_doc::{
     Cell, CellAddr, CellEdit, CellName, CellWrite, Document, Owner, Resolver, RowKey, SectionKey, Shape, ShapeRef, SheetRef, Value, WriteOrigin,
     WriteOutcome,
 };
-use diacraft_sort::SharedSort as _;
-use diacraft_units::{Measure, Quantity, Unit, parse_unit};
+use diacraft_units::Unit;
 pub(crate) use kind::whole;
-pub(crate) use link_write::{LinkWrite, NewField, write_linked};
+pub(crate) use link_write::{Left, LinkWrite, NewField, write_linked};
 pub(crate) use linked_value::LinkedValue;
 use plan::Plan;
 pub(crate) use plan::{free_name, is_hidden, name_of, writable};
 use queue::Queue;
 pub(crate) use queue::flag_text;
+use read_text::text_of;
 pub(crate) use rename_rows::rename_rows;
+use resource_rows::ResourceRows;
+pub(crate) use typed::date_text;
+use typed::{Stored, coerce};
 
 use crate::draw::worked::{RowView, Worked};
 use crate::draw::{Problem, require_shape, require_shape_indexed, row_names};
@@ -82,52 +97,13 @@ pub const CALENDARS: [&str; 14] = [
 
 /// The name the Calendar box gives number 0, which MS-VSDX's table calls Western.
 const GREGORIAN: &str = "Gregorian";
-
-/// What a language must be, in the words of a refusal.
-const LANG_WORDS: &str = "is not a language tag such as en-US: letters and digits apart at hyphens, the first part 2 to 8 letters and each other at most 8, at most 64 characters";
 /// What a calendar must be, in the words of a refusal.
 pub(crate) const CALENDAR_WORDS: &str = "a whole number from 0 to 13, as shapedata.types lists them (0 is Western)";
+/// The ends of [`values_cut_note`], for one value and for more.
+const ONE_VALUE_CUT: &str = " characters and was cut.";
+const VALUES_CUT: &str = " characters and were cut.";
 
 // ----------------------------------------------------------------------------------------------------------------------------------------------- reading what is typed
-
-/// A value as a cell holds it: `V`, and `U` when the kind has one.
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Stored {
-    v: String,
-    u: Option<String>,
-}
-
-// ----------------------------------------------------------------------------------------------------------------------------------------------- what a call is given
-
-/// What a field is given in a list: the cells it names. A field that names a `row` is that row and the cells it leaves out stay; a field with no `row` is a new row.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct FieldSpec {
-    pub row: Option<String>,
-    pub name: Option<String>,
-    pub label: Option<String>,
-    pub kind: Option<Kind>,
-    pub format: Option<String>,
-    pub value: Option<String>,
-    pub prompt: Option<String>,
-    pub sort_key: Option<String>,
-    pub invisible: Option<bool>,
-    pub ask: Option<bool>,
-    /// A language tag ([`is_language_tag`]).
-    pub lang_id: Option<String>,
-    /// A calendar's number, 0 to 13 ([`CALENDARS`]).
-    pub calendar: Option<u32>,
-}
-
-/// What a call made of the shape's fields, for the command's answer.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Applied {
-    /// Whether anything changed.
-    pub changed: bool,
-    /// How many values were set (for `shapedata.set`).
-    pub values: usize,
-    /// What a change of type left as it was, in words.
-    pub notes: Vec<String>,
-}
 
 /// What a field is to be after the call: the cells it will hold.
 struct Final {
@@ -166,32 +142,13 @@ pub(crate) struct SeenRow {
 /// The cells one write changes: what to write and where.
 type Write = (SheetRef, CellWrite);
 
-impl Stored {
-    fn of(v: impl Into<String>, u: Option<&str>) -> Stored {
-        Stored { v: v.into(), u: u.map(str::to_owned) }
-    }
-
-    /// A field with no value: an empty text, a string's with `STR`, and a date's the plain 0 with no unit.
-    fn clear(kind: Kind) -> Stored {
-        match kind {
-            Kind::Date => Stored::of("0", None),
-            Kind::String | Kind::FixedList | Kind::VariableList => Stored::of("", Some("STR")),
-            Kind::Number | Kind::Boolean | Kind::Duration | Kind::Currency => Stored::of("", None),
-        }
-    }
-
-    fn encoded(value: &Calc, text: &str, what: &str) -> Result<Stored, String> {
-        encode(value).map(|e| Stored { v: e.v, u: e.u }).ok_or_else(|| format!("{} is not {what}", q(text)))
-    }
-}
-
 /// The name of calendar `code`, `None` for a number the table does not list.
 pub fn calendar_name(code: u32) -> Option<&'static str> {
     CALENDARS.get(usize::try_from(code).ok()?).copied()
 }
 
 /// Whether a value is a date never set: a plain 0 with no unit. The serial 0 with `DATE` is a date that is set.
-fn is_unset_date(kind: Kind, text: &str, unit: Option<&str>) -> bool {
+pub(crate) fn is_unset_date(kind: Kind, text: &str, unit: Option<&str>) -> bool {
     kind == Kind::Date && unit.is_none_or(|u| u.trim().is_empty()) && parse_decimal(text.trim()) == Some(0.0)
 }
 
@@ -224,32 +181,6 @@ pub fn items_of(format: &str) -> Vec<String> {
 
 fn too_many_rows(n: usize) -> Problem {
     Problem::failed(format!("the shape's Property section has {n} rows, and at most {MAX_ROWS} are read"))
-}
-
-/// Cuts `text` at `most` characters, charging the bytes kept to `spent` first; the whole call is refused past [`MAX_READ_BYTES`].
-fn take(text: &str, most: usize, spent: &mut usize) -> Result<String, Problem> {
-    let end = text.char_indices().nth(most).map_or(text.len(), |(at, _)| at);
-    *spent = spent.saturating_add(end);
-    if *spent > MAX_READ_BYTES {
-        return Err(Problem::failed(format!("the shape's shape data holds more text than is read at once: at most {MAX_READ_BYTES} bytes")));
-    }
-    Ok(text.get(..end).unwrap_or_default().to_owned())
-}
-
-/// The text of cell `name`, read as the picture reads it: a cell that holds a formula and no saved value is what the formula works out to. A cell the row lacks is empty.
-fn text_of(row: &RowView<'_, '_>, name: &str, most: usize, spent: &mut usize) -> Result<String, Problem> {
-    match row.text(name) {
-        Some(text) => take(&text, most, spent),
-        None => Ok(String::new()),
-    }
-}
-
-/// The text of cell `name` as [`text_of`] reads it, `None` when the row has no such cell.
-fn held_text(row: &RowView<'_, '_>, name: &str, most: usize, spent: &mut usize) -> Result<Option<String>, Problem> {
-    match row.text(name) {
-        Some(text) => take(&text, most, spent).map(Some),
-        None => Ok(None),
-    }
 }
 
 /// The number cell `name` holds: a number, or a truth value as a word, saved or worked out.
@@ -287,62 +218,16 @@ pub(crate) fn read_sheet(doc: &Document, sheet: &SheetRef) -> Result<Listed, Pro
 
 /// [`read_sheet`] read through `res`: a caller that reads the fields of every shape of a page (the web page export) makes one resolver and keeps what it builds.
 pub(crate) fn read_sheet_with(doc: &Document, res: &Resolver<'_>, sheet: &SheetRef) -> Result<Listed, Problem> {
-    let rows = match res.effective_rows_within(sheet, &key(), MAX_ROWS) {
-        None => return Ok(Listed::default()),
-        Some(Err(n)) => return Err(too_many_rows(n)),
-        Some(Ok(rows)) => rows,
-    };
-    let mut spent = 0usize;
-    let mut keyed: Vec<(String, Field)> = Vec::with_capacity(rows.len().min(MAX_FIELDS));
-    // The cells of a row that hold a formula and no saved value are worked out, as the picture reads them: one reader for the shape's rows.
-    let worked = Worked::new(doc);
-    let section = key();
-    for effective in &rows {
-        let RowKey::Name(name) = &effective.key else { continue };
-        let row = worked.row(sheet, &section, effective);
-        if keyed.len() >= MAX_FIELDS {
-            return Err(Problem::failed(format!("the shape has more than {MAX_FIELDS} shape data fields, and at most {MAX_FIELDS} are read")));
-        }
-        // No `Type` cell, or an empty one, is 0; a number is kept whole or not at all.
-        let type_code = match row.text("Type") {
-            None => Some(0),
-            Some(text) if text.trim().is_empty() => Some(0),
-            Some(_) => row.number("Type").and_then(type_number),
-        };
-        let known_kind = type_code.and_then(Kind::from_code);
-        let kind = known_kind.unwrap_or(Kind::String);
-        let label = text_of(&row, "Label", MAX_TEXT_CHARS, &mut spent)?;
-        let format = text_of(&row, "Format", MAX_VALUE_CHARS, &mut spent)?;
-        let value = text_of(&row, "Value", MAX_VALUE_CHARS, &mut spent)?;
-        let prompt = text_of(&row, "Prompt", MAX_TEXT_CHARS, &mut spent)?;
-        let sort_key = text_of(&row, "SortKey", MAX_TEXT_CHARS, &mut spent)?;
-        let unit = row.unit("Value").map(str::to_owned);
-        let formula = row.found("Value").and_then(|found| crate::draw::remap::shown_formula(res, found));
-        let shown = shown_of(kind, &value, unit.as_deref(), &format);
-        let field = Field {
-            row: name.to_string(),
-            label,
-            kind,
-            known: known_kind.is_some(),
-            type_code,
-            items: if kind.is_list() { items_of(&format) } else { Vec::new() },
-            format,
-            value,
-            unit,
-            formula,
-            shown,
-            prompt,
-            invisible: number_of(&row, "Invisible").is_some_and(|n| n != 0.0),
-            ask: number_of(&row, "Verify").is_some_and(|n| n != 0.0),
-            lang_id: held_text(&row, "LangID", MAX_TEXT_CHARS, &mut spent)?,
-            calendar: whole_of(&row, "Calendar"),
-            sort_key: String::new(),
-        };
-        keyed.push((sort_key.to_lowercase(), Field { sort_key, ..field }));
+    let (listed, past) = reading::read(doc, res, sheet)?;
+    if past > 0 {
+        return Err(Problem::failed(format!("the shape has more than {MAX_FIELDS} shape data fields, and at most {MAX_FIELDS} are read")));
     }
-    // By sort key, the unkeyed last; the sort is stable, so equal keys keep the order of the rows.
-    keyed.shared_sort_by(|(a, _), (b, _)| listed_order(a, b));
-    Ok(Listed { fields: keyed.into_iter().map(|(_, f)| f).collect() })
+    Ok(listed)
+}
+
+/// [`read_sheet_with`] for a writer that leaves out the fields past [`MAX_FIELDS`] and says how many there are.
+pub(crate) fn read_capped(doc: &Document, res: &Resolver<'_>, sheet: &SheetRef) -> Result<(Listed, usize), Problem> {
+    reading::read(doc, res, sheet)
 }
 
 /// The fields of shape `id` on a page, every one (hidden too), in the order listed.
@@ -362,7 +247,7 @@ pub(crate) fn shape_title(doc: &Document, page: u32, id: u32) -> Result<String, 
 // ----------------------------------------------------------------------------------------------------------------------------------------------- what a value shows
 
 /// Whether a value's text says true or false: a number (not zero is true) or the words, in any case.
-fn truth(text: &str) -> Option<bool> {
+pub(crate) fn truth(text: &str) -> Option<bool> {
     match text.trim().to_ascii_lowercase().as_str() {
         "true" | "yes" | "on" => Some(true),
         "false" | "no" | "off" => Some(false),
@@ -451,156 +336,6 @@ fn shown_of(kind: Kind, text: &str, unit: Option<&str>, format: &str) -> String 
     }
 }
 
-/// A date and a time as `YYYY-MM-DDThh:mm:ss`, the forms a person types: `2026-03-04`, `2026-03-04 14:30` and `3/4/2026 2:30 pm`. The calendar decides whether it is a day.
-pub(crate) fn date_text(text: &str) -> Option<String> {
-    let t = text.trim();
-    let (date, time) = match t.split_once(['T', ' ']) {
-        Some((d, rest)) => (d, rest.trim()),
-        None => (t, ""),
-    };
-    let number = |s: &str, digits: usize| -> Option<u32> {
-        (!s.is_empty() && s.len() <= digits && s.bytes().all(|b| b.is_ascii_digit())).then(|| s.parse().ok()).flatten()
-    };
-    let (y, m, d) = if date.contains('-') {
-        let mut parts = date.split('-');
-        let (y, m, d) = (parts.next()?, parts.next()?, parts.next()?);
-        if parts.next().is_some() || y.len() != 4 {
-            return None;
-        }
-        (number(y, 4)?, number(m, 2)?, number(d, 2)?)
-    } else if date.contains('/') {
-        let mut parts = date.split('/');
-        let (m, d, y) = (parts.next()?, parts.next()?, parts.next()?);
-        if parts.next().is_some() || y.len() != 4 {
-            return None;
-        }
-        (number(y, 4)?, number(m, 2)?, number(d, 2)?)
-    } else {
-        return None;
-    };
-    let (mut hour, mut minute, mut second) = (0u32, 0u32, 0u32);
-    if !time.is_empty() {
-        let lower = time.to_ascii_lowercase();
-        let (clock, meridiem) = match lower.strip_suffix("pm") {
-            Some(c) => (c.trim(), Some(true)),
-            None => match lower.strip_suffix("am") {
-                Some(c) => (c.trim(), Some(false)),
-                None => (lower.trim(), None),
-            },
-        };
-        let mut parts = clock.split(':');
-        hour = number(parts.next()?, 2)?;
-        minute = number(parts.next()?, 2)?;
-        second = match parts.next() {
-            Some(s) => number(s, 2)?,
-            None => 0,
-        };
-        if parts.next().is_some() || minute > 59 || second > 59 {
-            return None;
-        }
-        match meridiem {
-            Some(pm) => {
-                if !(1..=12).contains(&hour) {
-                    return None;
-                }
-                hour = hour % 12 + if pm { 12 } else { 0 };
-            }
-            None if hour > 23 => return None,
-            None => {}
-        }
-    }
-    Some(format!("{y:04}-{m:02}-{d:02}T{hour:02}:{minute:02}:{second:02}"))
-}
-
-/// A duration: a number and a unit word (days with none).
-fn duration_of(text: &str) -> Option<Quantity> {
-    let t = text.trim();
-    let split = t.find(|c: char| c.is_alphabetic()).unwrap_or(t.len());
-    let (number, word) = t.split_at(split);
-    let n = parse_decimal(number.trim())?;
-    let unit = match word.trim().trim_end_matches('.').to_ascii_lowercase().as_str() {
-        "" | "d" | "day" | "days" | "ed" => Unit::ElapsedDay,
-        "h" | "hr" | "hrs" | "hour" | "hours" | "eh" => Unit::ElapsedHour,
-        "m" | "min" | "mins" | "minute" | "minutes" | "em" => Unit::ElapsedMinute,
-        "s" | "sec" | "secs" | "second" | "seconds" | "es" => Unit::ElapsedSecond,
-        "w" | "wk" | "wks" | "week" | "weeks" | "ew" => Unit::ElapsedWeek,
-        _ => return None,
-    };
-    Some(Quantity::from_value(n, unit))
-}
-
-/// An amount and a currency: a leading symbol, thousands commas and a trailing three-letter code are read.
-fn currency_of(text: &str) -> Option<(f64, Option<&'static diacraft_formula::Currency>)> {
-    let mut t = text.trim();
-    let mut currency = None;
-    if t.chars().count() > 3 {
-        let tail: String = t.chars().rev().take(3).collect::<Vec<_>>().into_iter().rev().collect();
-        if tail.chars().all(|c| c.is_ascii_alphabetic()) {
-            currency = Some(diacraft_formula::currency_by_code(&tail.to_ascii_uppercase())?);
-            t = t.get(..t.len() - tail.len())?.trim_end();
-        }
-    }
-    let t = t.trim_start_matches(['$', '\u{20ac}', '\u{a3}', '\u{a5}']).trim();
-    let cleaned: String = t.chars().filter(|c| *c != ',').collect();
-    Some((parse_decimal(&cleaned)?, currency))
-}
-
-/// What `text` is as a value of `kind`, as the cell holds it; `now` is the cell as it is (its unit and its value, for a number that takes the unit the cell has and a currency that
-/// keeps its code), and `items` the list's. The refusal is in words.
-fn coerce(kind: Kind, text: &str, unit_now: Option<&str>, value_now: &str, items: &[String]) -> Result<Stored, String> {
-    if text.trim().is_empty() && !matches!(kind, Kind::String | Kind::FixedList | Kind::VariableList) || text.is_empty() {
-        return Ok(Stored::clear(kind));
-    }
-    match kind {
-        Kind::String | Kind::VariableList => Ok(Stored::of(text, Some("STR"))),
-        Kind::FixedList => {
-            if items.iter().any(|i| i == text) {
-                Ok(Stored::of(text, Some("STR")))
-            } else if items.is_empty() {
-                Err(format!("{} is not an item of this list: the list has no items", q(text)))
-            } else {
-                Err(format!("{} is not one of the items of this list: {}", q(text), items.join(", ")))
-            }
-        }
-        Kind::Number => {
-            let said = "a number (a number, or a number with a unit: 12.5, 3 in, 1/8 in)";
-            let mut quantity = read_quantity(text)
-                .filter(|_| !matches!(text.trim().to_ascii_lowercase().as_str(), "true" | "false"))
-                .ok_or_else(|| format!("{} is not {said}", q(text)))?;
-            if quantity.unit == Unit::Unitless
-                && let Some(unit) = unit_now.and_then(parse_unit).filter(|u| !matches!(u.measure(), Measure::None | Measure::Date))
-            {
-                quantity = Quantity::from_value(quantity.stored, unit);
-            }
-            Stored::encoded(&Calc::Number(quantity), text, said)
-        }
-        Kind::Boolean => match text.trim().to_ascii_lowercase().as_str() {
-            "true" | "yes" | "on" | "1" => Ok(Stored::of("1", Some("BOOL"))),
-            "false" | "no" | "off" | "0" => Ok(Stored::of("0", Some("BOOL"))),
-            _ => Err(format!("{} is not true or false (true, false, yes, no, on, off, 1 or 0)", q(text))),
-        },
-        Kind::Date => {
-            let said = "a date (2026-03-04, 3/4/2026, and a time may follow: 3/4/2026 2:30 pm)";
-            let serial = date_text(text).and_then(|iso| iso_to_serial(&iso)).ok_or_else(|| format!("{} is not {said}", q(text)))?;
-            Stored::encoded(&Calc::date(serial), text, said)
-        }
-        Kind::Duration => {
-            let said = "a duration (a number and a unit: 1.5, 36 hours, 2 d, 30 min, 1 week)";
-            let quantity = duration_of(text).ok_or_else(|| format!("{} is not {said}", q(text)))?;
-            Stored::encoded(&Calc::Number(quantity), text, said)
-        }
-        Kind::Currency => {
-            let said = "a currency amount ($1,234.50, 12.5, 12.50 EUR)";
-            let (amount, code) = currency_of(text).ok_or_else(|| format!("{} is not {said}", q(text)))?;
-            let kept = match decode(value_now, Some("CY"), None) {
-                Calc::Currency { currency, .. } => currency,
-                _ => None,
-            };
-            Stored::encoded(&Calc::Currency { amount, currency: code.or(kept) }, text, said)
-        }
-    }
-}
-
 fn cell_write(sheet: &SheetRef, row: &str, cell: &str, edit: CellEdit, origin: WriteOrigin) -> Write {
     (sheet.clone(), CellWrite { addr: CellAddr::in_row("Property", None, RowKey::name(row), cell), edit, origin })
 }
@@ -624,20 +359,13 @@ pub(crate) fn planned(current: &Listed, specs: &[FieldSpec]) -> Result<(Vec<Plan
     if specs.len() > MAX_FIELDS {
         return Err(Problem::bad(format!("a list holds at most {MAX_FIELDS} shape data fields")));
     }
-    let mut plan = Plan {
-        current,
-        by_row: current.fields.iter().map(|f| (f.row.as_str(), f)).collect(),
-        taken: current.fields.iter().map(|f| f.row.to_lowercase()).collect(),
-        seen: HashSet::new(),
-        whole: true,
-        notes: Vec::new(),
-    };
+    let mut plan = Plan::new(current, current.fields.iter().map(|f| f.row.to_lowercase()).collect(), true);
     let mut out = Vec::with_capacity(specs.len());
     for (n, spec) in specs.iter().enumerate() {
         let made = plan.field(spec, n + 1)?;
         out.push(PlannedField { value: made.value.map(|s| (s.v, s.u)), is_new: made.is_new, field: made.field });
     }
-    Ok((out, plan.notes))
+    Ok((out, plan.take_notes()))
 }
 
 /// A value as a person types it, which a field of the kind reads back as the same value: what a shape data set keeps in its `Value` cell, which holds no unit of its own. Empty for no value (a date
@@ -761,14 +489,8 @@ pub(crate) fn apply_at(doc: &mut Document, at: &ShapeRef, specs: &[FieldSpec], w
         return Err(Problem::bad(format!("a shape holds at most {MAX_FIELDS} shape data fields")));
     }
     let current = read_at(doc, at)?;
-    let mut plan = Plan {
-        current: &current,
-        by_row: current.fields.iter().map(|f| (f.row.as_str(), f)).collect(),
-        taken: row_names::taken(doc, at, "Property", current.fields.iter().map(|f| f.row.as_str())),
-        seen: HashSet::new(),
-        whole,
-        notes: Vec::new(),
-    };
+    let mut plan = Plan::new(&current, row_names::taken(doc, at, "Property", current.fields.iter().map(|f| f.row.as_str())), whole);
+    plan.resources = ResourceRows::of(doc, at, specs);
     let mut finals: Vec<Final> = Vec::with_capacity(specs.len());
     for (n, spec) in specs.iter().enumerate() {
         finals.push(plan.field(spec, n + 1)?);
@@ -793,9 +515,10 @@ pub(crate) fn apply_at(doc: &mut Document, at: &ShapeRef, specs: &[FieldSpec], w
             (false, None) => {}
         }
     }
-    let notes = std::mem::take(&mut plan.notes);
+    let (notes, cut_values) = (plan.take_notes(), plan.cut_values());
+    let rows: Vec<String> = finals.iter().map(|f| f.field.row.clone()).collect();
     if queue.writes.is_empty() && gone.is_empty() {
-        return Ok(Applied { changed: false, values: 0, notes });
+        return Ok(Applied { changed: false, values: 0, notes, rows, cut_values });
     }
     let before = doc.clone();
     // The rows left out go first.
@@ -817,7 +540,7 @@ pub(crate) fn apply_at(doc: &mut Document, at: &ShapeRef, specs: &[FieldSpec], w
     if settle {
         settle_written(doc, &before, at, touched)?;
     }
-    Ok(Applied { changed: true, values, notes })
+    Ok(Applied { changed: true, values, notes, rows, cut_values })
 }
 
 /// Sets `DataLinked` 0 on the linked fields of the shapes `shapes` of the page `page` that `claimed` picks (given the shape's `ID`, the field's row name and its label): what removing a data set leaves
@@ -889,6 +612,18 @@ pub(crate) fn seen_rows(doc: &Document, at: &ShapeRef) -> Result<Vec<SeenRow>, P
             shown: f.shown,
         })
         .collect())
+}
+
+/// What the notes say of `n` values of Shape Data that were cut, each longer than [`MAX_VALUE_CHARS`] characters.
+pub fn values_cut_note(n: usize) -> String {
+    let limit = format!("{},{:03}", MAX_VALUE_CHARS / 1000, MAX_VALUE_CHARS % 1000);
+    let (values, end) = if n == 1 { ("value was", ONE_VALUE_CUT) } else { ("values were", VALUES_CUT) };
+    format!("{n} {values} longer than {limit}{end}")
+}
+
+/// Whether `note` is [`values_cut_note`]'s, so that a window can say it with what it says of a file.
+pub fn is_values_cut_note(note: &str) -> bool {
+    note.ends_with(ONE_VALUE_CUT) || note.ends_with(VALUES_CUT)
 }
 
 /// `text` as a cell can hold it: no control characters but a line break and a tab, nor the two XML cannot, cut at [`MAX_VALUE_CHARS`].

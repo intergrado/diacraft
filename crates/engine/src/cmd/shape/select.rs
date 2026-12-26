@@ -84,7 +84,8 @@ fn query_of(p: &Value, cmd: &str) -> Result<TypeQuery> {
         let Value::String(word) = item else { return Err(bad(cmd, "`types` must hold words")) };
         let kind = SelectKind::from_word(word).ok_or_else(|| {
             let known: Vec<&str> = SelectKind::ALL.iter().map(|k| k.word()).collect();
-            bad(cmd, format!("no shape type `{}`; the types are {} and {}", shown(word), known[..known.len() - 1].join(", "), known[known.len() - 1]))
+            let (join, last) = (known[..known.len() - 1].join(", "), known[known.len() - 1]);
+            bad(cmd, format!("no shape type `{}`; the types are {join} and {last}", shown(word)))
         })?;
         if !query.kinds.contains(&kind) {
             query.kinds.push(kind);

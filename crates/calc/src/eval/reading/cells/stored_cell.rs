@@ -45,6 +45,7 @@ impl StoredCell {
             default_formula: false,
             typed: self.typed,
             depth_limit_hits: 0,
+            by_turn: false,
             setf: Vec::new(),
             setf_over: 0,
         }
@@ -76,6 +77,7 @@ impl StoredCell {
             default_formula,
             typed: self.typed,
             depth_limit_hits: outcome.depth_limit_hits,
+            by_turn: false,
             setf: outcome.setf,
             setf_over: outcome.setf_over,
         }

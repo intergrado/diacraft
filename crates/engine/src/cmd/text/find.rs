@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 use crate::Session;
 use crate::cmd::params::{known_keys, optional_bool, optional_whole, optional_whole_of, page_for};
 use crate::cmd::{CommandSpec, has_document, required_text};
-use crate::draw::find::{self, Cursor, Found, Kind, MAX_LISTED, Pattern, Scope, Skipped, Spot, Within};
+use crate::draw::find::{self, Cursor, Found, Kind, MAX_LISTED, Options, Pattern, Scope, Skipped, Spot, Within};
 use crate::error::{Result, bad, failed};
 
 /// Most shape ids a Selection scope takes: a page can hold a million shapes, and Select All sends them all.
@@ -36,9 +36,10 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
              with all in every page in the order they are numbered: the foreground pages, then the background pages; page: whole number, optional. The id of \
              the page for the scope selection or page (default: the first page holding all of `ids`, else the first page that is not a background); ids: \
              array of whole numbers. The shapes selected, for the scope selection; in: array of text, shape_data, shape_name or user_cell, where to look. \
-             The default is [\"text\"]; match_case: true or false, default false; whole_words: true or false, default false (a word is letters, digits and \
-             `_`, so `for` is not in `forest`); after: {page, id, place, row, offset}, optional, a match's place. The list starts at the first match after \
-             the characters before `offset` there, and goes round to the start of the scope when it reaches the end (see wrap); wrap: true or false, \
+             The default is [\"text\"]; match_case: true or false, default false; match_width: true or false, default false: full-width and half-width forms of \
+             a character are the same; match_kana: true or false, default false: Hiragana and Katakana are the same; whole_words: true or false, default false \
+             (a word is letters, digits and `_`, so `for` is not in `forest`); after: {page, id, place, row, offset}, optional, a match's place. The list \
+             starts at the first match after the characters before `offset` there, and goes round to the start of the scope when it reaches the end (see wrap); wrap: true or false, \
              optional. The default is true, see after; limit: whole number from 1 to 10,000, default 100. The answer is {matches: [{page, id, place (text, \
              shape_data, shape_name or user_cell), row, start, end (in characters of the text the place shows), shape_name, context}], truncated, wrapped, \
              shapes, unread}. Its unread is the sections of shape data or user-defined cells with more than 20,000 rows in a shape, which are not read",
@@ -54,15 +55,18 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
              (empty takes the matches out). A replacement may write at most 64 MiB of text in all; scope: selection, page \
              or all, as in edit.find; page: whole number, optional, as in edit.find; ids: array of whole numbers. The \
              shapes selected, as in edit.find; in: array of text, shape_data, shape_name or user_cell, where to look. The \
-             default is [\"text\"], as in edit.find; match_case: true or false, default false; whole_words: true or false, \
-             default false; at: {page, id, place, row, start, end}, optional, one match as edit.find lists it, so that \
+             default is [\"text\"], as in edit.find; match_case: true or false, default false; match_width: true or false, default \
+             false: full-width and half-width forms of a character are the same; match_kana: true or false, default false: Hiragana and Katakana are the \
+             same; whole_words: true or false, default false; at: {page, id, place, row, start, end}, optional, one match as edit.find lists it, so that \
              only that one is replaced. It is an error if that match is gone, and without it every match in the scope is \
              replaced, as one undo step. The answer is {replaced, shapes, pages, skipped: [{page, id, place, row, start, \
-             end, why}], skipped_total, locked, unread, next: {page, id, place, row, offset}}. A match is left when it is \
+             end, why}], skipped_total, locked, text_locked, unread, next: {page, id, place, row, offset}}. A match is left when it is \
              in a field's result or in a cell a formula works out. It is also left when the result would not be allowed \
              there (a name that is empty, text of a shape that is too long, a number in a cell of text). Every match of a \
              shape on a locked layer is left, a member of a group by its own layers, and counted in locked as well as in \
-             skipped_total. A call that replaces nothing because every match left is on a locked layer fails",
+             skipped_total. A match in the text of a shape whose LockTextEdit is on is left too, and counted in text_locked and skipped_total: the shape's name, Shape Data \
+             and user cells are replaced, and with at such a match is refused in the lock's words. A call that replaces nothing because every match left is on a locked \
+             layer or in a locked text fails",
             has_document,
             replace_command
         ),
@@ -135,10 +139,20 @@ fn scope_of(doc: &Document, p: &Value, cmd: &str) -> Result<Scope> {
     }
 }
 
+/// The boxes of Options as the params name them, each false when left out.
+fn options_of(p: &Value, cmd: &str) -> Result<Options> {
+    let box_of = |key: &str| optional_bool(p, key, cmd).map(|on| on.unwrap_or(false));
+    Ok(Options {
+        match_case: box_of("match_case")?,
+        match_width: box_of("match_width")?,
+        match_kana: box_of("match_kana")?,
+        whole_words: box_of("whole_words")?,
+    })
+}
+
 fn request(doc: &Document, p: &Value, cmd: &str) -> Result<Request> {
     let what = required_text(p, "what", cmd)?;
-    let pattern = Pattern::parse(what, optional_bool(p, "match_case", cmd)?.unwrap_or(false), optional_bool(p, "whole_words", cmd)?.unwrap_or(false))
-        .map_err(|e| bad(cmd, e))?;
+    let pattern = Pattern::parse(what, options_of(p, cmd)?).map_err(|e| bad(cmd, e))?;
     Ok(Request { pattern, scope: scope_of(doc, p, cmd)?, within: within_of(p, cmd)? })
 }
 
@@ -226,7 +240,29 @@ fn find_command(s: &mut Session, p: &Value) -> Result<Value> {
     }))
 }
 
-/// Replaces → `{replaced, shapes, pages, skipped, skipped_total, locked, next}`.
+/// The words of a replace that replaced nothing: every match left is in a shape on a locked layer (`layer` of them) or in a locked text (`text` of them).
+fn kept_by_locks(layer: usize, text: usize) -> String {
+    let count = layer.saturating_add(text);
+    match (layer, text) {
+        (_, 0) => crate::counted!(
+            count,
+            "{n} match is in a shape on a locked layer, so nothing was replaced: unlock the layer first",
+            "{n} matches are in shapes on a locked layer, so nothing was replaced: unlock the layer first"
+        ),
+        (0, _) => crate::counted!(
+            count,
+            "{n} match is in a shape whose text is locked, so nothing was replaced: take the text lock off first",
+            "{n} matches are in shapes whose text is locked, so nothing was replaced: take the text lock off first"
+        ),
+        _ => crate::counted!(
+            count,
+            "{n} match is in a shape on a locked layer or with a locked text, so nothing was replaced: unlock them first",
+            "{n} matches are in shapes on a locked layer or with a locked text, so nothing was replaced: unlock them first"
+        ),
+    }
+}
+
+/// Replaces → `{replaced, shapes, pages, skipped, skipped_total, locked, text_locked, next}`.
 fn replace_command(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "edit.replace";
     let doc = s.document_or(ID)?;
@@ -247,16 +283,16 @@ fn replace_command(s: &mut Session, p: &Value) -> Result<Value> {
         Some((spot, _, _)) => Scope::Page(spot.page),
         None => req.scope,
     };
-    let label = if one.is_some() { "Replace" } else { "Replace All" };
+    let label = if one.is_some() { crate::step!("Replace") } else { crate::step!("Replace All") };
     let done = s.edit_if(label, |doc| {
         let at = one.as_ref().map(|(spot, start, end)| (spot, *start, *end));
         let result = find::replace(doc, &scope, &req.pattern, &with, req.within, at).map_err(|problem| problem.into_engine(ID))?;
         let changed = result.replaced > 0;
-        // Every match left is in a shape on a locked layer, and none was replaced: the replace fails. A match left for another reason (a field, a formula) is no
-        // refusal by a lock.
-        if !changed && result.locked > 0 && result.locked == result.skipped_total {
-            let left = if result.locked == 1 { "1 match is in a shape".to_owned() } else { format!("{} matches are in shapes", result.locked) };
-            return Err(failed(ID, crate::cmd::protect::on_locked_layer(&left, "replaced")));
+        // Every match left is kept by a lock (a locked layer, a locked text), and none was replaced: the replace fails. A match left for another reason (a
+        // field, a formula) is no refusal by a lock.
+        let locked = result.locked.saturating_add(result.text_locked);
+        if !changed && locked > 0 && locked == result.skipped_total {
+            return Err(failed(ID, kept_by_locks(result.locked, result.text_locked)));
         }
         Ok((result, changed))
     })?;
@@ -267,6 +303,7 @@ fn replace_command(s: &mut Session, p: &Value) -> Result<Value> {
     out.insert("skipped".to_owned(), Value::Array(done.skipped.iter().map(skipped_json).collect()));
     out.insert("skipped_total".to_owned(), json!(done.skipped_total));
     out.insert("locked".to_owned(), json!(done.locked));
+    out.insert("text_locked".to_owned(), json!(done.text_locked));
     out.insert("unread".to_owned(), json!(done.unread));
     if let Some(next) = &done.next {
         let mut m = spot_json(&next.spot);
@@ -275,3 +312,7 @@ fn replace_command(s: &mut Session, p: &Value) -> Result<Value> {
     }
     Ok(Value::Object(out))
 }
+
+#[cfg(test)]
+#[path = "../../../../../unit-tests/crates/engine/src/cmd/text/find/tests.rs"]
+mod tests;

@@ -17,7 +17,7 @@ use crate::draw::shapes::edit::{drop_shape, id_of as made_id};
 use crate::support::odg_build::{Dir, Drawing, content_of, id_of, open_bytes_in, open_drawing};
 use crate::{blank_session, run};
 
-type P = (f64, f64);
+pub(crate) type P = (f64, f64);
 
 fn near(a: f64, b: f64) -> bool {
     (a - b).abs() < 1.0e-4
@@ -79,12 +79,12 @@ fn num(d: &Document, id: u32, cell: &str) -> f64 {
     found.value.cell.and_then(|c| c.value.as_ref()).and_then(|v| v.number()).unwrap_or_else(|| panic!("shape {id}: {cell} holds no number"))
 }
 
-fn end_at(d: &Document, id: u32, which: &str) -> P {
+pub(crate) fn end_at(d: &Document, id: u32, which: &str) -> P {
     (num(d, id, &format!("{which}X")), num(d, id, &format!("{which}Y")))
 }
 
 /// The connection points of shape `id` on the first page, on the page in the drawing's units.
-fn points_of(d: &Document, id: u32) -> Vec<(u32, P)> {
+pub(crate) fn points_of(d: &Document, id: u32) -> Vec<(u32, P)> {
     let page = d.pages.get(0).unwrap().id;
     connection_points(d, page, id).into_iter().map(|p| (p.index, (p.x, p.y))).collect()
 }
@@ -113,12 +113,12 @@ fn tag_of(content: &str, tag: &str) -> String {
     content[at..at + content[at..].find('>').expect("a tag's end")].to_owned()
 }
 
-fn attr(tag: &str, name: &str) -> Option<String> {
+pub(crate) fn attr(tag: &str, name: &str) -> Option<String> {
     let at = tag.find(&format!(" {name}=\""))? + name.len() + 3;
     Some(tag[at..at + tag[at..].find('"')?].to_owned())
 }
 
-fn number_of(text: &str) -> f64 {
+pub(crate) fn number_of(text: &str) -> f64 {
     text.trim_end_matches(|c: char| c.is_ascii_alphabetic() || c == '%').parse().unwrap_or_else(|_| panic!("a length: {text}"))
 }
 
@@ -183,7 +183,7 @@ fn world() -> (Session, u32, u32) {
     (s, c1, c2)
 }
 
-fn page_height(d: &Document) -> f64 {
+pub(crate) fn page_height(d: &Document) -> f64 {
     let at = SheetRef::Page(d.pages.get(0).unwrap().id);
     Resolver::new(d)
         .resolve(&at, &CellAddr::direct("PageHeight"))
@@ -192,7 +192,7 @@ fn page_height(d: &Document) -> f64 {
 }
 
 /// The start tag of the connector called `name` in `content`.
-fn connector_tag(content: &str, name: &str) -> String {
+pub(crate) fn connector_tag(content: &str, name: &str) -> String {
     content
         .match_indices("<draw:connector ")
         .map(|(at, _)| content[at..at + content[at..].find('>').expect("a tag's end")].to_owned())
@@ -279,7 +279,7 @@ fn line_element(content: &str) -> &str {
 }
 
 /// The `draw:glue-point` elements of `inside`: each one's id, and its `svg:x` and `svg:y` in centimetres.
-fn glue_points_in(inside: &str) -> Vec<(String, P)> {
+pub(crate) fn glue_points_in(inside: &str) -> Vec<(String, P)> {
     inside
         .match_indices("<draw:glue-point ")
         .map(|(at, _)| {
@@ -329,13 +329,19 @@ fn assert_glued_at(d: &Document, name: &str, part: u32, at: P) {
     assert!(near_point(end, at), "{end:?} want {at:?}");
 }
 
-/// `content` without any attribute of DiaCraft's own, as another program writes the file.
-fn without_diacraft_data(content: &str) -> String {
+/// `content` without any attribute of DiaCraft's own, as another program writes the file. (A part that holds two versions of the prefix has a number after it.)
+pub(crate) fn without_diacraft_data(content: &str) -> String {
     let mut out = String::with_capacity(content.len());
     let mut rest = content;
-    while let Some(at) = rest.find(" diacraft:") {
-        out.push_str(&rest[..at]);
-        let tail = &rest[at..];
+    while let Some(at) = rest.find(" diacraft") {
+        let (before, tail) = rest.split_at(at);
+        out.push_str(before);
+        if !tail[" diacraft".len()..].trim_start_matches(|c: char| c.is_ascii_digit()).starts_with(':') {
+            let (word, more) = tail.split_at(" diacraft".len());
+            out.push_str(word);
+            rest = more;
+            continue;
+        }
         let open = tail.find('"').expect("an attribute's value");
         let close = tail[open + 1..].find('"').expect("its end");
         rest = &tail[open + close + 2..];
@@ -446,7 +452,7 @@ fn v9_turning_a_line_of_a_file_writes_its_glue_point_again_for_the_way_it_runs_n
 }
 
 /// The start tag `tag` with the lengths `names` moved by `inches`, each in the unit it was written in.
-fn shifted(tag: &str, names: &[&str], inches: f64) -> String {
+pub(crate) fn shifted(tag: &str, names: &[&str], inches: f64) -> String {
     let mut out = tag.to_owned();
     for name in names {
         let written = attr(tag, name).unwrap_or_else(|| panic!("no {name} in {tag}"));

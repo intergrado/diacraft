@@ -4,14 +4,18 @@
 //! Close. It opens on the first, Inventory, and shows the ten names without a scroll bar where the window is tall enough. Run opens the Run
 //! Report step (`reports_run.rs`), which places the table on the page on view as one undo step or writes a CSV file. Close and Escape change nothing
 //! (Escape leaves the step first); Enter is Run. The reference's New, Modify, Remove and Browse, the drawing's own reports, and reports written as a
-//! workbook, a web page, an XML file or a shape that holds a workbook are not in DiaCraft (`docs/gaps.md` F202 and F203). `docs/commands/file.md`,
+//! workbook, a web page, an XML file or a shape that holds a workbook are not in DiaCraft (`docs/gaps.md`, the rows on shape reports). `docs/commands/file.md`,
 //! "Shape reports", gives the rules.
 
-use egui::{Context, Id, Key, Modifiers, RichText, Ui, vec2};
+use std::borrow::Cow;
+
+use diacraft_i18n::{context_text, filled, reason, tl, tn};
+use egui::{Context, Id, RichText, Ui, vec2};
 use serde_json::{Value, json};
 
 use crate::answer::id_of;
 use crate::app::DiacraftApp;
+use crate::commands::refusal::refusal_words;
 use crate::window::theme::{self, Tokens, size};
 
 /// The height of the list of reports, in points: ten rows of 22, one for each of `report::REPORTS`.
@@ -74,6 +78,11 @@ impl DiacraftApp {
         self.ui.reports_dialog = None;
     }
 
+    /// Opens the dialog on `chosen` with the Run Report step `step`, as it was when a run that has ended with words to tell was asked.
+    pub(crate) fn reopen_run_step(&mut self, chosen: &'static str, step: crate::dialogs::reports_run::RunStep) {
+        self.ui.reports_dialog = Some(ReportsDialog { chosen, message: None, step: Some(step) });
+    }
+
     /// Run: opens the Run Report step for the report chosen, with the choices kept from the last run.
     pub(crate) fn open_run_step(&mut self) {
         let Some(chosen) = self.ui.reports_dialog.as_ref().map(|d| d.chosen) else { return };
@@ -107,27 +116,29 @@ impl DiacraftApp {
                     self.select(&[id]);
                     let name = answer["name"].as_str().unwrap_or("report");
                     let rows = answer["rows"].as_array().map_or(0, Vec::len);
-                    let mut said = format!("Placed the {name}: {rows} {}.", if rows == 1 { "row" } else { "rows" });
+                    let form = tn!(rows as u64, "Placed the {name}: {n} row.", "Placed the {name}: {n} rows.");
+                    let mut said = filled(&form, &[("name", context_text("dialog.reports", name))]);
                     if answer["cut"].as_bool() == Some(true) {
-                        said.push_str(" The report stopped at a limit.");
+                        said.push(' ');
+                        said.push_str(tl!("The report stopped at a limit."));
                     }
                     // The command that placed the table took the notice away: this one is set after it.
                     self.set_notice(&said);
                 }
                 None => {
-                    let words = answer["message"].as_str().unwrap_or("Nothing on the page matches the report.").to_owned();
+                    let words = answer["message"].as_str().map_or(Cow::Borrowed(tl!("Nothing on the page matches the report.")), reason).into_owned();
                     self.say_in_dialog(words);
                 }
             },
-            Err(e) => self.say_in_dialog(e.to_string()),
+            Err(e) => self.say_in_dialog(refusal_words(&e)),
         }
     }
 
     pub(crate) fn reports_dialog(&mut self, ctx: &Context, t: Tokens) {
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 60.0).clamp(260.0, 460.0);
         let list_h = (screen.height() - 300.0).clamp(88.0, LIST_H);
-        let can_browse = self.can_browse_report();
+        let (can_browse, hosted) = (self.can_browse_report(), self.has_file_host());
         // Enter is OK in the step, but not while a box has the keyboard: there Enter ends the typing (looked at before the box is drawn, as the Zoom dialog does).
         let typing = ctx.text_edit_focused();
         let Some(mut dialog) = self.ui.reports_dialog.take() else { return };
@@ -136,9 +147,9 @@ impl DiacraftApp {
         let mut press = Pressed::default();
         let mut asked = crate::dialogs::reports_run::StepAsked::default();
         let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("reports_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("reports_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
-            if let Some(answer) = reports_step(ui, &t, &mut dialog, can_browse, &mut seen) {
+            if let Some(answer) = reports_step(ui, &t, &mut dialog, can_browse, hosted, &mut seen) {
                 asked = answer;
                 return;
             }
@@ -151,9 +162,11 @@ impl DiacraftApp {
         });
         crate::dialogs::ask::keep_centred(ctx, modal.response.rect);
         self.note_reports_seen(seen);
-        // Escape leaves the step, and then the dialog.
+        // Escape leaves the step, and then the dialog. Over them the card that asks about a file that is there takes the keys first.
         let in_step = dialog.step.is_some();
-        reports_keys(ctx, typing, in_step, &mut asked, &mut press);
+        if self.saving.replacing.is_none() {
+            reports_keys(ctx, typing, in_step, self.ui.menu_was_open, &mut asked, &mut press);
+        }
         self.finish_reports_dialog(ctx, dialog, asked, press);
     }
 
@@ -188,17 +201,18 @@ fn reports_step(
     t: &Tokens,
     dialog: &mut ReportsDialog,
     can_browse: bool,
+    hosted: bool,
     seen: &mut Vec<(String, egui::Rect, bool)>,
 ) -> Option<crate::dialogs::reports_run::StepAsked> {
     let step = dialog.step.as_mut()?;
-    Some(crate::dialogs::reports_run::draw_step(ui, t, step, can_browse, seen))
+    Some(crate::dialogs::reports_run::draw_step(ui, t, step, can_browse, hosted, seen))
 }
 
 /// The title, the list of reports and its scroll area; whether one was double-clicked.
 fn reports_list(ui: &mut Ui, t: &Tokens, dialog: &mut ReportsDialog, seen: &mut Vec<(String, egui::Rect, bool)>, list_h: f32) -> bool {
-    ui.label(RichText::new("Reports").font(theme::font(size::TAB + 1.0)).color(t.text));
+    ui.label(RichText::new(tl!("Reports")).font(theme::font(size::TAB + 1.0)).color(t.text));
     ui.add_space(6.0);
-    ui.label(RichText::new("Report").font(theme::font(size::LABEL)).color(t.text_dim));
+    ui.label(RichText::new(tl!("Report")).font(theme::font(size::LABEL)).color(t.text_dim));
     ui.style_mut().spacing.scroll = egui::style::ScrollStyle::solid();
     let mut run = false;
     let list =
@@ -208,7 +222,8 @@ fn reports_list(ui: &mut Ui, t: &Tokens, dialog: &mut ReportsDialog, seen: &mut 
                 ui.set_width(ui.available_width());
                 ui.spacing_mut().item_spacing.y = 2.0;
                 for report in diacraft_engine::report::REPORTS {
-                    let r = ui.selectable_label(dialog.chosen == report.id, RichText::new(report.name).font(theme::font(size::LABEL)).color(t.text));
+                    let name = context_text("dialog.reports", report.name);
+                    let r = ui.selectable_label(dialog.chosen == report.id, RichText::new(name).font(theme::font(size::LABEL)).color(t.text));
                     seen.push((format!("reports.item.{}", report.id), r.rect, true));
                     if r.clicked() {
                         dialog.chosen = report.id;
@@ -228,12 +243,15 @@ fn reports_list(ui: &mut Ui, t: &Tokens, dialog: &mut ReportsDialog, seen: &mut 
 /// The description and columns of the chosen report.
 fn reports_description(ui: &mut Ui, t: &Tokens, dialog: &ReportsDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
     if let Some(report) = diacraft_engine::report::find(dialog.chosen) {
-        ui.label(RichText::new("Description").font(theme::font(size::LABEL)).color(t.text_dim));
-        let said = ui.add(egui::Label::new(RichText::new(report.description).font(theme::font(size::LABEL)).color(t.text)).wrap());
+        ui.label(RichText::new(tl!("Description")).font(theme::font(size::LABEL)).color(t.text_dim));
+        let said = ui.add(
+            egui::Label::new(RichText::new(context_text("dialog.reports", report.description)).font(theme::font(size::LABEL)).color(t.text)).wrap(),
+        );
         seen.push(("reports.description".to_owned(), said.rect, true));
         let columns: Vec<&str> = report.columns.iter().map(|c| c.label).collect();
-        let listed = ui
-            .add(egui::Label::new(RichText::new(format!("Columns: {}", columns.join(", "))).font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
+        // i18n: the columns are the headings the report writes, which stay in English.
+        let words = filled(tl!("Columns: {columns}"), &[("columns", &columns.join(", "))]);
+        let listed = ui.add(egui::Label::new(RichText::new(words).font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
         seen.push(("reports.columns".to_owned(), listed.rect, true));
     }
     ui.add_space(4.0);
@@ -242,7 +260,7 @@ fn reports_description(ui: &mut Ui, t: &Tokens, dialog: &ReportsDialog, seen: &m
 /// The words the last Run showed, when it placed nothing.
 fn reports_message(ui: &mut Ui, t: &Tokens, dialog: &ReportsDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
     if let Some(message) = &dialog.message {
-        let said = ui.add(egui::Label::new(RichText::new(message).font(theme::font(size::LABEL)).color(t.notice_text)).wrap());
+        let said = ui.add(egui::Label::new(RichText::new(reason(message)).font(theme::font(size::LABEL)).color(t.notice_text)).wrap());
         seen.push(("reports.message".to_owned(), said.rect, true));
         ui.add_space(4.0);
     }
@@ -253,7 +271,7 @@ fn reports_buttons(ui: &mut Ui, seen: &mut Vec<(String, egui::Rect, bool)>) -> P
     let mut press = Pressed::default();
     ui.horizontal(|ui| {
         crate::window::widgets::dialog_help(ui, "reports", None);
-        for (label, key, primary) in [("Run", "reports.run", true), ("Close", "reports.close", false)] {
+        for (label, key, primary) in [(tl!("Run"), "reports.run", true), (tl!("Close"), "reports.close", false)] {
             let b = ui.add(egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
             seen.push((key.to_owned(), b.rect, true));
             if b.clicked() {
@@ -265,14 +283,19 @@ fn reports_buttons(ui: &mut Ui, seen: &mut Vec<(String, egui::Rect, bool)>) -> P
 }
 
 /// Escape leaves the step, and then the dialog.
-fn reports_keys(ctx: &Context, typing: bool, in_step: bool, asked: &mut crate::dialogs::reports_run::StepAsked, press: &mut Pressed) {
-    if !egui::Popup::is_any_open(ctx) {
-        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-            if in_step { asked.cancel = true } else { press.close = true }
-        }
-        if !typing && crate::window::widgets::take_default_enter(ctx) {
-            if in_step { asked.ok = true } else { press.run = true }
-        }
+fn reports_keys(
+    ctx: &Context,
+    typing: bool,
+    in_step: bool,
+    list_was_open: bool,
+    asked: &mut crate::dialogs::reports_run::StepAsked,
+    press: &mut Pressed,
+) {
+    if crate::window::widgets::take_escape(ctx, list_was_open) {
+        if in_step { asked.cancel = true } else { press.close = true }
+    }
+    if !typing && crate::window::widgets::take_default_enter(ctx, list_was_open) {
+        if in_step { asked.ok = true } else { press.run = true }
     }
 }
 

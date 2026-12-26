@@ -449,8 +449,31 @@ fn the_table_registers_every_crate_of_design_section_6() {
         // `sheetxml` is the ShapeSheet XML codec carved out of `vsdx`, which the layering predates. So is `proof`, the spelling check over craft-proof.
         (2, &["calc", "text", "layout", "route", "sheetxml", "proof"]),
         // `odg` is a file format like the rest of this layer, though the layering predates it; so is `native`, DiaCraft's own, and so is `mxfile`, the
-        // reader of draw.io files, and `dot`, `graphml` and `bpmn`, the readers of graphs and of BPMN models, and `mermaid`, that of flowcharts.
-        (3, &["render", "vsdx", "odg", "native", "mxfile", "scenejson", "dot", "graphml", "bpmn", "mermaid", "vdx", "svg", "pdf", "pptx", "emf"]),
+        // reader of draw.io files, and `dot`, `graphml` and `bpmn`, the readers of graphs and of BPMN models, `mermaid`, that of flowcharts,
+        // and `sql`, that of the tables of SQL scripts. `docx` writes process documentation as a Word document. `bpsim` holds the data of a process simulation, which a drawing and a BPMN file have alike.
+        (
+            3,
+            &[
+                "render",
+                "vsdx",
+                "odg",
+                "native",
+                "mxfile",
+                "scenejson",
+                "dot",
+                "graphml",
+                "bpmn",
+                "bpsim",
+                "mermaid",
+                "sql",
+                "vdx",
+                "svg",
+                "pdf",
+                "pptx",
+                "docx",
+                "emf",
+            ],
+        ),
         (5, &["engine"]),
     ];
     for (layer, names) in layers {
@@ -464,8 +487,12 @@ fn the_table_registers_every_crate_of_design_section_6() {
     // `container` is in no layer: the ZIP and XML layer carved out of `opc`. Nor is `prefs`, the person's settings, a standalone crate so
     // that its hostile-input parts have a fuzz target below the engine, nor `help`, the help layer: no app type, so that it can move to craft-libs. Nor is
     // `clipboard`, the desktop's system clipboard: no app type either. Nor is `sort`, the one copy of the standard sort that the other crates share to keep the web module small:
-    // it has no dependency at all. Nor is `i18n`, the languages the window is offered in: no app type, so that the window, the apps and the command line reach one crate.
-    for name in ["container", "opc", "metafile", "data", "sort", "prefs", "help", "i18n", "clipboard"] {
+    // it has no dependency at all. Nor is `i18n`, the languages the window is offered in: no app type, so that the window, the apps and the command line reach one crate. Nor is
+    // `report`, the neutral document that process documentation is written through: no app type, so that the writers of layer 3 and the engine use it. Nor
+    // is `picture`, the pixels, choices and writers of a picture export: no app type, so that any crate may use it.
+    // Nor is `sim`, the simulation of a process: plain values in and out, so that every program that runs one gets the same numbers.
+    // Nor is `usage`, the layout of a `--help` page: no app type and no catalog, so that both programs lay their page out alike.
+    for name in ["container", "opc", "metafile", "data", "sort", "prefs", "help", "i18n", "clipboard", "report", "picture", "sim", "usage"] {
         assert_eq!(classify(&format!("diacraft-{name}")), Some(Class::Standalone), "{name}");
     }
     assert_eq!(classify("diacraft-testkit"), Some(Class::Testkit));
@@ -476,7 +503,7 @@ fn the_table_registers_every_crate_of_design_section_6() {
     // The generator of the pre-built stencil files is a build tool, never shipped.
     assert_eq!(classify("diacraft-stencil-gen"), Some(Class::Exempt));
     // Nothing else is registered, and nothing twice.
-    let registered = layers.iter().map(|(_, n)| n.len()).sum::<usize>() + 2 + 9 + 2 + 5;
+    let registered = layers.iter().map(|(_, n)| n.len()).sum::<usize>() + 2 + 13 + 2 + 5;
     assert_eq!(TABLE.len(), registered, "{TABLE:?}");
     let mut names: Vec<&str> = TABLE.iter().map(|(n, _)| *n).collect();
     names.sort_unstable();

@@ -16,6 +16,7 @@ use diacraft_testkit::build::ShapeBuilder;
 use diacraft_testkit_base::tool;
 use kurbo::{Point, Rect};
 
+use crate::pdf::{foreign, picture, quadrants_png};
 use crate::readback::{PaintedPicture, Seen, read_page};
 use crate::support::*;
 
@@ -464,13 +465,32 @@ fn a_3d_turn_in_perspective_is_vector_paths_in_a_pdf() {
     let sb = square("#ff0000")
         .cell("RotationType", "2")
         .cell("Perspective", "0.7853981633974483")
-        .cell("RotationXAngle", "-0.5235987755982988")
+        .cell("RotationXAngle", "0.5235987755982988")
         .cell("BevelDepthSize", "0.2777777777777778")
         .cell("BevelDepthColor", "#00FF00");
     let (out, seen) = exported(vec![sb]);
     assert!(out.skipped.is_empty(), "{:?}", out.skipped);
     assert!(seen.pictures.is_empty() && seen.masks.is_empty(), "plain paths");
     assert!(seen.paths.len() >= 2, "the face and the wall: {:?}", seen.paths.len());
+}
+
+#[test]
+fn a_picture_on_a_face_in_perspective_is_held_once_and_drawn_in_cells() {
+    // How many pictures the bytes of the file hold (the samples of one, and those of its alpha if it has them).
+    let held = |out: &Exported| {
+        let text = String::from_utf8_lossy(&out.bytes).replace("/Subtype /Image", "/Subtype/Image");
+        text.matches("/Subtype/Image").count()
+    };
+    let quarters = || picture(foreign("image/png", quadrants_png())).cell("BevelLightingType", "12");
+    let (flat, once) = exported(vec![quarters()]);
+    assert_eq!(once.pictures.len(), 1);
+    // A field of view of 120 degrees, so that the picture takes several cells.
+    let turned = quarters().cell("RotationType", "2").cell("Perspective", "2.0943951023931953").cell("RotationXAngle", "-0.5235987755982988");
+    let (out, seen) = exported(vec![turned]);
+    assert!(out.skipped.is_empty(), "{:?}", out.skipped);
+    assert!((4..=1024).contains(&seen.pictures.len()), "{} cells", seen.pictures.len());
+    assert!(held(&flat) > 0, "the file says what it holds");
+    assert_eq!(held(&out), held(&flat), "the file holds the picture once");
 }
 
 #[test]

@@ -8,10 +8,12 @@
 use egui::{Context, Id, Key, Modifiers, Rect, RichText, Sense, Ui, vec2};
 use serde_json::{Map, Value, json};
 
-use diacraft_engine::undo_label;
+use diacraft_engine::{filter_words, keeps_language, undo_label};
+use diacraft_i18n::{context_text, tl};
 
 use super::states::state_words;
 use crate::app::DiacraftApp;
+use crate::commands::refusal::refusal_words;
 use crate::features::format::{OnView, SELECTION_ELSEWHERE};
 use crate::window::theme::{self, Tokens, size};
 
@@ -150,7 +152,7 @@ impl DiacraftApp {
             Ok(()) => self.close_language_dialog(),
             Err(e) => {
                 if let Some(d) = self.ui.proof.language_dialog.as_mut() {
-                    d.error = Some(e.to_string());
+                    d.error = Some(refusal_words(&e));
                 }
             }
         }
@@ -174,20 +176,20 @@ impl DiacraftApp {
 
     pub(crate) fn language_dialog(&mut self, ctx: &Context, t: Tokens) {
         let Some(mut dialog) = self.ui.proof.language_dialog.take() else { return };
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 60.0).clamp(260.0, 420.0);
         let list_h = (screen.height() - 260.0).clamp(88.0, 264.0);
         // Enter is OK while no control has the keyboard; the filter's Enter marks the first language it keeps.
         let typing = ctx.text_edit_focused();
         let mut seen: Seen = Vec::new();
         let (mut ok, mut cancel) = (false, false);
-        let modal = egui::Modal::new(Id::unique("language_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("language_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
             body(ui, &t, &mut dialog, list_h, &mut seen, &mut ok);
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 crate::window::widgets::dialog_help(ui, "language", None);
-                for (label, key) in [("OK", "language.ok"), ("Cancel", "language.cancel")] {
+                for (label, key) in [(tl!("OK"), "language.ok"), (tl!("Cancel"), "language.cancel")] {
                     let b = ui.add(egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
                     seen.push((key.to_owned(), b.rect, true));
                     if b.clicked() {
@@ -200,7 +202,7 @@ impl DiacraftApp {
         for (name, rect, enabled) in seen {
             self.note(name, rect, enabled);
         }
-        ok |= !typing && crate::window::widgets::take_default_enter(ctx);
+        ok |= !typing && crate::window::widgets::take_default_enter(ctx, self.ui.menu_was_open);
         cancel |= ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
         dialog.opening = false;
         self.ui.proof.language_dialog = Some(dialog);
@@ -236,10 +238,10 @@ fn marked(at: &Value) -> (Option<String>, Option<bool>) {
     (language, at.get("no_proofing").and_then(Value::as_bool))
 }
 
-/// The entries the filter keeps: the ones whose name or tag holds its words, in any case. All of them for no words.
+/// The entries the filter keeps: the ones whose name or tag holds each of its words, in any order and case. All of them for no words.
 fn kept<'a>(entries: &'a [Entry], filter: &str) -> Vec<&'a Entry> {
-    let words = filter.trim().to_lowercase();
-    entries.iter().filter(|e| words.is_empty() || e.name.to_lowercase().contains(&words) || e.tag.to_lowercase().contains(&words)).collect()
+    let words = filter_words(filter);
+    entries.iter().filter(|e| keeps_language(&words, &e.name, &e.tag)).collect()
 }
 
 /// Where the line between the editing languages and the rest stands among the rows: after the editing ones, when both kinds are shown and no filter narrows the list.
@@ -251,8 +253,9 @@ fn line_at(shown: &[&Entry], filtered: bool) -> Option<usize> {
 /// The window's title, caption, filter, list, box and refusal.
 fn body(ui: &mut Ui, t: &Tokens, d: &mut LanguageDialog, list_h: f32, seen: &mut Seen, ok: &mut bool) {
     let drawing = d.scope == Scope::Drawing;
-    let title = if drawing { "Language of the drawing" } else { "Language" };
-    let caption = if drawing { "Set the drawing's language to" } else { "Mark selected text as" };
+    // i18n: The title of the window that sets the proofing language of the shapes selected.
+    let title = if drawing { tl!("Language of the drawing") } else { tl!("Language") };
+    let caption = if drawing { tl!("Set the drawing's language to") } else { tl!("Mark selected text as") };
     ui.label(RichText::new(title).font(theme::font(size::TAB + 1.0)).color(t.text));
     ui.add_space(6.0);
     ui.label(RichText::new(caption).font(theme::font(size::LABEL)).color(t.text_dim));
@@ -271,9 +274,12 @@ fn body(ui: &mut Ui, t: &Tokens, d: &mut LanguageDialog, list_h: f32, seen: &mut
 /// The box that narrows the list. Its Enter marks the first language its words keep, and with no words in it is OK.
 fn filter_box(ui: &mut Ui, d: &mut LanguageDialog, seen: &mut Seen, ok: &mut bool) {
     let edit = ui.add(
-        egui::TextEdit::singleline(&mut d.filter).desired_width(ui.available_width()).hint_text("Find a language").font(theme::font(size::LABEL)),
+        egui::TextEdit::singleline(&mut d.filter)
+            .desired_width(ui.available_width())
+            .hint_text(tl!("Find a language"))
+            .font(theme::font(size::LABEL)),
     );
-    edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Find a language"));
+    edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, tl!("Find a language")));
     seen.push(("language.filter".to_owned(), edit.rect, true));
     if d.opening {
         edit.request_focus();
@@ -327,7 +333,7 @@ fn language_rows(ui: &mut Ui, t: &Tokens, d: &mut LanguageDialog, height: f32, s
 
 /// One language of the list; a double-click takes it. → whether it was pressed.
 fn language_row(ui: &mut Ui, t: &Tokens, entry: &Entry, on: bool, seen: &mut Seen, ok: &mut bool) -> bool {
-    let words = entry.state.map_or_else(|| entry.name.clone(), |state| format!("{} \u{b7} {state}", entry.name));
+    let words = entry.state.map_or_else(|| entry.name.clone(), |state| format!("{} \u{b7} {}", entry.name, context_text("ribbon", state)));
     let button = egui::Button::selectable(on, RichText::new(words).font(theme::font(size::LABEL)).color(t.text));
     let r = ui.add(button.min_size(vec2(ui.available_width(), ROW_H)));
     seen.push((format!("language.item.{}", entry.tag), r.rect, true));
@@ -338,7 +344,7 @@ fn language_row(ui: &mut Ui, t: &Tokens, entry: &Entry, on: bool, seen: &mut See
 /// Do not check spelling, half ticked while the shapes selected differ.
 fn skip_box(ui: &mut Ui, d: &mut LanguageDialog, seen: &mut Seen) {
     let mut on = d.skip == Some(true);
-    let words = RichText::new("Do not check spelling").font(theme::font(size::LABEL));
+    let words = RichText::new(tl!("Do not check spelling")).font(theme::font(size::LABEL));
     let response = ui.add(egui::Checkbox::new(&mut on, words).indeterminate(d.skip.is_none()));
     seen.push(("language.noProofing".to_owned(), response.rect, true));
     if response.changed() {

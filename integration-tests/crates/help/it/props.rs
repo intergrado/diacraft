@@ -6,15 +6,24 @@ use diacraft_help::fold::{Casing, cut_query, fold, query_words};
 use diacraft_help::index::{IndexTopic, TopicIndex};
 use diacraft_help::md::{parse_inlines, slug};
 use diacraft_help::nav::{History, next_row};
+use diacraft_help::near::NearWord;
 use diacraft_help::rank::{Candidate, rank};
 use diacraft_help::tables::{Map, Place, Sections, Tips};
 use diacraft_help::url::{allowed, encode_body};
 use diacraft_help::{
     Block, MAX_BLOCKS, MAX_HISTORY, MAX_PROBLEMS, MAX_QUERY_CHARS, MAX_SPANS, MAX_TABLE_COLUMNS, MAX_TABLE_ROWS, Span, Topic, host, parse,
 };
+use icu_normalizer::{ComposingNormalizerBorrowed, DecomposingNormalizerBorrowed};
 use proptest::prelude::*;
 
 use crate::HEAD;
+
+/// Text of the letters i in all their forms, the marks that may follow them, and any other character.
+fn marked_text() -> impl Strategy<Value = String> {
+    let letters = prop::sample::select(vec!['i', 'I', 'ı', 'İ', 'î', 'Î', 'Ì', 'Ị', 'Ｉ', 'ｉ', 'Ⅳ', 's', 'Ş', ' ']);
+    let marks = prop::sample::select(vec!['\u{300}', '\u{301}', '\u{302}', '\u{307}', '\u{323}', '\u{327}', '\u{AD}']);
+    prop::collection::vec(prop_oneof![3 => letters, 2 => marks, 1 => any::<char>()], 0..12).prop_map(String::from_iter)
+}
 
 /// Text made of the characters Help Markdown cares about, so that the parser's rules are reached.
 fn markup() -> impl Strategy<Value = String> {
@@ -56,6 +65,7 @@ fn markup() -> impl Strategy<Value = String> {
         "topic:",
         "ctl:",
         "cmd:",
+        "stencil:",
         "key:",
         "https://diacraft.dev/",
         "x.y",
@@ -85,8 +95,99 @@ fn depth(list: &diacraft_help::List) -> usize {
     1 + list.items.iter().filter_map(|i| i.sub.as_ref()).map(depth).max().unwrap_or(0)
 }
 
+/// Every word one edit from `typed` that keeps its first letter: one letter added, left out or changed, or two neighbours swapped.
+fn one_edit_from(typed: &[char], letters: &[char]) -> Vec<String> {
+    let mut all = Vec::new();
+    for at in 1..=typed.len() {
+        for &c in letters {
+            let mut v = typed.to_vec();
+            v.insert(at, c);
+            all.push(v);
+        }
+    }
+    for at in 1..typed.len() {
+        let mut v = typed.to_vec();
+        v.remove(at);
+        all.push(v);
+        for &c in letters {
+            let mut v = typed.to_vec();
+            v[at] = c;
+            all.push(v);
+        }
+        if at + 1 < typed.len() {
+            let mut v = typed.to_vec();
+            v.swap(at, at + 1);
+            all.push(v);
+        }
+    }
+    all.into_iter().map(|v| v.into_iter().collect()).collect()
+}
+
+/// A typed word and a word to compare it with, from the same letters: a word of its own, or the typed word with a tail, so that near ones are common.
+fn typed_and_word(letters: &'static [char]) -> impl Strategy<Value = (Vec<char>, Vec<char>)> {
+    let word = move || prop::collection::vec(prop::sample::select(letters), 0..=8);
+    (word(), prop_oneof![word(), word()], any::<bool>(), 0usize..3).prop_map(|(typed, other, from_typed, tail)| {
+        if !from_typed {
+            return (typed, other);
+        }
+        // The typed word with one of the other word's letters put in, changed or left out, and then a tail of it.
+        let at = other.len().min(typed.len().saturating_sub(1)).max(1).min(typed.len());
+        let mut near = typed.clone();
+        match other.first() {
+            Some(&c) if tail == 0 => near.insert(at, c),
+            Some(&c) if tail == 1 && at < near.len() => near[at] = c,
+            _ if at < near.len() => {
+                near.remove(at);
+            }
+            _ => {}
+        }
+        near.extend(other.iter().take(tail));
+        near.truncate(8);
+        (typed, near)
+    })
+}
+
+/// `is` and `starts` against a slow reading that writes down every word one edit away.
+fn agrees_with_a_slow_count(typed: &[char], word: &[char], letters: &[char]) -> Result<(), TestCaseError> {
+    let (typed_text, word_text): (String, String) = (typed.iter().collect(), word.iter().collect());
+    let Some(near) = NearWord::of(&typed_text) else {
+        prop_assert!(typed.len() < 5, "{typed_text:?} gets the rule");
+        return Ok(());
+    };
+    prop_assert!(typed.len() >= 5);
+    let edited = one_edit_from(typed, letters);
+    let is = typed_text != word_text && edited.contains(&word_text);
+    let starts = !word_text.starts_with(&typed_text) && edited.iter().any(|e| word_text.starts_with(e.as_str()));
+    prop_assert_eq!(near.is(&word_text), is, "is: {:?} against {:?}", typed_text, word_text);
+    prop_assert_eq!(near.starts(&word_text), starts, "starts: {:?} against {:?}", typed_text, word_text);
+    Ok(())
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(400))]
+
+    #[test]
+    fn a_near_word_of_two_letters_agrees_with_a_slow_count_of_edits((typed, word) in typed_and_word(&['a', 'b'])) {
+        agrees_with_a_slow_count(&typed, &word, &['a', 'b'])?;
+    }
+
+    #[test]
+    fn a_near_word_of_five_letters_agrees_with_a_slow_count_of_edits((typed, word) in typed_and_word(&['a', 'b', 'c', 'd', 'e'])) {
+        agrees_with_a_slow_count(&typed, &word, &['a', 'b', 'c', 'd', 'e'])?;
+    }
+
+    #[test]
+    fn a_near_word_of_any_text_never_panics(typed in any::<String>(), word in any::<String>()) {
+        for casing in [Casing::Standard, Casing::Turkic] {
+            let (typed, word) = (fold(&typed, casing), fold(&word, casing));
+            for typed in [typed.as_str(), "abcde"] {
+                if let Some(near) = NearWord::of(typed) {
+                    prop_assert!(!near.is(typed) && !near.starts(typed), "a word needs no edit to be itself");
+                    let _ = (near.is(&word), near.starts(&word));
+                }
+            }
+        }
+    }
 
     #[test]
     fn a_topic_of_any_text_reads_within_every_cap(body in markup()) {
@@ -168,6 +269,16 @@ proptest! {
             let words = query_words(&text, casing);
             prop_assert!(words.len() <= diacraft_help::MAX_QUERY_WORDS);
             prop_assert!(words.iter().all(|w| !w.is_empty()));
+        }
+    }
+
+    #[test]
+    fn a_text_folds_the_same_in_every_form_that_unicode_calls_equal(text in marked_text()) {
+        let (composed, parted) = (ComposingNormalizerBorrowed::new_nfc().normalize(&text), DecomposingNormalizerBorrowed::new_nfd().normalize(&text));
+        for casing in [Casing::Standard, Casing::Turkic] {
+            let folded = fold(&text, casing);
+            prop_assert_eq!(&fold(&composed, casing), &folded);
+            prop_assert_eq!(&fold(&parted, casing), &folded);
         }
     }
 

@@ -34,7 +34,7 @@ A shape whose text is locked keeps the toolbar open. The status bar says why.
 
 ## Hold {#hold}
 
-- Hold a finger for half a second and lift it to open the menu that a right click opens.
+- Hold a finger for half a second and lift it to open the menu that a right click opens, with the mini toolbar above it.
 - Hold an AutoConnect arrow and lift to open its strip of shapes. Tap one to add it.
 - Rest one finger on a shape and tap others with another finger. Each tap adds a shape to the selection, or takes it out.
 
@@ -43,6 +43,10 @@ A shape whose text is locked keeps the toolbar open. The status bar says why.
 - Tap a shape in the Shapes window to put it in the middle of the page. Tap again for a second one beside it.
 - Rest a finger on a shape in the window and tap the page. Each tap drops one there.
 - Drag a finger across the list to take a shape to the page. Drag along the list to scroll it.
+
+## Tabs of drawings {#tabs}
+
+Drag a finger along the row of tabs to scroll it. Hold a tab to open its menu, then slide your finger to move the tab. See [Work with several drawings at once](topic:several-drawings#order).
 
 ## Type on a phone {#keyboard}
 

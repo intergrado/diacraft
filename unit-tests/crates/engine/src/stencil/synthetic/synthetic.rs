@@ -7,6 +7,7 @@
 //! one-dimensional masters that no shipped family holds; and [`legacy::install`] the first batch's Basic shapes as
 //! they were, under ids of their own, for the tests of operations on such a known box.
 
+pub mod alike;
 pub mod legacy;
 pub mod patterns;
 pub mod registry;

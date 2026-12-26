@@ -7,17 +7,22 @@
 //! the 21 effect cells a theme answers go back to the theme too, but only those some sheet of the shape holds
 //! (`shape-effects.md`, `hand-drawn.md`). A page with no theme fails in words. A member
 //! reached through a group keeps the line or the fill it does not draw, and one filled with its own line colour its fill cells.
+//! A group that draws a figure of its own follows the `Theme` style too, for that figure. A group that draws no figure of its own has only
+//! its own effect cells put back on the theme; no other cell of it is written.
+//! **A shape the sketch reaches** once the style is on it gets a seed of its own drawn at random, whatever it held.
 
 use std::collections::BTreeMap;
 
-use diacraft_doc::{Cell, CellAddr, CellName, Document, ShapeRef, SheetRef};
+use diacraft_doc::{Cell, CellAddr, CellName, Document, Shape, ShapeRef, ShapeType, SheetRef};
 
 use super::effects::fx_look;
 use super::look::{FxLook, Reader, UnsavedBudget, eval_ctx, row_addr};
 use super::shape_cells::MAX_STOP_ROWS;
-use super::{Edits, New, Rgb, fill_is_line, first_leaf, keeps_none, targets_reached};
+use super::sketch::{fresh_seed, is_sketched};
+use super::{Edits, New, Rgb, Target, fill_is_line, first_figure, keeps_none, quick_targets};
 use crate::draw::Problem;
-use crate::theme::{follow_page_theme_refs, selection_of, theme_style_id};
+use crate::session::clocks::SketchSeeds;
+use crate::theme::{follow_page_theme_figures, follow_page_theme_refs, selection_of, theme_style_id};
 
 /// The most shapes one `shape.quick_style` works on: a style is at most about sixty cells for a shape that does not follow the `Theme` style.
 pub(crate) const MAX_QUICK_SHAPES: usize = crate::draw::MAX_SHAPES_NAMED;
@@ -85,6 +90,39 @@ pub(super) const SCHEME_CELLS: [&str; 8] = [
     "VariationStyleIndex",
 ];
 
+/// The cells that say how a shape looks besides those of the families above: its line's ends and corners, its second fill and gradient, its text block, and the locks that keep a theme off.
+const OTHER_LOOK_CELLS: [&str; 26] = [
+    "Rounding",
+    "BeginArrow",
+    "BeginArrowSize",
+    "EndArrow",
+    "EndArrowSize",
+    "CompoundType",
+    "FillBkgndTrans",
+    "LineGradientEnabled",
+    "LineGradientDir",
+    "LineGradientAngle",
+    "SketchSeed",
+    "VerticalAlign",
+    "TextBkgnd",
+    "TextBkgndTrans",
+    "LockThemeIndex",
+    "LockThemeColors",
+    "LockThemeEffects",
+    "LockThemeConnectors",
+    "LockThemeFonts",
+    "LockVariation",
+    "QuickStyleLineColor",
+    "QuickStyleFillColor",
+    "QuickStyleFontColor",
+    "QuickStyleLineMatrix",
+    "QuickStyleFillMatrix",
+    "QuickStyleFontMatrix",
+];
+
+/// And the last cells of a Quick Style.
+const QUICK_LOOK_CELLS: [&str; 4] = ["QuickStyleShadowColor", "QuickStyleEffectsMatrix", "QuickStyleType", "QuickStyleVariation"];
+
 /// What the scheme cells hold to read the page's.
 const PAGE_NUMBER: u32 = 65_534;
 
@@ -137,36 +175,82 @@ impl QuickStyle {
     }
 }
 
+/// Every cell that says how a shape looks or follows the theme: what a part made again takes from the one it replaces.
+pub(crate) fn look_cells() -> impl Iterator<Item = &'static str> {
+    let families = LINE_CELLS.into_iter().chain(FILL_CELLS).chain(SHADOW_CELLS).chain(EFFECT_CELLS).chain(SCHEME_CELLS);
+    families.chain(OTHER_LOOK_CELLS).chain(QUICK_LOOK_CELLS)
+}
+
 /// Puts the Quick Style `style` on the shapes `ids` of a page, and the shapes inside them. → how many
 /// shapes were written to. The document is not touched when that is none.
-pub fn format_quick_style(doc: &mut Document, page: u32, ids: &[u32], style: QuickStyle) -> Result<usize, Problem> {
+pub(crate) fn format_quick_style(doc: &mut Document, page: u32, ids: &[u32], style: QuickStyle, seeds: &mut SketchSeeds) -> Result<usize, Problem> {
     require_theme(doc, page)?;
-    let targets = targets_reached(doc, page, ids)?;
+    let targets = quick_targets(doc, page, ids)?;
     if targets.len() > MAX_QUICK_SHAPES {
         return Err(Problem::failed(format!("a Quick Style is put on at most {MAX_QUICK_SHAPES} shapes at a time; {} were named", targets.len())));
     }
-    let shapes: Vec<ShapeRef> = targets.iter().map(|target| target.at.clone()).collect();
+    let shapes: Vec<ShapeRef> = targets.iter().filter(|target| !target.effects_only).map(|target| target.at.clone()).collect();
     // A shape with no style of its own for a family follows the page's `Theme` style for it. **One pass over the places `targets` found**, one planner and one resolver for
     // all of them and no walk of the page to find a shape by its `ID` (a walk for each shape was 4,096 walks of the page), as a colour of the theme does (`formatting::shape_cells`).
-    let linked: Vec<Option<diacraft_doc::Links>> = shapes.iter().map(|at| doc.shape(at).map(|s| s.sheet.links)).collect();
+    let linked: Vec<Option<diacraft_doc::Links>> = targets.iter().map(|target| doc.shape(&target.at).map(|s| s.sheet.links)).collect();
     follow_page_theme_refs(doc, page, &shapes)?;
-    let mut touched: Vec<bool> = shapes.iter().zip(&linked).map(|(at, was)| doc.shape(at).map(|s| s.sheet.links) != *was).collect();
+    // The rest of the theme's commands leave some of these groups alone, as a container, and a Quick Style reaches each.
+    let figures: Vec<ShapeRef> = targets.iter().filter(|target| target.figure).map(|target| target.at.clone()).collect();
+    follow_page_theme_figures(doc, page, &figures)?;
+    let mut touched: Vec<bool> = targets.iter().zip(&linked).map(|(target, was)| doc.shape(&target.at).map(|s| s.sheet.links) != *was).collect();
     let mut edits = Edits::default();
     {
         let mut ctx = eval_ctx();
         let reader = Reader::new(doc, &mut ctx);
         for (target, was) in targets.iter().zip(touched.iter_mut()) {
-            edits.begin();
+            edits.begin_on(target);
             let before = edits.planned();
-            plan(doc, &reader, &SheetRef::Shape(target.at.clone()), style, target.through_group, &mut edits);
+            let sheet = SheetRef::Shape(target.at.clone());
+            if target.effects_only {
+                plan_effects(doc, &reader, &sheet, &mut edits);
+            } else {
+                plan(doc, &reader, &sheet, style, target.through_group, &mut edits);
+            }
             *was |= edits.planned() > before;
+            if *was && target.figure {
+                // The style changes a fill that no write names, and the members that follow the group read it.
+                edits.reread.extend(FILL_CELLS.iter().map(|name| (sheet.clone(), direct(name))));
+            }
         }
     }
-    let formatted = touched.iter().filter(|t| **t).count();
     if !edits.is_empty() {
         edits.apply(doc, page)?;
     }
-    Ok(formatted)
+    // Asked once the style is on the shapes, since the style may turn the sketch on.
+    give_fresh_seeds(doc, page, &targets, seeds, &mut touched)?;
+    Ok(touched.iter().filter(|t| **t).count())
+}
+
+/// Gives each shape the sketch reaches a seed drawn from `seeds`, whatever it held, and marks it written.
+fn give_fresh_seeds(doc: &mut Document, page: u32, targets: &[Target], seeds: &mut SketchSeeds, touched: &mut [bool]) -> Result<(), Problem> {
+    let mut edits = Edits::default();
+    {
+        let mut ctx = eval_ctx();
+        let reader = Reader::new(doc, &mut ctx);
+        for (target, was) in targets.iter().zip(touched.iter_mut()) {
+            if target.effects_only {
+                continue;
+            }
+            let sheet = SheetRef::Shape(target.at.clone());
+            if doc.shape(&target.at).is_some_and(|shape| shape.kind != ShapeType::Guide)
+                && is_sketched(&reader, &sheet)
+                && let Some(seed) = fresh_seed(&reader, &sheet, seeds)
+            {
+                edits.begin();
+                edits.put(doc, &sheet, direct("SketchSeed"), &New::number(seed));
+                *was = true;
+            }
+        }
+    }
+    if !edits.is_empty() {
+        edits.apply(doc, page)?;
+    }
+    Ok(())
 }
 
 /// The refusal for a page that has no theme to answer a style, or a drawing that has no `Theme` style.
@@ -209,6 +293,22 @@ pub(super) fn plan_scheme(doc: &Document, reader: &Reader<'_, '_>, sheet: &Sheet
     }
 }
 
+/// Whether `shape` holds one of the effect cells in its own sheet.
+pub(super) fn holds_own_effect(shape: &Shape) -> bool {
+    EFFECT_CELLS.iter().any(|name| shape.sheet.cell(name).is_some_and(|cell| cell.formula.text().is_some() || cell.value.is_some()))
+}
+
+/// The effects some sheet holds, put back on the theme.
+fn plan_effects(doc: &Document, reader: &Reader<'_, '_>, sheet: &SheetRef, edits: &mut Edits) {
+    for name in EFFECT_CELLS {
+        let addr = direct(name);
+        let held = reader.res.resolve(sheet, &addr).is_some_and(|found| found.formula.cell.is_some() || found.value.cell.is_some());
+        if held && !reads_theme(reader, sheet, &addr) {
+            edits.put(doc, sheet, addr, &New::Themed);
+        }
+    }
+}
+
 /// What a Quick Style writes for one shape. **A shape reached through a group** (`through_group`) that draws no line or no fill keeps its pattern, and one that is filled with its own line
 /// colour keeps its fill to the line: the style is the figure's, and the box of a name does not become a rectangle of it.
 #[expect(clippy::cast_possible_truncation, reason = "the gradient stop rows are held to MAX_STOP_ROWS")]
@@ -226,18 +326,19 @@ fn plan(doc: &Document, reader: &Reader<'_, '_>, sheet: &SheetRef, style: QuickS
     for name in LINE_CELLS.iter().chain(FILL_CELLS.iter()).chain(SHADOW_CELLS.iter()) {
         let kept = (no_line && *name == "LinePattern") || (no_fill && *name == "FillPattern") || (fill_follows_line && FILL_CELLS.contains(name));
         let addr = direct(name);
+        // A member whose fill is a shade of its group's stays a plain shade under a style of gradients.
+        if *name == "FillGradientEnabled" && edits.leaves_fill_to_the_group() {
+            if !reads_number(reader, sheet, &addr, 0) {
+                edits.put(doc, sheet, addr, &New::whole(0));
+            }
+            continue;
+        }
         if !kept && !reads_theme(reader, sheet, &addr) {
             edits.put(doc, sheet, addr, &New::Themed);
         }
     }
     // The effects some sheet holds, put back on the theme.
-    for name in EFFECT_CELLS {
-        let addr = direct(name);
-        let held = reader.res.resolve(sheet, &addr).is_some_and(|found| found.formula.cell.is_some() || found.value.cell.is_some());
-        if held && !reads_theme(reader, sheet, &addr) {
-            edits.put(doc, sheet, addr, &New::Themed);
-        }
-    }
+    plan_effects(doc, reader, sheet, edits);
     if fill_follows_line {
         return;
     }
@@ -257,7 +358,7 @@ fn plan(doc: &Document, reader: &Reader<'_, '_>, sheet: &SheetRef, style: QuickS
     }
 }
 
-/// The gallery for the shape `ids` name (the first leaf): each tile is that shape **with the style put on it in a copy of the document**, so that a
+/// The gallery for the shape `ids` name (of a group, the figure [`first_figure`] gives): each tile is that shape **with the style put on it in a copy of the document**, so that a
 /// tile shows what the theme gives it and a program that reads the tiles sees what `shape.quick_style` would make. The document is not changed: one
 /// copy of it (a handful of pointers) and one reading are made for each of the 46 tiles, and one shape is read.
 pub fn quick_tiles(doc: &Document, page: u32, ids: &[u32]) -> Result<QuickLook, Problem> {
@@ -271,7 +372,7 @@ pub fn quick_tiles(doc: &Document, page: u32, ids: &[u32]) -> Result<QuickLook, 
 pub(super) fn quick_tiles_within(doc: &Document, page: u32, ids: &[u32], budget: &UnsavedBudget) -> Result<QuickLook, Problem> {
     require_theme(doc, page)?;
     let id = ids.first().copied().ok_or_else(|| Problem::bad("name a shape to show the styles of"))?;
-    let at = first_leaf(doc, page, id)?;
+    let (at, figure) = first_figure(doc, page, id)?;
     // The first shape of a group is reached through it, as `shape.quick_style` reaches it.
     let through_group = doc.shape(&at).is_some_and(|shape| shape.id != id);
     let sheet = SheetRef::Shape(at.clone());
@@ -286,6 +387,9 @@ pub(super) fn quick_tiles_within(doc: &Document, page: u32, ids: &[u32], budget:
     let tile = |style: QuickStyle| -> Result<QuickTile, Problem> {
         let mut copy = doc.clone();
         follow_page_theme_refs(&mut copy, page, std::slice::from_ref(&at))?;
+        if figure {
+            follow_page_theme_figures(&mut copy, page, std::slice::from_ref(&at))?;
+        }
         let mut edits = Edits::default();
         {
             let mut ctx = ctx.borrow_mut();

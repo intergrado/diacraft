@@ -221,7 +221,7 @@ fn colors_arm(r: &mut Reader<'_>, doc: &mut Document, child: &El) -> Result<(), 
     for c in child.elements() {
         if let (Some(ix), Some(rgb)) = (c.attr("ix").and_then(diacraft_sheetxml::passthrough::canonical_u32), c.attr("rgb")) {
             if colors.len() >= diacraft_doc::MAX_COLOR_ENTRIES {
-                return Err(OdgError::TooComplex { what: "colours", max: diacraft_doc::MAX_COLOR_ENTRIES as u64 });
+                return Err(OdgError::TooComplex { what: "colors", max: diacraft_doc::MAX_COLOR_ENTRIES as u64 });
             }
             r.take_items(2)?;
             r.take_bytes(rgb.len())?;
@@ -253,5 +253,5 @@ pub(super) fn apply_back_pages(
 
 /// The items of the pages' and the styles' VSDX data: judged against the pages and styles the entries above made. The document's and its parts' are read after its properties are.
 pub(super) fn read_early_items(r: &mut Reader<'_>, doc: &mut Document, root: &El) -> Result<(), OdgError> {
-    items::read_early(r, doc, root)
+    items::read_early(r, doc, root, &Sc::empty())
 }

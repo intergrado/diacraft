@@ -9,6 +9,7 @@ mod auto;
 mod decorated;
 mod donors;
 mod dropped;
+mod graphic_room;
 mod target;
 mod write;
 
@@ -21,13 +22,15 @@ use diacraft_doc::{CellAddr, CellEdit, Document, ShapeRef, ShapeType, SheetRef, 
 use crate::draw::data_graphic::definition::Definition;
 use crate::draw::data_graphic::{self, Design, MAX_HOSTS};
 use crate::draw::shapedata::{self, Kind, LinkedValue, SeenRow};
-use crate::draw::{Problem, layers, require_page, require_shape_indexed, shown_parts};
+use crate::draw::worked::Worked;
+use crate::draw::{Problem, layers, require_page, require_shape_indexed, shown_parts_with};
 pub(crate) use auto::{Auto, Quick, autolink, quick_link};
 pub(crate) use decorated::Decorated;
 use donors::Donors;
+pub(crate) use graphic_room::GraphicRoom;
 use target::Target;
 use write::write_fields;
-pub(crate) use write::{follow_column, guarded_note, refresh_fields};
+pub(crate) use write::{follow_column, guarded_note, notes_of, refresh_fields};
 
 /// The cell of the document sheet that holds "Apply after Linking Data to Shapes" (`features/data-graphics.md`).
 const AFTER_LINK_CELL: &str = "DataGraphicAfterLink";
@@ -227,13 +230,13 @@ fn check_linkable(doc: &Document, page: u32, shape: u32) -> Result<(), Problem> 
 }
 
 /// Links each shape of `pairs` `(shape, row)` of page `page` to its row of data set `set_id`, in place of the row of the set it was linked to, and writes its fields. A shape linked to
-/// its row already is left as it is. → the shapes whose link changed, in the order given, and how many values were left for a `GUARD`.
-pub(crate) fn link(doc: &mut Document, page: u32, set_id: u32, pairs: &[(u32, u32)]) -> Result<(Vec<u32>, usize), Problem> {
+/// its row already is left as it is. → the shapes whose link changed, in the order given, and what was left for a `GUARD` or lost.
+pub(crate) fn link(doc: &mut Document, page: u32, set_id: u32, pairs: &[(u32, u32)]) -> Result<(Vec<u32>, shapedata::Left), Problem> {
     require_page(doc, page)?;
     let set = data_set(doc, set_id)?;
     let changed: Vec<(u32, u32)> = pairs.iter().copied().filter(|&(shape, row)| set.row_of_shape(page, shape) != Some(row)).collect();
     if changed.is_empty() {
-        return Ok((Vec::new(), 0));
+        return Ok((Vec::new(), shapedata::Left::default()));
     }
     for &(shape, _) in &changed {
         check_linkable(doc, page, shape)?;
@@ -250,7 +253,7 @@ pub(crate) fn relink(doc: &mut Document, set_id: u32, page: u32, shape: u32, row
     check_linkable(doc, page, shape)?;
     let data = data_set_mut(doc, set_id)?;
     data.link(row, page, shape).map_err(refused)?;
-    write_fields(doc, page, set_id, &[(shape, row)], None)
+    Ok(write_fields(doc, page, set_id, &[(shape, row)], None)?.values)
 }
 
 /// Takes away the links of data set `set_id` to the shapes `at` `(page, shape)`; their fields and values stay with `DataLinked` 0, so a refresh no longer changes them. A shape
@@ -333,9 +336,10 @@ fn compared(text: &str) -> String {
 
 /// What a shape holds that a pair of Link Data compares: its shown text, its name, or what its shown field of that label shows, each as [`compared`] makes it. `None` when there is nothing
 /// to compare, which matches no row.
-fn shape_side(doc: &Document, at: &ShapeRef, id: u32, rows: &[SeenRow], target: &LinkTarget) -> Option<String> {
+fn shape_side(worked: &Worked<'_>, at: &ShapeRef, id: u32, rows: &[SeenRow], target: &LinkTarget) -> Option<String> {
+    let doc = worked.document();
     let text = match target {
-        LinkTarget::Text => shown_parts(doc, at)
+        LinkTarget::Text => shown_parts_with(worked, at)
             .iter()
             .filter_map(|part| match part {
                 TextPart::Chars(s) => Some(&**s),
@@ -392,11 +396,13 @@ pub(crate) fn matching(
         }
     };
     let reads_fields = rules.iter().any(|r| matches!(r.target, LinkTarget::Field(_)));
+    // One reader for the texts of all the shapes.
+    let worked = Worked::new(doc);
     for id in shapes {
         check_linkable(doc, page, id)?;
         let at = require_shape_indexed(doc, page, id)?;
         let rows = if reads_fields { shapedata::seen_rows(doc, &at)? } else { Vec::new() };
-        let key: Option<Vec<String>> = rules.iter().map(|r| shape_side(doc, &at, id, &rows, &r.target)).collect();
+        let key: Option<Vec<String>> = rules.iter().map(|r| shape_side(&worked, &at, id, &rows, &r.target)).collect();
         let Some(&row) = key.and_then(|key| by_values.get(&key)) else {
             found.unmatched = found.unmatched.saturating_add(1);
             continue;
@@ -492,8 +498,16 @@ fn draw_groups(doc: &mut Document, page: u32, groups: Groups, mut spare: HashMap
 
 /// Gives each of `shapes` that has no data graphic one, when the drawing's "Apply after Linking Data" is on: the graphic a shape already linked to the same row shows, as observed,
 /// else what `how` the shapes were linked gives (see [`Linked`]). A shape whose field the graphic cannot show gets none, and a note says how many: a link never fails for its graphic. A graphic
-/// taken from a shape that cannot be drawn on the new one is passed over for the other. New `ID`s are above `above`. **This is the one place the build calls the graphics after a link.**
-pub(crate) fn graphics_after_link(doc: &mut Document, page: u32, set_id: u32, shapes: &[u32], above: u32, how: Linked) -> Result<Decorated, Problem> {
+/// taken from a shape that cannot be drawn on the new one is passed over for the other. `room` says where the graphics may be put: in a drawing whose file has no place for one, no shape gets one, and
+/// a note says so. **This is the one place the build calls the graphics after a link.**
+pub(crate) fn graphics_after_link(
+    doc: &mut Document,
+    page: u32,
+    set_id: u32,
+    shapes: &[u32],
+    room: GraphicRoom,
+    how: Linked,
+) -> Result<Decorated, Problem> {
     let mut done = Decorated::default();
     if shapes.is_empty() || !graphic_after_link(doc) {
         return Ok(done);
@@ -510,7 +524,8 @@ pub(crate) fn graphics_after_link(doc: &mut Document, page: u32, set_id: u32, sh
     if wanting.is_empty() {
         return Ok(done);
     }
-    let donors = Donors::read(doc, page, &set, &graphics)?;
+    let linked_rows = wanting.iter().filter_map(|w| set.row_of_shape(page, w.shape)).collect();
+    let donors = Donors::read(doc, page, &set, &linked_rows, &graphics)?;
     let mut groups = Groups::new();
     let mut spare: HashMap<u32, Give> = HashMap::new();
     for Receiver { shape, rows, rule } in wanting {
@@ -524,9 +539,14 @@ pub(crate) fn graphics_after_link(doc: &mut Document, page: u32, set_id: u32, sh
             groups.entry(give.key()).or_insert_with(|| (give, Vec::new())).1.push(shape);
         }
     }
-    let left = draw_groups(doc, page, groups, spare, above, &mut done);
+    if !room.in_the_file {
+        let wanted: usize = groups.values().map(|(_, shapes)| shapes.len()).sum();
+        done.notes.extend((wanted > 0).then(|| GraphicRoom::no_place(wanted)));
+        return Ok(done);
+    }
+    let left = draw_groups(doc, page, groups, spare, room.above, &mut done);
     if left > 0 {
-        done.notes.push(format!("{left} linked shapes got no data graphic: their data is not what the graphic shows"));
+        done.notes.push(format!(crate::said!("{left} linked shapes got no data graphic: their data is not what the graphic shows"), left = left));
     }
     Ok(done)
 }

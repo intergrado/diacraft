@@ -128,7 +128,12 @@ impl AutomationRoots {
 /// The roots `paths` name, each opened; at most [`MOST_ROOTS`] given, and one that is named twice is held once.
 fn open_all(paths: &[&Path], access: Access) -> Result<Vec<Root>, String> {
     if paths.len() > MOST_ROOTS {
-        return Err(format!("at most {MOST_ROOTS} automation {} roots are taken, and {} were given", access.kind(), paths.len()));
+        return Err(format!(
+            // i18n: kind = read | write
+            "at most {MOST_ROOTS} automation {} roots are taken, and {} were given",
+            access.kind(),
+            paths.len()
+        ));
     }
     let mut roots: Vec<Root> = Vec::with_capacity(paths.len());
     for path in paths {

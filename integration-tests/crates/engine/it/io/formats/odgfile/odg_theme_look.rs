@@ -413,8 +413,7 @@ fn a_save_into_an_opened_file_says_the_look_of_a_new_shape_and_of_a_new_theme() 
     for (at, shape) in was.as_array().unwrap().iter().enumerate() {
         let (graphic, words) = styles(&content, at);
         assert!(graphic.contains(&format!("svg:stroke-color=\"{}\"", colour(shape, "line"))), "shape {at}: {graphic}");
-        // (The words of a shape put into a file are plain in the markup.)
-        assert!(shape["id"] == id || words.contains(&format!("fo:color=\"{}\"", colour(shape, "color"))), "shape {at}: {words}");
+        assert!(words.contains(&format!("fo:color=\"{}\"", colour(shape, "color"))), "shape {at}: {words}");
     }
     assert_eq!(shown(&mut opened(&dir.path("plain.odg"))), was);
 }
@@ -682,8 +681,8 @@ fn a_text_with_the_marker_of_a_tab_stop_is_saved_after_a_theme_and_an_edit() {
     assert_eq!(shown(&mut opened(&dir.path("a.odg"))), shown(&mut s));
 }
 
-/// **A one-dimensional shape that is drawn as a path goes into a group with the look of the theme**: the path stands on the grid of its element, so the group's corner is that far from the shape's own place, and
-/// the file made is no other drawing for it. The page is in millimeters.
+/// **A one-dimensional shape that is drawn as a path goes into a group with the look of the theme**: the group is measured by the two ends of the shape and not by the path, which stands on the grid of its
+/// element, so the file made has the group and its members where the drawing has them. The page is in millimeters.
 #[test]
 fn a_path_with_two_ends_goes_into_a_group_with_a_theme() {
     let dir = Dir::new();
@@ -695,16 +694,15 @@ fn a_path_with_two_ends_goes_into_a_group_with_a_theme() {
     }
     save_as(&mut s, &dir, "a.odg");
     run(&mut s, "shape.group", json!({ "page": 1, "ids": [2, 1] }));
-    // (The box of the group is on the grid of the path, so each save names the places of the group and its members, as it does for a drawing with no theme.)
-    let geometry = |s: &mut Session| {
+    let in_place = |s: &mut Session| {
         let said = run(s, "file.save", json!({}));
         let classes: Vec<&str> = said["checked"]["classes"].as_array().unwrap().iter().filter_map(|class| class["class"].as_str()).collect();
-        assert_eq!(classes, ["geometry"], "{said}");
+        assert!(classes.is_empty(), "{said}");
         with_the_look(&said);
     };
-    geometry(&mut s);
+    in_place(&mut s);
     run(&mut s, "shape.format", json!({ "ids": [2], "line": "#ff0000" }));
-    geometry(&mut s);
+    in_place(&mut s);
     let end = |s: &Session| {
         shapes(s.document().unwrap())
             .iter()
@@ -719,11 +717,10 @@ fn a_path_with_two_ends_goes_into_a_group_with_a_theme() {
             .number()
             .unwrap()
     };
-    assert!((end(&opened(&dir.path("a.odg"))) - end(&s)).abs() < 0.0008, "the end is where it was");
+    assert!((end(&opened(&dir.path("a.odg"))) - end(&s)).abs() < 1e-6, "the end is where it was");
 }
 
-/// **A one-dimensional path whose box in the markup is larger than its frame goes into a group**: the box of the group is larger there too, so the places of the members read back as others. The save names them
-/// and is made, as before the theme's look was written (it was refused).
+/// **A one-dimensional path whose box in the markup is larger than its frame goes into a group**: the box of the group is larger there too, and the save is made (it was refused) with the members where they were.
 #[test]
 fn a_path_that_is_larger_than_its_frame_goes_into_a_group() {
     let dir = Dir::new();
@@ -735,11 +732,18 @@ fn a_path_that_is_larger_than_its_frame_goes_into_a_group() {
     save_as(&mut s, &dir, "a.odg");
     run(&mut s, "shape.group", json!({ "page": 1, "ids": [2, 1] }));
     let said = run(&mut s, "file.save", json!({}));
-    let classes: Vec<&str> = said["checked"]["classes"].as_array().unwrap().iter().filter_map(|class| class["class"].as_str()).collect();
-    assert_eq!(classes, ["geometry"], "{said}");
+    assert_eq!(said["checked"]["classes"], json!([]), "{said}");
     with_the_look(&said);
     let back = opened(&dir.path("a.odg"));
-    assert_eq!(shapes(back.document().unwrap()).len(), 3);
+    let (read, held) = (shapes(back.document().unwrap()), shapes(s.document().unwrap()));
+    assert_eq!((read.len(), held.len()), (3, 3));
+    let place = |shape: &Shape, name: &str| shape.sheet.cell(name)?.value.as_ref()?.number();
+    for (read, held) in read.into_iter().zip(held) {
+        for name in ["PinX", "PinY", "BeginX", "BeginY", "EndX", "EndY"] {
+            let (read, held) = (place(read, name), place(held, name));
+            assert!(held.is_none() || read.zip(held).is_some_and(|(read, held)| (read - held).abs() < 0.0008), "{name}: {read:?} against {held:?}");
+        }
+    }
 }
 
 /// **The look of a theme that is gone is on no copy and in no file made after it**: an opened file takes another theme or none; a duplicate, a file made from the drawing and one made through a `.diacraft` file show
@@ -926,6 +930,24 @@ fn a_quick_style_after_the_file_is_opened_is_in_the_markup() {
     }
 }
 
+/// **Words that are hidden stay in a file that another program saved**, which does not say the cells of the `Theme` style: they are in DiaCraft's data alone, and the markup that gives the shape its look has
+/// none of them.
+#[test]
+fn hidden_words_stay_in_a_themed_file_that_another_program_saved() {
+    let words = |shape: &&Shape| -> String {
+        let parts = shape.text.iter().flat_map(|text| text.parts.iter());
+        parts.filter_map(|part| if let TextPart::Chars(chars) = part { Some(&**chars) } else { None }).collect()
+    };
+    let dir = Dir::new();
+    let mut s = of_another_vsdx(&dir, &[("<Cell N=\"PinX\" V=\"5\"", "<Cell N=\"HideText\" V=\"1\"/><Cell N=\"PinX\" V=\"5\"")]);
+    run(&mut s, "theme.apply", json!({ "theme": LOOKS[0].0, "variant": LOOKS[0].1 }));
+    save_as(&mut s, &dir, "a.odg");
+    let bytes = dir.read("a.odg");
+    dir.write("b.odg", &saved_by_another(&bytes, content_of(&bytes), false));
+    let back = opened(&dir.path("b.odg"));
+    assert_eq!(shapes(back.document().unwrap()).iter().map(words).collect::<Vec<_>>(), ["Hello", "Own", "label"]);
+}
+
 /// **The words of a shape put on a page of an opened file have the look of the theme in the markup**, as the other shapes' words have: their color, face and size. That holds for a file saved with a
 /// theme and for a theme given after the file was opened. The file opened again shows what the session showed.
 #[test]
@@ -959,22 +981,4 @@ fn the_words_of_a_shape_put_into_an_opened_file_have_the_look_of_the_theme() {
             assert_eq!(shown(&mut opened(&dir.path("file.odg"))), was, "{what}: opened again");
         }
     }
-}
-
-/// **Words that are hidden stay in a file that another program saved**, which does not say the cells of the `Theme` style: they are in DiaCraft's data alone, and the markup that gives the shape its look has
-/// none of them.
-#[test]
-fn hidden_words_stay_in_a_themed_file_that_another_program_saved() {
-    let words = |shape: &&Shape| -> String {
-        let parts = shape.text.iter().flat_map(|text| text.parts.iter());
-        parts.filter_map(|part| if let TextPart::Chars(chars) = part { Some(&**chars) } else { None }).collect()
-    };
-    let dir = Dir::new();
-    let mut s = of_another_vsdx(&dir, &[("<Cell N=\"PinX\" V=\"5\"", "<Cell N=\"HideText\" V=\"1\"/><Cell N=\"PinX\" V=\"5\"")]);
-    run(&mut s, "theme.apply", json!({ "theme": LOOKS[0].0, "variant": LOOKS[0].1 }));
-    save_as(&mut s, &dir, "a.odg");
-    let bytes = dir.read("a.odg");
-    dir.write("b.odg", &saved_by_another(&bytes, content_of(&bytes), false));
-    let back = opened(&dir.path("b.odg"));
-    assert_eq!(shapes(back.document().unwrap()).iter().map(words).collect::<Vec<_>>(), ["Hello", "Own", "label"]);
 }

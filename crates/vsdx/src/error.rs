@@ -30,6 +30,8 @@ pub enum VsdxError {
     /// The document the reader built fails the model's own check of its caps (`Document::check_limits`). The reader keeps every cap as it
     /// builds, so this is a bug in the reader and not a property of the file; it is refused and not handed out.
     Model(diacraft_doc::DocError),
+    /// A master was asked for by a position past the list of the stencil's masters ([`crate::LazyStencil::master`]): the caller's mistake, and never a property of the file.
+    NoMaster(usize),
     /// A thread that was working for the read stopped (a panic in it), so the file was not read: a bug, and never a property of the file.
     Worker(&'static str),
 }
@@ -43,6 +45,7 @@ impl VsdxError {
             VsdxError::Xml { error, .. } => error.class(),
             VsdxError::Limit { kind, .. } => kind.class(),
             VsdxError::Model(_) => "model_limit",
+            VsdxError::NoMaster(_) => "no_such_master",
             VsdxError::Worker(_) => "read_worker_failed",
         }
     }
@@ -57,7 +60,7 @@ impl VsdxError {
                 XmlError::TooDeep { .. } | XmlError::TooManyNodes { .. } | XmlError::AttributeTooLarge { .. } => ErrorKind::TooBig,
             },
             VsdxError::Limit { .. } | VsdxError::Model(_) => ErrorKind::TooBig,
-            VsdxError::Worker(_) => ErrorKind::Damaged,
+            VsdxError::NoMaster(_) | VsdxError::Worker(_) => ErrorKind::Damaged,
         }
     }
 }
@@ -83,8 +86,10 @@ impl fmt::Display for VsdxError {
             VsdxError::Limit { kind: LimitKind::Memory, max } => {
                 write!(f, "reading the file would take more than {max} bytes of memory: it is too large to read here")
             }
+            // i18n: what = XML items kept in the document | bytes in a cell, section or row name | bytes of XML in the parts of the document | bytes of memory to read the file | cells | cells in one sheet, section or row | entries in the color table | levels of nested shapes | masters | pages | rows in one section | sections in one sheet | shapes | shapes in one page or master part | styles
             VsdxError::Limit { kind, max } => write!(f, "the file holds more than {max} {}", kind.what()),
             VsdxError::Model(e) => write!(f, "the document passes a limit of the model: {e}"),
+            VsdxError::NoMaster(position) => write!(f, "the stencil has no master at place {position} of its list"),
             VsdxError::Worker(why) => write!(f, "the file was not read: {why}"),
         }
     }

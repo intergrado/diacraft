@@ -1,0 +1,41 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the French note of docs/translating.md and by i18n/app/locales/fr/glossary.tsv.
+# No other program's translated help, window or documentation was read. The names of stencils and of the folders of More Shapes stay as the window shows them.
+title	Software stencils: C to T	Gabarits Logiciels : C à T
+summary	Shapes for software diagrams: UML class, sequence, use case and state diagrams, data flows, program structure, and windows with buttons, menus and icons.	Des formes pour les diagrammes de logiciel : classes, séquences, cas d’utilisation et états UML, flux de données, structure de programme, et fenêtres avec boutons, menus et icônes.
+keywords	software, uml, class diagram, sequence diagram, use case, actor, activity, state machine, component, deployment, communication, data flow, dfd, gane-sarson, yourdon, com, ole, enterprise, structure chart, memory, stack, array, pointer, window, dialog, toolbar, button, cursor	logiciel, uml, diagramme de classes, diagramme de séquence, cas d’utilisation, acteur, activité, machine à états, composant, déploiement, communication, flux de données, dfd, gane-sarson, yourdon, com, ole, entreprise, structure de programme, mémoire, pile, tableau, pointeur, fenêtre, boîte de dialogue, barre d’outils, bouton, curseur
+description	C to T: Every shape in DiaCraft's Software stencils, for software design and UML diagrams: a picture of each stencil and the names of all its shapes.	C à T : toutes les formes des gabarits Logiciels de DiaCraft, pour concevoir logiciels et diagrammes UML : une image par gabarit et le nom de ses formes.
+para	Draw how a program is built, how its data moves or how its windows look. Start with [UML Class](stencil:uml-class) or with the template **UML Class** in File, New; each UML stencil has a template of its name. [UML, database and data flow shapes](topic:uml-and-database) explains the lines. For windows and forms, see [Draw wireframes of windows, web pages and phone screens](topic:wireframes).	Montrez comment un programme est construit, comment ses données circulent ou à quoi ressemblent ses fenêtres. Commencez par [UML Class](stencil:uml-class) ou par le modèle **Classe UML** dans Fichier, Nouveau ; chaque gabarit UML a un modèle qui porte son nom. La rubrique [UML, bases de données et flux de données](topic:uml-and-database) explique les lignes. Pour les fenêtres et les formulaires, voir [Dessiner des maquettes d’écrans et de pages web](topic:wireframes).
+heading	COM and OLE	COM and OLE
+para	16 shapes. [Open this stencil](stencil:com-ole)	16 formes. [Ouvrir ce gabarit](stencil:com-ole)
+alt	Shapes of COM and OLE	Formes du gabarit COM and OLE
+heading	Common Icons	Common Icons
+para	22 shapes. [Open this stencil](stencil:ui-common-icons)	22 formes. [Ouvrir ce gabarit](stencil:ui-common-icons)
+alt	Shapes of Common Icons	Formes du gabarit Common Icons
+heading	Controls	Controls
+para	16 shapes. [Open this stencil](stencil:ui-controls)	16 formes. [Ouvrir ce gabarit](stencil:ui-controls)
+alt	Shapes of Controls	Formes du gabarit Controls
+heading	Cursors	Cursors
+para	14 shapes. [Open this stencil](stencil:ui-cursors)	14 formes. [Ouvrir ce gabarit](stencil:ui-cursors)
+alt	Shapes of Cursors	Formes du gabarit Cursors
+heading	Data Flow Diagram Shapes	Data Flow Diagram Shapes
+para	21 shapes. [Open this stencil](stencil:data-flow)	21 formes. [Ouvrir ce gabarit](stencil:data-flow)
+alt	Shapes of Data Flow Diagram Shapes	Formes du gabarit Data Flow Diagram Shapes
+heading	Dialogs	Dialogs
+para	18 shapes. [Open this stencil](stencil:ui-dialogs)	18 formes. [Ouvrir ce gabarit](stencil:ui-dialogs)
+alt	Shapes of Dialogs	Formes du gabarit Dialogs
+heading	Enterprise Application	Enterprise Application
+para	19 shapes. [Open this stencil](stencil:enterprise-application)	19 formes. [Ouvrir ce gabarit](stencil:enterprise-application)
+alt	Shapes of Enterprise Application	Formes du gabarit Enterprise Application
+heading	Gane-Sarson	Gane-Sarson
+para	4 shapes. [Open this stencil](stencil:gane-sarson)	4 formes. [Ouvrir ce gabarit](stencil:gane-sarson)
+alt	Shapes of Gane-Sarson	Formes du gabarit Gane-Sarson
+heading	Language Level Shapes	Language Level Shapes
+para	12 shapes. [Open this stencil](stencil:language-level)	12 formes. [Ouvrir ce gabarit](stencil:language-level)
+alt	Shapes of Language Level Shapes	Formes du gabarit Language Level Shapes
+heading	Memory Objects	Memory Objects
+para	14 shapes. [Open this stencil](stencil:memory-objects)	14 formes. [Ouvrir ce gabarit](stencil:memory-objects)
+alt	Shapes of Memory Objects	Formes du gabarit Memory Objects
+heading	Toolbars	Toolbars
+para	19 shapes. [Open this stencil](stencil:ui-toolbars)	19 formes. [Ouvrir ce gabarit](stencil:ui-toolbars)
+alt	Shapes of Toolbars	Formes du gabarit Toolbars

@@ -50,3 +50,15 @@ fn the_words_count_the_calls_and_name_the_caps() {
     );
     assert!(dropped_words(36).starts_with("36 SETF calls were dropped: "));
 }
+
+/// The words of the calls a commit dropped, for 0, 1, 2 and 1,000 of them: what they were before the two sentences of a count stood in one mark.
+#[test]
+fn the_words_of_the_dropped_calls_are_the_words_of_the_count() {
+    let rest = format!(
+        "dropped: one edit makes at most {MAX_SETF_WRITES} SETF writes and {MAX_SETF_ROUNDS} rounds of them, so a SETF that sets itself off again stops there"
+    );
+    assert_eq!(dropped_words(0), format!("0 SETF calls were {rest}"));
+    assert_eq!(dropped_words(1), format!("1 SETF call was {rest}"));
+    assert_eq!(dropped_words(2), format!("2 SETF calls were {rest}"));
+    assert_eq!(dropped_words(1000), format!("1000 SETF calls were {rest}"));
+}

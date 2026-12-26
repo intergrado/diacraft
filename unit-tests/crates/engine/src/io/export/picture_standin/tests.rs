@@ -142,3 +142,55 @@ fn the_search_of_a_drawing_for_pictures_passes_over_its_masters_a_few_times() {
     let read = diacraft_doc::work::list_reads();
     assert!(read <= 10_000, "1,000 masters were looked through by reading {read} elements out of the lists");
 }
+
+/// What a cell of the page's scale is read as when it is a good number, and when it is 0, negative, missing or no number at all: each bad cell is one inch on its
+/// own. The renderer, `units_per_inch`, the connection points and the stand-in of a picture all give the same number of drawing units
+/// to a paper inch.
+#[test]
+fn every_reader_of_a_pages_scale_gives_what_the_renderer_gives() {
+    use diacraft_doc::ForeignData;
+    use diacraft_testkit::build::{DocBuilder, MasterBuilder, PageBuilder, ShapeBuilder};
+    let picture = || {
+        let media = png_media(br#"<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>"#.to_vec());
+        Arc::new(Media { content_type: Arc::from("image/svg+xml"), ..(*media).clone() })
+    };
+    let shape = |media: &Arc<Media>| {
+        let foreign = ForeignData { picture: Some(Arc::clone(media)), ..ForeignData::default() };
+        ShapeBuilder::new(1).kind(diacraft_doc::ShapeType::Foreign).cell("Width", "1").cell("Height", "1").foreign(foreign)
+    };
+    // (`PageScale`, `DrawingScale`, drawing units to a paper inch). A good cell is 0.5 and 10, so that a bad one read as one inch gives neither 1:1 nor the good ratio.
+    let pairs = [
+        (Some("0.5"), Some("10"), 20.0),
+        (Some("0"), Some("10"), 10.0),
+        (Some("-1"), Some("10"), 10.0),
+        (None, Some("10"), 10.0),
+        (Some("abc"), Some("10"), 10.0),
+        (Some("0.5"), Some("0"), 2.0),
+        (Some("0.5"), Some("-1"), 2.0),
+        (Some("0.5"), None, 2.0),
+        (Some("0.5"), Some("abc"), 2.0),
+    ];
+    for (paper, drawing, k) in pairs {
+        let media = picture();
+        let (mut page, mut master) = (PageBuilder::new().cell("PageWidth", "100").cell("PageHeight", "100"), MasterBuilder::new());
+        for (name, value) in [("PageScale", paper), ("DrawingScale", drawing)] {
+            if let Some(value) = value {
+                page = page.cell(name, value);
+                master = master.cell(name, value);
+            }
+        }
+        let doc = DocBuilder::new().page(1, page.shape(shape(&media))).build();
+        let (width, _) = diacraft_render::page_paper_size(&doc, 1).unwrap();
+        assert!((100.0 / width - k).abs() < 1e-9, "the renderer: {paper:?}:{drawing:?}");
+        assert!((crate::draw::units_per_inch(&doc, 1) - k).abs() < 1e-9, "units_per_inch: {paper:?}:{drawing:?}");
+        let edges = crate::draw::conn_points::query_edges(&doc, 1, &[1], crate::draw::conn_points::DEFAULT_MIN_GAP).unwrap();
+        assert!((edges.units_per_inch - k).abs() < 1e-9, "the connection points: {} for {paper:?}:{drawing:?}", edges.units_per_inch);
+        let side = 1.0 / k;
+        let made = wanted(&doc, &owners_of(&doc), |_, _, _| true);
+        assert_eq!(made.iter().map(|w| w.size).collect::<Vec<_>>(), [stand_in_pixels(side, side)], "a picture of a page: {paper:?}:{drawing:?}");
+        // The same cells on the page sheet of a master.
+        let doc = DocBuilder::new().master(1, master.shape(shape(&media))).build();
+        let made = wanted(&doc, &owners_of(&doc), |_, _, _| true);
+        assert_eq!(made.iter().map(|w| w.size).collect::<Vec<_>>(), [stand_in_pixels(side, side)], "a picture of a master: {paper:?}:{drawing:?}");
+    }
+}

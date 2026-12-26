@@ -1,0 +1,167 @@
+//! The copy of a list style of the file with one level changed: the mark, its face, its size, or the indents the level states.
+//! Every other byte of the style is the file's, so that the label keeps its place and its size.
+
+use diacraft_container::xml_scan::{AttrSpan, tag_attributes};
+
+use super::super::WORDS_BULLET_STR;
+use super::levels::{Level, LevelTag};
+use super::rows::stated;
+use super::shape_lists::LevelAt;
+use super::tree::local_of;
+use crate::read::values::names::Ns;
+use crate::scripts;
+use crate::write::WriteError;
+use crate::write::elements::frame::Editor;
+use crate::write::markup::emit::Pfx;
+use crate::write::markup::lengths::length_text;
+use crate::write::markup::scan::Fam;
+use crate::write::paragraphs::runs::ListSpec;
+use crate::write::splice::{Splicer, escape_value};
+use crate::write::styling::styles::{Written, rename_copy};
+
+/// The attributes that say which face a mark is in, which go with the face.
+const FACE: [&str; 6] = ["font-name", "font-family", "font-family-generic", "font-pitch", "font-style-name", "font-charset"];
+
+/// The most items a change of one level adds to a style: an element and its attributes.
+const MOST_ADDED: u64 = 8;
+
+/// What is written on the tags of a level.
+#[derive(Default)]
+struct Changes {
+    level: Vec<Change>,
+    align: Vec<Change>,
+    text: Vec<Change>,
+}
+
+/// An attribute of a tag and the value it is given: `None` takes it out.
+type Change = (Ns, &'static str, Option<String>);
+
+impl Editor<'_, '_> {
+    /// The name of a copy of the list style that `at` is a level of, with that level saying what `new` says in place of `old`: made once for a style, a level and what it says. `None` when the style
+    /// is not one of the part's own or the level shows no mark: there is nothing to copy.
+    pub(in crate::write::paragraphs::text) fn changed_list_style(
+        &mut self,
+        at: &LevelAt,
+        old: &ListSpec,
+        new: &ListSpec,
+    ) -> Result<Option<String>, WriteError> {
+        let (old, new) = (stated(old, at.indents), stated(new, at.indents));
+        let levels = self.list_levels(&at.style)?;
+        let Some(level) = levels.level(at.number).filter(|level| level.bullet) else { return Ok(None) };
+        let Some(def) = self.book.as_ref().and_then(|book| book.find_def(&at.style, Fam::List).and_then(|at| book.defs.get(at)).cloned()) else {
+            return Ok(None);
+        };
+        if new.bullet.chars().count() != 1 {
+            return Err(WriteError::Unsupported(WORDS_BULLET_STR));
+        }
+        let key = format!("{new:?}@{}@{}", at.number, at.style);
+        if let Some(made) = self.texts.list_styles.copies.get(&key) {
+            return Ok(Some(made.clone()));
+        }
+        let changes = self.level_changes(level, &old, &new)?;
+        let pfx = Pfx::of(&mut self.scopes, def.scope, self.work);
+        let source = self.bytes.get(def.lead..def.end).ok_or(WriteError::Mismatch("a list style that is not in the part"))?;
+        let mut sub = Splicer::new(source);
+        let shifted = |tag: LevelTag| LevelTag {
+            open: (tag.open.0.saturating_sub(def.lead), tag.open.1.saturating_sub(def.lead)),
+            close_start: tag.close_start.saturating_sub(def.lead),
+            ..tag
+        };
+        let tag = shifted(level.tag);
+        set_attributes(&mut sub, source, tag.open, &changes.level, &pfx)?;
+        if let Some(align) = level.align {
+            set_attributes(&mut sub, source, shifted(align).open, &changes.align, &pfx)?;
+        }
+        match level.text {
+            Some(text) => set_attributes(&mut sub, source, shifted(text).open, &changes.text, &pfx)?,
+            None => add_text_properties(&mut sub, source, tag, &changes.text, &pfx)?,
+        }
+        let items = self.style_items(&def)?.saturating_add(MOST_ADDED);
+        self.work.charge_tree_items(items, self.limits)?;
+        let copy = String::from_utf8(sub.apply(self.work, self.limits)?).map_err(|_| WriteError::Mismatch("a list style that is not text"))?;
+        let name = self.book.as_mut().ok_or(WriteError::Mismatch("a list style without the styles of the part"))?.names.next(Fam::List);
+        let copy = rename_copy(&copy, source, &def, &name)?;
+        self.work.charge_style_copy(copy.len(), self.limits)?;
+        self.work.charge_style_key(key.len().saturating_add(name.len()), self.limits)?;
+        self.splicer.insert(def.end, copy);
+        let book = self.book.as_mut().ok_or(WriteError::Mismatch("a list style without the styles of the part"))?;
+        book.written.push(Written { name: name.clone(), family: Fam::List, attrs: Vec::new(), prop: 0 });
+        let copies = &mut self.texts.list_styles.copies;
+        copies.try_reserve(1).map_err(|_| WriteError::Limit { what: "memory for the styles of a part", max: 0 })?;
+        copies.insert(key, name.clone());
+        Ok(Some(name))
+    }
+
+    /// What a level that says `old` is written with to say `new`.
+    fn level_changes(&mut self, level: &Level, old: &ListSpec, new: &ListSpec) -> Result<Changes, WriteError> {
+        let mut out = Changes::default();
+        if old.bullet != new.bullet {
+            out.level.push((Ns::Text, "bullet-char", Some(new.bullet.clone())));
+        }
+        if old.font != new.font {
+            match &new.font {
+                Some(family) => {
+                    let name = self.face_name(family.trim().trim_matches(|c| c == '\'' || c == '"').trim())?;
+                    out.text.extend([(Ns::Style, "font-name", Some(name)), (Ns::Fo, "font-family", None)]);
+                }
+                None => out.text.extend(FACE.map(|local| (Ns::Style, local, None))),
+            }
+        }
+        let unit = self.unit;
+        let length =
+            |inches: Option<f64>| inches.map(|x| length_text(x, unit).ok_or(WriteError::Unsupported("a length too large to write"))).transpose();
+        if old.size != new.size {
+            let size = length(new.size)?;
+            out.text.extend(scripts::each("font-size").map(|(ns, local)| (ns, local, size.clone())));
+        }
+        if level.align.is_some() {
+            for (local, was, now) in [("margin-left", old.ind_left, new.ind_left), ("text-indent", old.ind_first, new.ind_first)] {
+                if was != now {
+                    out.align.push((Ns::Fo, local, length(now)?));
+                }
+            }
+        }
+        for _ in out.level.iter().chain(&out.align).chain(&out.text) {
+            self.work.charge_attribute(self.limits)?;
+        }
+        Ok(out)
+    }
+}
+
+/// Makes `changes` on the start tag at `open` of `source`: each in place of the attribute the tag has under that local name, or after its last.
+fn set_attributes(sub: &mut Splicer<'_>, source: &[u8], open: (usize, usize), changes: &[Change], pfx: &Pfx) -> Result<(), WriteError> {
+    if changes.is_empty() {
+        return Ok(());
+    }
+    let mut spans: Vec<AttrSpan> = Vec::new();
+    let parts = tag_attributes(source, open.0, open.1, &mut spans).ok_or(WriteError::Mismatch("a style tag the writer cannot read"))?;
+    let mut added = String::new();
+    for (ns, local, value) in changes {
+        match (spans.iter().find(|a| local_of(source, a) == Some(local)), value) {
+            (Some(a), Some(value)) => sub.replace(a.value.0, a.value.1, escape_value(value, a.quote)),
+            (Some(a), None) => sub.remove(a.lead, a.end),
+            (None, Some(value)) => added.push_str(&pfx.attr(*ns, local, value)),
+            (None, None) => {}
+        }
+    }
+    if !added.is_empty() {
+        sub.insert(parts.attrs_end, format!("{}{added}", pfx.declare));
+    }
+    Ok(())
+}
+
+/// Puts text properties that hold `changes` into the level at `level` of `source`, which has none.
+fn add_text_properties(sub: &mut Splicer<'_>, source: &[u8], level: LevelTag, changes: &[Change], pfx: &Pfx) -> Result<(), WriteError> {
+    let attributes: String = changes.iter().filter_map(|(ns, local, value)| value.as_ref().map(|value| pfx.attr(*ns, local, value))).collect();
+    if attributes.is_empty() {
+        return Ok(());
+    }
+    let element = format!("<{}:text-properties{}{attributes}/>", pfx.style, pfx.declare);
+    if level.empty {
+        let (name, _) = super::tree::name_at(source, level.open.0).ok_or(WriteError::Mismatch("a style tag the writer cannot read"))?;
+        sub.replace(level.open.1.saturating_sub(2), level.open.1, format!(">{element}</{name}>"));
+    } else {
+        sub.insert(level.close_start, element);
+    }
+    Ok(())
+}

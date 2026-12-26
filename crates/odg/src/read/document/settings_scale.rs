@@ -12,6 +12,10 @@ use crate::read::values::units;
 /// The set of items that holds the two.
 const SET: &str = "ooo:configuration-settings";
 
+/// The most bytes the text of an item may have and be a number. LibreOffice writes an `int`, 11 characters at the most, and a double written in full takes under 1,100. A longer text is no number,
+/// and is not looked through.
+pub(crate) const MOST_NUMBER_BYTES: usize = 4096;
+
 /// A step of the walk of the settings.
 enum Step<'t> {
     /// To an element, and whether it is in the set.
@@ -89,13 +93,21 @@ fn items_of<'t>(names: &mut Names<'t>, holder: &'t El, mut saw: impl FnMut(usize
                 _ => None,
             };
             if let Some(item) = item.filter(|item| item.is_none()) {
-                *item = units::number_any(el.text().trim());
+                *item = number_of(&el.text());
             }
             continue;
         }
         push(&mut stack, el, inside || (ns == Ns::Config && local == "config-item-set" && name == Some(SET)));
     }
     found
+}
+
+/// The number that the text of an item is, the blanks around it aside: none for a text of more than [`MOST_NUMBER_BYTES`].
+pub(crate) fn number_of(text: &str) -> Option<f64> {
+    if text.len() > MOST_NUMBER_BYTES {
+        return None;
+    }
+    units::number_any(text.trim())
 }
 
 /// The scale of two numbers above 0.

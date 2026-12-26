@@ -1,5 +1,7 @@
 //! The format readers `file.open` tries before its VSDX package reader, in order.
 
+pub(super) mod notes;
+
 use serde_json::Value;
 
 use crate::Session;
@@ -8,7 +10,7 @@ use crate::error::Result;
 use super::Loaded;
 
 /// The readers `file.open` tries in order: each sniffs the file, and opens it when it is the reader's.
-const OPENERS: [(Sniff, Open); 10] = [
+const OPENERS: [(Sniff, Open); 11] = [
     // The file's own bytes decide, not its extension (as for a VSDX file), and in this order: a `.diacraft` file first (neither of the others can claim one), then an
     // OpenDocument drawing, then a draw.io file, then a VSDX package.
     (sniff_native, try_native),
@@ -28,10 +30,12 @@ const OPENERS: [(Sniff, Open); 10] = [
     (sniff_dot, try_dot),
     // A GraphML graph is told by its name too, for the same reason.
     (sniff_graphml, try_graphml),
-    // A Mermaid flowchart is text whose first word any other text could have, so its name says what it is.
+    // A Mermaid diagram is text whose first word any other text could have, so its name says what it is.
     (sniff_mermaid, try_mermaid),
     // A BPMN model is told by its name too, as any XML file could hold one.
     (sniff_bpmn, try_bpmn),
+    // An XPDL package is told by its name, or, under the name `.xml`, by its root, which is looked at after the readers that know their files by content.
+    (sniff_xpdl, try_xpdl),
 ];
 
 /// What trying a format reader gave: the open answer, or the bytes for the next reader.
@@ -45,6 +49,9 @@ type Sniff = fn(&str, &[u8]) -> bool;
 
 /// Opens a file one format reader claimed, or declines it.
 type Open = fn(&mut Session, &str, &str, Loaded, bool) -> Result<Tried>;
+
+/// The open of a process model by one of its two fronts (`bpmnfile`), which makes a drawing of it or says why not.
+pub(super) type ModelOpen = fn(&mut Session, &str, &str, Vec<u8>, &crate::memory::Reservation) -> Result<crate::drawiofile::Done>;
 
 /// Opens a file a draw.io-like reader claimed and reads its answer, or declines it.
 type Read = fn(&mut Session, &str, &str, Vec<u8>, &crate::memory::Reservation) -> Result<crate::drawiofile::Outcome>;
@@ -109,6 +116,10 @@ fn sniff_bpmn(path: &str, bytes: &[u8]) -> bool {
     crate::bpmnfile::is_ours(path, bytes)
 }
 
+fn sniff_xpdl(path: &str, bytes: &[u8]) -> bool {
+    crate::bpmnfile::xpdl::is_ours(path, bytes)
+}
+
 fn try_native(s: &mut Session, cmd: &str, path: &str, loaded: Loaded, edit_template: bool) -> Result<Tried> {
     super::open_native(s, cmd, path, loaded, edit_template).map(Tried::Done)
 }
@@ -163,5 +174,9 @@ fn try_mermaid(s: &mut Session, cmd: &str, path: &str, loaded: Loaded, _: bool) 
 }
 
 fn try_bpmn(s: &mut Session, cmd: &str, path: &str, loaded: Loaded, _: bool) -> Result<Tried> {
-    super::open_bpmn(s, cmd, path, loaded).map(Tried::Done)
+    super::open_bpmn(s, cmd, path, loaded, "bpmn", crate::bpmnfile::open).map(Tried::Done)
+}
+
+fn try_xpdl(s: &mut Session, cmd: &str, path: &str, loaded: Loaded, _: bool) -> Result<Tried> {
+    super::open_bpmn(s, cmd, path, loaded, "xpdl", crate::bpmnfile::xpdl::open).map(Tried::Done)
 }

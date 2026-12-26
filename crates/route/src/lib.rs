@@ -94,8 +94,8 @@ pub struct Settings {
     pub margin: f64,
 }
 
-/// The clearance a route keeps from the obstacles.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The clearance a route keeps from the obstacles, in the order the search tries them: the widest first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Clearance {
     Full,
     Half,

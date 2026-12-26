@@ -67,9 +67,12 @@ fn file_new_replaces_the_document_and_starts_a_fresh_history() {
 #[test]
 fn a_wizard_given_as_null_is_left_out_for_templates_with_and_without_a_wizard() {
     for id in ["basic_flowchart", "organization_chart_wizard"] {
+        // Both at one moment, or the drawings' creation times can differ by a second.
         let mut plain = Session::isolated();
+        plain.pin_clock(Some(1_800_000_000));
         let expected = run(&mut plain, "file.new", json!({"template": id}));
         let mut nulled = Session::isolated();
+        nulled.pin_clock(Some(1_800_000_000));
         let made = run(&mut nulled, "file.new", json!({"template": id, "wizard": null}));
         assert_eq!(made, expected, "{id}: answer");
         assert_eq!(nulled.document(), plain.document(), "{id}: drawing");
@@ -130,9 +133,9 @@ fn page_add_with_a_name_that_is_not_text_is_refused() {
 #[test]
 fn page_add_stops_at_the_page_limit() {
     let mut s = blank_session();
-    for _ in 1..diacraft_doc::MAX_PAGES {
-        run(&mut s, "page.add", json!({}));
-    }
+    crate::pages_up_to(&mut s, diacraft_doc::MAX_PAGES - 1);
+    // The last page a drawing may have is added by the command.
+    run(&mut s, "page.add", json!({}));
     assert_eq!(s.document().map(|d| d.pages.len()), Some(diacraft_doc::MAX_PAGES));
     let before = snapshot(&s);
     let e = s.execute("page.add", &json!({})).unwrap_err();

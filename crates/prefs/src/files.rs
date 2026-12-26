@@ -7,10 +7,12 @@
 mod file_kind;
 mod file_name;
 mod prefs_error;
+mod shared_file_edit;
 
 pub use file_kind::FileKind;
 pub use file_name::{FileName, MAX_STEM_CHARS};
 pub use prefs_error::PrefsError;
+pub use shared_file_edit::{FileEdit, SharedFileEdit};
 
 /// What a [`FileHost::update`] makes of a file.
 #[derive(Clone, Debug, PartialEq, Eq)]

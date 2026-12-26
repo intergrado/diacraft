@@ -52,14 +52,45 @@ fn an_odg_of_three_thousand_boxes_under_a_theme_holds_the_colours_of_the_theme_i
 /// A drawing of one box whose cells of a line take every step a reading has: each evaluates the last of forty cells, each of which evaluates the one before it twice, and the first is `formula`. The
 /// cells of the line hold `value`: the theme's marker, or nothing.
 fn one_dear_box(formula: &str, value: &str) -> Vec<u8> {
+    one_page_of(&one_dear_shape(formula, value))
+}
+
+fn one_page_of(shapes: &str) -> Vec<u8> {
+    let page = PageSpec::new(1, "P").sheet(r#"<Cell N="PageWidth" V="8.5"/><Cell N="PageHeight" V="11"/>"#);
+    VsdxBuilder::new().page(page.shapes(shapes)).build()
+}
+
+fn one_dear_shape(formula: &str, value: &str) -> String {
     let row = |i: u32, formula: &str| format!(r#"<Row N="r{i}"><Cell N="Value" V="1" F="{}"/></Row>"#, esc(formula));
     let rows: String = (1..40).map(|i| row(i, &format!("EVALCELL(User.r{0})+EVALCELL(User.r{0})", i - 1))).collect();
     let size = r#"<Cell N="PinX" V="2"/><Cell N="PinY" V="2"/><Cell N="Width" V="1"/><Cell N="Height" V="1"/>"#;
     let line: String =
         ["LineCap", "LineWeight", "LinePattern"].iter().map(|name| format!(r#"<Cell N="{name}"{value} F="EVALCELL(User.r39)"/>"#)).collect();
     let user = format!(r#"<Section N="User">{}{rows}</Section>"#, row(0, formula));
-    let page = PageSpec::new(1, "P").sheet(r#"<Cell N="PageWidth" V="8.5"/><Cell N="PageHeight" V="11"/>"#);
-    VsdxBuilder::new().page(page.shapes(&shape(1, &format!("{size}{line}{user}")))).build()
+    shape(1, &format!("{size}{line}{user}"))
+}
+
+/// A save as an `.odg` reads every shape of a drawing with one reading that has no clock. A crafted shape takes the steps of one shape from it, and the box after it keeps what its formulas say.
+#[test]
+fn an_odg_holds_the_colours_of_the_box_after_one_whose_formulas_never_end() {
+    let crafted = one_dear_shape("LEN(SUBSTITUTE(REPT(\"a\",100000),\"a\",\"bc\"))*0+1", "");
+    let cells = r#"<Cell N="PinX" V="5"/><Cell N="PinY" V="2"/><Cell N="Width" V="1"/><Cell N="Height" V="1"/>"#;
+    let after = format!(r#"{cells}<Cell N="FillPattern" F="0+1"/><Cell N="FillForegnd" F="RGB(10,20,30)"/>"#);
+    let dir = Dir::new();
+    let path = dir.write("crafted.vsdx", &one_page_of(&format!("{crafted}{}", shape(2, &after))));
+    let mut s = blank_session();
+    run(&mut s, "file.open", json!({ "path": path }));
+    let saved = dir.path("crafted.odg");
+    run(&mut s, "file.save_as", json!({ "path": saved }));
+    let mut back = blank_session();
+    run(&mut back, "file.open", json!({ "path": saved }));
+    let page = doc(&back).pages.iter().find(|page| page.shapes.len() == 2).expect("the page of the two boxes");
+    let fills: Vec<Option<String>> = page
+        .shapes
+        .iter()
+        .map(|shape| shape.sheet.cell("FillForegnd").and_then(|cell| cell.value.as_ref()).map(|value| value.text().to_ascii_lowercase()))
+        .collect();
+    assert_eq!(fills.get(1), Some(&Some("#0a141e".to_owned())), "the box after the crafted one is written in its own colour: {fills:?}");
 }
 
 /// A save has no clock, so the steps are all that bounds what a formula of a crafted file costs it. Printed for a person.

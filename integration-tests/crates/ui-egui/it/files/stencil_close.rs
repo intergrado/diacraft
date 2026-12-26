@@ -1,14 +1,15 @@
 //! Closing the window with a stencil open for editing or a master window that has unsaved changes: the window asks about each one as it asks about the drawing. File > Open
-//! keeps the stencils that are open for editing, and asks about the master windows of the drawing it replaces.
+//! leaves the drawing open with its master windows and its stencils, and asks nothing.
 
 mod replacing;
 
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 
 use diacraft_engine::Session;
 use diacraft_engine::prefs::{DesktopStore, MemoryStore, MyShapesName, MyShapesStore};
-use diacraft_ui_egui::{Delivered, DocumentOpens, FileHost, FilePicker, SavePicker, SaveRequest};
+use diacraft_ui_egui::{ControlRequest, Delivered, DocumentOpens, FileHost, FilePicker, SavePicker, SaveRequest};
 use egui::{ViewportCommand, ViewportEvent, ViewportId};
 use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
@@ -16,16 +17,13 @@ use serde_json::{Value, json};
 use crate::edit::text::editing::{drag_tile_to, edit_window_with, key, key_without_waiting};
 use crate::files::saving::ctrl;
 use crate::host::file_host::{Memory, Page};
-use crate::support::{Rest, TempDir, Window, click, commands, run_command, working};
-
-/// The words of a card that is up because a file is to be opened.
-const OPEN_WORDS: &str = "The file you chose replaces this drawing. Changes that are not saved will be lost.";
+use crate::support::{Rest, TempDir, Window, click, commands, controlled, run_command, send, working};
 
 /// The requests the Save dialog was asked.
-type Asked = Arc<Mutex<Vec<SaveRequest>>>;
+pub(crate) type Asked = Arc<Mutex<Vec<SaveRequest>>>;
 
 /// A window whose Save dialog answers `dir/<the name it was asked to start with>`, and is closed with no answer when there is no `dir`.
-fn window(dir: Option<PathBuf>, asked: &Asked) -> Window {
+pub(crate) fn window(dir: Option<PathBuf>, asked: &Asked) -> Window {
     let asked = Arc::clone(asked);
     let picker: SavePicker = Arc::new(move |request: SaveRequest| {
         let answer = dir.as_ref().map(|dir| dir.join(&request.name));
@@ -49,7 +47,7 @@ fn new_stencil(w: &mut Window) -> String {
 }
 
 /// A new stencil with one master, so that it has unsaved changes. → its id.
-fn unsaved_stencil(w: &mut Window) -> String {
+pub(crate) fn unsaved_stencil(w: &mut Window) -> String {
     let id = new_stencil(w);
     run_command(w, "master.new", json!({"stencil": id}));
     assert!(stencil_unsaved(w, &id), "a master added is a change");
@@ -57,7 +55,7 @@ fn unsaved_stencil(w: &mut Window) -> String {
 }
 
 /// Whether `document.list` says the stencil `id` has unsaved changes; `false` when it is not open for editing.
-fn stencil_unsaved(w: &mut Window, id: &str) -> bool {
+pub(crate) fn stencil_unsaved(w: &mut Window, id: &str) -> bool {
     let listed = w.state_mut().execute("document.list", &json!({})).unwrap();
     let wanted = format!("stencil:{id}");
     listed["documents"].as_array().unwrap().iter().any(|d| d["id"] == Value::String(wanted.clone()) && d["unsaved"] == true)
@@ -72,7 +70,7 @@ fn masters_in(path: &Path) -> usize {
 }
 
 /// The window's close button, as the desktop tells the window: one frame. → the commands that frame sent.
-fn ask_to_close(w: &mut Window) -> Vec<ViewportCommand> {
+pub(crate) fn ask_to_close(w: &mut Window) -> Vec<ViewportCommand> {
     w.input_mut().viewports.entry(ViewportId::ROOT).or_default().events.push(ViewportEvent::Close);
     w.step();
     let sent = commands(w);
@@ -81,7 +79,7 @@ fn ask_to_close(w: &mut Window) -> Vec<ViewportCommand> {
 }
 
 /// Presses the button `name`, and runs the window until its threads have answered. → every command the frames sent.
-fn press_to_the_end(w: &mut Window, name: &str) -> Vec<ViewportCommand> {
+pub(crate) fn press_to_the_end(w: &mut Window, name: &str) -> Vec<ViewportCommand> {
     let at = w.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).rect.center();
     let mut sent = click(w, at);
     for _ in 0..4 {
@@ -104,11 +102,11 @@ fn press_to_the_end(w: &mut Window, name: &str) -> Vec<ViewportCommand> {
     sent
 }
 
-fn closes(sent: &[ViewportCommand]) -> bool {
+pub(crate) fn closes(sent: &[ViewportCommand]) -> bool {
     sent.contains(&ViewportCommand::Close)
 }
 
-fn heading(w: &Window, name: &str) {
+pub(crate) fn heading(w: &Window, name: &str) {
     w.get_by_label(&format!("Do you want to save changes to {name}?"));
 }
 
@@ -242,6 +240,22 @@ fn save_goes_on_from_the_drawing_to_the_stencil() {
     assert!(dir.file("Drawing1.diacraft").exists() && dir.file("Stencil1.diacraft-stencil").exists());
 }
 
+/// A hidden character of the drawing's file name is told in the two questions that name it.
+#[test]
+fn the_questions_about_a_drawing_write_a_hidden_character_of_its_name_as_an_escape() {
+    let dir = TempDir::new("hidden-name");
+    let target = dir.file("pl\u{200b}an.diacraft");
+    let mut w = window(None, &Asked::default());
+    run_command(&mut w, "file.save_as", json!({"path": target.to_str().unwrap()}));
+    run_command(&mut w, "page.add", json!({}));
+    std::fs::write(&target, b"changed by something else").unwrap();
+
+    ask_to_close(&mut w);
+    heading(&w, "pl\\u{200b}an.diacraft");
+    assert!(!closes(&press_to_the_end(&mut w, "prompt.save")));
+    w.get_by_label("pl\\u{200b}an.diacraft has changed on the disk.");
+}
+
 /// A stencil file that something else changed on the disk is asked about, as the drawing's own file is, before it is overwritten.
 #[test]
 fn a_changed_stencil_file_is_asked_about_before_it_is_overwritten() {
@@ -313,13 +327,15 @@ fn a_dont_save_of_a_replaced_drawing_does_not_discard_the_one_that_replaced_it()
     heading(&w, "Drawing2");
 }
 
-/// A new drawing leaves the stencils open, so nothing is asked about them.
+/// A new drawing leaves the first one open with its stencils, so nothing is asked about them.
 #[test]
 fn a_new_drawing_does_not_ask_about_a_stencil_which_stays() {
     let mut w = window(None, &Asked::default());
     let id = unsaved_stencil(&mut w);
     key(&mut w, egui::Key::N, ctrl());
     assert!(!w.state().prompt_open());
+    assert_eq!(w.state().window_title(), "Drawing2 - DiaCraft");
+    run_command(&mut w, "window.showView", json!({"view": 1}));
     assert!(stencil_unsaved(&mut w, &id), "the stencil is as it was");
 }
 
@@ -373,12 +389,24 @@ fn saved_stencil(path: &Path, masters: usize) {
     other.execute("stencil.save_as", &json!({"stencil": id, "path": path.to_str().unwrap()})).unwrap();
 }
 
-/// Reads the drawing at `path` as File > Open does, and runs the window until it is in front.
-fn open_drawing(w: &mut Window, path: &Path) {
-    open_drawing_named(w, path, "plan.vsdx - DiaCraft");
+/// A window with a control channel, on a new drawing.
+fn controlled_window() -> (Window, Sender<ControlRequest>) {
+    let (mut w, tx) = controlled();
+    run_command(&mut w, "file.new", json!({}));
+    (w, tx)
 }
 
-/// [`open_drawing`], for a drawing whose window is titled `title`.
+/// Opens the drawing at `path` in the place of the one in front, as a program's `file.open` does.
+fn open_in_its_place(w: &mut Window, tx: &Sender<ControlRequest>, path: &Path) {
+    let answer = send(tx, "engine.execute", json!({"command": "file.open", "params": {"path": path}}));
+    w.step();
+    w.rest();
+    answer.try_recv().expect("the drawing was read").unwrap();
+    assert_eq!(w.state().window_title(), "plan.vsdx - DiaCraft");
+    assert!(w.state().session_numbered(2).is_none(), "it took the place of the one in front");
+}
+
+/// Reads the drawing at `path` as File > Open does, and runs the window until it is in front, titled `title`.
 fn open_drawing_named(w: &mut Window, path: &Path, title: &str) {
     let ctx = w.ctx.clone();
     w.state_mut().open_path(&ctx, path.to_path_buf());
@@ -407,23 +435,23 @@ fn listed_files(w: &mut Window) -> Vec<(String, String, usize, bool)> {
 }
 
 /// The ids of `document.list`.
-fn document_ids(w: &mut Window) -> Vec<String> {
+pub(crate) fn document_ids(w: &mut Window) -> Vec<String> {
     let listed = w.state_mut().execute("document.list", &json!({})).unwrap();
     listed["documents"].as_array().unwrap().iter().map(|d| d["id"].as_str().unwrap().to_owned()).collect()
 }
 
-/// **File > Open keeps a stencil that is open for editing**, as `file.open` does: with its changes, its id, and the master window of its master.
+/// **A program's `file.open` keeps a stencil that is open for editing**: with its changes, its id, and the master window of its master.
 #[test]
 fn an_open_keeps_a_new_stencil_open_for_editing_with_its_changes_and_its_master_window() {
     let dir = TempDir::new("open-keeps-new-stencil");
     let drawing = saved_drawing(&dir);
-    let mut w = window(None, &Asked::default());
+    let (mut w, tx) = controlled_window();
     let id = new_stencil(&mut w);
     let master = w.state_mut().execute("master.new", &json!({"stencil": id})).unwrap()["id"].clone();
     run_command(&mut w, "master.edit", json!({"stencil": id, "master": master}));
     run_command(&mut w, "document.activate", json!({"document": "drawing"}));
 
-    open_drawing(&mut w, &drawing);
+    open_in_its_place(&mut w, &tx, &drawing);
     assert_eq!(document_ids(&mut w), ["drawing", &format!("stencil:{id}"), "master:1"]);
     assert!(stencil_unsaved(&mut w, &id), "its changes are unsaved still");
     assert_eq!(listed_files(&mut w), [(id.clone(), "Stencil1".to_owned(), 1, true)]);
@@ -434,7 +462,7 @@ fn an_open_keeps_a_new_stencil_open_for_editing_with_its_changes_and_its_master_
     heading(&w, "Stencil1");
 }
 
-/// A stencil file that is edited, one that is only read and has changed on the disk, and a new stencil: after File > Open each is listed once, under an id no other has, the edited ones
+/// A stencil file that is edited, one that is only read and has changed on the disk, and a new stencil: after a program's `file.open` each is listed once, under an id no other has, the edited ones
 /// with their changes, and the one that was read as its file is now.
 #[test]
 fn an_open_keeps_the_stencils_open_for_editing_apart_from_the_files_it_reads_again() {
@@ -443,7 +471,7 @@ fn an_open_keeps_the_stencils_open_for_editing_apart_from_the_files_it_reads_aga
     let (mine, other) = (dir.file("Mine.diacraft-stencil"), dir.file("Other.diacraft-stencil"));
     saved_stencil(&mine, 1);
     saved_stencil(&other, 1);
-    let mut w = window(None, &Asked::default());
+    let (mut w, tx) = controlled_window();
     let new = unsaved_stencil(&mut w);
     run_command(&mut w, "shapes.openStencil", json!({"path": other.to_str().unwrap()}));
     run_command(&mut w, "shapes.openStencil", json!({"path": mine.to_str().unwrap()}));
@@ -452,7 +480,7 @@ fn an_open_keeps_the_stencils_open_for_editing_apart_from_the_files_it_reads_aga
     run_command(&mut w, "master.new", json!({"stencil": filed}));
     saved_stencil(&other, 3);
 
-    open_drawing(&mut w, &drawing);
+    open_in_its_place(&mut w, &tx, &drawing);
     let listed = listed_files(&mut w);
     let mut seen: Vec<(&str, usize, bool)> = listed.iter().map(|(_, name, masters, editable)| (name.as_str(), *masters, *editable)).collect();
     seen.sort_unstable();
@@ -475,12 +503,12 @@ fn an_open_keeps_the_stencils_open_for_editing_apart_from_the_files_it_reads_aga
 // ------------------------------------------------------------------------------------------------------------------------------ master windows
 
 /// Draws a rectangle in the master window that is in front.
-fn draw_a_box(w: &mut Window) {
+pub(crate) fn draw_a_box(w: &mut Window) {
     run_command(w, "shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[1.0, 1.0], [2.0, 2.0]]}));
 }
 
 /// A new master of the drawing (`stencil` left out) or of a stencil. → its id and its name.
-fn new_master(w: &mut Window, stencil: Option<&str>) -> (Value, String) {
+pub(crate) fn new_master(w: &mut Window, stencil: Option<&str>) -> (Value, String) {
     let params = stencil.map_or_else(|| json!({}), |id| json!({"stencil": id}));
     let made = w.state_mut().execute("master.new", &params).unwrap();
     w.rest();
@@ -501,7 +529,7 @@ fn shapes_of_master(w: &mut Window, stencil: Option<&str>, master: &Value) -> us
 }
 
 /// A drawing with a file and no unsaved changes, and behind it a window of one of its masters in which a box was drawn. → the drawing's file, the master's id and the window's name.
-fn a_parked_master_window_with_changes(w: &mut Window, dir: &TempDir) -> (PathBuf, Value, String) {
+pub(crate) fn a_parked_master_window_with_changes(w: &mut Window, dir: &TempDir) -> (PathBuf, Value, String) {
     let (master, name) = new_master(w, None);
     let path = dir.file("plan.diacraft");
     run_command(w, "file.save_as", json!({"path": path.to_str().unwrap()}));
@@ -580,21 +608,22 @@ fn save_of_a_master_window_of_a_stencil_updates_the_stencil_which_is_then_asked_
     assert_eq!(shapes_of_master(&mut other, Some(&read), &master), 1, "the box is in the saved stencil");
 }
 
-/// The window in front stays with the drawing's question, which refuses Save over its changes; one behind it is asked about first, by its own name.
+/// Two windows of masters of the drawing have changes: each is asked about by its own name, in the order they were opened, before the drawing, which is then saved.
 #[test]
 fn a_master_window_behind_the_one_in_front_is_asked_about_first() {
     let dir = TempDir::new("close-two-master-windows");
     let mut w = window(None, &Asked::default());
     let (_, _, title) = a_parked_master_window_with_changes(&mut w, &dir);
-    let (second, _) = new_master(&mut w, None);
+    let (second, second_name) = new_master(&mut w, None);
     run_command(&mut w, "master.edit", json!({"master": second}));
     draw_a_box(&mut w);
     ask_to_close(&mut w);
     heading(&w, &title);
     assert!(!closes(&press_to_the_end(&mut w, "prompt.dont_save")));
+    heading(&w, &format!("{second_name} (Document Stencil)"));
+    assert!(!closes(&press_to_the_end(&mut w, "prompt.dont_save")), "the window in front has changes that the close would lose");
     heading(&w, "plan.diacraft");
-    assert!(!closes(&press_to_the_end(&mut w, "prompt.save")), "the window in front has changes that the drawing's Save would lose");
-    assert!(w.state().notice().is_some_and(|words| words.contains("master window")), "{:?}", w.state().notice());
+    assert!(closes(&press_to_the_end(&mut w, "prompt.save")));
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------ File > Open and master windows
@@ -605,6 +634,12 @@ fn window_opening(path: PathBuf) -> Window {
     edit_window_with([1280.0, 900.0], |app| app.with_file_picker(picker))
 }
 
+/// File > Close of the drawing in front, and the window runs until the question it raises is up.
+pub(crate) fn file_close(w: &mut Window) {
+    run_command(w, "window.backstage", json!({"page": "Home"}));
+    press_to_the_end(w, "backstage.Close");
+}
+
 /// Ctrl+F12, the dialog of File > Open, and the window runs until what follows its answer is done.
 fn open_by_the_dialog(w: &mut Window) {
     key_without_waiting(w, egui::Key::F12, ctrl());
@@ -612,130 +647,102 @@ fn open_by_the_dialog(w: &mut Window) {
 }
 
 /// The shapes of the master `master` in the drawing file at `path`, read by a window of its own.
-fn shapes_in_the_file(path: &Path, master: &Value) -> usize {
+pub(crate) fn shapes_in_the_file(path: &Path, master: &Value) -> usize {
     let mut other = window(None, &Asked::default());
     open_drawing_named(&mut other, path, "plan.diacraft - DiaCraft");
     shapes_of_master(&mut other, None, master)
 }
 
+/// The drawing 1 as it was before another was opened: its file, a master window of it with changes behind it, and the master in the file as it was.
+fn assert_kept_with_its_master_window(w: &mut Window, path: &Path, master: &Value) {
+    assert!(!w.state().prompt_open(), "nothing is lost, so nothing is asked");
+    let first = w.state().session_numbered(1).unwrap();
+    assert_eq!(first.drawing_path(), Some(path));
+    assert_eq!(first.master_windows().filter(|window| window.unsaved).count(), 1, "the window is open with its changes");
+    run_command(w, "window.showView", json!({"view": 1}));
+    assert_eq!(document_ids(w), ["drawing", "master:1"]);
+    assert_eq!(shapes_in_the_file(path, master), 0);
+}
+
 #[test]
-fn an_open_asks_about_a_master_window_of_the_drawing_and_cancel_keeps_everything() {
+fn an_open_leaves_a_master_window_of_the_drawing_open_with_its_changes() {
     let dir = TempDir::new("open-asks-master-window");
     let mut w = window_opening(saved_drawing(&dir));
-    let (_, _, title) = a_parked_master_window_with_changes(&mut w, &dir);
+    let (path, master, _) = a_parked_master_window_with_changes(&mut w, &dir);
     open_by_the_dialog(&mut w);
-    assert!(w.state().prompt_open(), "the changes of the master window would be lost");
-    heading(&w, &title);
-    w.get_by_label(OPEN_WORDS);
-    press_to_the_end(&mut w, "prompt.cancel");
-    assert!(!w.state().prompt_open());
-    assert_eq!(w.state().window_title(), "plan.diacraft - DiaCraft");
-    assert_eq!(document_ids(&mut w), ["drawing", "master:1"]);
-}
-
-#[test]
-fn dont_save_of_a_master_window_opens_the_file_and_leaves_the_master_as_it_was() {
-    let dir = TempDir::new("open-discards-master-window");
-    let mut w = window_opening(saved_drawing(&dir));
-    let (path, master, title) = a_parked_master_window_with_changes(&mut w, &dir);
-    open_by_the_dialog(&mut w);
-    heading(&w, &title);
-    press_to_the_end(&mut w, "prompt.dont_save");
-    assert!(!w.state().prompt_open(), "the drawing has no changes");
     assert_eq!(w.state().window_title(), "plan.vsdx - DiaCraft");
     assert_eq!(document_ids(&mut w), ["drawing"]);
-    assert_eq!(shapes_in_the_file(&path, &master), 0);
+    assert_kept_with_its_master_window(&mut w, &path, &master);
 }
 
+/// An answer is for the one close it was given to: after a Cancel, the next close asks about the same window again.
 #[test]
-fn save_of_a_master_window_updates_the_master_and_asks_about_the_drawing_before_the_open() {
-    let dir = TempDir::new("open-saves-master-window");
-    let mut w = window_opening(saved_drawing(&dir));
-    let (path, master, title) = a_parked_master_window_with_changes(&mut w, &dir);
-    open_by_the_dialog(&mut w);
-    heading(&w, &title);
-    press_to_the_end(&mut w, "prompt.save");
-    assert_eq!(w.state().window_title(), "*plan.diacraft - DiaCraft", "the drawing has the change now");
-    heading(&w, "plan.diacraft");
-    w.get_by_label(OPEN_WORDS);
-    press_to_the_end(&mut w, "prompt.save");
-    assert_eq!(w.state().window_title(), "plan.vsdx - DiaCraft");
-    assert_eq!(shapes_in_the_file(&path, &master), 1, "the box is in the saved master");
-}
-
-/// An answer is for the one Open it was given to: after a Cancel, the next Open asks about the same window again.
-#[test]
-fn an_open_after_a_cancelled_one_asks_about_the_master_window_again() {
+fn a_close_after_a_cancelled_one_asks_about_the_master_window_again() {
     let dir = TempDir::new("open-asks-again");
     let mut w = window_opening(saved_drawing(&dir));
     let (_, _, title) = a_parked_master_window_with_changes(&mut w, &dir);
     new_master(&mut w, None);
-    open_by_the_dialog(&mut w);
+    file_close(&mut w);
     heading(&w, &title);
     press_to_the_end(&mut w, "prompt.dont_save");
     heading(&w, "plan.diacraft");
     press_to_the_end(&mut w, "prompt.cancel");
-    open_by_the_dialog(&mut w);
+    file_close(&mut w);
     heading(&w, &title);
 }
 
 #[test]
-fn dont_save_of_the_drawing_is_not_kept_for_the_next_open() {
+fn dont_save_of_a_drawing_is_not_kept_for_the_next_one_that_closes() {
     let dir = TempDir::new("open-forgets-dont-save");
     let mut w = window_opening(saved_drawing(&dir));
     drag_tile_to(&mut w, "Rectangle", 4.0, 4.0);
     open_by_the_dialog(&mut w);
-    heading(&w, "Drawing1");
-    press_to_the_end(&mut w, "prompt.dont_save");
-    assert_eq!(w.state().window_title(), "plan.vsdx - DiaCraft");
     drag_tile_to(&mut w, "Rectangle", 4.0, 4.0);
-    open_by_the_dialog(&mut w);
-    assert!(w.state().prompt_open());
+    file_close(&mut w);
     heading(&w, "plan.vsdx");
+    press_to_the_end(&mut w, "prompt.dont_save");
+    assert_eq!(w.state().window_title(), "*Drawing1 - DiaCraft");
+    file_close(&mut w);
+    assert!(w.state().prompt_open());
+    heading(&w, "Drawing1");
 }
 
-/// A master window of the drawing that is in front is asked about by its own name, as one behind it is.
+/// A master window of the drawing that is in front stays in front of its drawing.
 #[test]
-fn an_open_asks_about_the_master_window_in_front() {
+fn an_open_leaves_the_master_window_in_front_where_it_is() {
     let dir = TempDir::new("open-asks-front-window");
     let mut w = window_opening(saved_drawing(&dir));
     let (path, master, title) = a_parked_master_window_with_changes(&mut w, &dir);
     run_command(&mut w, "document.activate", json!({"document": "master:1"}));
     open_by_the_dialog(&mut w);
-    heading(&w, &title);
-    press_to_the_end(&mut w, "prompt.dont_save");
-    assert!(!w.state().prompt_open(), "the drawing has no changes");
     assert_eq!(w.state().window_title(), "plan.vsdx - DiaCraft");
-    assert_eq!(shapes_in_the_file(&path, &master), 0);
+    assert_kept_with_its_master_window(&mut w, &path, &master);
+    assert!(w.state().window_title().contains(&title), "{}", w.state().window_title());
 }
 
 #[test]
-fn a_drawing_dropped_on_the_window_asks_about_a_master_window_of_the_drawing() {
+fn a_drawing_dropped_on_the_window_leaves_a_master_window_of_the_drawing_open() {
     let dir = TempDir::new("drop-asks-master-window");
     let opens = DocumentOpens::default();
     let mut w = edit_window_with([1280.0, 900.0], |app| app.with_document_opens(opens.clone(), &egui::Context::default()));
-    let (_, _, title) = a_parked_master_window_with_changes(&mut w, &dir);
+    let (path, master, _) = a_parked_master_window_with_changes(&mut w, &dir);
     opens.push_dropped(&saved_drawing(&dir));
     w.step();
     w.rest();
-    assert!(w.state().prompt_open(), "the changes of the master window would be lost");
-    heading(&w, &title);
-    press_to_the_end(&mut w, "prompt.cancel");
-    assert_eq!(w.state().window_title(), "plan.diacraft - DiaCraft");
-    assert_eq!(document_ids(&mut w), ["drawing", "master:1"]);
+    assert_eq!(w.state().window_title(), "plan.vsdx - DiaCraft");
+    assert_kept_with_its_master_window(&mut w, &path, &master);
 }
 
 #[test]
-fn open_a_copy_asks_about_a_master_window_of_the_drawing() {
+fn open_a_copy_leaves_a_master_window_of_the_drawing_open() {
     let dir = TempDir::new("copy-asks-master-window");
     let mut w = window(None, &Asked::default());
-    let (_, _, title) = a_parked_master_window_with_changes(&mut w, &dir);
+    let (path, master, _) = a_parked_master_window_with_changes(&mut w, &dir);
     let ctx = w.ctx.clone();
     w.state_mut().open_copy(&ctx, &saved_drawing(&dir)).unwrap();
     w.rest();
-    assert!(w.state().prompt_open(), "the changes of the master window would be lost");
-    heading(&w, &title);
-    w.get_by_label("A copy of the file you chose replaces this drawing. Changes that are not saved will be lost.");
+    assert_eq!(w.state().window_title(), "Copy of plan.vsdx - DiaCraft");
+    assert_kept_with_its_master_window(&mut w, &path, &master);
 }
 
 /// A new stencil with a file and, in front, a window of its master with a box that is not in the master. → the stencil's id.
@@ -750,29 +757,30 @@ fn a_stencils_master_window_in_front(w: &mut Window, dir: &TempDir) -> String {
 }
 
 #[test]
-fn an_open_does_not_ask_about_a_master_window_of_a_stencil_which_stays_open() {
+fn an_open_leaves_a_stencil_and_its_master_window_with_their_drawing() {
     let dir = TempDir::new("open-keeps-stencil-window");
     let mut w = window_opening(saved_drawing(&dir));
     let id = a_stencils_master_window_in_front(&mut w, &dir);
     open_by_the_dialog(&mut w);
     assert!(!w.state().prompt_open(), "nothing is lost: the stencil and its window stay");
     assert_eq!(w.state().window_title(), "plan.vsdx - DiaCraft");
+    assert_eq!(document_ids(&mut w), ["drawing"]);
+    run_command(&mut w, "window.showView", json!({"view": 1}));
     assert_eq!(document_ids(&mut w), ["drawing", &format!("stencil:{id}"), "master:1"]);
 }
 
 #[test]
-fn save_of_the_drawing_before_an_open_goes_past_a_stencils_master_window_in_front() {
+fn save_of_the_drawing_before_a_close_goes_past_a_stencils_master_window_in_front() {
     let dir = TempDir::new("open-saves-past-stencil-window");
     let mut w = window_opening(saved_drawing(&dir));
     let path = dir.file("plan.diacraft");
     run_command(&mut w, "file.save_as", json!({"path": path.to_str().unwrap()}));
     let (added, _) = new_master(&mut w, None);
-    let id = a_stencils_master_window_in_front(&mut w, &dir);
-    open_by_the_dialog(&mut w);
+    a_stencils_master_window_in_front(&mut w, &dir);
+    file_close(&mut w);
+    press_to_the_end(&mut w, "prompt.dont_save");
     heading(&w, "plan.diacraft");
     press_to_the_end(&mut w, "prompt.save");
-    assert_eq!(w.state().window_title(), "plan.vsdx - DiaCraft");
-    assert_eq!(document_ids(&mut w), ["drawing", &format!("stencil:{id}"), "master:1"]);
     assert_eq!(shapes_in_the_file(&path, &added), 0, "the drawing was written with its new master");
 }
 

@@ -1,4 +1,10 @@
+use diacraft_doc::{Shape, ShapeList, ShapeType};
+
 use super::*;
+
+/// The part of the page of [`holding`], and the embedding its shapes name.
+const PAGE_PART: &str = "/visio/pages/page1.xml";
+const OBJECT_PART: &str = "/visio/embeddings/oleObject1.bin";
 
 /// A compound file as R9 asks one to be: the header, and a root entry of the class.
 pub(crate) fn compound(class: [u8; 16]) -> Vec<u8> {
@@ -101,4 +107,114 @@ fn the_carried_objects_of_a_page_walk_the_relationships_twice_in_all_and_charged
     let few = made(20, 0);
     let many = made(20, 1000);
     assert!(many >= few + 2000 && many < few + 3000, "{few} steps, and {many} with a thousand more relationships");
+}
+
+/// The drawing of one object of [`holding`], with a copy of its page after it, whose shape says the part of the page it was copied from. `change` is given the page and its copy.
+fn with_a_copy(change: impl FnOnce(&mut diacraft_doc::Page, &mut diacraft_doc::Page)) -> Document {
+    let mut doc = holding(1, 0);
+    let mut page = diacraft_doc::Page::clone(doc.pages.get(0).unwrap());
+    let mut copy = diacraft_doc::Page::new(1, "Copy");
+    let mut shape = Shape::clone(page.shapes.get(0).unwrap());
+    shape.set_rel_source(Some(PAGE_PART));
+    copy.shapes.push(Arc::new(shape));
+    change(&mut page, &mut copy);
+    doc.pages = diacraft_doc::SharedVec::from_vec(vec![Arc::new(page), Arc::new(copy)]);
+    doc
+}
+
+/// Changes the one shape of a page.
+fn edit_shape(page: &mut diacraft_doc::Page, edit: impl FnOnce(&mut Shape)) {
+    let mut shape = Shape::clone(page.shapes.get(0).unwrap());
+    edit(&mut shape);
+    page.shapes = ShapeList::from_vec(vec![Arc::new(shape)]);
+}
+
+fn holds_the_embedding(doc: &Document) -> bool {
+    doc.parts.iter().any(|part| &*part.name == OBJECT_PART)
+}
+
+/// What the save keeps of the VSDX data: whether the relationship and whether the embedding, by the model that is written and by [`without_carried`], which must say the same.
+fn kept(doc: &Document) -> (bool, bool) {
+    let carried = carry(doc, &mut WriteWork::default()).unwrap().unwrap();
+    assert_eq!(carried.doc.parts.iter().filter(|part| part.format == Format::Odf).count() % 2, 0);
+    let written = (carried.rels.is_empty(), holds_the_embedding(&carried.doc));
+    let without = without_carried(doc, &mut WriteWork::default()).unwrap().unwrap();
+    assert_eq!((!without.vsdx.as_ref().unwrap().rels.is_empty(), holds_the_embedding(&without)), written);
+    written
+}
+
+/// A relationship goes with its part when frames stand for every shape that names it, and stays with it while a shape without a frame does: one of a background page, whether the page has the part or
+/// is a copy, one that is no carried object, one that names it in its kept markup or in another letter case, and one of a master.
+#[test]
+fn a_relationship_that_a_shape_without_a_frame_names_stays_with_its_part() {
+    assert_eq!(kept(&with_a_copy(|_, _| {})), (false, false), "both shapes have a frame");
+    let foreign = |shape: &mut Shape, edit: fn(&mut diacraft_doc::ForeignData)| edit(Arc::make_mut(shape.foreign.as_mut().unwrap()));
+    let respelled = with_a_copy(|_, copy| edit_shape(copy, |s| foreign(s, |f| f.rel_id = Some("RIDOBJECT".into()))));
+    assert_eq!(kept(&respelled), (false, false), "a frame by either spelling");
+    let named = [
+        ("the page is a background page", with_a_copy(|page, _| page.background = true)),
+        ("the copy is a background page", with_a_copy(|_, copy| copy.background = true)),
+        ("the copy's shape shows no picture", with_a_copy(|_, copy| edit_shape(copy, |s| foreign(s, |f| f.picture = None)))),
+        (
+            "the background page spells the id its own way",
+            with_a_copy(|page, _| {
+                page.background = true;
+                edit_shape(page, |s| foreign(s, |f| f.rel_id = Some("RIDOBJECT".into())));
+            }),
+        ),
+        (
+            "the copy's shape names it in markup",
+            with_a_copy(|_, copy| {
+                edit_shape(copy, |s| {
+                    s.kind = ShapeType::Shape;
+                    s.foreign = None;
+                    s.passthrough.push(0, element("Rel", &[("r:id", "rIdObject")]));
+                });
+            }),
+        ),
+    ];
+    for (what, doc) in named {
+        assert_eq!(kept(&doc), (true, true), "{what}");
+    }
+    let mut of_a_master = with_a_copy(|_, _| {});
+    let master = diacraft_doc::Master { id: 1, shapes: of_a_master.pages.get(1).unwrap().shapes.clone(), ..diacraft_doc::Master::default() };
+    of_a_master.masters.push(Arc::new(master));
+    assert_eq!(kept(&of_a_master), (true, true), "a master's shape says the page's part");
+    // Nothing of the drawing names it by another part.
+    let elsewhere = with_a_copy(|_, copy| {
+        copy.background = true;
+        edit_shape(copy, |s| s.set_rel_source(Some("/visio/pages/page9.xml")));
+    });
+    assert_eq!(kept(&elsewhere), (false, false), "the part the shape means is another");
+}
+
+/// A frame stands for the `Rel` of its shape alone: what the shape names besides, in the markup it keeps, stays with its part.
+#[test]
+fn what_the_shape_of_a_frame_names_besides_its_object_stays() {
+    const OTHER: &str = "/visio/embeddings/oleObject2.bin";
+    let mut doc = holding(2, 0);
+    let mut part = Part::clone(doc.parts.get(0).unwrap());
+    part.name = OTHER.into();
+    doc.parts.push(Arc::new(part));
+    let held = Arc::make_mut(doc.vsdx.as_mut().unwrap());
+    let mut row = held.rels[0].clone();
+    (row.id, row.target) = ("rIdOther".into(), "../embeddings/oleObject2.bin".into());
+    held.rels.push(row);
+    let with = |doc: &Document, first_names_it: bool| {
+        let mut doc = doc.clone();
+        let mut page = diacraft_doc::Page::clone(doc.pages.get(0).unwrap());
+        let mut shapes: Vec<Arc<Shape>> = page.shapes.iter().cloned().collect();
+        Arc::make_mut(Arc::make_mut(&mut shapes[1]).foreign.as_mut().unwrap()).rel_id = Some("rIdOther".into());
+        if first_names_it {
+            Arc::make_mut(&mut shapes[0]).passthrough.push(0, element("Rel", &[("r:id", "rIdOther")]));
+        }
+        page.shapes = ShapeList::from_vec(shapes);
+        doc.pages = diacraft_doc::SharedVec::from_vec(vec![Arc::new(page)]);
+        let carried = carry(&doc, &mut WriteWork::default()).unwrap().unwrap();
+        let mut held: Vec<String> = carried.doc.parts.iter().filter(|part| part.format == Format::Vsdx).map(|part| part.name.to_string()).collect();
+        held.sort();
+        (held, carried.rels.len())
+    };
+    assert_eq!(with(&doc, false), (Vec::new(), 2), "a frame stands for each of the two");
+    assert_eq!(with(&doc, true), (vec![OTHER.to_owned()], 1));
 }

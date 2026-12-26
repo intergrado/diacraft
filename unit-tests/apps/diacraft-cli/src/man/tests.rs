@@ -39,14 +39,15 @@ fn a_commands_page_carries_the_words_of_the_help_page() {
     assert!(run.contains("\\-\\-cmd"), "the options are listed: {run}");
     assert!(run.contains("a command id, such as file.new or page.add"), "an option has its sentence of the table: {run}");
     let export = page_of("diacraft-cli-export");
-    assert!(export.contains("the pixels to the inch of a PNG"), "{export}");
+    assert!(export.contains("the pixels to the inch of a raster picture"), "{export}");
 }
 
 #[test]
 fn the_program_page_lists_the_commands_and_the_app_page_the_app_s_options() {
     let program = page_of("diacraft-cli");
     for command in cli::COMMANDS {
-        assert!(program.contains(command), "{command}");
+        // A manual page writes a hyphen as `\-`.
+        assert!(program.contains(&command.replace('-', "\\-")), "{command}");
     }
     let app = page_of("diacraft");
     assert!(app.contains("\\-\\-control") && !app.contains("roundtrip"), "{app}");

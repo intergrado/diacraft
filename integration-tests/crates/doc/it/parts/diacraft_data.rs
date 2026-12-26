@@ -146,3 +146,107 @@ fn the_last_child_taken_out_takes_the_data_element_out_and_a_set_of_nothing_leav
 fn the_namespace_is_the_domain_s() {
     assert_eq!(DIACRAFT_URN, "urn:app.diacraft:extension");
 }
+
+/// An element of another vocabulary, which declares it as its default namespace, with an element in it.
+fn foreign() -> RawNode {
+    RawNode::Element(RawElement {
+        name: Arc::from("BPSimData"),
+        attrs: RawAttrs::from_pairs([("xmlns", "http://www.bpsim.org/schemas/2.0")]),
+        children: vec![child("Scenario", &[("id", "S1")])],
+    })
+}
+
+/// What the child `local` of the data of `doc` holds.
+fn content<'a>(doc: &'a Document, local: &str) -> &'a [RawNode] {
+    &doc.diacraft_child(local).unwrap().children
+}
+
+#[test]
+fn a_child_put_as_it_is_given_keeps_the_default_namespace_of_its_content() {
+    let mut doc = Document::new_blank();
+    assert!(doc.set_diacraft_child_as_given("simulation", Some(vec![foreign()])));
+    let made = doc.diacraft.clone().unwrap();
+    assert_eq!((&*made.name, made.attrs.get("xmlns:dc"), made.attrs.get("dc:version")), ("dc:Data", Some(DIACRAFT_URN), Some(DIACRAFT_VERSION)));
+    assert_eq!(names(&doc), ["dc:simulation"]);
+    assert_eq!(content(&doc, "simulation"), [foreign()], "no name in it has another prefix than it was given with");
+    // The same call again changes nothing, and what it takes out takes the data with it.
+    assert!(doc.set_diacraft_child_as_given("simulation", Some(vec![foreign()])));
+    assert!(Arc::ptr_eq(&made, doc.diacraft.as_ref().unwrap()));
+    assert!(doc.set_diacraft_child_as_given("simulation", None));
+    assert!(doc.diacraft.is_none());
+    assert!(doc.set_diacraft_child_as_given("simulation", None));
+    assert!(doc.diacraft.is_none());
+}
+
+#[test]
+fn a_child_put_as_it_is_given_takes_the_prefix_of_the_data_and_its_place_and_keeps_its_attributes() {
+    let mut doc = Document::new_blank();
+    let there = child("x:simulation", &[("xmlns:b", "http://www.bpsim.org/schemas/2.0")]);
+    doc.diacraft = Some(Arc::new(RawElement {
+        name: Arc::from("x:Data"),
+        attrs: RawAttrs::from_pairs([("xmlns:x", DIACRAFT_URN), ("x:version", "1")]),
+        children: vec![RawNode::Comment(Arc::from("kept")), there, child("x:snap", &[("a", "1")])],
+    }));
+    assert!(doc.set_diacraft_child_as_given("simulation", Some(vec![child("b:BPSimData", &[])])));
+    assert_eq!(names(&doc), ["x:simulation", "x:snap"]);
+    let put = doc.diacraft_child("simulation").unwrap();
+    // The names in it stand on the declaration of the element.
+    assert_eq!(put.attrs.iter().collect::<Vec<_>>(), [("xmlns:b", "http://www.bpsim.org/schemas/2.0")]);
+    assert_eq!(put.children, [child("b:BPSimData", &[])]);
+    assert!(doc.set_diacraft_child_as_given("other", Some(vec![foreign()])));
+    assert_eq!(names(&doc), ["x:simulation", "x:snap", "x:other"]);
+    assert!(doc.set_diacraft_child_as_given("simulation", None));
+    assert_eq!(names(&doc), ["x:snap", "x:other"]);
+    assert_eq!(doc.diacraft.as_ref().unwrap().children[0], RawNode::Comment(Arc::from("kept")));
+}
+
+#[test]
+fn a_child_put_as_it_is_given_goes_by_its_namespace_and_not_by_its_name_alone() {
+    let mut doc = Document::new_blank();
+    let anothers = child("o:simulation", &[("xmlns:o", "urn:another"), ("a", "1")]);
+    let ours = child("d:simulation", &[("xmlns:d", DIACRAFT_URN)]);
+    doc.diacraft = Some(data("1", vec![anothers.clone(), ours]));
+    assert!(doc.set_diacraft_child_as_given("simulation", Some(vec![foreign()])));
+    let held = &doc.diacraft.as_ref().unwrap().children;
+    assert_eq!(held[0], anothers);
+    assert!(matches!(&held[1], RawNode::Element(el) if &*el.name == "d:simulation" && el.children == [foreign()]), "{held:?}");
+    assert!(doc.set_diacraft_child_as_given("simulation", None));
+    assert_eq!(doc.diacraft.as_ref().unwrap().children, std::slice::from_ref(&anothers));
+    // With none of ours one is made beside the other program's.
+    assert!(doc.set_diacraft_child_as_given("simulation", Some(Vec::new())));
+    assert_eq!(doc.diacraft.as_ref().unwrap().children, [anothers, child("dc:simulation", &[])]);
+}
+
+#[test]
+fn a_child_is_read_as_it_is_given_by_its_namespace_and_from_data_of_this_version_alone() {
+    let mut doc = Document::new_blank();
+    assert_eq!(doc.diacraft_child_as_given("simulation"), None);
+    assert!(doc.set_diacraft_child_as_given("simulation", Some(vec![foreign()])));
+    let made = doc.diacraft_child_as_given("simulation").unwrap();
+    assert_eq!((&*made.name, made.children.as_slice()), ("dc:simulation", [foreign()].as_slice()), "its content is as it was given");
+    assert_eq!(doc.diacraft_child_as_given("other"), None);
+    // Another program's element of the name is none of ours, and of two of ours the first counts.
+    let anothers = child("o:simulation", &[("xmlns:o", "urn:another")]);
+    let first = child("d:simulation", &[("xmlns:d", DIACRAFT_URN), ("a", "1")]);
+    let second = child("dc:simulation", &[("a", "2")]);
+    doc.diacraft = Some(data("1", vec![anothers.clone(), first.clone(), second]));
+    assert_eq!(doc.diacraft_child_as_given("simulation").cloned().map(RawNode::Element), Some(first.clone()));
+    doc.diacraft = Some(data("1", vec![anothers]));
+    assert_eq!(doc.diacraft_child_as_given("simulation"), None);
+    doc.diacraft = Some(data("2", vec![first]));
+    assert_eq!(doc.diacraft_child_as_given("simulation"), None, "what another version means by the name is not known");
+}
+
+#[test]
+fn data_of_another_version_takes_no_child_as_it_is_given_and_says_so() {
+    let mut doc = Document::new_blank();
+    assert!(!doc.diacraft_is_of_another_version());
+    doc.diacraft = Some(data("2", vec![child("dc:simulation", &[])]));
+    let before = doc.diacraft.clone();
+    assert!(doc.diacraft_is_of_another_version());
+    assert!(!doc.set_diacraft_child_as_given("simulation", Some(vec![foreign()])));
+    assert!(!doc.set_diacraft_child_as_given("simulation", None));
+    assert_eq!(doc.diacraft, before);
+    doc.diacraft = Some(data("1", Vec::new()));
+    assert!(!doc.diacraft_is_of_another_version());
+}

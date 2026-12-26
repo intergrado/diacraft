@@ -11,12 +11,15 @@ use crate::eval::values::value::CellError;
 /// governed by this:** samples settle `CEILING` (the number shown in the unit it carries, 378 cells), and `FLOOR` follows by our rule,
 /// so both always work on the number shown; `MODULUS` works on the stored values (426 cells).
 ///
-/// **Project rule: the number shown in the argument's unit**, as `CEILING` does, and internal units (inches for a length) for `DL` or no
-/// unit. **It is our rule, and no sample tests it yet** (a sample of each of the eight with a cached value would settle it). `INT(1.5 ft)` is 1 ft,
-/// 12 stored inches; a rule on the stored value would keep 18 inches and read 1.5 ft. `SQRT` and `POW` are powers of the unit and read the same on
-/// both numbers (the unit's dimension carries the power), so **they work on the stored value whatever this says** (the acre and the hectare, whose
-/// scale is not raised to the dimension, give a wrong `SQRT` through the number shown), and `POW`'s percent base is the documented case. To
-/// flip: set this to `true`, and the other six work on the stored value and keep the argument's unit.
+/// **The number shown in the argument's unit**, as `CEILING` does, and internal units (inches for a length) for `DL` or no unit. **Samples settle
+/// this for `ROUND`** (5 cells of one source round a length in points to 0 places and hold a whole number of points, and rounding the stored
+/// inches fails all 5; thin). **For `INT`, `INTUP`, `TRUNC`, `LN` and `LOG10` it is a project rule**, which no sample tests yet: a sample with such a
+/// formula on a unit that is not the internal one, and its cached value, would settle each (the 206 `F_I` cells of `INT` fit a number counted in
+/// inches, which says what `F_I`'s number is and does not tell the readings apart). `INT(1.5 ft)` is 1 ft, 12 stored inches; a rule on the stored
+/// value would keep 18 inches and read 1.5 ft. `SQRT` and `POW` are powers of the unit and read the same on both numbers (the unit's dimension carries
+/// the power), so **they work on the stored value whatever this says** (the acre and the hectare, whose scale is not raised to the dimension, give a
+/// wrong `SQRT` through the number shown), and `POW`'s percent base is the documented case. To flip: set this to `true`, and the other six
+/// work on the stored value and keep the argument's unit; `ROUND` would then stand against its samples.
 pub(crate) const NONLINEAR_ON_STORED: bool = false;
 
 /// `inferred-from-sample`: what `THEMEPROP("Embellishment")` gives where any of the five
@@ -174,6 +177,14 @@ pub const MAX_LOOK_ANSWERS: usize = 262_144;
 /// What one reading that a page's graph holds (a cell, and the cell that reads it) is charged. The graph holds some 280 bytes a reading on a page of wired shapes, measured with the crate's memory
 /// test, which holds the charge to no less than the graph holds and no more than three times that; the rest is for what the allocator adds and for longer sheet paths.
 pub(crate) const READING_BYTES: u64 = 320;
+
+/// What a page's graph is charged for each sheet that has readings of its own in it, besides the readings: its place, the list of the cells it reads, and the places of those
+/// cells. Measured with the memory test of a page of BPMN Tasks, whose flows have half a dozen readings each: with 256 the graph held 1.5% more than its charge.
+pub(crate) const READER_SHEET_BYTES: u64 = 512;
+
+/// What a page's graph is charged for one instance whose readings it holds with those of the other instances of its master (`propagate/index/patterns.rs`): its path, twice pointed to, and its place.
+/// The numbers of the path are charged beside it, 4 bytes each.
+pub(crate) const INSTANCE_BYTES: u64 = 160;
 
 /// What an entry of the oracle's map of clock readers costs, as accounted. A large map of keys costs about 420 bytes an entry as measured
 /// in the process (the entry, the key's allocations, and the table twice over while it grows), against 256 for a key in a stack: the

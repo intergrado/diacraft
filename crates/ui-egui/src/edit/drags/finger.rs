@@ -43,7 +43,7 @@ impl DiacraftApp {
         if let Some(arrow) = self.finger_arrow(cx, at) {
             return TapDo::Click(arrow.1);
         }
-        if self.comment_marker_at(cx, at).is_some() || !self.ensure_scene(cx.page) {
+        if self.comment_marker_at(cx, at).is_some() || self.subprocess_marker_under(cx, at).is_some() || !self.ensure_scene(cx.page) {
             return TapDo::Click(at);
         }
         let p = cx.page_at(at);
@@ -84,13 +84,16 @@ impl DiacraftApp {
         }
     }
 
-    /// The Pointer Tool's: a handle or the like, a selected shape, a guide that is selected; else nothing.
+    /// The Pointer Tool's: a handle or the like, a line between two phases, a selected shape, a guide that is selected; else nothing.
     fn grab_with_pointer(&mut self, cx: &Cx, at: Pos2) -> Option<Pos2> {
         if self.ui.edit.text.is_some() {
             return None;
         }
         if let Some(handle) = nearest_of(at, self.selection_handles(cx)) {
             return Some(handle);
+        }
+        if let Some(line) = self.finger_phase_line(cx, at) {
+            return Some(line);
         }
         let p = cx.page_at(at);
         let reach = cx.reach(HIT_REACH + touch::LINE_SPARE);
@@ -101,16 +104,28 @@ impl DiacraftApp {
         (!guides.is_empty() && self.ensure_snap_page(cx.page) && self.guide_hit(cx, p).is_some_and(|g| guides.contains(&g.id))).then_some(at)
     }
 
-    /// Where a mouse presses the shape `id` that a finger is on at `at`: at `at` where the mouse meets it too, else on the line itself (a line a finger finds
-    /// farther off than a mouse does).
+    /// Where a mouse presses the shape `id` that a finger is on at `at`: at `at` where a press there takes it too, else on its own path (a line a finger finds
+    /// farther off than a mouse does, over another shape or none). `None` where it has no path within a finger's reach.
     pub(crate) fn finger_press_on(&self, cx: &Cx, at: Pos2, id: u32) -> Option<Pos2> {
         let scene = self.ui.edit.scene.as_ref()?;
-        let p = cx.page_at(at);
-        if scene.hit(p, cx.reach(HIT_REACH)).is_some() {
+        let (p, item) = (cx.page_at(at), scene.get(id)?);
+        let mouse = cx.reach(HIT_REACH);
+        // A member is taken where the mouse meets its group and the member itself: in the group's box beside it, the press would take the group or a sibling.
+        let takes = |top: u32| top == id || (scene.root_of(id) == Some(top) && scene.meets(item, p, mouse));
+        if scene.hit(p, mouse).is_some_and(|top| takes(top.id)) {
             return Some(at);
         }
         let reach = cx.reach(HIT_REACH + touch::LINE_SPARE);
-        scene.get(id).and_then(|item| crate::edit::scene::nearest_on_path(item, p, reach)).map(|on| cx.screen_at(on))
+        crate::edit::scene::nearest_on_path(item, p, reach).map(|on| cx.screen_at(on))
+    }
+
+    /// Where a finger held at `at` right-clicks: where a mouse presses what the finger is on, the shape selected under it first, else at `at`.
+    pub(crate) fn finger_menu_press(&mut self, cx: &Cx, at: Pos2) -> Pos2 {
+        if !self.ensure_scene(cx.page) {
+            return at;
+        }
+        let reach = cx.reach(HIT_REACH + touch::LINE_SPARE);
+        self.context_pick(cx.page_at(at), reach).and_then(|id| self.finger_press_on(cx, at, id)).unwrap_or(at)
     }
 
     /// Everything the Pointer Tool presses that is drawn beside the selection: handles, the rotation handle, ends, the arrows.

@@ -51,6 +51,8 @@ pub struct Cell {
     pub label: String,
     /// Its style's keys and values, in order.
     pub style: Vec<(&'static str, String)>,
+    /// The settings a library shape kept ([`Params`](crate::library::Params)), written after the style's own keys. None of them is a key of `style`.
+    pub settings: Vec<(String, String)>,
     /// A link, which a wrapper carries.
     pub link: Option<String>,
     pub shape: Shape,
@@ -134,14 +136,28 @@ fn decimals(n: f64, scale: f64, places: usize) -> String {
 pub fn style(keys: &[(&'static str, String)]) -> String {
     let mut out = String::new();
     for (key, value) in keys {
-        out.extend(key.chars().filter(|c| !matches!(c, ';' | '=') && keep_char(*c)));
-        if !value.is_empty() {
-            out.push('=');
-            out.extend(value.chars().filter(|c| *c != ';' && keep_char(*c)));
-        }
-        out.push(';');
+        put_key(&mut out, key, value);
     }
     out
+}
+
+/// The whole style of `cell`: its [`style`], and its settings the same way.
+pub(crate) fn style_of(cell: &Cell) -> String {
+    let mut out = style(&cell.style);
+    for (key, value) in &cell.settings {
+        put_key(&mut out, key, value);
+    }
+    out
+}
+
+/// Writes one key and its value, as [`style`] says them.
+fn put_key(out: &mut String, key: &str, value: &str) {
+    out.extend(key.chars().filter(|c| !matches!(c, ';' | '=') && keep_char(*c)));
+    if !value.is_empty() {
+        out.push('=');
+        out.extend(value.chars().filter(|c| *c != ';' && keep_char(*c)));
+    }
+    out.push(';');
 }
 
 /// `text` as JavaScript's `encodeURIComponent` writes it: every byte of its UTF-8 as `%XX` in upper case but those of `A-Z a-z 0-9 - _ . ! ~ * ' ( )`;

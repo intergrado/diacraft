@@ -2,8 +2,8 @@
 
 use diacraft_doc::{Cell, Sheet, Value};
 
-use super::number;
-use crate::ext::fingerprint::{Key, cell_fp};
+use super::{Natives, number};
+use crate::ext::fingerprint::{Fp, Key, cell_fp};
 use crate::ext::names::Gone;
 use crate::ext::payload::Tier2;
 
@@ -29,9 +29,18 @@ pub(super) fn stale_gradient(t: &Tier2, native: &Sheet) -> Vec<&'static str> {
     [(pattern, PATTERN), (gone, SWITCH)].into_iter().filter_map(|(is, name)| is.then_some(name)).collect()
 }
 
+/// Whether the shape shows a gradient by its own style or by one above it, where a read makes no switch of the shape's own. A shape with a switch in its data, or with one said to be gone, has it in `natives`.
+pub(super) fn shows_gradient(natives: &Natives) -> bool {
+    natives.cells.get(SWITCH).is_some_and(|said| said.is_shown(switch_of_gradient()))
+}
+
 /// The fingerprint of the switch that the markup of a gradient gives.
 fn of_gradient() -> String {
-    cell_fp(SWITCH, Some(&Cell::constant(Value::from_text("1")))).text()
+    switch_of_gradient().text()
+}
+
+fn switch_of_gradient() -> Fp {
+    cell_fp(SWITCH, Some(&Cell::constant(Value::from_text("1"))))
 }
 
 #[cfg(test)]

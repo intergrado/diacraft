@@ -121,7 +121,7 @@ fn what_the_shapes_showed_before_is_charged_to_the_memory_of_a_save_from_the_mod
     let save = |bevel: &str| {
         let (s, dir) = opened(&long_text(bevel));
         io::set_memory_override(Some(ROOM));
-        let saved = super::save::save_model("file.save_as", &s, &plain, diacraft_odg::Variant::Drawing, Default::default());
+        let saved = super::save::save_model("file.save_as", &s.save_inputs().unwrap(), &plain, diacraft_odg::Variant::Drawing, Default::default());
         io::set_memory_override(None);
         let _ = std::fs::remove_dir_all(dir);
         saved.map(|saved| saved.bytes.len()).map_err(|e| e.to_string())

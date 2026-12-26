@@ -10,8 +10,9 @@ pub const MAX_TAG_BYTES: usize = 255;
 /// The most subtags of a tag: the language and seven more.
 const MAX_SUBTAGS: usize = 8;
 
-/// The variables that name the locale of dates on Linux and the other Unix systems, in the order they are read.
-const DATE_VARIABLES: [&str; 2] = ["LC_ALL", "LC_TIME"];
+/// The variables that name the locale of dates on Linux and the other Unix systems, in the order they are read. `LANG` is POSIX's last one for a
+/// category, and is read before the system's own locale, which `sys-locale` takes from `LANGUAGE` first: the language of the texts, not of the dates.
+const DATE_VARIABLES: [&str; 3] = ["LC_ALL", "LC_TIME", "LANG"];
 
 /// Where the system's language is read from.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -32,9 +33,10 @@ impl LocaleSource {
         }
     }
 
-    /// The language tag of the locale **dates** are written in, which says on what day a person's week begins (`diacraft_doc::lang::first_weekday`): on Linux and the
-    /// other Unix systems `LC_ALL`, then `LC_TIME`, then the locale [`LocaleSource::read`] gives; on Windows, macOS and the web that locale alone (`sys-locale` asks the
-    /// system and the browser). `None` for `C`, `POSIX` and a system that says none. A [`LocaleSource::Fixed`] source reads no variable: it is what a test says.
+    /// The language tag of the locale **dates** are written in, which says on what day a person's week begins (`diacraft_doc::lang::first_weekday`):
+    /// on Linux and the other Unix systems `LC_ALL`, then `LC_TIME`, then `LANG`, then the locale [`LocaleSource::read`] gives; on Windows, macOS and
+    /// the web that locale alone (`sys-locale` asks the system and the browser). `None` for `C`, `POSIX` and a system that says none. A
+    /// [`LocaleSource::Fixed`] source reads no variable: it is what a test says.
     pub fn date_tag(&self) -> Option<String> {
         match self {
             LocaleSource::System => self.date_tag_with(unix_variable),

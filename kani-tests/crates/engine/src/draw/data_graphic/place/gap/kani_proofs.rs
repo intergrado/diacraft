@@ -16,7 +16,7 @@ macro_rules! stack_of {
         fn $name() {
             let vertical = vertical();
             let height: f64 = $shape;
-            let stack: [Boxed; $members] = core::array::from_fn(|n| Boxed { id: 2 + n as u32, width: 1.0, height: $item, offset: 0.0 });
+            let stack: [Boxed; $members] = core::array::from_fn(|n| Boxed { id: 2 + n as u32, width: 1.0, height: $item, offset: 0.0, lift: 0.0 });
             stands_as_one_box(height, vertical, &stack);
             kani::cover!(vertical == Vertical::Below, "below the shape");
             kani::cover!(vertical == Vertical::Middle, "the middle");
@@ -77,7 +77,7 @@ fn a_length_adds_no_term_exactly_when_it_is_0() {
 #[kani::unwind(8)]
 fn the_places_across_run_left_to_right_for_an_item_no_wider_than_its_shape() {
     let (width, item) = (on_grid(0.125), on_grid(0.125));
-    let stack = [Boxed { id: 2, width: item, height: 1.0, offset: 0.0 }];
+    let stack = [Boxed { id: 2, width: item, height: 1.0, offset: 0.0, lift: 0.0 }];
     let mut xs = [0.0; 7];
     for (x, horizontal) in xs.iter_mut().zip(Horizontal::ALL) {
         let position = Position { horizontal, vertical: Vertical::Middle };

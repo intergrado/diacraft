@@ -1,4 +1,5 @@
-//! Work tallies of stencils for tests: bindings pushed on a scope, sheets compared and fingerprinted, colour-table entries examined, and steps put on the stack of the walk of kept text.
+//! Work tallies of stencils for tests: bindings pushed on a scope, sheets compared and fingerprinted, colour-table entries examined, steps put on the stack of the walk of kept text, and
+//! readings of the drain parts of a page.
 
 use std::cell::Cell;
 
@@ -13,6 +14,16 @@ thread_local! {
     static COLOUR_ENTRIES_EXAMINED: Cell<usize> = const { Cell::new(0) };
     /// Steps put on the stack of the walk of kept text.
     static STEPS_PUSHED: Cell<usize> = const { Cell::new(0) };
+    /// Readings of the drain parts of a page.
+    static DRAIN_PARTS_READ: Cell<usize> = const { Cell::new(0) };
+    /// Master names read to list the source's masters.
+    static MASTER_NAMES_READ: Cell<usize> = const { Cell::new(0) };
+    /// Masters of the drawing whose names were read to give a copied master a free name.
+    static DRAWING_NAMES_READ: Cell<usize> = const { Cell::new(0) };
+}
+
+thread_local! {
+    static INVENTORY_CELLS: Cell<usize> = const { Cell::new(0) };
 }
 
 /// Sets every count back to zero.
@@ -22,6 +33,9 @@ pub(crate) fn reset() {
     SHEETS_FINGERPRINTED.with(|c| c.set(0));
     COLOUR_ENTRIES_EXAMINED.with(|c| c.set(0));
     STEPS_PUSHED.with(|c| c.set(0));
+    DRAIN_PARTS_READ.with(|c| c.set(0));
+    MASTER_NAMES_READ.with(|c| c.set(0));
+    DRAWING_NAMES_READ.with(|c| c.set(0));
 }
 
 /// Counts a binding pushed on the stack of a `Scope`.
@@ -72,4 +86,44 @@ pub(crate) fn steps_pushed(steps: usize) {
 /// The steps put on the stack of the walk of kept text.
 pub(crate) fn steps_pushed_count() -> usize {
     STEPS_PUSHED.with(Cell::get)
+}
+
+/// Counts a reading of the drain parts of a page.
+pub(crate) fn drain_parts_read() {
+    DRAIN_PARTS_READ.with(|c| c.set(c.get().saturating_add(1)));
+}
+
+/// The readings of the drain parts of a page.
+pub(crate) fn drain_parts_readings() -> usize {
+    DRAIN_PARTS_READ.with(Cell::get)
+}
+
+/// Counts a cell that Inventory read of a shape to tell whether it is a drain part, and for one its part text.
+pub(crate) fn inventory_cell_read() {
+    INVENTORY_CELLS.with(|count| count.set(count.get() + 1));
+}
+
+/// The cells Inventory read since the last call.
+pub(crate) fn inventory_cells_read() -> usize {
+    INVENTORY_CELLS.with(|count| count.replace(0))
+}
+
+/// Counts master names read to list the source's masters, `names` in all.
+pub(crate) fn master_names_read(names: usize) {
+    MASTER_NAMES_READ.with(|c| c.set(c.get().saturating_add(names)));
+}
+
+/// The master names read since the last reset.
+pub(crate) fn master_names_read_count() -> usize {
+    MASTER_NAMES_READ.with(Cell::get)
+}
+
+/// Counts the names of the drawing's masters read, `masters` of them, to give a copied master a free name.
+pub(crate) fn drawing_names_read(masters: usize) {
+    DRAWING_NAMES_READ.with(|c| c.set(c.get().saturating_add(masters)));
+}
+
+/// The masters whose names were read since the last reset.
+pub(crate) fn drawing_names_read_count() -> usize {
+    DRAWING_NAMES_READ.with(Cell::get)
 }

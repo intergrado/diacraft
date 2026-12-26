@@ -10,19 +10,35 @@
 use diacraft_fonts::FontDb;
 use kurbo::{Rect, Size};
 
-use crate::breaking::{EPS, Tabs, break_lines, break_opportunities};
-use crate::bullet::{FirstText, resolve};
+use crate::breaking::{EPS, Measure, Places, Tabs, break_lines};
+use crate::bullet::{BulletMark, FirstText, resolve};
 use crate::emit::{Env, emit_line};
 use crate::formats::{BlockStyle, ParaStyle, RunStyle, Sanitizer};
 use crate::laid::{Background, Laid, Line, Note};
 use crate::limits::{MAX_LENGTH, MAX_LINES, MAX_NOTES, MAX_RUNS};
+use crate::longest::lack;
 use crate::model::{BlockFormat, ParaFormat, Run};
 use crate::place::{DEFAULT_BULLET_GAP, ParaPlan, align, measure, plan_lines};
 use crate::prepare::{Paragraph, prepare};
-use crate::shape::{Shaping, shape_paragraph};
+use crate::shape::{Shaped, Shaping, hands, shape_paragraph};
 use crate::vertical::lay_out_down;
 
 static DEFAULT_PARA: std::sync::LazyLock<ParaFormat> = std::sync::LazyLock::new(ParaFormat::default);
+
+/// A paragraph whose letters are measured and whose lines are not broken yet.
+struct Ready {
+    shaped: Shaped,
+    style: ParaStyle,
+    places: Places,
+    bullet: Option<BulletMark>,
+    gap: f64,
+    /// Where its lines start and how much room the block gives them.
+    room: Measure,
+    a_first: f64,
+    a_rest: f64,
+    z: Option<f64>,
+    width: Option<f64>,
+}
 
 /// A paragraph measured, with the numbers its lines are placed by.
 struct Planned {
@@ -42,35 +58,62 @@ struct Cuts {
     lines_chars: usize,
 }
 
-/// Measure one paragraph. `lines_left` bounds the lines it may make.
-fn plan_paragraph<'r>(
+/// Measures the letters of one paragraph, and finds where its lines may break and how much room they have.
+fn measure_paragraph<'r>(
     sh: &mut Shaping<'_, 'r>,
     runs: &'r [Run],
     para: &Paragraph,
     block: &BlockStyle,
     width: Option<f64>,
-    lines_left: usize,
     san: &mut Sanitizer,
-) -> Planned {
+) -> Ready {
     let fmt: &'r ParaFormat = runs.get(para.format_run as usize).map_or(&*DEFAULT_PARA, |r| &*r.para);
     let style = ParaStyle::new(fmt, san);
     let shaped = shape_paragraph(sh, para, style.rtl);
     let first_cluster = shaped.clusters.first();
     let run = first_cluster.map_or(para.format_run, |c| c.run);
     let run_style = sh.styles.get(run as usize);
-    let (first_size, font) = run_style.map_or((0.0, ""), |s| (s.size, s.font));
-    let face = first_cluster.map_or_else(|| sh.entry_for(font), |c| c.face);
-    let bullet = resolve(sh, fmt, &FirstText { run, size: first_size, face }, san);
+    let first_size = run_style.map_or(0.0, |s| s.size);
+    let face = first_cluster.map_or_else(|| sh.empty_face(run), |c| c.face);
+    let cells = first_cluster.and_then(|c| para.cells.get(c.cells.clone())).unwrap_or(&[]);
+    let bullet = resolve(sh, fmt, &FirstText { run, size: first_size, face, cells }, san);
     // The first line's text starts `TextPosAfterBullet` from the bullet's start, 0.25 inch when that is 0 or less, and never inside the bullet.
     let gap = bullet.as_ref().map_or(0.0, |b| {
         let tpab = san.len(fmt.text_pos_after_bullet, 0.0);
         (if tpab > 0.0 { tpab } else { DEFAULT_BULLET_GAP }).max(b.width)
     });
-    let (m, a_first, a_rest, z) = measure(block, width, &style, gap);
-    let allowed = break_opportunities(&shaped);
+    let (room, a_first, a_rest, z) = measure(block, width, &style, gap);
+    let places = Places::of(&shaped, block.whole_words);
+    Ready { shaped, style, places, bullet, gap, room, a_first, a_rest, z, width }
+}
+
+/// Every paragraph measured before the first is broken, for a block whose words stay whole, and how much more room the widest piece of them all asks for than
+/// the block gives it: all the paragraphs wrap in that wider area. Nothing for any other block, or for one that does not wrap.
+fn measure_all<'r>(
+    sh: &mut Shaping<'_, 'r>,
+    runs: &'r [Run],
+    paragraphs: &[Paragraph],
+    block: &BlockStyle,
+    width: Option<f64>,
+    san: &mut Sanitizer,
+) -> (Vec<Ready>, f64) {
+    if !block.whole_words || width.is_none() {
+        return (Vec::new(), 0.0);
+    }
+    // Each paragraph takes a line at least, so no more of them are laid out.
+    let ready: Vec<Ready> = paragraphs.iter().take(MAX_LINES).map(|para| measure_paragraph(sh, runs, para, block, width, san)).collect();
+    let lacks = ready.iter().map(|r| lack(&r.shaped, &r.places, &r.room, &Tabs { stops: &r.style.tabs, default: block.default_tab }));
+    let widest = lacks.fold(0.0, f64::max);
+    (ready, widest)
+}
+
+/// Breaks a measured paragraph into lines, in `extra` more room than its block gives it. `lines_left` bounds the lines it may make.
+fn plan_paragraph(sh: &Shaping<'_, '_>, para: &Paragraph, block: &BlockStyle, ready: Ready, extra: f64, lines_left: usize) -> Planned {
+    let Ready { shaped, style, places, bullet, gap, room, a_first, a_rest, z, width } = ready;
+    let room = Measure { first_avail: room.first_avail + extra, rest_avail: room.rest_avail + extra, ..room };
     let mut tab_adv = vec![0.0; shaped.clusters.len()];
     let tabs = Tabs { stops: &style.tabs, default: block.default_tab };
-    let spans = break_lines(&shaped, &allowed, &m, &tabs, &mut tab_adv, lines_left.max(1));
+    let spans = break_lines(&shaped, &places, &room, &tabs, &mut tab_adv, lines_left.max(1));
     let lf_run = para.lf.map_or(para.format_run, |(r, _)| r);
     let empty_size = sh.styles.get(lf_run as usize).map_or(0.0, |s| s.size);
     let lines = plan_lines(para, &shaped, &tab_adv, &spans, &style, empty_size);
@@ -200,9 +243,9 @@ fn background(lines: &[Line], block: &BlockStyle, has_text: bool) -> Option<Back
 /// - split the text into paragraphs at line feeds and into lines at U+2028, and read each paragraph's format from the
 ///   run holding its last character;
 /// - pick a face for every grapheme cluster by script, through `Font`, `AsianFont` and `ComplexScriptFont` and then any face that has the
-///   glyph, and size raised and lowered letters, small capitals and complex script;
+///   glyph, the handwriting face before them all in a handwritten block, and size raised and lowered letters, small capitals and complex script;
 /// - shape at nominal advances, with no kerning, and break lines at Unicode opportunities, greedily, trimming trailing spaces
-///   and splitting a word too wide for the line;
+///   and splitting a word too wide for the line, or standing it out of the block where its words stay whole;
 /// - order right-to-left text by the Unicode bidirectional algorithm, and mirror a right-to-left paragraph (`Flags` 1: see `place`);
 /// - set each line from its largest size, `SpLine` and the baseline three quarters down its box, align lines
 ///   inside margins and indents, and place tabs, bullets, underlines, strikeouts and the one rectangle of a text background.
@@ -227,17 +270,21 @@ pub(crate) fn lay_out_across(runs: &[Run], block: &BlockFormat, width: Option<f6
     let width = width.filter(|w| w.is_finite()).map(|w| w.clamp(-MAX_LENGTH, MAX_LENGTH));
     let prepared = prepare(runs);
     let kept = runs.get(..runs.len().min(MAX_RUNS)).unwrap_or(runs);
-    let styles: Vec<RunStyle<'_>> = kept.iter().map(|r| RunStyle::new(&r.char, &mut san)).collect();
-    let mut sh = Shaping::new(db, &styles);
+    let hands = hands(kept, block.handwritten, db);
+    let styles: Vec<RunStyle<'_>> = kept.iter().zip(hands).map(|(r, hand)| RunStyle::new(&r.char, hand, &mut san)).collect();
+    let mut sh = Shaping::new(db, &styles, block.handwritten);
     let mut planned: Vec<Planned> = Vec::new();
     let mut lines_total = 0usize;
     let mut cut = Cuts { chars: prepared.dropped, runs: prepared.runs_dropped, lines_chars: 0 };
+    let (measured, extra) = measure_all(&mut sh, kept, &prepared.paragraphs, &bs, width, &mut san);
+    let mut measured = measured.into_iter();
     for para in &prepared.paragraphs {
         if lines_total >= MAX_LINES {
             cut.lines_chars += para.cells.len() + 1;
             continue;
         }
-        let p = plan_paragraph(&mut sh, kept, para, &bs, width, MAX_LINES - lines_total, &mut san);
+        let ready = measured.next().unwrap_or_else(|| measure_paragraph(&mut sh, kept, para, &bs, width, &mut san));
+        let p = plan_paragraph(&sh, para, &bs, ready, extra, MAX_LINES - lines_total);
         lines_total += p.plan.lines.len();
         cut.lines_chars += p.left_out;
         planned.push(p);
@@ -267,5 +314,5 @@ pub(crate) fn lay_out_across(runs: &[Run], block: &BlockFormat, width: Option<f6
     let size = Size::new(lines.iter().map(|l| l.width).fold(0.0, f64::max), total);
     let background = background(&lines, &bs, has_text);
     drop(planned);
-    Laid { lines, size, overflow, background, notes: notes(sh, &san, cut) }
+    Laid { lines, size, overflow, lack: extra, background, notes: notes(sh, &san, cut) }
 }

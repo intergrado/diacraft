@@ -17,7 +17,8 @@ fn a_removal_is_stale_with_the_outputs_it_removed_and_goes_with_it() {
         format: None,
         foreign: None,
         name: Some(name_fp(None)),
-        cells: HashMap::from([("EndArrow".to_owned(), fp(3))]),
+        cells: HashMap::from([("EndArrow".to_owned(), MarkupCell::alone(fp(3)))]),
+        connector: false,
     };
     with(&mut t, &Key::Text, fp(7));
     with(&mut t, &Key::Name, name_fp(None));
@@ -37,7 +38,7 @@ fn natives_that_hold_no_more_than_the_name_are_the_name_alone() {
     assert!(Natives::default().is_name_only(), "none at all is no more than the name");
     assert!(!Natives { name, outline: Some(whole(1)), ..Natives::default() }.is_name_only());
     assert!(!Natives { name, text: Some(fp(2)), ..Natives::default() }.is_name_only());
-    assert!(!Natives { name, cells: HashMap::from([("EndArrow".to_owned(), fp(3))]), ..Natives::default() }.is_name_only());
+    assert!(!Natives { name, cells: HashMap::from([("EndArrow".to_owned(), MarkupCell::alone(fp(3)))]), ..Natives::default() }.is_name_only());
 }
 
 /// A save that writes a custom shape's path and nothing else of the outline makes the outline's fingerprint again from the new path and the file's other parts

@@ -1,4 +1,4 @@
-//! The Proofing page of the Options dialog: what the spelling check skips and flags, the custom dictionaries and
+//! The Proofing page of the Options dialog: AutoCorrect Options, what the spelling check skips and flags, the custom dictionaries and
 //! checking as you type. OK sends one `proofing.options` with the settings that were changed.
 
 use diacraft_i18n::tl;
@@ -64,7 +64,7 @@ impl ProofingDraft {
 pub(super) fn proofing_page(ui: &mut Ui, t: &Tokens, dialog: &mut OptionsDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
     ui.label(RichText::new(tl!("Proofing")).font(theme::font(size::TAB)).color(t.text));
     ui.add_space(4.0);
-    later_button(ui, t, tl!("AutoCorrect Options..."), "options.proofing.autocorrect", tl!("AutoCorrect comes in DiaCraft 0.3.1."), seen);
+    dialog.proofing_autocorrect |= button(ui, t, tl!("AutoCorrect Options..."), true, "options.proofing.autocorrect", "", seen);
     ui.add_space(8.0);
     group(ui, t, tl!("When correcting spelling"));
     for n in 0..=MAIN_ONLY {
@@ -92,13 +92,7 @@ pub(super) fn proofing_page(ui: &mut Ui, t: &Tokens, dialog: &mut OptionsDialog,
     check_row(
         ui,
         t,
-        row(
-            tl!("Check grammar (DiaCraft)"),
-            false,
-            false,
-            "options.proofing.grammar".to_owned(),
-            tl!("Grammar checking is planned for a later release."),
-        ),
+        row(tl!("Check grammar (DiaCraft)"), false, false, "options.proofing.grammar".to_owned(), tl!("DiaCraft has no grammar check yet.")),
         seen,
     );
 }
@@ -122,9 +116,4 @@ fn button(ui: &mut Ui, t: &Tokens, label: &str, works: bool, name: &str, why: &s
     let response = ui.add_enabled(works, egui::Button::new(words));
     seen.push((name.to_owned(), response.rect, works));
     if works { response.clicked() } else { response.disabled_screen_tip(why).clicked() }
-}
-
-/// A button whose dialog a later version brings.
-fn later_button(ui: &mut Ui, t: &Tokens, label: &str, name: &str, why: &str, seen: &mut Vec<(String, egui::Rect, bool)>) {
-    button(ui, t, label, false, name, why, seen);
 }

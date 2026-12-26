@@ -12,7 +12,7 @@
 //! The frame is worked out again here, on the ends as they were carried, and not by the recalculation of the edit: the points need it now, and an end
 //! glued to a shape that is still on its way would be worked out in the wrong frame.
 
-use diacraft_calc::{Budget, CellAddress, EvalCtx, EvalOptions, Evaluator, OperandMode, Value as Worked};
+use diacraft_calc::{Budget, CellAddress, Changes, EvalCtx, EvalOptions, Evaluator, OperandMode, Value as Worked};
 use diacraft_doc::{
     CachedUnit, Cell, CellAddr, CellEdit, CellWrite, Document, FormulaSlot, Owner, SectionKey, Shape, ShapeRef, SheetRef, Value, WriteOrigin,
 };
@@ -40,7 +40,7 @@ const MAX_USER_ROWS: usize = 64;
 const FRAME_STEPS: u64 = 2_000;
 
 /// A shape sized by its ends as it was before they were carried.
-pub(super) struct Along {
+pub(in crate::draw) struct Along {
     page: u32,
     at: ShapeRef,
     /// The pose the shape would have if it turned with the frame it leaves: where what it draws is to stay.
@@ -88,11 +88,16 @@ fn is_run_along_an_axis(cell: &Cell) -> bool {
 /// callout, whose leader follows its ends), and for one that is on no page. `budget` is how many rows of paths the call may still read; a path past it, or with a
 /// row of a kind that is not carried, is left as its rows are.
 pub(super) fn read(reader: &Reader<'_>, at: &ShapeRef, own: &Pose, by: &Affine, budget: &mut usize) -> Option<Along> {
-    let sheet = SheetRef::Shape(at.clone());
-    let Owner::Page(page) = at.owner else { return None };
-    if !sized_by_ends(reader, &sheet) {
+    if !sized_by_ends(reader, &SheetRef::Shape(at.clone())) {
         return None;
     }
+    read_drawn(reader, at, own, by, budget)
+}
+
+/// [`read`] for a one-dimensional shape whatever its size is made of: one whose frame is worked out again on its carried ends, and may come out turned.
+pub(in crate::draw) fn read_drawn(reader: &Reader<'_>, at: &ShapeRef, own: &Pose, by: &Affine, budget: &mut usize) -> Option<Along> {
+    let sheet = SheetRef::Shape(at.clone());
+    let Owner::Page(page) = at.owner else { return None };
     let shape = reader.doc().shape(at)?;
     let (pin, angle, flip_x, flip_y) = by.lift(own);
     let path = match read_path(reader, at, budget) {
@@ -153,7 +158,8 @@ pub(super) fn carry(doc: &mut Document, shapes: &[Along]) -> Result<(), Problem>
     Ok(())
 }
 
-fn carry_one(doc: &mut Document, shape: &Along) -> Result<(), Problem> {
+/// Carries what the shape holds as numbers to the frame it has now, so that it draws what it drew. → the cells and the sections written, for the recalculation.
+pub(in crate::draw) fn carry_one(doc: &mut Document, shape: &Along) -> Result<Changes, Problem> {
     let sheet = SheetRef::Shape(shape.at.clone());
     let (sections, numbers) = {
         let reader = Reader::new(doc);
@@ -182,7 +188,9 @@ fn carry_one(doc: &mut Document, shape: &Along) -> Result<(), Problem> {
         }
         (sections, numbers)
     };
+    let mut changes = Changes::default();
     for section in sections {
+        changes.sections.push((sheet.clone(), SectionKey::new("Geometry", section.ix)));
         write_section(doc, shape.page, &shape.at.path, section.ix, section.rows, &section.inherited)?;
     }
     let writes: Vec<(SheetRef, CellWrite)> = numbers
@@ -193,10 +201,11 @@ fn carry_one(doc: &mut Document, shape: &Along) -> Result<(), Problem> {
             (sheet.clone(), CellWrite { addr, edit, origin: WriteOrigin::Drawing })
         })
         .collect();
+    changes.cells.extend(writes.iter().map(|(sheet, write)| (sheet.clone(), write.addr.clone())));
     if !writes.is_empty() {
         doc.write_batch(writes)?;
     }
-    Ok(())
+    Ok(changes)
 }
 
 /// Gives those of `cells` that hold a formula the number it comes to on the values the document holds now, under the `Evaluation` origin, so the formula stays.

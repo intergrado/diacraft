@@ -242,14 +242,14 @@ fn apply(target: &mut Counted<'_>, write: CellWrite, judged: Judged) -> Result<W
             let mut cell = old.unwrap_or_default();
             cell.formula = FormulaSlot::Local(formula);
             cell.value = value.or(cell.value);
-            cell.error = None;
+            cell.begin_write();
             cell
         }
         CellEdit::Value(value) => {
             let mut cell = old.unwrap_or_default();
             cell.formula = FormulaSlot::Absent;
             cell.value = Some(value);
-            cell.error = None;
+            cell.begin_write();
             cell
         }
         CellEdit::ClearFormula => {
@@ -257,7 +257,7 @@ fn apply(target: &mut Counted<'_>, write: CellWrite, judged: Judged) -> Result<W
                 return Ok(WriteOutcome::Written);
             };
             cell.formula = if inheritable { FormulaSlot::Inherit } else { FormulaSlot::NoFormula };
-            cell.error = None;
+            cell.begin_write();
             cell
         }
         CellEdit::Cached { value, error, unit } => {

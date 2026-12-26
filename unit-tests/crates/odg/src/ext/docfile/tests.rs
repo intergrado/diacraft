@@ -43,9 +43,9 @@ pub(super) fn with_master(name: &str) -> Document {
 
 pub(super) fn planned(doc: &Document, old: Option<&[u8]>, limits: &crate::Limits) -> Result<Option<Change>, crate::write::WriteError> {
     let (st, none) = (Structure::identity(doc.pages.len()), ShapeIndex::default());
-    let elements = Elements { st: &st, held: &none, fresh: &none };
+    let elements = Elements { st: &st, held: &none, fresh: &none, members: &Arc::default() };
     let entries = crate::write::Entries::default();
-    plan(doc, &Document::empty(), &Native::default(), (&elements, &entries), old, limits, &mut crate::write::WriteWork::default())
+    plan(doc, &Document::empty(), &Native::default(), (&elements, &entries, false), old, limits, &mut crate::write::WriteWork::default())
 }
 
 pub(super) fn refused_for(r: &Result<Option<Change>, crate::write::WriteError>, words: &str) -> bool {
@@ -88,7 +88,7 @@ fn reader_parses(root: &El, limits: &crate::Limits) -> bool {
 fn writer_writes(root: El, limits: &crate::Limits) -> bool {
     let doc = Document::empty();
     let after = Native::default().after(&doc, &Structure::identity(doc.pages.len()), &crate::write::Entries::default());
-    written(root, limits, &ReadCheck { doc: &doc, after: &after, room: u64::MAX, walk: 0 }).is_ok()
+    written(root, limits, &ReadCheck { doc: &doc, after: &after, room: u64::MAX, walk: 0, named: &Default::default() }).is_ok()
 }
 
 fn element(name: &str, attrs: Vec<(String, String)>, children: Vec<Node>) -> El {
@@ -302,7 +302,7 @@ fn a_group_needs_a_key_when_it_holds_data_no_connection_points_a_link_to_a_maste
         page
     };
     let ids = |page: &Page| {
-        let keys = groups_needing_a_key(page, u64::MAX);
+        let keys = groups_needing_a_key(page, &[], u64::MAX);
         assert!(!keys.over);
         let mut ids: Vec<u32> = keys.ids.into_iter().collect();
         ids.sort_unstable();
@@ -318,11 +318,20 @@ fn a_group_needs_a_key_when_it_holds_data_no_connection_points_a_link_to_a_maste
     named.connects =
         diacraft_doc::Connects::from_vec(vec![diacraft_doc::Connect { from_sheet: 11, to_sheet: 10, ..diacraft_doc::Connect::default() }]);
     assert_eq!(ids(&named), [10], "an `ID` a connection names");
+    // The glue points of its own that a group has are the markup's: they are told apart, for an entry that is lost with the name of its group held them.
+    let looks = |page: &Page| groups_needing_a_key(page, &[], u64::MAX).looks;
+    let mut pointed = as_read(&[None, None], None);
+    assert!(looks(&pointed).is_empty());
+    let group = Arc::make_mut(pointed.shapes.get_mut(1).unwrap());
+    let points = Arc::make_mut(Arc::make_mut(&mut group.sheet).sections.last_mut().unwrap());
+    let row = points.rows.first().map(Arc::clone).unwrap();
+    points.rows.push(row);
+    assert_eq!(looks(&pointed).into_iter().collect::<Vec<_>>(), [20]);
     // A page that holds no group costs nothing but the look at its top level, and a walk past its room stops and says so.
     let plain = Page::new(1, "P");
-    assert_eq!(groups_needing_a_key(&plain, 0), GroupKeys::default());
+    assert_eq!(groups_needing_a_key(&plain, &[], 0), GroupKeys::default());
     let many = as_read(&[None; 50], Some("1"));
-    let full = groups_needing_a_key(&many, u64::MAX);
-    let short = groups_needing_a_key(&many, full.steps / 2);
+    let full = groups_needing_a_key(&many, &[], u64::MAX);
+    let short = groups_needing_a_key(&many, &[], full.steps / 2);
     assert!(short.over && short.ids.len() < full.ids.len() && short.steps <= full.steps / 2, "{short:?} {full:?}");
 }

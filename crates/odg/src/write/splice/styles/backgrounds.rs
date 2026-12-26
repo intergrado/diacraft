@@ -396,6 +396,7 @@ pub(in crate::write) fn plan<'a>(
         names: HashMap::new(),
         copies: Vec::new(),
         blanks: Vec::new(),
+        taken_over: HashMap::new(),
         next_number: HashMap::new(),
         out: BackPlan::default(),
     };

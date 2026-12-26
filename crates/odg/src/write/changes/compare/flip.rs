@@ -20,6 +20,8 @@ pub(crate) struct Flip {
     pub scene_children: diacraft_doc::Passthrough,
     /// The frame round the shape: what a read of the file gives is in its axes.
     pub outer: PageTurn,
+    /// The element of the file is one that DiaCraft writes upright, the turn being its data: a callout's or a 3-D scene's.
+    pub upright: bool,
     /// The turn of the shape's text (`TxtAngle`, degrees), `None` when it is no number.
     pub text_turn: Option<f64>,
     /// The glue points of the model for the frame it has now, every one written again: for a shape written as a custom shape in place of its plain element.
@@ -43,5 +45,16 @@ impl Flip {
     /// items 5 and 6), and its frame is written upright.
     pub(crate) fn turned(&self) -> bool {
         [self.turn, self.was_turn].iter().any(|t| elements::own::wrap_turn(*t).abs() > 1e-9)
+    }
+
+    /// Whether the save may give the standard points of the shape other names: its flips change, or its element is written upright and it is or was turned.
+    pub(crate) fn renames_points(&self) -> bool {
+        self.changed() || (self.upright && self.turned())
+    }
+
+    /// The pose of the shape on the page now, and the one the file had.
+    pub(crate) fn poses(&self) -> (PageTurn, PageTurn) {
+        let pose = |angle: f64, (x, y): (bool, bool)| PageTurn { angle, flips: (if x { -1.0 } else { 1.0 }, if y { -1.0 } else { 1.0 }) };
+        (pose(self.turn, self.now), pose(self.was_turn, self.was))
     }
 }

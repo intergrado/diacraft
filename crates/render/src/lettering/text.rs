@@ -5,12 +5,18 @@
 //! block's, so it cancels and text is never mirrored; nothing here flips a glyph. A group's flip reaches a member's text through
 //! the shape's transform only, so the walk carries the groups' flips down ([`Flips`]) and the block's transform cancels them too (in `docs/commands/text.md`).
 //! **Cost.** The renderer keeps the glyph outlines it parsed and the layouts it made
-//! across frames ([`Caches`]), counts each frame's characters against a budget before it lays any out, and stops laying out when the frame's
-//! text time is spent.
+//! across frames ([`Caches`]). A layout is kept beside its input ([`LayoutInput`]), so that only the same text uses it. The renderer counts each
+//! frame's characters against a budget before it lays any out, and stops laying out when the frame's text time is spent.
 
+pub(super) mod automatic;
+
+mod block_format;
 mod caches;
 mod glyph_outlines;
+mod group_words;
+mod layout_input;
 mod owned_source;
+mod paint_run;
 mod runs;
 mod tab_rows;
 mod text_fit;
@@ -19,12 +25,13 @@ mod text_measurer;
 pub use text_fit::TextFit;
 pub use text_measurer::TextMeasurer;
 
+use block_format::block_format;
 pub(crate) use caches::Caches;
+use layout_input::LayoutInput;
 use owned_source::OwnedSource;
 use runs::{Markers, body_of, record_places, take_piece};
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::hash::{DefaultHasher, Hasher};
 use std::sync::Arc;
 use tab_rows::TabRows;
 
@@ -33,18 +40,18 @@ use diacraft_doc::lang;
 use diacraft_doc::{CellAddr, SheetRef, Text, TextPart};
 use diacraft_fonts::FontDb;
 use diacraft_geom::finite_or_zero;
-use diacraft_text::{BlockFormat, CharFormat, GlyphRun, Laid, Note, ParaFormat, Run, TabStop, hash_input, lay_out};
+use diacraft_text::{BlockFormat, CharFormat, Laid, Note, ParaFormat, Run, TabStop, lay_out};
 use kurbo::{Affine, BezPath, Point, Rect, Shape as _, Vec2};
 
 use crate::cells::layers::LayerColour;
-use crate::cells::read::{Cx, Val};
+use crate::cells::read::Cx;
 use crate::frames::frame::{Flips, Frame};
-use crate::frames::limits::{MAX_GLYPHS_PER_BLOCK, WORK_PER_GLYPH};
+use crate::frames::limits::MAX_GLYPHS_PER_BLOCK;
 use crate::frames::skips::SkipKind;
 use crate::lettering::face::{face_name, row_cell, run_font};
 use crate::lettering::shape_text::ShapeText;
 use crate::painting::effects::three_d::{Homography, TextMove};
-use crate::painting::target::{Paint, Refused, Target, TextRun, TextSource};
+use crate::painting::target::{Paint, Refused, Target, TextSource};
 
 /// The most characters of one block that are laid out (the layout takes more, up to 262,144; the largest real text in the census holds
 /// 8,197). A block past it is cut and the frame says so.
@@ -176,9 +183,10 @@ impl<T: Target> Frame<'_, '_, '_, T> {
         let (tw, th) = (cx.num(&sheet, "TxtWidth"), cx.num(&sheet, "TxtHeight"));
         let width = tw * scale;
         let height = th * scale;
-        let block = block_format(cx, &sheet, height.is_finite().then_some(height));
-        let key = layout_key(&runs, &block, width);
-        let laid = match self.caches.layout(key) {
+        let block = BlockFormat { handwritten: self.writes_by_hand(at), ..block_format(cx, &sheet, height.is_finite().then_some(height)) };
+        let runs = Arc::new(runs);
+        let input = LayoutInput { runs: Arc::clone(&runs), block, width };
+        let laid = match self.caches.layout(&input) {
             Some(known) => known,
             None => {
                 if self.text_chars.saturating_add(chars) > self.limits.max_text_chars {
@@ -191,23 +199,30 @@ impl<T: Target> Frame<'_, '_, '_, T> {
                 }
                 self.text_chars += chars;
                 let started = self.clock.now();
-                let laid = Arc::new(lay_out(&runs, &block, width.is_finite().then_some(width), self.fonts));
+                let laid = Arc::new(lay_out(&input.runs, &input.block, width.is_finite().then_some(width), self.fonts));
                 self.caches.laid_out = self.caches.laid_out.saturating_add(1);
                 self.text_time += self.clock.since(started);
-                self.caches.keep_layout(key, &laid);
+                self.caches.keep_layout(input, &laid);
                 laid
             }
         };
         self.note_text(&laid, who);
         let size = if width.is_finite() && height.is_finite() { (width.max(0.0), height.max(0.0)) } else { (0.0, 0.0) };
-        Some(TextBlock { laid, to_paper: block_to_paper(cx, &sheet, affine, groups, scale), runs: Arc::new(runs), size, post: None, plain: true })
+        Some(TextBlock { laid, to_paper: block_to_paper(cx, &sheet, affine, groups, scale), runs, size, post: None, plain: true })
     }
 
     /// Paints a shape's block. A target that writes letters as text is given the characters the glyphs stand for, unless a 3-D turn moved the
     /// block.
     pub(crate) fn paint_block(&mut self, block: &TextBlock, who: &dyn Fn() -> String) {
-        let owned = (block.plain && self.canvas.wants_text()).then(|| OwnedSource::of(&block.runs));
-        self.paint_laid_through(&block.laid, (block.to_paper, block.post.as_deref()), owned.as_ref().map(OwnedSource::borrow), who);
+        let owned = self.canvas.wants_text().then(|| OwnedSource::of(&block.runs));
+        if let Some(owned) = &owned {
+            self.canvas.begin_words(owned.borrow().text);
+        }
+        let source = owned.as_ref().filter(|_| block.plain).map(OwnedSource::borrow);
+        self.paint_laid_through(&block.laid, (block.to_paper, block.post.as_deref()), source, who);
+        if owned.is_some() {
+            self.canvas.end_words();
+        }
     }
 
     /// Paints a shape's block as outlines, as a reflection copies it.
@@ -258,8 +273,7 @@ impl<T: Target> Frame<'_, '_, '_, T> {
         if !(width.is_finite() && height.is_finite()) {
             return None;
         }
-        let mut block = block_format(cx, &sheet, Some(height));
-        block.text_direction = 0;
+        let block = BlockFormat { text_direction: 0, handwritten: self.writes_by_hand(at), ..block_format(cx, &sheet, Some(height)) };
         let to_paper = block_to_paper(cx, &sheet, affine, groups, scale);
         if !to_paper.as_coeffs().iter().all(|c| c.is_finite()) {
             return None;
@@ -274,9 +288,9 @@ impl<T: Target> Frame<'_, '_, '_, T> {
     /// laid out once however many frames hold it. `None` when the labels have no characters or time left, and the label is left off; nothing is noted, since the
     /// label is no text of the file's. (A flood of labels at sizes of their own can still fill the shared cache before the file's text is laid out: the texts there is no room for are laid
     /// out again in each frame, within the file's own budget.)
-    pub(crate) fn lay_out_label(&mut self, runs: &[Run], block: &BlockFormat, width: f64, chars: usize) -> Option<Arc<Laid>> {
-        let key = layout_key(runs, block, width);
-        if let Some(known) = self.caches.layout(key) {
+    pub(crate) fn lay_out_label(&mut self, runs: &Arc<Vec<Run>>, block: &BlockFormat, width: f64, chars: usize) -> Option<Arc<Laid>> {
+        let input = LayoutInput { runs: Arc::clone(runs), block: block.clone(), width };
+        if let Some(known) = self.caches.layout(&input) {
             return Some(known);
         }
         if self.label_chars.saturating_add(chars) > self.limits.max_label_chars || self.limits.label_time.is_some_and(|limit| self.label_time > limit)
@@ -288,7 +302,7 @@ impl<T: Target> Frame<'_, '_, '_, T> {
         let laid = Arc::new(lay_out(runs, block, Some(width).filter(|w| w.is_finite()), self.fonts));
         self.caches.laid_out = self.caches.laid_out.saturating_add(1);
         self.label_time += self.clock.since(started);
-        self.caches.keep_layout(key, &laid);
+        self.caches.keep_layout(input, &laid);
         Some(laid)
     }
 
@@ -307,7 +321,7 @@ impl<T: Target> Frame<'_, '_, '_, T> {
     }
 
     /// Paints a laid-out block through `to_paper`, which takes the block's frame to paper inches. With a `source` the runs are first offered
-    /// to the target as text ([`Target::text_run`]); a run it declines is drawn as outlines.
+    /// to the target as text ([`Target::text_stretches`]); what it cannot write is drawn as outlines.
     pub(crate) fn paint_laid(&mut self, laid: &Laid, to_paper: Affine, source: Option<TextSource<'_>>, who: &dyn Fn() -> String) {
         self.paint_laid_through(laid, (to_paper, None), source, who);
     }
@@ -340,31 +354,9 @@ impl<T: Target> Frame<'_, '_, '_, T> {
                     continue;
                 }
                 // A bullet's glyphs stand for no characters of the text: only the runs are offered.
-                if let Some(source) = source
-                    && n < line.runs.len()
-                {
-                    if self.offer_text(run, source, to_paper, &mut glyphs) {
-                        continue;
-                    }
-                    self.cx.note(SkipKind::TextAsOutlines, || format!("{}: letters written as outlines", who()));
-                }
-                // The glyphs are work, counted before they are painted: the same block in a thousand shapes is laid out once and painted a
-                // thousand times.
-                let painted = run.glyphs.len().min(MAX_GLYPHS_PER_BLOCK.saturating_sub(glyphs));
-                if !self.charge((painted as u64).saturating_mul(WORK_PER_GLYPH), who) {
+                let source = source.filter(|_| n < line.runs.len());
+                if !self.paint_run(run, source, (to_paper, post), &mut glyphs, who) {
                     return;
-                }
-                let combined = self.glyph_outlines(run, &mut glyphs, who);
-                if combined.is_empty() {
-                    continue;
-                }
-                let Some(paper) = on_page(to_paper * combined) else {
-                    continue;
-                };
-                let color = Rgba { a: alpha_of(run.color.a, run.opacity), ..run.color };
-                if self.fill_checked(&paper, color, who) && run.embolden > 0.0 {
-                    let stroke = kurbo::Stroke::new(run.embolden).with_join(kurbo::Join::Round).with_caps(kurbo::Cap::Round);
-                    self.canvas.stroke(&paper, &stroke, &Paint::Solid(color));
                 }
             }
             for d in &line.decorations {
@@ -376,59 +368,6 @@ impl<T: Target> Frame<'_, '_, '_, T> {
                 }
             }
         }
-    }
-
-    /// Offers a run to the target as text. True when nothing is left to draw for it: the target wrote it, or it lies wholly outside the
-    /// target. A run the target cannot write as text, one with no face, and one that would pass the glyph budget are not offered or are
-    /// declined, and the caller draws them as outlines. A made-up weight or slant goes with the run, for the target to write as its format
-    /// can: the letters stay text, so they can be selected and searched.
-    fn offer_text(&mut self, run: &GlyphRun, source: TextSource<'_>, to_paper: Affine, glyphs: &mut usize) -> bool {
-        // A letter on its side (vertical text) is no `<text>`: a target sets that upright.
-        let plain = !run.turned
-            && run.embolden.is_finite()
-            && run.embolden >= 0.0
-            && run.slant.is_finite()
-            && run.x_scale.is_finite()
-            && run.x_scale > 0.0
-            && run.size.is_finite()
-            && run.size > 0.0;
-        if !plain || run.face.is_null() || run.glyphs.is_empty() || glyphs.saturating_add(run.glyphs.len()) > MAX_GLYPHS_PER_BLOCK {
-            return false;
-        }
-        // Where the run can reach: its glyphs' points, an em to every side (a glyph's origin is on the baseline, and it may be wide).
-        let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
-        for g in &run.glyphs {
-            x0 = x0.min(g.x);
-            y0 = y0.min(g.y);
-            x1 = x1.max(g.x + g.advance.abs());
-            y1 = y1.max(g.y);
-        }
-        let reach = Rect::new(x0 - run.size, y0 - run.size, x1 + run.size * 2.0, y1 + run.size * 2.0);
-        match self.canvas.check(&(to_paper * reach.to_path(0.1)), 0.0) {
-            Ok(true) => {}
-            Ok(false) => {
-                *glyphs += run.glyphs.len();
-                return true;
-            }
-            Err(Refused::OutOfRange) => return false,
-        }
-        let color = Rgba { a: alpha_of(run.color.a, run.opacity), ..run.color };
-        let text = TextRun {
-            face: &run.face,
-            size: run.size,
-            x_scale: run.x_scale,
-            embolden: run.embolden,
-            slant: run.slant,
-            color,
-            glyphs: &run.glyphs,
-            source,
-            to_paper,
-        };
-        if self.canvas.text_run(&text) {
-            *glyphs += run.glyphs.len();
-            return true;
-        }
-        false
     }
 
     /// Fills `path` if it is a drawable one that reaches the view; true when it was filled.
@@ -450,7 +389,7 @@ impl<T: Target> Frame<'_, '_, '_, T> {
 /// The text a shape shows: its own `Text`, or when it has none its master shape's, **each field of it showing the shape's own `Field` row**
 /// (the characters stored in the master's `fld` are the master's displayed form; `diacraft_calc::inherited_parts`, the one reader
 /// the engine's readers share). An own `Text` with nothing in it is the shape's text and shows nothing: the master's plays no part.
-fn text_of(cx: &Cx<'_, '_>, at: &diacraft_doc::ShapeRef) -> Option<Arc<Text>> {
+pub(super) fn text_of(cx: &Cx<'_, '_>, at: &diacraft_doc::ShapeRef) -> Option<Arc<Text>> {
     let shape = cx.res.shape(at)?;
     if let Some(own) = &shape.text {
         return Some(Arc::clone(own));
@@ -471,7 +410,10 @@ fn char_format(cx: &Cx<'_, '_>, at: &SheetRef, ix: u32, layer: Option<&LayerColo
     let (color, transparency) = match layer {
         // A layer's colour is laid over the text of a shape on that one layer.
         Some(l) => (l.color, l.trans),
-        None => (cx.colour_at(at, &cell("Color")).unwrap_or(Rgba::BLACK), cx.num_at(at, &cell("ColorTrans"), 0.0)),
+        None => {
+            let colour = automatic::drawn_colour(cx, at, &cell("Color")).or_else(|| cx.colour_at(at, &cell("Color")));
+            (colour.unwrap_or(Rgba::BLACK), cx.num_at(at, &cell("ColorTrans"), 0.0))
+        }
     };
     CharFormat {
         font,
@@ -520,30 +462,6 @@ fn para_format(cx: &Cx<'_, '_>, at: &SheetRef, ix: u32, tabs: Vec<TabStop>) -> P
         sp_line: cx.num_at(at, &cell("SpLine"), d.sp_line),
         text_pos_after_bullet: cx.num_at(at, &cell("TextPosAfterBullet"), 0.0),
         tabs,
-    }
-}
-
-fn block_format(cx: &Cx<'_, '_>, at: &SheetRef, height: Option<f64>) -> BlockFormat {
-    let d = BlockFormat::default();
-    let background = match cx.val(at, &CellAddr::direct("TextBkgnd")) {
-        // A colour as `#RRGGBB` is itself: the "plus one" of Learn's formula is not in the value.
-        Val::Color(c) => Some((c, cx.num(at, "TextBkgndTrans"))),
-        // 0 and 255 say none. Any other number is a colour of the table, **one less than the number** (our rule):
-        // Learn's "plus one" makes 1 the table's first colour, so 2, the number files hold, is white and not the red of `vColor`'s index 2.
-        // **The one number to change, if a render disagrees:** read `n` for `n - 1.0`.
-        Val::Num(n) if n != 0.0 && n != 255.0 => Some((cx.indexed_colour(n - 1.0), cx.num(at, "TextBkgndTrans"))),
-        _ => None,
-    };
-    BlockFormat {
-        left_margin: cx.num(at, "LeftMargin"),
-        right_margin: cx.num(at, "RightMargin"),
-        top_margin: cx.num(at, "TopMargin"),
-        bottom_margin: cx.num(at, "BottomMargin"),
-        vertical_align: cx.num_or(at, "VerticalAlign", f64::from(d.vertical_align)).clamp(0.0, 255.0) as u8,
-        text_direction: cx.num(at, "TextDirection").clamp(0.0, 255.0) as u8,
-        default_tab_stop: cx.num_or(at, "DefaultTabStop", d.default_tab_stop),
-        background,
-        height,
     }
 }
 
@@ -627,14 +545,6 @@ fn take_run_prefix<'a>(body: &'a str, bytes_left: &mut usize) -> (&'a str, bool)
     let prefix = body.get(..end).unwrap_or_default();
     *bytes_left -= end;
     (prefix, end < body.len())
-}
-
-/// The key a layout is kept under: all that the layout is given but the faces, hashed bit for bit.
-fn layout_key(runs: &[Run], block: &BlockFormat, width: f64) -> u64 {
-    let mut h = DefaultHasher::new();
-    hash_input(runs, block, &mut h);
-    h.write_u64(width.to_bits());
-    h.finish()
 }
 
 /// Takes the frame of a shape's text block (paper inches, origin at its lower left, y up) to the page's paper inches, with the shape's own flips; the block's units are

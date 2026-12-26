@@ -16,9 +16,9 @@ use serde_json::json;
 use crate::support::{Rest, Window, window};
 
 #[derive(Default)]
-struct Catalog {
-    answers: Mutex<HashMap<Asset, Fetch>>,
-    wanted: Mutex<Vec<Asset>>,
+pub(crate) struct Catalog {
+    pub(crate) answers: Mutex<HashMap<Asset, Fetch>>,
+    pub(crate) wanted: Mutex<Vec<Asset>>,
 }
 
 impl AssetHost for Catalog {
@@ -43,7 +43,7 @@ fn german() -> Asset {
     Asset::catalog("de").expect("German is offered")
 }
 
-fn says(w: &Window, words: &str) -> bool {
+pub(crate) fn says(w: &Window, words: &str) -> bool {
     w.query_all_by_label(words).next().is_some()
 }
 

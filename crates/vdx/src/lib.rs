@@ -9,12 +9,6 @@
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
-#![allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::cast_precision_loss,
-    reason = "base64 sextets and accumulated bits are bounded, and sizes are checked against MAX_FILE_BYTES and the reader limits before the cast"
-)]
 
 pub mod report;
 
@@ -23,6 +17,7 @@ mod carried;
 mod error;
 mod limits;
 mod ns;
+mod page_size;
 mod picture;
 mod properties;
 mod reader;
@@ -121,7 +116,8 @@ pub fn read(bytes: &[u8], limits: &Limits) -> Result<Imported, Error> {
     let mut reader = Reader::new(limits, room);
     // The tree is paid for whole, and its parts give their share back as they are read.
     reader.sheets.take_exact((items as u64).saturating_mul(TREE_ITEM_BYTES))?;
-    let document = reader.document(root)?;
+    let mut document = reader.document(root)?;
+    diacraft_doc::handle_glue::drop_loose(&mut document);
     Ok(Imported { document, report: reader.notes })
 }
 

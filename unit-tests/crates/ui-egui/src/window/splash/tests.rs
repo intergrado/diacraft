@@ -169,3 +169,8 @@ fn a_splash_picture_that_cannot_be_decoded_is_no_splash_and_says_so() {
     ctx.run_pass(egui::RawInput::default(), |ctx| app.splash(ctx, Tokens::light())).drop_without_applying_deltas();
     assert_eq!(app.splash_kind(), None);
 }
+
+#[test]
+fn the_licence_line_reads_as_two_rows_that_break_between_its_links() {
+    assert_eq!(super::licence::row_words(), ["Licensed under the MIT License", "or the Apache License 2.0."]);
+}

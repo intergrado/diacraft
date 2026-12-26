@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use super::{number_of, rows};
 use crate::draw::data::shapedata::{refused, value_of};
-use crate::draw::shapes::edit::drop_shape;
+use crate::draw::shapes::edit::{doc, drop_shape};
 use crate::support::native_common::Dir;
 use crate::{blank_session, run};
 
@@ -111,4 +111,108 @@ fn a_set_with_no_path_to_read_asks_for_the_file_again_when_its_key_changes() {
     let why = refused(&mut s, "data.configure_refresh", json!({"set": set, "key": ["Name"]}));
     assert!(why.contains("Change Data Source"), "{why}");
     assert!(!why.contains("refresh the data set first"), "{why}");
+}
+
+/// The entries the set keeps for its left-out rows, as saved.
+fn entries(s: &Session) -> Vec<Vec<String>> {
+    let set = doc(s).data_sets.iter().next().unwrap();
+    set.source().unwrap().rows_left_out.iter().map(|entry| entry.iter().map(|text| text.to_string()).collect()).collect()
+}
+
+fn texts(entries: &[&[&str]]) -> Vec<Vec<String>> {
+    entries.iter().map(|entry| entry.iter().map(|text| (*text).to_owned()).collect()).collect()
+}
+
+#[test]
+fn the_kept_row_stays_when_both_rows_of_a_key_change() {
+    let dir = Dir::new();
+    let mut s = blank_session();
+    // Cy is left out and comes first; Bo is kept. Both change.
+    let set = import_keeping(&mut s, &dir, "ID,Name\n1,Ann\n2,Cy\n2,Bo\n", json!([1, 3]));
+    let bo = linked(&mut s, set, 2, 4.0);
+    dir.write("people.csv", b"ID,Name\n1,Ann\n2,Cyrus\n2,Bob\n");
+    run(&mut s, "data.refresh", json!({}));
+    assert_eq!(pairs(&mut s, set), [pair(1, "1", "Ann"), pair(2, "2", "Bob")]);
+    assert_eq!(name_of(&s, bo), "Bob");
+    // Again: the same rows.
+    run(&mut s, "data.refresh", json!({}));
+    assert_eq!(pairs(&mut s, set), [pair(1, "1", "Ann"), pair(2, "2", "Bob")]);
+    assert_eq!(entries(&s), texts(&[&["2", "1"]]), "the row's number among the rows of its key is kept");
+}
+
+#[test]
+fn the_kept_row_stays_when_it_comes_first_and_both_rows_of_a_key_change() {
+    let dir = Dir::new();
+    let mut s = blank_session();
+    let set = import_keeping(&mut s, &dir, "ID,Name\n1,Ann\n2,Bo\n2,Cy\n", json!([1, 2]));
+    dir.write("people.csv", b"ID,Name\n1,Ann\n2,Bob\n2,Cyrus\n");
+    run(&mut s, "data.refresh", json!({}));
+    assert_eq!(pairs(&mut s, set), [pair(1, "1", "Ann"), pair(2, "2", "Bob")]);
+}
+
+#[test]
+fn the_kept_row_stays_among_three_of_one_key() {
+    let dir = Dir::new();
+    let mut s = blank_session();
+    let set = import_keeping(&mut s, &dir, "ID,Name\n1,Ann\n2,Cy\n2,Bo\n2,Di\n", json!([1, 3]));
+    dir.write("people.csv", b"ID,Name\n1,Ann\n2,Cyrus\n2,Bob\n2,Dina\n");
+    run(&mut s, "data.refresh", json!({}));
+    assert_eq!(pairs(&mut s, set), [pair(1, "1", "Ann"), pair(2, "2", "Bob")]);
+    assert_eq!(entries(&s), texts(&[&["2", "1"], &["2", "3"]]));
+}
+
+#[test]
+fn a_row_put_in_before_the_rows_of_a_key_is_guessed_as_before() {
+    let dir = Dir::new();
+    let mut s = blank_session();
+    let set = import_keeping(&mut s, &dir, "ID,Name\n1,Ann\n2,Cy\n2,Bo\n", json!([1, 3]));
+    dir.write("people.csv", b"ID,Name\n1,Ann\n2,Ed\n2,Cyrus\n2,Bob\n");
+    let answer = run(&mut s, "data.refresh", json!({}));
+    assert_eq!(answer["results"][0]["status"], "completed", "no refusal: {answer}");
+    assert_eq!(pairs(&mut s, set), [pair(1, "1", "Ann"), pair(2, "2", "Ed")]);
+}
+
+#[test]
+fn an_entry_without_a_row_number_is_read_as_before() {
+    let dir = Dir::new();
+    let mut s = blank_session();
+    let set = import_keeping(&mut s, &dir, "ID,Name\n1,Ann\n2,Cy\n2,Bo\n", json!([1, 3]));
+    // As a drawing saved before the number was kept holds it.
+    s.edit("test: an old entry", |d| {
+        let data = std::sync::Arc::make_mut(&mut d.data_sets).get_mut(set).unwrap();
+        let mut source = data.source().unwrap().clone();
+        source.rows_left_out = vec![vec!["2".into()]];
+        data.set_source(Some(source));
+        Ok(())
+    })
+    .unwrap();
+    dir.write("people.csv", b"ID,Name\n1,Ann\n2,Cy\n2,Bob\n");
+    run(&mut s, "data.refresh", json!({}));
+    // Neither row of the key equals what the set holds and no number tells them apart: the first of them is taken, as before.
+    assert_eq!(pairs(&mut s, set), [pair(1, "1", "Ann"), pair(2, "2", "Cy")]);
+}
+
+#[test]
+fn another_key_keeps_a_row_number_too() {
+    let dir = Dir::new();
+    let mut s = blank_session();
+    let set = import_keeping(&mut s, &dir, "ID,Name\n1,Ann\n2,Bo\n3,Bo\n", json!([1, 3]));
+    run(&mut s, "data.configure_refresh", json!({"set": set, "key": ["Name"]}));
+    dir.write("people.csv", b"ID,Name\n1,Ann\n20,Bo\n30,Bo\n");
+    run(&mut s, "data.refresh", json!({}));
+    assert_eq!(pairs(&mut s, set), [pair(1, "1", "Ann"), pair(2, "30", "Bo")]);
+    assert_eq!(entries(&s), texts(&[&["Bo", "1"]]));
+}
+
+#[test]
+fn the_row_numbers_are_saved_in_every_format() {
+    let dir = Dir::new();
+    let mut s = blank_session();
+    import_keeping(&mut s, &dir, "ID,Name\n1,Ann\n2,Cy\n2,Bo\n", json!([1, 3]));
+    for name in ["a.diacraft", "b.odg", "c.vsdx"] {
+        run(&mut s, "file.save_as", json!({"path": dir.path(name)}));
+        let mut opened = Session::isolated();
+        run(&mut opened, "file.open", json!({"path": dir.path(name)}));
+        assert_eq!(entries(&opened), texts(&[&["2", "1"]]), "{name}");
+    }
 }

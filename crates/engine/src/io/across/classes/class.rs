@@ -1,5 +1,7 @@
 //! The classes of what a save carries across the formats.
 
+use crate::said;
+
 /// A class of data a file of another format carries, in the order of the vocabulary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Class {
@@ -55,27 +57,27 @@ impl Class {
     /// The plain words of the class.
     pub(crate) const fn word(self) -> &'static str {
         match self {
-            Class::LineEnds => "line ends",
-            Class::Gradients => "gradients",
-            Class::Hatches => "hatches",
-            Class::GlueDirections => "glue directions",
-            Class::LayerSettings => "layer settings",
-            Class::StyleNames => "style names",
-            Class::DocumentProperties => "document properties",
-            Class::Settings => "settings",
-            Class::MacroProject => "macro project",
-            Class::EmbeddedObjects => "embedded objects",
-            Class::WindowSettings => "window settings",
-            Class::UnknownParts => "unknown parts",
-            Class::DashPatterns => "dash patterns",
-            Class::FillImages => "fill images",
-            Class::PageLayouts => "page layouts",
-            Class::PackageDetails => "package details",
-            Class::DigitalSignatures => "digital signatures",
-            Class::ShapeData => "shape data",
-            Class::PageData => "page data",
-            Class::StyleData => "style data",
-            Class::DocumentData => "document data",
+            Class::LineEnds => said!("line ends"),
+            Class::Gradients => said!("gradients"),
+            Class::Hatches => said!("hatches"),
+            Class::GlueDirections => said!("glue directions"),
+            Class::LayerSettings => said!("layer settings"),
+            Class::StyleNames => said!("style names"),
+            Class::DocumentProperties => said!("document properties"),
+            Class::Settings => said!("settings"),
+            Class::MacroProject => said!("macro project"),
+            Class::EmbeddedObjects => said!("embedded objects"),
+            Class::WindowSettings => said!("window settings"),
+            Class::UnknownParts => said!("unknown parts"),
+            Class::DashPatterns => said!("dash patterns"),
+            Class::FillImages => said!("fill images"),
+            Class::PageLayouts => said!("page layouts"),
+            Class::PackageDetails => said!("package details"),
+            Class::DigitalSignatures => said!("digital signatures"),
+            Class::ShapeData => said!("shape data"),
+            Class::PageData => said!("page data"),
+            Class::StyleData => said!("style data"),
+            Class::DocumentData => said!("document data"),
         }
     }
 }

@@ -119,9 +119,11 @@ fn header_footer(s: &mut Session, _: &Value) -> Result<Value> {
 fn header_footer_text(p: &Value, name: &str, max_chars: usize, cmd: &str) -> Result<Option<String>> {
     let Some(text) = optional_text(p, name, cmd)? else { return Ok(None) };
     if text.chars().take(max_chars + 1).count() > max_chars {
+        // i18n: A field is a box of the Header and Footer settings.
         return Err(bad(cmd, format!("the {name} field can hold at most {max_chars} characters")));
     }
     if text.chars().any(crate::draw::unfit_char) {
+        // i18n: A field is a box of the Header and Footer settings.
         return Err(bad(cmd, format!("the {name} field contains a character not allowed in document XML")));
     }
     Ok(Some(text.to_owned()))
@@ -138,7 +140,7 @@ fn set_header_footer(s: &mut Session, p: &Value) -> Result<Value> {
     for (name, value) in MARGIN_PARAMS.into_iter().zip(&mut edit.margins) {
         *value = optional_number(p, name, ID)?;
         if value.is_some_and(|v| !(0.0..=MAX_MARGIN).contains(&v)) {
-            return Err(bad(ID, format!("the {name} must be from 0 to {MAX_MARGIN} inches")));
+            return Err(bad(ID, format!("`{name}` must be from 0 to {MAX_MARGIN} inches")));
         }
     }
     edit.font_family = header_footer_text(p, "font_family", MAX_FACE_CHARS, ID)?;

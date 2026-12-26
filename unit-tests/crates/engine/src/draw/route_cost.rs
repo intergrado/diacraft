@@ -1,5 +1,5 @@
-//! What routing connectors again costs, counted on the pages a crafted file can make: ten thousand
-//! connectors glued to one shape that a move routes again, a shape of ten thousand connection points the ends of ten thousand connectors are placed on, ten
+//! What routing connectors again costs, counted on the pages a crafted file can make: four thousand
+//! connectors glued to one shape that a move routes again, a shape of ten thousand connection points the ends of four thousand connectors are placed on, four
 //! thousand connectors whose routes the jump pass reads when one connector is routed, the floor of a move that routes none, and the most a plain move routes.
 //! Each is held to a **yardstick** of plain content of the same size (the same page with routes of a hand path's six rows, shapes of four connection points,
 //! connectors that are not routed), by counts that do not move with the load of the machine: the shapes searches of the page visited, the `Connect` rows the
@@ -9,14 +9,15 @@
 use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellName, Cells, Connect, Connects, Document, Owner, Row, Rows, Section, Shape, SheetRef, Value};
+use diacraft_testkit_base::parts::Part;
 use serde_json::{Value as Json, json};
 
 use super::read::Reader;
 use crate::Session;
 use crate::tally::io;
 
-/// How many connectors the crowded pages hold.
-const CROWD: u32 = 10_000;
+/// How many connectors the crowded pages hold: twice as many as the jump pass takes part in, and enough that a search of the page or a read for each of them shows in the counts.
+const CROWD: u32 = 4_000;
 
 /// The faces a page's text is measured in, process-wide: the tests that set them take turns (nextest gives each a process of its own).
 static FACES: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -218,13 +219,12 @@ fn said_left(answer: &Json) -> (Vec<Json>, u64) {
     (listed, answer["groups_left_unlisted"].as_u64().unwrap_or(0))
 }
 
-/// A move of the shape ten thousand plain connectors are glued to routes each again, and the routing **searches the page for no shape** (the connectors and
+/// A move of the shape four thousand plain connectors are glued to routes each again, and the routing **searches the page for no shape** (the connectors and
 /// the shapes their ends are glued to are found with the rest of the edit), **passes over the page's `Connect` rows once** for the glue of every end (not twice for
 /// each connector), and reads the connection points of a glued shape once for the move, not once for each end. Against the yardstick of the same move with the
 /// connectors set never to reroute, which routes none.
-#[test]
-fn routing_ten_thousand_connectors_again_searches_the_page_for_none_and_reads_the_glue_once() {
-    for route in [Route::Hand, Route::Zigzag(4_000)] {
+fn routing_four_thousand_connectors_again_searches_the_page_for_none_and_reads_the_glue_once(part: Part) {
+    for route in part.of([Route::Hand, Route::Zigzag(4_000)]) {
         let (mut s, a, _, _) = crowded(CROWD, route, "never");
         let floor = moved(&mut s, a, &format!("{CROWD} connectors of {} rows, never", route.rows()));
         drop(s);
@@ -234,12 +234,13 @@ fn routing_ten_thousand_connectors_again_searches_the_page_for_none_and_reads_th
         assert_eq!((plain.attempted, plain.routed), (CROWD as usize, CROWD as usize), "{route:?}: every connector is routed again");
         assert!(plain.finds <= floor.finds, "{route:?}: the routing searched the page: {} shapes visited, {} without it", plain.finds, floor.finds);
         assert!(plain.connects <= connects, "{route:?}: the routing passed over {} `Connect` rows, the page holds {connects}", plain.connects);
-        // The connection points of A and B, four each, read once; the jump pass, which reads the new routes of at most one more connector than take part; and the page's routing scene,
-        // which reads each new route once when the edit's landings are looked for.
+        // The connection points of A and B, four each, read once; the jump pass, which reads the new routes of at most one more connector than take part; the page's routing scene, which reads
+        // each new route once when the edit's landings are looked for; and Auto Size, which asks for the box of each new route once to grow the page and once to
+        // see what left its sheet. The route of 4,000 rows that the yardstick's connectors keep is measured by its frame, with no row read.
         let jumps = (super::MAX_JUMP_PARTICIPANTS as u64 + 1) * 8;
         let rewritten: u64 = ids.iter().map(|id| own_route_rows(s.document().unwrap(), *id) as u64).sum();
         assert!(
-            plain.rows <= floor.rows + 2 * 4 + jumps + rewritten,
+            plain.rows <= floor.rows + 2 * 4 + jumps + 3 * rewritten,
             "{route:?}: the routing merged {} rows ({} without it): the points of a glued shape are read once for the move",
             plain.rows,
             floor.rows
@@ -250,6 +251,8 @@ fn routing_ten_thousand_connectors_again_searches_the_page_for_none_and_reads_th
         }
     }
 }
+
+diacraft_testkit_base::in_parts!(routing_four_thousand_connectors_again_searches_the_page_for_none_and_reads_the_glue_once: part_1, part_2);
 
 /// A page of `n` connectors of a file whose ends the engine places (the end cells hold the places as values, with no formula calc could work out: `glue.rs`), copies of
 /// one `connector.add` made from point 3 of box T (at 3, 4) to point 1 of box B (at 9, 4): the begin glued to that point of T, or to the whole of T with `whole`, the end to
@@ -323,12 +326,11 @@ fn placed(n: u32, points: u32, whole: bool) -> (Session, u32, Vec<u32>) {
     (s, t, ids)
 }
 
-/// The ends of ten thousand connectors of a file glued to a shape of ten thousand connection points are placed by the engine when the shape moves,
+/// The ends of four thousand connectors of a file glued to a shape of ten thousand connection points are placed by the engine when the shape moves,
 /// and routed again: the points of the shape are read **once for the move**, not once for each end, whether an end is glued to one of its points
 /// or to the whole of it. Against the yardstick of the same page with a shape of four points.
-#[test]
-fn placing_and_routing_ends_on_a_shape_of_ten_thousand_points_reads_its_points_once() {
-    for whole in [false, true] {
+fn placing_and_routing_ends_on_a_shape_of_ten_thousand_points_reads_its_points_once(part: Part) {
+    for whole in part.of([false, true]) {
         let (mut s, t, _) = placed(CROWD, 4, whole);
         let yardstick = moved(&mut s, t, &format!("{CROWD} ends on a shape of 4 points (whole {whole})"));
         drop(s);
@@ -363,12 +365,14 @@ fn placing_and_routing_ends_on_a_shape_of_ten_thousand_points_reads_its_points_o
     }
 }
 
-/// One connector routed again on a page of ten thousand others that take part in the jumps (each a route of four thousand rows on one line, two points once
+diacraft_testkit_base::in_parts!(placing_and_routing_ends_on_a_shape_of_ten_thousand_points_reads_its_points_once: part_1, part_2);
+
+/// One connector routed again on a page of four thousand others that take part in the jumps (each a route of four thousand rows on one line, two points once
 /// the points on the line are dropped) or that do not (a zigzag of four thousand points) makes the jump pass read the routes of the page **within a budget of rows**, not
 /// every route whole. Against the yardstick of the same page with routes of a hand path's six rows.
 #[test]
 fn the_jumps_of_one_connector_routed_read_the_routes_of_the_page_within_a_budget() {
-    // The connector added is glued to a shape of its own (D) and to B: moving D moves no end of the 10,000 fixed routes, which a move of A would follow, each a try, and the
+    // The connector added is glued to a shape of its own (D) and to B: moving D moves no end of the fixed routes, which a move of A would follow, each a try, and the
     // tries of the edit are counted in the order of the `ID`s (the crowd's come first): only the one connector is routed, as the test means.
     let page = |route: Route| {
         let (mut s, _, b, _) = crowded(CROWD, route, "never");
@@ -377,7 +381,7 @@ fn the_jumps_of_one_connector_routed_read_the_routes_of_the_page_within_a_budget
         (s, d)
     };
     let (mut s, a) = page(Route::Hand);
-    let yardstick = moved(&mut s, a, "one connector routed beside 10,000 of 6 rows");
+    let yardstick = moved(&mut s, a, &format!("one connector routed beside {CROWD} of 6 rows"));
     drop(s);
     for route in [Route::Line(4_000), Route::Zigzag(4_000)] {
         let (mut s, a) = page(route);
@@ -393,7 +397,7 @@ fn the_jumps_of_one_connector_routed_read_the_routes_of_the_page_within_a_budget
     }
 }
 
-/// The floor of a move that routes none of the ten thousand connectors glued to the moved shape (set never to reroute) does not grow with the rows of the
+/// The floor of a move that routes none of the four thousand connectors glued to the moved shape (set never to reroute) does not grow with the rows of the
 /// route they share: the recalculation's walks of the connectors' sheets, and the pricing of the undo step, look at a section the copies share once, not once for each
 /// copy. Against the yardstick of the same page with routes of six rows.
 #[test]
@@ -503,17 +507,17 @@ fn the_pages_a_commit_reached_are_routed_within_one_budget_of_steps() {
 }
 
 /// A fixed route whose ends moved is **followed square**, and the follow is a **try**, counted as the crossing test is. A move of the shape
-/// ten thousand connectors set to reroute never are glued to tries each once, writes each route once, searches the page for no shape, and passes over the page's `Connect` rows once;
+/// four thousand connectors set to reroute never are glued to tries each once, writes each route once, searches the page for no shape, and passes over the page's `Connect` rows once;
 /// a route of more rows than the crossing test reads is not read at all and is not written. Against the yardstick of the same move with the connectors set freely, which are each
 /// routed again.
 #[test]
-fn following_ten_thousand_fixed_routes_is_a_try_each_and_searches_the_page_for_none() {
+fn following_four_thousand_fixed_routes_is_a_try_each_and_searches_the_page_for_none() {
     let (mut s, a, _, _) = crowded(CROWD, Route::Hand, "freely");
-    let routed_again = moved(&mut s, a, "10,000 connectors of 6 rows, freely");
+    let routed_again = moved(&mut s, a, &format!("{CROWD} connectors of 6 rows, freely"));
     drop(s);
     let (mut s, a, _, ids) = crowded(CROWD, Route::Hand, "never");
     let connects = s.document().unwrap().page(1).unwrap().connects.len();
-    let followed = moved(&mut s, a, "10,000 connectors of 6 rows, never");
+    let followed = moved(&mut s, a, &format!("{CROWD} connectors of 6 rows, never"));
     assert_eq!((followed.attempted, followed.routed), (CROWD as usize, CROWD as usize), "every fixed route is a try, and is followed");
     assert!(
         followed.finds <= routed_again.finds,
@@ -538,11 +542,11 @@ fn following_ten_thousand_fixed_routes_is_a_try_each_and_searches_the_page_for_n
 #[test]
 fn a_fixed_route_of_more_rows_than_the_crossing_test_reads_is_not_followed_and_not_read() {
     let (mut s, a, _, _) = crowded(CROWD, Route::Hand, "never");
-    let yardstick = moved(&mut s, a, "10,000 connectors of 6 rows, never");
+    let yardstick = moved(&mut s, a, &format!("{CROWD} connectors of 6 rows, never"));
     drop(s);
     let rows = u32::try_from(super::MAX_CROSSING_ROWS).unwrap() + 1;
     let (mut s, a, _, ids) = crowded(CROWD, Route::Zigzag(rows), "never");
-    let long = moved(&mut s, a, &format!("10,000 connectors of {rows} rows, never"));
+    let long = moved(&mut s, a, &format!("{CROWD} connectors of {rows} rows, never"));
     assert_eq!((long.attempted, long.routed), (CROWD as usize, 0), "tried, and none is followed or written");
     // The page's routing scene reads the routes of the connectors whose ends the edit moved, within its caps, when the edit's landings are looked for: what that
     // reads past the yardstick's own scene, which read their routes of six, is allowed and no more.
@@ -586,10 +590,10 @@ fn a_move_follows_at_most_the_budget_of_fixed_routes_and_says_the_connectors_it_
 
 // ---- the same pages, counted by hand ----
 
-/// Counted by hand: ten thousand plain connectors routed again by a move, against the same move with the connectors set never to reroute.
+/// Counted by hand: four thousand plain connectors routed again by a move, against the same move with the connectors set never to reroute.
 #[test]
 #[ignore = "counts the crafted pages beside their yardsticks; run by hand"]
-fn timed_routing_ten_thousand_connectors_against_the_move_that_routes_none() {
+fn timed_routing_four_thousand_connectors_against_the_move_that_routes_none() {
     for route in [Route::Hand, Route::Zigzag(4_000)] {
         let (mut s, a, _, _) = crowded(CROWD, route, "never");
         let floor = moved(&mut s, a, &format!("{CROWD} connectors of {} rows, never", route.rows()));
@@ -603,7 +607,7 @@ fn timed_routing_ten_thousand_connectors_against_the_move_that_routes_none() {
         let jumps = (super::MAX_JUMP_PARTICIPANTS as u64 + 1) * 8;
         let rewritten: u64 = ids.iter().map(|id| own_route_rows(s.document().unwrap(), *id) as u64).sum();
         assert!(
-            plain.rows <= floor.rows + 2 * 4 + jumps + rewritten,
+            plain.rows <= floor.rows + 2 * 4 + jumps + 3 * rewritten,
             "{route:?}: the routing merged {} rows ({} without it): the points of a glued shape are read once for the move",
             plain.rows,
             floor.rows
@@ -611,7 +615,7 @@ fn timed_routing_ten_thousand_connectors_against_the_move_that_routes_none() {
     }
 }
 
-/// Counted by hand: ten thousand ends placed on a shape of ten thousand points and routed, against the same page with a shape of four.
+/// Counted by hand: four thousand ends placed on a shape of ten thousand points and routed, against the same page with a shape of four.
 #[test]
 #[ignore = "counts the crafted pages beside their yardsticks; run by hand"]
 fn timed_ends_on_a_shape_of_ten_thousand_points_against_one_of_four() {
@@ -637,11 +641,11 @@ fn timed_ends_on_a_shape_of_ten_thousand_points_against_one_of_four() {
     }
 }
 
-/// Counted by hand: one connector routed beside ten thousand routes of 4,000 rows, against ten thousand of six.
+/// Counted by hand: one connector routed beside four thousand routes of 4,000 rows, against four thousand of six.
 #[test]
 #[ignore = "counts the crafted pages beside their yardsticks; run by hand"]
-fn timed_jumps_beside_ten_thousand_long_routes_against_short_ones() {
-    // The connector added is glued to a shape of its own (D) and to B: moving D moves no end of the 10,000 fixed routes, which a move of A would follow, each a try, and the
+fn timed_jumps_beside_four_thousand_long_routes_against_short_ones() {
+    // The connector added is glued to a shape of its own (D) and to B: moving D moves no end of the fixed routes, which a move of A would follow, each a try, and the
     // tries of the edit are counted in the order of the `ID`s (the crowd's come first): only the one connector is routed, as the test means.
     let page = |route: Route| {
         let (mut s, _, b, _) = crowded(CROWD, route, "never");
@@ -651,7 +655,7 @@ fn timed_jumps_beside_ten_thousand_long_routes_against_short_ones() {
     };
     for route in [Route::Line(4_000), Route::Zigzag(4_000)] {
         let (mut s, a) = page(Route::Hand);
-        let yardstick = moved(&mut s, a, "one connector routed beside 10,000 of 6 rows");
+        let yardstick = moved(&mut s, a, &format!("one connector routed beside {CROWD} of 6 rows"));
         drop(s);
         let (mut s, a) = page(route);
         let crowded = moved(&mut s, a, &format!("one connector routed beside {CROWD} of {route:?}"));
@@ -666,7 +670,7 @@ fn timed_jumps_beside_ten_thousand_long_routes_against_short_ones() {
     }
 }
 
-/// Counted by hand: the floor of a move (ten thousand connectors set never to reroute) with a shared route of 4,000 rows, against one of six.
+/// Counted by hand: the floor of a move (four thousand connectors set never to reroute) with a shared route of 4,000 rows, against one of six.
 #[test]
 #[ignore = "counts the crafted pages beside their yardsticks; run by hand"]
 fn timed_floor_with_long_shared_routes_against_short_ones() {
@@ -711,12 +715,12 @@ fn timed_a_move_past_the_budget_against_the_move_that_routes_none() {
 
 // ---- the connectors a recalculation moved ----
 
-/// The shape ten thousand connectors are glued to is resized by **a formula** and not named: a write to the anchor it reads. The connectors are routed again once each, as they are
+/// The shape four thousand connectors are glued to is resized by **a formula** and not named: a write to the anchor it reads. The connectors are routed again once each, as they are
 /// by the move of the shape named (the yardstick, same page, same count), by the comparison of the drawing before and after the recalculation: the routing **passes over the page's
-/// `Connect` rows once**, the page is searched for the anchor and no more (a search for each connector would be ten thousand walks of ten thousand shapes), and the points of the shape
+/// `Connect` rows once**, the page is searched for the anchor and no more (a search for each connector would be four thousand walks of four thousand shapes), and the points of the shape
 /// are read once for the call.
 #[test]
-fn routing_ten_thousand_connectors_of_a_shape_a_formula_resized_costs_what_the_move_of_it_costs() {
+fn routing_four_thousand_connectors_of_a_shape_a_formula_resized_costs_what_the_move_of_it_costs() {
     let (mut s, a, _, _) = crowded(CROWD, Route::Hand, "freely");
     let yardstick = moved(&mut s, a, &format!("{CROWD} connectors, A named in a move"));
     drop(s);

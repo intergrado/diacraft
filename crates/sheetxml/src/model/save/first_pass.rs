@@ -55,7 +55,7 @@ impl FirstPass<'_> {
     /// cannot know them), and a part that does, or passes a cap that is the task's share, is an `Err` that the caller makes again in its place.
     pub(super) fn alone(&self, at: usize, cap: u64, child: ChildCap) -> Made {
         let mut none = NoSink;
-        let mut enc = Encoder::new(&mut none);
+        let mut enc = Encoder::new(&mut none).with_stand_ins(&self.doc.stand_ins);
         enc.set_cap(self.caps.0, "XML items in one part", self.caps.0);
         enc.set_byte_cap(self.caps.1, self.part_error.0, self.part_error.1);
         self.make(&mut enc, at, cap, child)
@@ -147,7 +147,7 @@ pub(super) fn first_pass<'d, B: BlobSink + BlobSource>(
     run: &RunCaps,
     par: SaveThreads,
 ) -> Result<FirstLeft<'d>, CodecError> {
-    let mut enc = Encoder::new(blobs);
+    let mut enc = Encoder::new(blobs).with_stand_ins(&doc.stand_ins);
     enc.check_document(doc)?;
     // The document part is a tree, held to what the reader takes in one.
     enc.set_cap(run.document_items, "XML items in one part", run.document_items);

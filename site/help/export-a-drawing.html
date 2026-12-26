@@ -4,20 +4,31 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Export a drawing · DiaCraft</title>
-  <meta name="description" content="Export a DiaCraft page as a PNG, SVG or PDF file, or the whole drawing as a web page or a presentation. The drawing and its own file stay as they were." />
+  <meta name="description" content="Export a DiaCraft page or chosen shapes as a picture or PDF, or the whole drawing as a web page or presentation. The drawing and its file stay as they were." />
   <link rel="canonical" href="https://diacraft.dev/help/export-a-drawing" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/help/export-a-drawing" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/help/export-a-drawing" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/help/export-a-drawing" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/help/export-a-drawing" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/help/export-a-drawing" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/help/export-a-drawing" data-generated="i18n" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="Export a drawing · DiaCraft" />
-  <meta property="og:description" content="Export a DiaCraft page as a PNG, SVG or PDF file, or the whole drawing as a web page or a presentation. The drawing and its own file stay as they were." />
+  <meta property="og:description" content="Export a DiaCraft page or chosen shapes as a picture or PDF, or the whole drawing as a web page or presentation. The drawing and its file stay as they were." />
   <meta property="og:url" content="https://diacraft.dev/help/export-a-drawing" />
   <meta property="og:image" content="https://diacraft.dev/assets/social.jpg" />
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Export a drawing · DiaCraft" />
-  <meta name="twitter:description" content="Export a DiaCraft page as a PNG, SVG or PDF file, or the whole drawing as a web page or a presentation. The drawing and its own file stay as they were." />
+  <meta name="twitter:description" content="Export a DiaCraft page or chosen shapes as a picture or PDF, or the whole drawing as a web page or presentation. The drawing and its file stay as they were." />
   <meta name="twitter:image" content="https://diacraft.dev/assets/social.jpg" />
   <meta name="twitter:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#efe9dc" />
@@ -25,13 +36,13 @@
   <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/assets/icon-180.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="preload" href="/assets/hashed/besley-roman.f57f2cfa6c84.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="stylesheet" href="/styles.css" />
   <script type="application/ld+json" data-generated="">
     {
       "@context": "https://schema.org",
       "@type": "TechArticle",
-      "description": "Export a DiaCraft page as a PNG, SVG or PDF file, or the whole drawing as a web page or a presentation. The drawing and its own file stay as they were.",
+      "description": "Export a DiaCraft page or chosen shapes as a picture or PDF, or the whole drawing as a web page or presentation. The drawing and its file stay as they were.",
       "headline": "Export a drawing",
       "image": "https://diacraft.dev/assets/social.jpg",
       "inLanguage": "en",
@@ -76,9 +87,40 @@
           <ol>
             <li>Show the page you want to export.</li>
             <li>Choose <strong>Export</strong> in the File view, or Picture in the Export group of the View tab. Both run Export.</li>
-            <li>In the Export dialog, choose a type, give a name, and choose <strong>Save</strong>.</li>
+            <li>In the Export dialog, choose a type, give a name, and choose <strong>Save</strong>. A PNG, JPG, GIF, TIFF or BMP picture then asks its <a href="#options">output options</a>, and a PDF asks <a href="#publish-pdf">how to publish</a>.</li>
           </ol>
           <p>A name typed with no ending is saved as a PNG picture. While the file is made, the window says that it is exporting, and you can go on working. When it is done, the window says <em>Exported</em> and the file's name.</p>
+          <p>In the desktop app, a picture (PNG, JPG, GIF, TIFF, BMP, SVG, EMF or WMF) then opens with your system's program for its type. To only write the file, clear <strong>Open a picture after exporting it</strong> in <a href="/help/options.html#save">Options, Save</a>. When no program can open it, the window says so, and the file stays.</p>
+          <p>In the browser version, an export of handwritten words first fetches the handwriting face and waits for it. See Write the labels by hand.</p>
+        </section>
+        <section id="options">
+          <h2>Output options</h2>
+          <p>After you name a PNG, JPG, GIF, TIFF or BMP picture, a card asks its options: <strong>PNG Output Options</strong>, <strong>JPG Output Options</strong> and so on. SVG, SVGZ, EMF, EMZ, WMF and WMZ ask nothing. Choose <strong>OK</strong> to write the file, or <strong>Cancel</strong> to write nothing. Until you close DiaCraft, each type keeps the choices of your last <strong>OK</strong>.</p>
+          <p>With shapes selected when you choose Export, the picture holds only them. With none selected, it holds the box round every shape of the page, those of its background pages too. An SVG then holds the whole page.</p>
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Output options">
+            <table>
+              <thead>
+                <tr><th scope="col">Group</th><th scope="col">Choices</th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row"><strong>General</strong> for PNG</th><td><strong>Data format</strong> (interlaced or not), <strong>Color format</strong>, <strong>Color reduction</strong>, <strong>Background color</strong> and <strong>Transparency color</strong>.</td></tr>
+                <tr><th scope="row"><strong>General</strong> for JPG</th><td><strong>Operation</strong>, <strong>Color format</strong>, <strong>Background color</strong> and <strong>Quality</strong> from 0 to 100.</td></tr>
+                <tr><th scope="row"><strong>General</strong> for GIF</th><td><strong>Data format</strong>, <strong>Color reduction</strong>, <strong>Background color</strong> and <strong>Transparency color</strong>.</td></tr>
+                <tr><th scope="row"><strong>General</strong> for TIFF and BMP</th><td><strong>Data compression</strong>, <strong>Color format</strong>, <strong>Color reduction</strong> and <strong>Background color</strong>.</td></tr>
+                <tr><th scope="row"><strong>Transformation</strong></th><td><strong>Rotation</strong>, <strong>Flip horizontal</strong> and <strong>Flip vertical</strong>.</td></tr>
+                <tr><th scope="row"><strong>Resolution</strong></th><td><strong>Screen</strong> and <strong>Source</strong> (your display's), <strong>Printer</strong> (your default printer's, or 600) or <strong>Custom</strong>, from 32 to 400 pixels per inch each way.</td></tr>
+                <tr><th scope="row"><strong>Size</strong></th><td><strong>Screen</strong>, <strong>Printer</strong>, <strong>Source</strong> or <strong>Custom</strong> in pixels, centimeters or inches. A custom size keeps the drawing's proportion inside it.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>A grayed box shows what your choice gives. Some choices change others: Group 4 compression makes the color format <strong>Bi-level</strong>, and <strong>RLE</strong> compression needs 16 or 256 colors. A number out of range is named under its box, and the card stays.</p>
+          <p><strong>Transparency color</strong> makes every pixel of that color see-through, the white fill of a shape too. A Bi-level PNG shows only black or white as see-through.</p>
+        </section>
+        <section id="closing">
+          <h2>Close while a file is being written</h2>
+          <p>If you close DiaCraft while it is exporting, or writing a report as a CSV file, the window waits for the file. It stays open, says which file it waits for, and closes by itself when the file is written. An unsaved drawing is asked about first, as always.</p>
+          <p>Press close again to stop waiting. DiaCraft asks <em>... is still being written. Close without it?</em>: <strong>Wait</strong>, the default, or <strong>Close</strong>. <strong>Close</strong> writes no file, and a file of that name stays as it was. If the file cannot be written, the window stays open and says why.</p>
+          <p>In the browser version, the page also asks before you leave it while a file is being written.</p>
         </section>
         <section id="types">
           <h2>The types</h2>
@@ -88,18 +130,80 @@
                 <tr><th scope="col">Type</th><th scope="col">What you get</th></tr>
               </thead>
               <tbody>
-                <tr><th scope="row">PNG image (.png)</th><td>A picture of the page on view, at 96 pixels to the inch of paper, on white paper.</td></tr>
-                <tr><th scope="row">SVG drawing (.svg)</th><td>The page on view as lines and shapes that stay sharp at any size. Each shape keeps its alt text.</td></tr>
-                <tr><th scope="row">PDF document (.pdf)</th><td>The page on view at its size, as lines and shapes. Shadows, glows and other effects are drawn.</td></tr>
+                <tr><th scope="row">PNG image (.png)</th><td>A picture of pixels, with the <a href="#options">output options</a> you choose.</td></tr>
+                <tr><th scope="row">SVG drawing (.svg)</th><td>The page on view, or the shapes selected, as lines and shapes that stay sharp at any size. Each shape keeps its alt text.</td></tr>
+                <tr><th scope="row">JPG image (.jpg), GIF image (.gif), TIFF image (.tif), BMP image (.bmp)</th><td>A picture of pixels, with the <a href="#options">output options</a> you choose.</td></tr>
+                <tr><th scope="row">Enhanced Metafile (.emf), Windows Metafile (.wmf)</th><td>The same part as lines and shapes, at its true size, for programs that take metafiles.</td></tr>
+                <tr><th scope="row">Compressed Enhanced Metafile (.emz), Compressed Windows Metafile (.wmz), Compressed SVG image (.svgz)</th><td>The .emf, .wmf or .svg file, compressed and often much smaller. Programs that read these types insert it as it is.</td></tr>
+                <tr><th scope="row">PDF document (.pdf)</th><td>The pages you choose, with working links and a contents list. See <a href="#publish-pdf">Publish as PDF</a>.</td></tr>
                 <tr><th scope="row">Web page (.html)</th><td>Every page as one web page, with working links and shape data. See <a href="#web-page">Web page</a>.</td></tr>
                 <tr><th scope="row">Presentation (.pptx)</th><td>Every page as a wide slide, with the page's name as its title. See <a href="#presentation">Presentation</a>.</td></tr>
                 <tr><th scope="row">The <code>.drawio</code> types</th><td>The whole drawing as a diagram, alone or inside an SVG or PNG picture. See Save a drawing as a .drawio diagram.</td></tr>
+                <tr><th scope="row">BPMN process model (.bpmn)</th><td>The processes of the drawing's BPMN pages, as a model that other tools open. See Save a drawing as a BPMN process model.</td></tr>
                 <tr><th scope="row">The Excalidraw types</th><td>The page on view as an Excalidraw scene, alone or inside a PNG or SVG picture. See Save a page as an Excalidraw scene.</td></tr>
+                <tr><th scope="row">Mermaid flowchart (.mmd)</th><td>The page on view as a text that many wikis and note programs draw. See <a href="#mermaid">Mermaid flowchart</a>.</td></tr>
               </tbody>
             </table>
           </div>
           <p>In an SVG or a PDF, letters are text where the font allows it, so you can select and search them. The SVG keeps the page's alt text too.</p>
-          <p>A picture shows one page, the page on view, whole. To export another page, show it first.</p>
+          <p>An SVG holds the shapes of hidden layers, not drawn. Delete them first if nobody is to have them.</p>
+          <p>A picture shows the page on view, or the shapes selected on it. To export another page, show it first. A PDF can hold every page: see <a href="#publish-pdf">Publish as PDF</a>.</p>
+        </section>
+        <section id="programs">
+          <h2>What a program can ask for</h2>
+          <p>A program that drives DiaCraft, through MCP or the control channel, names the part and the choices in Export itself:</p>
+          <ul>
+            <li>the page, the box round every shape on it, or the shapes it names;</li>
+            <li>the choices of a picture made of pixels: its colors, compression and quality, its size and pixels to the inch, its background, and a turn or a flip;</li>
+            <li>a PDF of every page, the page, the part in view, the shapes it names or a range of pages, with the choices of the <a href="#publish-options">Options</a> dialog;</li>
+            <li>a web page and the other types beside the pictures.</li>
+          </ul>
+        </section>
+        <section id="publish-pdf">
+          <h2>Publish as PDF</h2>
+          <p>After you name a .pdf file, the <strong>Publish as PDF</strong> card asks how to make it.</p>
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Publish as PDF">
+            <table>
+              <thead>
+                <tr><th scope="col">Choice</th><th scope="col">What it does</th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row"><strong>Standard (publishing online and printing)</strong></th><td>The file as you would print it. Chosen each time the card opens.</td></tr>
+                <tr><th scope="row"><strong>Minimum size (publishing online)</strong></th><td>A smaller file: pictures are stored at no more than 150 pixels per inch, and photographs as JPEG. Lines and letters are the same.</td></tr>
+                <tr><th scope="row"><strong>Open file after publishing</strong></th><td>Desktop only. Your program for PDF files then opens the file. Clear at first, then kept.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Choose <strong>Publish</strong> to write the file, <strong>Options...</strong> to choose what goes in it, or <strong>Cancel</strong> to write nothing.</p>
+          <h3 id="publish-options">Options</h3>
+          <div class="table-scroll" tabindex="0" role="group" aria-label="Publish as PDF">
+            <table>
+              <thead>
+                <tr><th scope="col">Choice</th><th scope="col">What it does</th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row"><strong>All</strong></th><td>Every page that prints.</td></tr>
+                <tr><th scope="row"><strong>Current page</strong></th><td>The page on view.</td></tr>
+                <tr><th scope="row"><strong>Current view</strong></th><td>The part of the page the drawing area shows.</td></tr>
+                <tr><th scope="row"><strong>Selection</strong></th><td>The shapes selected when you chose Export, on a page of the same size.</td></tr>
+                <tr><th scope="row"><strong>Page(s)</strong></th><td>The pages <strong>From</strong> and <strong>To</strong> name, counted among the pages that print.</td></tr>
+                <tr><th scope="row"><strong>Color as black</strong></th><td>Every color that is not white is drawn black.</td></tr>
+                <tr><th scope="row"><strong>Include background</strong></th><td>Draws the background pages behind their pages. Ticked at first.</td></tr>
+                <tr><th scope="row"><strong>Document properties</strong></th><td>Puts the title, subject, keywords and author of the drawing in the file. Ticked at first.</td></tr>
+                <tr><th scope="row"><strong>Document structure tags for accessibility</strong></th><td>Gives a screen reader the pages, the shapes' words and alt text, and the links. Ticked at first.</td></tr>
+                <tr><th scope="row"><strong>PDF/A compliant</strong></th><td>Writes the file in the archive format PDF/A. While it is ticked, <strong>Document properties</strong> is grayed and keeps its tick.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p><strong>PDF/A compliant</strong> stays as you set it until you close DiaCraft. The other choices go back to the ones above when the card opens again.</p>
+          <h3 id="publish-contents">What is in the PDF</h3>
+          <ul>
+            <li>A page for each page published, as large as the drawing's page.</li>
+            <li>A link on each shape that has one, to the address or to the page of this drawing it names. A link to a shape goes to that shape's page. A link to a page that is not in the file is left out.</li>
+            <li>A contents list: the drawing's name, with a line for each page under it.</li>
+            <li>A shape on a layer whose <strong>Print</strong> box is clear is left out, and so is a shape marked as not printing. A hidden layer whose <strong>Print</strong> box is ticked is in the file. See <a href="/help/layers.html">Layers</a>.</li>
+            <li>Lines, fills, shadows, glows and other effects are drawn as they look on the page.</li>
+          </ul>
         </section>
         <section id="left-out">
           <h2>When something is left out</h2>
@@ -138,8 +242,10 @@
           <ul>
             <li>A heading with the title and, when there is more than one page, a list of links to the pages.</li>
             <li>Each page as a picture that shrinks to fit the window, with its background pages behind it. The alt text of the page and its shapes stays for screen readers.</li>
-            <li>Links. A shape's default link works with a click when it goes to a web, FTP or mail address, a page of this drawing or a shape of it. Any other address is left out. See Add hyperlinks.</li>
+            <li>Links. A shape's default link works with a click when it goes to a web, FTP or mail address, a page of this drawing or a shape of it. Any other address is left out. See Add hyperlinks to shapes.</li>
+            <li>A marker on each shape that leads to another page of the drawing. It is a small square with an arrow, in the shape's lower right corner or right of a very small shape. A click opens that page, also when the shape itself links to a web address. A page you leave out of the file has no marker.</li>
             <li>Under each page, the closed Shape data table with the shape, the label and the value of each row that is shown. Hidden rows, and the shapes on hidden layers, are left out.</li>
+            <li>The documentation of a BPMN shape, flow or lane is whole in that table, with its lists, tables, links and bold words formatted. See Write documentation.</li>
           </ul>
           <p>The page has no reports, no search box, no style sheet of your own and no other picture formats, and a click on a shape shows no details. The browser's own Find searches the text and the table.</p>
         </section>
@@ -165,23 +271,43 @@
         </section>
         <section id="command-line">
           <h2>From the command line</h2>
-          <p>The window exports at one size and on white paper. The command line takes more choices:</p>
+          <p>The command line takes these choices:</p>
           <ul>
             <li>the page, by its number;</li>
             <li>the pixels to the inch of a PNG;</li>
             <li>letters as outlines in an SVG or a PDF;</li>
-            <li>no white paper under the drawing.</li>
+            <li>no white paper under the drawing;</li>
+            <li>the part, the size, the colors and the other choices of a picture;</li>
+            <li>the pages of a PDF, and its choices.</li>
           </ul>
-          <p>It writes the same web pages and presentations, of every page or of one.</p>
+          <p>It writes the same web pages and presentations, of every page or of one. It also writes a page as a <a href="#mermaid">Mermaid flowchart</a>.</p>
           <figure class="console">
             <figcaption class="console-bar">Terminal</figcaption>
             <pre class="term"><code><span class="out">diacraft-cli export plan.diacraft --page 2 --dpi 300 --out plan-page2.png
 diacraft-cli export plan.diacraft --text outlines --transparent --out plan.svg
 diacraft-cli export plan.diacraft --out plan.html
-diacraft-cli export plan.diacraft --page 2 --out page2.pptx</span></code></pre>
+diacraft-cli export plan.diacraft --page 2 --out page2.pptx
+diacraft-cli export plan.diacraft --page 2 --out page2.mmd
+diacraft-cli export plan.diacraft --pages 2-3 --contents-name "Ground floor" --out plan.pdf</span></code></pre>
           </figure>
           <p>See <a href="/help/use-diacraft-cli.html#export">Run DiaCraft from the command line</a> and <a href="/guides/command-line.html#export-a-page">Convert drawings from the command line</a>.</p>
           <p>In the browser version, the file is written where you choose, or downloaded. The web page card has no tick for opening it. See <a href="/help/files-in-the-browser.html#export">Files in the browser version</a>.</p>
+        </section>
+        <section id="mermaid">
+          <h2>Mermaid flowchart</h2>
+          <p>A Mermaid flowchart is a text that describes shapes and the links between them. Many wikis and note programs draw it. Choose <strong>Mermaid flowchart (.mmd)</strong> in the Export dialog, or give a name that ends in <code>.mmd</code> or <code>.mermaid</code>. DiaCraft writes the page on view. The command line and automation write it too.</p>
+          <p>In the browser version the file is downloaded.</p>
+          <p>When the file is written, a card says what was left out or changed. A stencil is not exported as a flowchart. To put the text on the clipboard instead, see Copy to Mermaid.</p>
+          <p><strong>What is written</strong></p>
+          <ul>
+            <li>Flowchart shapes, each with its form and its text. A shape Mermaid does not have is written as a box.</li>
+            <li>Connectors with both ends glued, with their text, their dotted or thick line and their arrowheads.</li>
+            <li>Containers and swimlanes, as subgraphs with their titles.</li>
+            <li>The alt text of the page, as the title and the description.</li>
+          </ul>
+          <p><strong>What is left out</strong></p>
+          <p>The text holds no places, sizes, colors or fonts. Pictures, loose text, lines that join nothing and shapes on hidden layers are left out. So are phases of a swimlane and shapes with no text and no connector. Shape data, links and comments are not in it.</p>
+          <p>The program says each kind of thing it left out, and how many. A page with no shape to show is refused. So is a page with more than 10,000 shapes, 10,000 connectors or 32 containers one inside another.</p>
         </section>
       </article>
       <aside class="rail">
@@ -189,13 +315,18 @@ diacraft-cli export plan.diacraft --page 2 --out page2.pptx</span></code></pre>
           <p class="label">On this page</p>
           <ol>
             <li><a href="#export"><span>Export</span></a></li>
+            <li><a href="#options"><span>Output options</span></a></li>
+            <li><a href="#closing"><span>Close while a file is being written</span></a></li>
             <li><a href="#types"><span>The types</span></a></li>
+            <li><a href="#programs"><span>What a program can ask for</span></a></li>
+            <li><a href="#publish-pdf"><span>Publish as PDF</span></a></li>
             <li><a href="#left-out"><span>When something is left out</span></a></li>
             <li><a href="#replace"><span>Replace a file</span></a></li>
             <li><a href="#web-page"><span>Web page</span></a></li>
             <li><a href="#presentation"><span>Presentation</span></a></li>
             <li><a href="#pdf"><span>Print to a PDF</span></a></li>
             <li><a href="#command-line"><span>From the command line</span></a></li>
+            <li><a href="#mermaid"><span>Mermaid flowchart</span></a></li>
           </ol>
         </nav>
       </aside>
@@ -216,7 +347,7 @@ diacraft-cli export plan.diacraft --page 2 --out page2.pptx</span></code></pre>
     <div class="wrap foot-inner foot-block">
       <div class="foot-brand">
         <a class="brand" href="/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
-        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 licence.</p>
+        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 license.</p>
       </div>
       <nav aria-label="Footer">
         <div><p class="label">Product</p><a href="/features.html">Features</a><a href="/feature-comparison.html">Feature comparison</a><a href="/vsdx-editor.html">Visio alternative</a><a href="/#download">Downloads</a><a href="/browser.html">In your browser</a><a href="/changelog.html">Changelog</a></div>
@@ -224,6 +355,7 @@ diacraft-cli export plan.diacraft --page 2 --out page2.pptx</span></code></pre>
         <div><p class="label">Guides</p><a href="/guides/">All guides</a><a href="/guides/getting-started.html">First diagram</a><a href="/guides/file-formats.html">File formats</a><a href="/guides/native-format.html">Native format</a><a href="/guides/command-line.html">Command line</a><a href="/guides/agents.html">AI agents</a></div>
         <div><p class="label">Project</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Issues</a><a href="/privacy.html">Privacy</a></div>
       </nav>
+    <nav class="languages" aria-label="Languages" data-generated="i18n"><a href="/help/export-a-drawing.html" hreflang="en" lang="en" aria-current="page">English</a> <a href="/de/help/export-a-drawing.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/help/export-a-drawing.html" hreflang="es" lang="es">Español</a> <a href="/fr/help/export-a-drawing.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/help/export-a-drawing.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
       <p class="legal">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
     </div>
   </footer>

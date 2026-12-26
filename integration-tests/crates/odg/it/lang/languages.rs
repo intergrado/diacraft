@@ -376,9 +376,9 @@ fn a_new_drawing_writes_its_language_in_dc_language_and_on_the_default_graphic_s
     assert!(meta_of(&written.bytes).contains("<dc:language>fr-FR</dc:language>"), "{}", meta_of(&written.bytes));
     let styles = part(&written.bytes, "styles.xml");
     assert!(
-        // The language is said beside the root's text defaults (centred, 1.2 lines to a line; before, the default style held the language alone).
+        // The language is said beside the root's text defaults (centred, 1.2 lines to a line, black letters).
         styles.contains(
-            r#"<style:default-style style:family="graphic"><style:paragraph-properties fo:text-align="center" fo:line-height="120%"/><style:text-properties fo:language="fr" fo:country="FR"/></style:default-style>"#
+            r##"<style:default-style style:family="graphic"><style:paragraph-properties fo:text-align="center" fo:line-height="120%"/><style:text-properties fo:color="#000000" fo:language="fr" fo:country="FR"/></style:default-style>"##
         ),
         "{styles}"
     );

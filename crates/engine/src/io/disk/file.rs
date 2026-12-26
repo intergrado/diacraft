@@ -7,15 +7,24 @@
 //! files to the folders you grant"). **Where there is no file system (the browser) the file is in memory** ([`crate::memfs`]): every function that
 //! meets the disk meets the store instead, with the same answers and refusals (`docs/web-app.md` "Files in the browser").
 
+mod bpmn_state;
+mod content_digest;
 mod content_stamp;
 mod drawio_image;
+mod drawio_state;
 mod excalidraw_export;
 mod file_error;
 mod file_format;
 mod file_stamp;
+mod own_file_error;
 mod save_error;
+mod scene_state;
+mod write_gate;
 
+pub use bpmn_state::BpmnState;
 pub use drawio_image::DrawioImage;
+pub use drawio_state::DrawioState;
+pub use scene_state::SceneState;
 
 pub use excalidraw_export::ExcalidrawExport;
 
@@ -23,11 +32,15 @@ pub use file_format::FileFormat;
 
 pub use content_stamp::ContentStamp;
 
-pub use save_error::{SaveError, save_file, save_target, write_target};
+pub use save_error::{SaveError, land_target, save_file, save_target, write_target};
+
+pub use write_gate::WriteGate;
 
 pub use file_stamp::FileStamp;
 
 pub use file_error::FileError;
+
+pub(crate) use own_file_error::OwnFileError;
 
 use crate::memory::Hold;
 use std::fmt;
@@ -47,14 +60,10 @@ const FILE_SLACK: u64 = 64 * 1024 * 1024;
 thread_local! {
     /// How many files a save has made in memory in this thread: the count of the writer's runs, which a test holds a save and a dry run to (one each).
     static SAVES_MADE: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-}
 
-thread_local! {
     /// The caps the draw.io writer is held to in this thread, when a test holds them small: `None` is the writer's own.
     static DRAWIO_CAPS: std::cell::Cell<Option<FileLimits>> = const { std::cell::Cell::new(None) };
-}
 
-thread_local! {
     /// The budgets a scene is written within in this thread, when a test holds them small: `None` is the reader's own.
     static SCENE_LIMITS: std::cell::RefCell<Option<diacraft_scenejson::Limits>> = const { std::cell::RefCell::new(None) };
 }
@@ -68,37 +77,8 @@ pub const DRAWIO_OTHER_TYPE: &str = "dio";
 /// The type of an Excalidraw scene, as a list of types names it: the one of the three forms of [`ExcalidrawExport`] that is a drawing's own file and not a copy.
 pub(crate) const EXCALIDRAW_SAVE_TYPE: &str = "excalidraw";
 
-/// Why a file of the program's own (a pre-built stencil file) was not read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum OwnFileError {
-    /// The folder is not there, or is no folder.
-    NoFolder,
-    /// The folder holds no file of that name.
-    NoFile,
-    /// The file is not as long as it should be.
-    WrongSize,
-    /// Anything else, such as a folder or a pipe in the file's place.
-    Failed(FileError),
-}
-
-/// What a drawing whose own file is an Excalidraw scene keeps beside the path. The scene holds one page of it, and no byte of the file is kept.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SceneState {
-    /// The `ID` of the page that the Save As wrote, which every save into the file writes again: the first page when it is gone.
-    pub page: u32,
-    /// Whether the drawing, as it was saved, had a page that the file does not hold: it then stays unsaved, so that closing it asks.
-    pub lacks_pages: bool,
-}
-
-/// What a drawing whose own file is a draw.io file keeps beside the path: the form it was written in, which `file.save` writes again. **No byte of the file is kept** (NP10): each
-/// save writes it whole from the model.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct DrawioState {
-    /// The compressed form (W-R4).
-    pub compressed: bool,
-    /// The picture the file is inside, when it is one (W-R14).
-    pub image: Option<DrawioImage>,
-}
+/// The type of a BPMN process model that is a drawing's own file.
+pub(crate) const BPMN_SAVE_TYPE: &str = "bpmn";
 
 /// The file a document was opened from: its path as the client gave it, and its bytes as they were read, shared.
 ///
@@ -113,6 +93,8 @@ pub struct OpenFile {
     bytes: Arc<Vec<u8>>,
     /// How the file looked on the disk when it was read or written, or `None` when that is not known.
     stamp: Option<FileStamp>,
+    /// The digest of the bytes written, for a file no byte of which is kept (a draw.io file, a scene); `None` where the bytes are kept.
+    digest: Option<content_digest::ContentDigest>,
     /// The file the path led to when the drawing was opened or saved, when the path is a link: a save writes that file, though the link may lead
     /// elsewhere by then. `None` when the path is the file itself.
     target: Option<PathBuf>,
@@ -129,6 +111,8 @@ pub struct OpenFile {
     drawio: Option<DrawioState>,
     /// What a drawing whose own file is an Excalidraw scene keeps beside the path ([`SceneState`]): `None` for any other file. Such a file keeps no bytes.
     scene: Option<SceneState>,
+    /// What a drawing whose own file is a BPMN model keeps beside the path ([`BpmnState`]): `None` for any other file. Such a file keeps no bytes.
+    bpmn: Option<BpmnState>,
     /// The stamp of the model's content as it was when the drawing was read from a foreign file (a VSDX one or an `.odg` package), or as a `.diacraft` file says it ([`ContentStamp`]): **pending**
     /// for a VSDX file or an `.odg` until something needs it (the pass that makes it is not made at the open), known for a `.diacraft` file, none for any other.
     content_stamp: ContentStamp,
@@ -161,12 +145,14 @@ impl OpenFile {
             path: path.to_path_buf(),
             bytes: Arc::new(bytes),
             stamp: None,
+            digest: None,
             target: None,
             named: true,
             odg: None,
             native: None,
             drawio: None,
             scene: None,
+            bpmn: None,
             content_stamp: ContentStamp::none(),
             extension: None,
             model_bytes: 0,
@@ -198,25 +184,7 @@ impl OpenFile {
     /// The bytes of a package that a drawing with no file yet stands on: they have no path, and `path()` is empty. **No command makes one**: a new drawing, from a
     /// template or not, keeps no file's bytes (NP10), and what it was made from is its model. It remains for the `.odg` drawings' tests of a first save.
     pub fn from_template(bytes: Vec<u8>) -> OpenFile {
-        let hold = Arc::new(Hold::new(u64::try_from(bytes.len()).unwrap_or(u64::MAX)));
-        OpenFile {
-            path: PathBuf::new(),
-            bytes: Arc::new(bytes),
-            stamp: None,
-            target: None,
-            named: false,
-            odg: None,
-            native: None,
-            drawio: None,
-            scene: None,
-            content_stamp: ContentStamp::none(),
-            extension: None,
-            model_bytes: 0,
-            hold,
-            asked: crate::across::Options::default(),
-            natively: Arc::default(),
-            written_here: false,
-        }
+        OpenFile { named: false, ..OpenFile::new(Path::new(""), bytes) }
     }
 
     /// This file, written without what `asked` leaves out (see [`OpenFile::asked`]).
@@ -337,9 +305,21 @@ impl OpenFile {
         self.scene
     }
 
-    /// Whether the file holds less than the drawing had when it was saved: a page of it is in no file, so the drawing is not saved whatever was edited since.
-    pub(crate) fn lacks_pages(&self) -> bool {
-        self.scene.is_some_and(|scene| scene.lacks_pages)
+    /// This file, a BPMN model that a Save As wrote as `state` says. The file keeps no bytes.
+    #[must_use]
+    pub(crate) fn with_bpmn(mut self, state: BpmnState) -> OpenFile {
+        self.bpmn = Some(state);
+        self
+    }
+
+    /// What a drawing keeps of the BPMN model a Save As made its own, or `None` when its file is no such model.
+    pub fn bpmn(&self) -> Option<BpmnState> {
+        self.bpmn
+    }
+
+    /// Whether the file lacks something the drawing had when it was saved, drawn or held as data: the drawing is then not saved whatever was edited since, and closing it asks.
+    pub fn lacks_drawn(&self) -> bool {
+        self.scene.is_some_and(|s| s.lacks_pages) || self.bpmn.is_some_and(|b| b.lacks_drawn) || self.odg.as_ref().is_some_and(OdgState::lacks_data)
     }
 
     /// The format of the file: `.diacraft` when it holds the state of one, `.odg` for an OpenDocument drawing, `.drawio` for a draw.io file and VSDX for a file of one that
@@ -353,6 +333,8 @@ impl OpenFile {
             Some(FileFormat::Drawio)
         } else if self.scene.is_some() {
             Some(FileFormat::Excalidraw)
+        } else if self.bpmn.is_some() {
+            Some(FileFormat::Bpmn)
         } else if self.named {
             Some(FileFormat::Vsdx)
         } else {
@@ -391,6 +373,8 @@ impl OpenFile {
             }
         } else if self.scene.is_some() {
             Some(EXCALIDRAW_SAVE_TYPE)
+        } else if self.bpmn.is_some() {
+            Some(BPMN_SAVE_TYPE)
         } else {
             self.extension
         }

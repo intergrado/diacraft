@@ -2,16 +2,18 @@
 //! (retext). Each is saved, reopened and
 //! compared with the session, and saved again as no edit.
 
+mod automatic_letters;
+
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, CellName, Document, Row, Section, Text, TextPart};
+use diacraft_doc::{Cell, CellName, Document, Master, Row, Section, Shape, Text, TextPart};
 use serde_json::{Value, json};
 
 use crate::io::check::save_check_misses::named;
-use crate::io::formats::odgfile::odg_file::{assert_reopens_as_saved, assert_saves_again_as_no_edit, four, refused, save, save_loose, text};
+use crate::io::formats::odgfile::odg_file::{assert_reopens_as_saved, assert_saves_again_as_no_edit, four, save, save_loose, text};
 use crate::run;
 use crate::support::native_common::opened;
-use crate::support::odg_build::{Dir, Drawing, content_of, id_of, open_drawing, part_of, rect};
+use crate::support::odg_build::{Dir, Drawing, content_of, id_of, open_bytes_in, open_drawing, part_of, rect};
 
 /// What `shape.formatting` says of the characters `start..end` of a shape of the session's drawing, as the fields a person sees.
 fn formatting(s: &mut diacraft_engine::Session, name: &str, start: usize, end: usize) -> Value {
@@ -127,8 +129,14 @@ fn the_letters_after_two_bold_ones_are_no_difference_and_a_complex_size_they_los
         Ok(())
     })
     .unwrap();
+    // No attribute says that size, so a save into the file is refused. A file made from the model carries the rows in DiaCraft's data.
+    run(&mut s, "file.save_as", json!({ "path": dir.path("b.diacraft") }));
+    let mut s = opened(&dir.path("b.diacraft"));
+    let mut save_as = |name: &str| run(&mut s, "file.save_as", json!({ "path": dir.path(name) }));
+    let kept = save_as("c.odg");
+    assert_eq!(named(&kept), Vec::<String>::new(), "{kept}");
     let without = |doc: &mut Document| change_runs(doc, |row| drop(row.cells.remove("ComplexScriptSize")));
-    let saved = diacraft_engine::check::seams::with_tamper(without, || save_loose(&mut s));
+    let saved = diacraft_engine::check::seams::with_tamper(without, || save_as("d.odg"));
     assert_eq!(named(&saved), ["text-formatting"], "{saved}");
 }
 
@@ -278,13 +286,13 @@ fn colour_values(part: &str) -> Vec<String> {
     out
 }
 
-/// A run formatted without a colour is written with the colour the engine copies from the palette (black, the first of it): the attribute is `#000000`, as the
+/// A run formatted without a colour is written with the colour the engine copies from the palette (black, the first of it), here the one the file gives its letters: the attribute is `#000000`, as the
 /// schema's colour is, and not `000000` (`Rgba::hex` gives no hash). Every colour attribute of the parts the save
-/// wrote is of that form, with a colour a person chose too.
+/// wrote is of that form, with a colour a person chose too. In a file that gives no colour the letters are automatic, and the run says none (`automatic_letters.rs`).
 #[test]
 fn a_run_formatted_with_the_default_colour_is_saved_with_a_valid_colour() {
     let dir = Dir::new();
-    let mut s = open_drawing(&dir, &four());
+    let mut s = open_drawing(&dir, &four().common(crate::support::odg_build::BLACK_LETTERS));
     let a = id_of(s.document().unwrap(), 0, "A");
     run(&mut s, "text.format", json!({ "ids": [a], "start": 1, "end": 3, "italic": true }));
     let saved = save_loose(&mut s);
@@ -307,8 +315,23 @@ fn a_run_formatted_with_the_default_colour_is_saved_with_a_valid_colour() {
     assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
 }
 
-/// Text formatting on a shape that holds no text has no run to be written on: DiaCraft's data keeps it, so it comes back when the file is opened again, and the words typed there then have it in the markup, where
-/// other programs read it.
+/// Text formatting on a shape that holds no text has no run to be written on: it is the shape's in DiaCraft's data, and a word typed after the file is opened again has it.
+#[test]
+fn text_formatting_on_a_shape_with_no_text_is_saved() {
+    let dir = Dir::new();
+    let mut s = open_drawing(&dir, &four());
+    let b = id_of(s.document().unwrap(), 0, "B");
+    run(&mut s, "text.format", json!({ "ids": [b], "bold": true, "size": 18 }));
+    assert_eq!(save(&mut s)["edited"], true);
+    assert_reopens_as_saved(&dir, &mut s, "a.odg", 0);
+    assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
+    let mut again = reopened(&dir, "a.odg");
+    run(&mut again, "shape.set_text", json!({ "id": b, "text": "word" }));
+    let look = formatting(&mut again, "B", 0, 4);
+    assert_eq!((&look["bold"], &look["size"]), (&json!(true), &json!(18.0)), "{look}");
+}
+
+/// The words typed in such a shape after the file is opened again have the format in the markup, where other programs read it.
 #[test]
 fn text_formatting_on_a_shape_with_no_text_comes_back_and_is_on_the_words_typed_later() {
     let dir = Dir::new();
@@ -345,10 +368,10 @@ fn a_formatted_run_that_was_deleted_leaves_a_row_the_save_does_not_refuse() {
     assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
 }
 
-/// The same with the run at the end of a paragraph, and the paragraph left empty: the format is on a paragraph with no character, which the file cannot hold,
-/// and the save is refused in words with the way out.
+/// The same with the run at the end of a paragraph, and the paragraph left empty: the format is on a paragraph with no character, which no style of the file says. The text rides with its rows.
+/// Letters typed there join the run of the character before them, the line break (`docs/commands/text.md`), in the file opened again as in the session.
 #[test]
-fn a_formatted_last_paragraph_whose_characters_were_deleted_is_refused_in_words() {
+fn a_formatted_last_paragraph_whose_characters_were_deleted_is_saved_with_its_format() {
     let dir = Dir::new();
     let mut s = open_drawing(&dir, &four());
     let a = id_of(s.document().unwrap(), 0, "A");
@@ -356,8 +379,55 @@ fn a_formatted_last_paragraph_whose_characters_were_deleted_is_refused_in_words(
     run(&mut s, "text.format", json!({ "ids": [a], "start": 6, "end": 11, "bold": true, "size": 18 }));
     run(&mut s, "shape.set_text", json!({ "id": a, "text": "", "start": 6, "end": 11 }));
     assert_eq!(text(&s, 0, "A"), "hello\n");
-    let words = refused(&mut s);
-    assert!(words.contains("no character") && words.contains("edit.undo"), "{words}");
+    assert_eq!(save(&mut s)["edited"], true);
+    assert_reopens_as_saved(&dir, &mut s, "a.odg", 0);
+    assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
+    let mut again = reopened(&dir, "a.odg");
+    for session in [&mut s, &mut again] {
+        run(session, "shape.set_text", json!({ "id": a, "text": "end", "start": 6, "end": 6 }));
+    }
+    assert_eq!(formatting(&mut again, "A", 6, 9), formatting(&mut s, "A", 6, 9));
+    assert_eq!(formatting(&mut again, "A", 6, 9), formatting(&mut again, "A", 0, 5), "the run before the point");
+    assert_eq!(formatting(&mut again, "A", 6, 9)["bold"], json!(false));
+}
+
+/// **A run with a cell that no style of the file says** (its transparency, which a drawing of another format may hold) is made bold and saved: the style says the weight, and DiaCraft's data keeps the
+/// cell. So is a paragraph with a cell of its own.
+#[test]
+fn a_format_beside_a_cell_that_no_style_says_is_saved_with_the_cell() {
+    for (section, cell, value, format, attribute) in [
+        ("Character", "ColorTrans", "0.5", json!({ "bold": true }), r#"fo:font-weight="bold""#),
+        ("Paragraph", "TextPosAfterBullet", "0.25", json!({ "align": "right" }), r#"fo:text-align="right""#),
+    ] {
+        let dir = Dir::new();
+        let mut s = open_drawing(&dir, &four());
+        let a = id_of(s.document().unwrap(), 0, "A");
+        s.edit("Test edit", |doc| {
+            let page = Arc::make_mut(doc.pages.get_mut(0).unwrap());
+            let k = page.shapes.iter().position(|shape| shape.id == a).unwrap();
+            let shape = Arc::make_mut(page.shapes.get_mut(k).unwrap());
+            let mut rows = Section::new(section, None);
+            let cells = std::iter::once((CellName::new(cell), Cell::constant(diacraft_doc::Value::from_text(value)))).collect();
+            rows.rows.push(Arc::new(Row { ix: Some(0), cells, ..Row::default() }));
+            Arc::make_mut(&mut shape.sheet).sections.retain(|s| s.name.as_str() != section);
+            Arc::make_mut(&mut shape.sheet).sections.push(Arc::new(rows));
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(save(&mut s)["edited"], true, "{cell}");
+        let mut params = format.clone();
+        params["ids"] = json!([a]);
+        run(&mut s, "text.format", params);
+        assert_eq!(save(&mut s)["edited"], true, "{cell} {format}");
+        assert_reopens_as_saved(&dir, &mut s, "a.odg", 0);
+        assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
+        let content = content_of(&dir.read("a.odg"));
+        assert!(content.contains(attribute), "{attribute}: {content}");
+        let again = reopened(&dir, "a.odg");
+        let held = again.document().unwrap().pages.get(0).unwrap().shapes.iter().find(|shape| shape.id == a).unwrap().sheet.sections.clone();
+        let rows = held.iter().filter(|s| s.name.as_str() == section).flat_map(|s| s.rows.iter());
+        assert!(rows.filter_map(|row| row.cells.get(cell)).any(|c| c.value.as_ref().is_some_and(|v| v.text() == value)), "{cell} is kept");
+    }
 }
 
 /// A rectangle of a blank drawing with a book in it, ten letters of it coloured by a formula on the `Character` row `blue` (0 or 1) and the rest on the other row, which holds no cell. Its id.
@@ -434,4 +504,98 @@ fn a_colour_lost_from_a_text_past_what_an_attribute_holds_is_told_by_the_check()
     book_in_one_shape(&mut s, 0);
     let saved = diacraft_engine::check::seams::with_tamper(without_colours, || run(&mut s, "file.save_as", json!({ "path": dir.path("b.odg") })));
     assert_eq!(named(&saved), vec!["text-formatting".to_owned()], "{}", saved["checked"]);
+}
+
+/// What `shape.formatting` says of `key` for the whole text of the shape `A`.
+fn whole_text(s: &mut diacraft_engine::Session, key: &str) -> Value {
+    let id = id_of(s.document().unwrap(), 0, "A");
+    run(s, "shape.formatting", json!({ "ids": [id] }))["shapes"][0][key].clone()
+}
+
+/// A bullet that a shape has from its master is taken off its text: the file opens with none. Undone after that save and saved again, the file opens with the bullet. (A flat drawing has no place
+/// for a master.)
+#[test]
+fn a_bullet_of_a_master_taken_off_a_text_stays_off_in_the_file() {
+    let dir = Dir::new();
+    let mut s = open_drawing(&dir, &four());
+    s.edit("Test edit", |doc| {
+        let mut row = Row { ix: Some(0), ..Row::default() };
+        row.cells.put("Bullet", Cell::constant(diacraft_doc::Value::from_text("1")));
+        let mut paragraph = Section::new("Paragraph", None);
+        paragraph.rows.push(Arc::new(row));
+        let mut above = Shape::new(901);
+        Arc::make_mut(&mut above.sheet).sections.push(Arc::new(paragraph));
+        let mut master = Master { id: 90, name: Some(Arc::from("Listed")), name_u: Some(Arc::from("Listed")), ..Master::default() };
+        master.shapes.push(Arc::new(above));
+        doc.masters.push(Arc::new(master));
+        Arc::make_mut(doc.pages.get_mut(0).and_then(|page| Arc::make_mut(page).shapes.get_mut(0)).unwrap()).master = Some(90);
+        Ok(())
+    })
+    .unwrap();
+    save(&mut s);
+    assert_eq!(whole_text(&mut reopened(&dir, "a.odg"), "bullet"), json!(1), "the file gives the shape the bullet of its master");
+    let a = id_of(s.document().unwrap(), 0, "A");
+    run(&mut s, "text.format", json!({ "ids": [a], "bullet": 0 }));
+    save(&mut s);
+    assert_eq!(whole_text(&mut reopened(&dir, "a.odg"), "bullet"), json!(0), "{}", content_of(&dir.read("a.odg")));
+    assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
+    run(&mut s, "edit.undo", json!({}));
+    save(&mut s);
+    assert_eq!(whole_text(&mut reopened(&dir, "a.odg"), "bullet"), json!(1), "{}", content_of(&dir.read("a.odg")));
+}
+
+/// A text whose style in the file names a face is given none of its own, in a package and in a flat drawing: the file opens so, and undone after that save it has the face again.
+#[test]
+fn a_font_taken_off_a_text_stays_off_in_a_package_and_in_a_flat_drawing() {
+    let mut drawing = four();
+    drawing.auto.push_str(r#"<style:style style:name="P2" style:family="paragraph"><style:text-properties fo:font-family="Verdana"/></style:style>"#);
+    drawing.pages = drawing.pages.replacen("<text:p>hello", "<text:p text:style-name=\"P2\">hello", 1);
+    for (name, bytes) in [("a.odg", drawing.bytes()), ("a.fodg", drawing.flat_bytes())] {
+        let dir = Dir::new();
+        let mut s = open_bytes_in(&dir, name, &bytes);
+        assert_eq!(whole_text(&mut s, "font"), json!("Verdana"), "{name}");
+        s.edit("Test edit", |doc| {
+            change_runs(doc, |row| {
+                row.cells.put("Font", Cell::constant(diacraft_doc::Value::from_text("0")));
+            });
+            Ok(())
+        })
+        .unwrap();
+        let without = whole_text(&mut s, "font");
+        assert_ne!(without, json!("Verdana"), "{name}");
+        save(&mut s);
+        assert_eq!(whole_text(&mut reopened(&dir, name), "font"), without, "{name}: the text has no face of its own");
+        assert_saves_again_as_no_edit(&dir, &mut s, name);
+        run(&mut s, "edit.undo", json!({}));
+        save(&mut s);
+        assert_eq!(whole_text(&mut reopened(&dir, name), "font"), json!("Verdana"), "{name}: the face is back");
+    }
+}
+
+/// A box with a title and, under it, a line on a style that the parent of its style centres. Both lines typed anew stand in the saved file where the window has them.
+#[test]
+fn lines_typed_over_a_line_centred_by_a_parent_style_stand_where_they_stood() {
+    let dir = Dir::new();
+    let middle = r#"<style:style style:name="Middle" style:family="paragraph"><style:paragraph-properties fo:text-align="center"/></style:style>"#;
+    let lines = r#"<text:p text:style-name="Title">title</text:p><text:p text:style-name="Under">under</text:p>"#;
+    let mut drawing = Drawing::new().common(middle).page(&rect("A", (2.0, 3.0, 4.0, 2.0), "").replace("<text:p/>", lines));
+    drawing.auto.push_str(r#"<style:style style:name="Title" style:family="paragraph"><style:paragraph-properties fo:margin-bottom="0.2cm"/></style:style><style:style style:name="Under" style:family="paragraph" style:parent-style-name="Middle"><style:paragraph-properties/></style:style>"#);
+    let mut s = open_drawing(&dir, &drawing);
+    let a = id_of(s.document().unwrap(), 0, "A");
+    assert_eq!(formatting(&mut s, "A", 6, 11)["align"], json!("center"), "the second line is centred before");
+    run(&mut s, "shape.set_text", json!({ "id": a, "text": "one\ntwo" }));
+    assert_eq!(formatting(&mut s, "A", 4, 7)["align"], json!("left"));
+    let saved = save_loose(&mut s);
+    assert_eq!(saved["edited"], true, "{saved}");
+    let mut again = reopened(&dir, "a.odg");
+    for (start, end) in [(0, 3), (4, 7)] {
+        assert_eq!(
+            formatting(&mut s, "A", start, end),
+            formatting(&mut again, "A", start, end),
+            "{start}..{end}: {}",
+            content_of(&dir.read("a.odg"))
+        );
+    }
+    assert_reopens_as_saved(&dir, &mut s, "a.odg", 0);
+    assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
 }

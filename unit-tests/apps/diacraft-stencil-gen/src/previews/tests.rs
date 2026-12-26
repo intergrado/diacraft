@@ -108,16 +108,87 @@ fn a_master_of_another_stencil_and_a_template_not_listed_are_refused() {
 }
 
 /// Every recipe of the repository is for a template the catalogue lists, places between one and twelve masters (a Gantt chart's frame builds its own
-/// rows and bars), all of its own stencils, and makes its drawing.
+/// rows and bars), all of its own stencils, and makes its drawing. One with no step places none, and its template's new drawing is the picture.
 #[test]
 fn every_committed_recipe_makes_its_drawing_from_its_own_masters() {
     let recipes = committed();
     assert!(!recipes.is_empty());
     for r in &recipes {
         let masters = masters_of(r);
-        assert!((1..=12).contains(&masters.len()), "{}: {} masters", r.template, masters.len());
+        let least = usize::from(!r.steps.is_empty());
+        assert!((least..=12).contains(&masters.len()), "{}: {} masters", r.template, masters.len());
         draw::make(r).unwrap_or_else(|e| panic!("{e}"));
     }
+}
+
+/// The picture of the Cross-Functional Flowchart template shows a flowchart in the lanes the template starts with: each step of its recipe stands in the box of one lane, and each
+/// connector runs inside the frame.
+#[test]
+fn the_flowchart_in_the_picture_of_the_cross_functional_template_stands_in_its_lanes() {
+    let recipes = committed();
+    let recipe = recipes.iter().find(|r| r.template == "cross_functional_flowchart").expect("the template has a recipe");
+    let drawing = draw::make(recipe).unwrap();
+    let (doc, page) = (&drawing.doc, drawing.page);
+    let structures = diacraft_engine::draw::container::swimlane::describe(doc, page).unwrap();
+    assert_eq!(structures.len(), 1);
+    let frame = structures[0].rect.unwrap();
+    let lanes: Vec<[f64; 4]> = structures[0].lanes.iter().filter_map(|lane| lane.rect).collect();
+    let holds = |[left, bottom, right, top]: [f64; 4], (x, y): (f64, f64)| {
+        x >= left - 1.0e-6 && x <= right + 1.0e-6 && y >= bottom - 1.0e-6 && y <= top + 1.0e-6
+    };
+    let sheet = doc.page(page).unwrap();
+    let steps: Vec<u32> = sheet.shapes.iter().filter(|shape| shape.master.is_some()).map(|shape| shape.id).collect();
+    assert!(!steps.is_empty(), "the picture shows steps");
+    for id in steps {
+        let corners = diacraft_engine::draw::shape_corners(doc, page, id).unwrap();
+        let inside = lanes.iter().filter(|lane| corners.iter().all(|c| holds(**lane, *c))).count();
+        assert_eq!(inside, 1, "step {id} at {corners:?} stands in one lane of {lanes:?}");
+    }
+    let joined: std::collections::BTreeSet<u32> = sheet.connects.iter().map(|c| c.from_sheet).collect();
+    assert!(!joined.is_empty(), "the picture shows connectors");
+    for id in joined {
+        let path = diacraft_engine::draw::connector_path(doc, page, id).unwrap();
+        assert!(path.points.iter().all(|p| holds(frame, *p)), "connector {id} leaves the frame {frame:?}: {:?}", path.points);
+    }
+}
+
+/// The picture of the BPMN Diagram template shows a process in the one pool the template starts with: each element of its recipe stands in the lane, clear of the strips with the
+/// names, and each flow is glued at both ends and runs there.
+#[test]
+fn the_process_in_the_picture_of_the_bpmn_template_stands_in_its_one_pool() {
+    let recipes = committed();
+    let recipe = recipes.iter().find(|r| r.template == "bpmn_diagram").expect("the template has a recipe");
+    let drawing = draw::make(recipe).unwrap();
+    let (doc, page) = (&drawing.doc, drawing.page);
+    let structures = diacraft_engine::draw::container::swimlane::describe(doc, page).unwrap();
+    assert_eq!(structures.iter().map(|pool| pool.lanes.len()).collect::<Vec<_>>(), [1], "one pool of one lane");
+    let (frame, lane) = (structures[0].rect.unwrap(), structures[0].lanes[0].rect.unwrap());
+    // The lane's name stands in a strip as wide as the one with the pool's name, which is left of the lane.
+    let left = lane[0] + (lane[0] - frame[0]);
+    let holds = |(x, y): (f64, f64)| x > left && x < lane[2] && y > lane[1] && y < lane[3];
+    let sheet = doc.page(page).unwrap();
+    let flows: std::collections::BTreeSet<u32> = sheet.connects.iter().map(|c| c.from_sheet).collect();
+    let elements: Vec<u32> = sheet.shapes.iter().filter(|s| s.master.is_some() && !flows.contains(&s.id)).map(|s| s.id).collect();
+    assert!(elements.len() > 1 && !flows.is_empty(), "the picture shows a process: {elements:?}, {flows:?}");
+    for id in elements {
+        let corners = diacraft_engine::draw::shape_corners(doc, page, id).unwrap();
+        assert!(corners.iter().all(|c| holds(*c)), "element {id} at {corners:?} leaves the lane {lane:?} right of {left}");
+    }
+    for id in flows {
+        assert_eq!(sheet.connects.iter().filter(|c| c.from_sheet == id).count(), 2, "flow {id} is glued at both ends");
+        let path = diacraft_engine::draw::connector_path(doc, page, id).unwrap();
+        assert!(path.points.iter().all(|p| holds(*p)), "flow {id} leaves the lane {lane:?} right of {left}: {:?}", path.points);
+    }
+}
+
+/// A recipe with no step draws the template's own new drawing, and is refused where that is empty: a picture of bare paper says nothing.
+#[test]
+fn a_recipe_with_no_step_draws_a_finished_template_and_is_refused_for_an_empty_one() {
+    let recipes = recipe::parse("template bpmn_leave_request\ntemplate basic_flowchart\n").unwrap();
+    let drawing = draw::make(&recipes[0]).unwrap();
+    assert_eq!(drawing.doc.page(drawing.page).unwrap().shapes.len(), 38, "the finished process, with nothing added");
+    let why = draw::make(&recipes[1]).err().unwrap();
+    assert!(why.contains("the recipe for `basic_flowchart` has no step, and a new drawing of the template is empty"), "{why}");
 }
 
 /// The check fails on a picture that is missing, one that is stale, a file that is no recipe's and a table whose digest is another recipe's; it passes on
@@ -162,7 +233,7 @@ fn the_check_names_a_missing_a_stale_and_a_left_over_picture_and_a_stale_table()
 fn the_table_names_each_picture_from_its_crates_folder() {
     let made = vec![Made { template: "basic_flowchart".into(), digest: "0123456789abcdef".into(), png: Vec::new() }];
     let text = table_text(&made, "previews");
-    let row = "    (\"basic_flowchart\", \"0123456789abcdef\", include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/previews/basic_flowchart.png\"))),\n";
+    let row = "    (\"basic_flowchart\", \"0123456789abcdef\", picture!(include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/previews/basic_flowchart.png\")))),\n";
     assert!(text.contains(row), "{text}");
     assert!(text.contains("#[rustfmt::skip]") && text.ends_with("];\n"));
     let root = scratch("from-crate");

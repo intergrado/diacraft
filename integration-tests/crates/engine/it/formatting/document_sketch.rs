@@ -13,6 +13,8 @@ use serde_json::{Value, json};
 
 use crate::draw::copy::clip_shapes::{fragment_of, paste_from};
 use crate::draw::shapes::edit::{doc, drop_shape, id_of};
+use crate::io::clipboard::excalidraw_write::saved_page;
+use crate::io::formats::drawiofile::drawio_save_shapes::save;
 use crate::support::odg_build::Dir;
 use crate::{bad_params_msg, blank_session, check_session, run, snapshot};
 
@@ -560,12 +562,17 @@ fn grounds_of(list: &ShapeList) -> Vec<Arc<Shape>> {
     out
 }
 
-/// The paths of the page as SVG with every shape but the grounds of a design taken out.
-fn ground_paths(d: &Document, page: u32) -> Vec<String> {
+/// `d` with every shape of `page` but the grounds of a design taken out.
+fn grounds_only(d: &Document, page: u32) -> Document {
     let mut only = d.clone();
     let at = only.pages.iter().position(|p| p.id == page).unwrap();
     Arc::make_mut(only.pages.get_mut(at).unwrap()).edit_shapes(|list| *list = ShapeList::from_vec(grounds_of(list)));
-    let found = paths(&only, page);
+    only
+}
+
+/// The paths of the page as SVG with every shape but the grounds of a design taken out.
+fn ground_paths(d: &Document, page: u32) -> Vec<String> {
+    let found = paths(&grounds_only(d, page), page);
     assert!(!found.is_empty(), "the design has a ground that draws");
     found
 }
@@ -718,4 +725,27 @@ fn the_ground_of_a_design_fills_the_page_to_its_edges_in_a_hand_drawn_drawing() 
         assert_eq!(still_drawn(&ground, &drawn), ground, "{command}: the ground is drawn whole");
         assert_eq!(still_drawn(&ground, &paths(doc(&s), back)), ground, "{command}: as it is in a plain drawing");
     }
+}
+
+// ----: what a save says of the ground ----------------------------------------------------------------------------------------
+
+/// The ground of a page design is not drawn by hand, so a save as a draw.io or an Excalidraw file has nothing to say of it; a rectangle that is drawn by hand is counted
+/// by the draw.io save alone, since an Excalidraw file keeps the look.
+#[test]
+fn a_save_counts_no_effect_for_the_ground_of_a_page_design() {
+    let mut s = blank_session();
+    on(&mut s);
+    dropped(&mut s, 1, "rectangle", 2.0, 2.0);
+    let design = first_background(&mut s);
+    let back = with_design(&mut s, "page.design_background", &design);
+    let only = grounds_only(doc(&s), back);
+
+    let (_, saved) = save(&only);
+    let dropped_effects = saved.written.notes.iter().find(|note| note.class == "drawio_write_effect_dropped").map_or(0, |note| note.count);
+    assert_eq!(dropped_effects, 1, "the rectangle alone: {:?}", saved.written.notes);
+
+    assert_eq!(saved_page(&only, back).count("excalidraw_write_effect_dropped"), 0, "the ground");
+    let drawn = saved_page(&only, 1);
+    let by_hand = drawn.elements().iter().filter(|element| element["roughness"] == json!(1)).count();
+    assert_eq!((drawn.count("excalidraw_write_effect_dropped"), by_hand), (0, 1), "the rectangle alone: {}", drawn.scene);
 }

@@ -25,7 +25,7 @@ pub fn in_terminal(args: &[&str], env: &[(&str, &str)], columns: u16) -> (String
     let mut command = Command::new(BIN);
     command.args(args).env_remove("RUST_LOG").env("TERM", "xterm-256color");
     // A test never reads or writes the person's settings: `run` and `mcp` open them unless this is set.
-    command.env("DIACRAFT_NO_PREFS", "1");
+    command.env("DIACRAFT_NO_PREFS", "1").env("DIACRAFT_LANG", "en");
     for variable in ["NO_COLOR", "CLICOLOR", "CLICOLOR_FORCE", "COLUMNS"] {
         command.env_remove(variable);
     }

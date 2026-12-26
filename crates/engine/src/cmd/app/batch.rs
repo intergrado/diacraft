@@ -33,7 +33,8 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
 /// fails, none of the steps has any effect and the error names it: `batch step 2 (`page.rename`) failed: …`.
 /// That covers the person's settings a step changed in the session (`session/settings.rs`).
 /// A batch cannot hold a batch, an undo or redo, or a new document: they do not fit in one step. Nor a command that saves to the person's files (the `dictionary.*` commands that change a
-/// list, `proofing.options`, `language.add_dictionary`, `language.remove_dictionary`): a failed batch could not take that back.
+/// list, `proofing.options`, `language.add_dictionary`, `language.remove_dictionary`, `autocorrect.options`, `autocorrect.set_entry`, `autocorrect.remove_entry`,
+/// `autocorrect.exceptions`): a failed batch could not take that back.
 fn run(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "command.batch";
     if s.in_group() {
@@ -42,7 +43,7 @@ fn run(s: &mut Session, p: &Value) -> Result<Value> {
     let steps = steps(p)?;
     // The name of an undo step follows the rule page names do; `Session::grouped` checks it again.
     let label = match optional_text(p, "label", ID)? {
-        None => "Batch",
+        None => crate::step!("Batch"),
         Some(label) => {
             check_text(label).map_err(|problem| bad(ID, format!("`label` {problem}")))?;
             label
@@ -54,7 +55,16 @@ fn run(s: &mut Session, p: &Value) -> Result<Value> {
             // A step that needs a stencil's file that has not come yet makes the whole batch wait for it: the batch is not a failure, and runs again when the file is here.
             let step_failed = |e: EngineError| match e {
                 EngineError::NotLoaded { stencil, msg, .. } => not_loaded(ID, &stencil, msg),
-                other => failed(ID, format!("batch step {index} (`{}`) failed: {other}", shown(id))),
+                other => {
+                    let msg = format!("batch step {index} (`{}`) failed: {other}", shown(id));
+                    // A flow that BPMN forbids says why to a program as it does outside a batch.
+                    match other {
+                        EngineError::FlowForbidden { reason, kind, from, to, .. } => {
+                            EngineError::FlowForbidden { cmd: ID.to_owned(), reason, kind, from, to, msg }
+                        }
+                        _ => failed(ID, msg),
+                    }
+                }
             };
             let spec = find_command(id).ok_or_else(|| step_failed(EngineError::UnknownCommand(shown(id))))?;
             results.push(s.run_spec(spec, params).map_err(step_failed)?);

@@ -6,22 +6,22 @@ use crate::cursor::Cursor;
 use crate::error::Refusal;
 use crate::label::Written;
 
-pub(crate) use named::named;
+pub(crate) use named::{is_documented, named};
 
 /// The pairs, a longer opening before one it starts with.
 const BRACKETS: [Brackets; 12] = [
-    Brackets { open: "(((", closes: &[(")))", Asked::approximate(Outline::DoubleCircle, "double circle"))] },
+    Brackets { open: "(((", closes: &[(")))", Asked::approximate(Outline::DoubleCircle, "double circle", "dbl-circ"))] },
     Brackets { open: "((", closes: &[("))", Asked::exact(Outline::Circle))] },
     Brackets { open: "([", closes: &[("])", Asked::exact(Outline::Terminator))] },
-    Brackets { open: "(", closes: &[(")", Asked::approximate(Outline::Rounded, "round"))] },
+    Brackets { open: "(", closes: &[(")", Asked::approximate(Outline::Rounded, "round", "rounded"))] },
     Brackets { open: "[[", closes: &[("]]", Asked::exact(Outline::Subroutine))] },
     Brackets { open: "[(", closes: &[(")]", Asked::exact(Outline::Cylinder))] },
-    Brackets { open: "[/", closes: &[("/]", Asked::exact(Outline::LeanRight)), ("\\]", Asked::exact(Outline::Trapezoid))] },
-    Brackets { open: "[\\", closes: &[("\\]", Asked::exact(Outline::LeanLeft)), ("/]", Asked::exact(Outline::ManualOperation))] },
+    Brackets { open: "[/", closes: &[("/]", Asked::exact(Outline::LeanRight)), ("\\]", Asked::own(Outline::Trapezoid, "trap-b"))] },
+    Brackets { open: "[\\", closes: &[("\\]", Asked::own(Outline::LeanLeft, "lean-l")), ("/]", Asked::exact(Outline::ManualOperation))] },
     Brackets { open: "[", closes: &[("]", Asked::exact(Outline::Process))] },
     Brackets { open: "{{", closes: &[("}}", Asked::exact(Outline::Hexagon))] },
     Brackets { open: "{", closes: &[("}", Asked::exact(Outline::Decision))] },
-    Brackets { open: ">", closes: &[("]", Asked::approximate(Outline::Asymmetric, "odd"))] },
+    Brackets { open: ">", closes: &[("]", Asked::approximate(Outline::Asymmetric, "odd", "odd"))] },
 ];
 
 /// The outline of a node.
@@ -67,6 +67,8 @@ pub enum Outline {
 pub(crate) struct Asked<'a> {
     pub(crate) outline: Outline,
     pub(crate) stands_for: Option<&'a str>,
+    /// The short name a node of this shape keeps: of one the drawing only stands in for, or draws with geometry of its own.
+    pub(crate) kept: Option<&'static str>,
 }
 
 /// A way to write a node's brackets: the opening one, and each closing one with the outline the pair asks for.
@@ -77,11 +79,17 @@ struct Brackets {
 
 impl Asked<'_> {
     const fn exact(outline: Outline) -> Asked<'static> {
-        Asked { outline, stands_for: None }
+        Asked { outline, stands_for: None, kept: None }
     }
 
-    const fn approximate(outline: Outline, name: &'static str) -> Asked<'static> {
-        Asked { outline, stands_for: Some(name) }
+    /// An outline that no master has, asked for by brackets, and the short name of its shape.
+    const fn own(outline: Outline, short: &'static str) -> Asked<'static> {
+        Asked { outline, stands_for: None, kept: Some(short) }
+    }
+
+    /// An outline that stands for another, the name it is counted by and the short name of its shape.
+    const fn approximate(outline: Outline, name: &'static str, short: &'static str) -> Asked<'static> {
+        Asked { outline, stands_for: Some(name), kept: Some(short) }
     }
 }
 
@@ -112,6 +120,11 @@ pub(crate) fn bracketed<'a>(cursor: &mut Cursor<'a>) -> Result<Option<(Asked<'st
             Some(c) => cursor.take(c.len_utf8()),
         };
     }
+}
+
+/// Whether no master of the drawing has `outline`, so that its shape has geometry of its own.
+fn is_own(outline: Outline) -> bool {
+    matches!(outline, Outline::Asymmetric | Outline::LeanLeft | Outline::Trapezoid | Outline::DoubleCircle | Outline::FlippedTriangle | Outline::Text)
 }
 
 #[cfg(test)]

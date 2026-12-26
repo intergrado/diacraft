@@ -47,6 +47,28 @@ pub(in crate::draw) fn put(row: &mut Row, name: &str, cell: Cell) {
     row.cells.insert(CellName::new(name), cell);
 }
 
+/// The rows `drawn` laid over the rows `held`: each held cell stays as it is, but for an `X` or a `Y` whose number `drawn` changes. `None` where they are not rows of the same kinds, one for one.
+pub(in crate::draw) fn over_held(held: &[Arc<Row>], drawn: &[Arc<Row>]) -> Option<Vec<Arc<Row>>> {
+    const SAME: f64 = 1.0e-9;
+    let number = |row: &Row, name: &str| row.cells.get(name).and_then(|cell| cell.value.as_ref()).and_then(Value::number);
+    let same_kinds = held.len() == drawn.len() && held.iter().zip(drawn).all(|(old, new)| !old.del && old.row_type == new.row_type);
+    same_kinds.then(|| {
+        held.iter()
+            .zip(drawn)
+            .map(|(old, new)| {
+                let mut row = Row::clone(old);
+                for name in ["X", "Y"] {
+                    let unchanged = number(old, name).zip(number(new, name)).is_some_and(|(a, b)| (a - b).abs() <= SAME);
+                    if let Some(cell) = new.cells.get(name).filter(|_| !unchanged) {
+                        put(&mut row, name, cell.clone());
+                    }
+                }
+                Arc::new(row)
+            })
+            .collect()
+    })
+}
+
 /// The `POLYLINE(1, 1, x1, y1, ...)` text: lengths in the shape's own units and not shares of its box.
 pub(in crate::draw) fn polyline_text(via: &[P]) -> String {
     let mut text = String::from("POLYLINE(1,1");

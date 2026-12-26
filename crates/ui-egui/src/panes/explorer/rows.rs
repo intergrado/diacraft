@@ -1,5 +1,6 @@
 //! One row of Drawing Explorer as it is painted: its indent, the arrow that opens it, a small icon and its words.
 
+use diacraft_i18n::tl;
 use egui::{Align2, CornerRadius, Id, Pos2, Rect, Response, Sense, Shape, Stroke, Ui, pos2, vec2};
 
 use super::tree::{Line, Node};
@@ -81,7 +82,7 @@ pub(super) fn draw(ui: &mut Ui, t: &Tokens, line: &Line, look: &Look<'_>) -> Row
         ui.painter().rect_stroke(rect.shrink(0.5), CornerRadius::same(3), Stroke::new(1.0, t.accent), egui::StrokeKind::Inside);
     }
     if let Some(arrow) = &arrow {
-        widgets::name_toggle(arrow, true, line.open, &format!("Open or close {}", look.words));
+        widgets::name_toggle(arrow, true, line.open, &tl!("Open or close {name}").replace("{name}", look.words));
         paint_arrow(ui, arrow_rect.center(), line.open, t.text);
     }
     paint_glyph(ui, pos2(arrow_rect.right() + ICON_W / 2.0, rect.center().y), look.glyph, t);

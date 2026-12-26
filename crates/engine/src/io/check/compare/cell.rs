@@ -1,6 +1,6 @@
 //! The phases of a cell's comparison.
 
-use diacraft_doc::{Cell, CellAddr, FormulaSlot};
+use diacraft_doc::{Cell, CellAddr, FormulaSlot, RowKey, SheetRef, root_face, root_text};
 
 use super::super::cells::{CLOSE, Same, class_of, default_formula, is_default, is_drawn_default, kind_of, number_of, own_formula, same_formula};
 use super::super::class::Class;
@@ -9,7 +9,7 @@ use super::glue::GluedEnd;
 use super::place::Place;
 use super::{Compare, RESOLVE_STEPS, cut, effective, is_the_colour_held, near_text, numbers_in};
 
-impl Compare<'_> {
+impl Compare<'_, '_> {
     /// **A glued end's formula is the glue's**: the reader of each format makes `BeginX`, `BeginY`, `EndX` and `EndY` of a glued end from the glue (`PAR(PNT(..))`), so
     /// they are no formulas of the person's, and a file that keeps the glue gives them back in its reader's form. The connection is judged as one ([`Compare::connections`], in its
     /// class), and its cells' formulas are not counted again. **In an `.odg` that is so for the glue's own formulas alone** ([`GluedEnd::makes`](super::glue::GluedEnd::makes)): one of the pin of the shape is the drawing's.
@@ -40,6 +40,7 @@ impl Compare<'_> {
             match verdict {
                 Same::Exactly => {}
                 Same::InAnotherForm => self.tally.as_values = true,
+                Same::No if self.turns_no_label(place, before) => {}
                 // The outline and the connection points of a turned or flipped shape are written as the values their formulas work out to: when the values come back, nothing is lost (an `.odg`).
                 Same::No
                     if !differs
@@ -95,7 +96,8 @@ impl Compare<'_> {
         Ok(match verdict {
             // A value the sheets above gave the shape in the drawing, written on the shape in the file, is a value the file holds.
             Same::Exactly => {
-                self.tally.as_values |= given.value.is_some();
+                // The local pin a VSDX save gives a grouped instance is the master's and still inherited: nothing is written as a value in place of what the drawing holds.
+                self.tally.as_values |= given.value.is_some() && !self.is_a_written_pin(place, after);
                 None
             }
             Same::InAnotherForm => {
@@ -116,6 +118,38 @@ impl Compare<'_> {
                 Some(class)
             }
         })
+    }
+
+    /// Whether the cell the file holds and the drawing does not is **what a writer states for the root style of a drawing of DiaCraft's own where nothing says**: the value the renderer assumes
+    /// (`diacraft_doc::root_text`), so that the file draws as the drawing does, or a face and a language (`diacraft_doc::root_face`), so that the reference application draws the words in a face. The writer
+    /// states it in the file and hands the drawing back as it was, and a later save into that file reads it. A root that came from another program's file is the file's own, and a cell it gains is a difference.
+    fn states_the_root(&self, place: &Place<'_>, value: &str) -> bool {
+        if !matches!(place.sheets.0, SheetRef::Style(0)) {
+            return false;
+        }
+        let section = place.section.map(|(name, _)| name);
+        let text = root_text::CELLS.iter().any(|cell| {
+            let in_row_zero = match cell.section {
+                Some(_) => matches!(place.row, Some(RowKey::Ix(0))),
+                None => place.row.is_none(),
+            };
+            cell.name == place.name && cell.section == section && in_row_zero && cell.value == value
+        });
+        if text && *self.own_root.get_or_init(|| root_text::rows_are_ours_to_state(self.before)) {
+            return true;
+        }
+        !self.reads_odg() && on_the_face_row(place) && root_face::states(place.name, value) && root_face::ours(self.before)
+    }
+
+    /// Whether the root's cell of the drawing, `before`, and the file's, `found` (`None`: the file reads without it), draw alike: a face that is the default one or none, which a writer states and a
+    /// reader takes out, or the language of a drawing that states none.
+    pub(super) fn reads_the_root_alike(&self, place: &Place<'_>, before: &str, found: Option<&str>) -> bool {
+        !self.reads_odg() && on_the_face_row(place) && root_face::ours(self.before) && root_face::reads_alike(self.before, place.name, before, found)
+    }
+
+    /// Whether `after` is a local pin that a VSDX file holds as inherited (`Inh`) for a reader that works no formulas out.
+    fn is_a_written_pin(&self, place: &Place<'_>, after: &Cell) -> bool {
+        !self.reads_odg() && place.section.is_none() && matches!(place.name, "LocPinX" | "LocPinY") && after.formula == FormulaSlot::Inherit
     }
 
     /// Whether `after` is a length of a text block that a VSDX file holds where the drawing holds a part of the block (`diacraft_vsdx`'s `pages/text_blocks.rs`): the formula the drawing reads for
@@ -155,6 +189,13 @@ impl Compare<'_> {
             });
         }
     }
+}
+
+/// Whether `place` is a cell of row 0 of the `Character` section of the root style: where the face and language cells are.
+fn on_the_face_row(place: &Place<'_>) -> bool {
+    matches!(place.sheets.0, SheetRef::Style(0))
+        && place.section.is_some_and(|(name, _)| name == "Character")
+        && matches!(place.row, Some(RowKey::Ix(0)))
 }
 
 /// **The last knot of a cubic with no inner knot is a scale**: a `NURBSTo` of degree 3 whose listed knots are 0 draws the one Bezier curve of its points whatever its last

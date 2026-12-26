@@ -1,5 +1,7 @@
 //! The tabs of the dialog.
 
+use diacraft_i18n::n_;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SnapTab {
     General,
@@ -11,8 +13,8 @@ impl SnapTab {
 
     pub const fn name(self) -> &'static str {
         match self {
-            SnapTab::General => "General",
-            SnapTab::Advanced => "Advanced",
+            SnapTab::General => n_!("General"),
+            SnapTab::Advanced => n_!("Advanced"),
         }
     }
 

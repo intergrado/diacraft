@@ -101,3 +101,11 @@ fn a_stencil_the_table_does_not_have_has_no_words() {
         assert_eq!(of(id), "", "{id:?}");
     }
 }
+
+/// The program holds the table deflated, at less than a third of its text, and reads it back to the letter.
+#[test]
+fn the_packed_table_is_the_table_of_the_repository() {
+    let text = include_str!("../../../../../../../crates/engine/src/stencil/subject_words.tsv");
+    assert_eq!(TABLE.as_str(), text);
+    assert!(PACK.len() * 3 < text.len(), "{} bytes packed and {} as text", PACK.len(), text.len());
+}

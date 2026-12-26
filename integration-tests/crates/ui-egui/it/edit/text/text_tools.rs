@@ -3,7 +3,9 @@
 //! be, and what is checked is the document they changed through commands.
 
 mod box_split;
+mod bpmn_forbidden;
 mod connector_drag;
+mod connector_glue;
 mod rotated_ink;
 
 use egui::{Key, Modifiers, vec2};

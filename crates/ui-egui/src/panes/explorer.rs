@@ -19,16 +19,17 @@ pub use branch::Branch;
 
 use std::collections::{HashMap, HashSet};
 
+use diacraft_i18n::{tc, tl};
 use egui::{Align2, Key, Modifiers, Sense, Ui, pos2, vec2};
 use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
 use crate::edit::keyboard::keyboard_menu::{MenuAgain, opened_again};
+use crate::panes::title::{fitted, tip_when_cut};
 use crate::window::theme::{self, Tokens, size};
 use crate::window::widgets::{self, paint_button_bg};
 use crate::work;
 
-use diacraft_engine::EngineError;
 use diacraft_engine::doc::{CellAddr, Document, Resolver, ShapeType, SheetRef};
 use rename::Naming;
 use rows::{Glyph, Look, ROW_H, element_of};
@@ -45,7 +46,6 @@ pub(crate) struct ExplorerState {
     version: u64,
     tree: Option<Tree>,
     menu: Option<MenuAgain>,
-    cursor: Option<Node>,
     naming: Option<Naming>,
     /// The last pass in which a row of the tree or its name box held the keyboard.
     keys_pass: Option<u64>,
@@ -63,7 +63,6 @@ impl ExplorerState {
         self.tree = None;
         self.open.clear();
         self.version += 1;
-        self.cursor = None;
         self.naming = None;
     }
 
@@ -118,7 +117,7 @@ impl DiacraftApp {
             None => match self.session.document() {
                 Some(doc) => Tree::counted(doc, key),
                 None => {
-                    ui.add(egui::Label::new(egui::RichText::new("No drawing open.").font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
+                    ui.add(egui::Label::new(egui::RichText::new(tl!("No drawing open.")).font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
                     return;
                 }
             },
@@ -132,23 +131,26 @@ impl DiacraftApp {
         if gone {
             self.ui.panes.explorer.naming = None;
         }
-        let mut focused = self.drawing_row(ui, t);
-        let (acts, rows_focused) = self.tree_rows(ui, t, &mut tree);
-        focused |= rows_focused;
+        let drawing_focused = self.drawing_row(ui, t);
+        let (acts, row_focused) = self.tree_rows(ui, t, &mut tree);
         for act in acts {
             self.explorer_act(act);
         }
-        if focused {
+        if drawing_focused || row_focused.is_some() {
             self.explorer_hold_keys(ui.ctx());
-            if self.ui.panes.explorer.naming.is_none() && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::F2)) {
-                self.explorer_f2();
+            // F2 goes by the row that has the keyboard, however it came there; the drawing's row takes no name.
+            if self.ui.panes.explorer.naming.is_none()
+                && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::F2))
+                && let Some(node) = row_focused
+            {
+                self.explorer_f2(node);
             }
         }
         self.ui.panes.explorer.tree = Some(tree);
     }
 
-    /// Draws the rows in view, and takes the room the others would have. → what was pressed, and whether one of the rows holds the keyboard.
-    fn tree_rows(&mut self, ui: &mut Ui, t: &Tokens, tree: &mut Tree) -> (Vec<Act>, bool) {
+    /// Draws the rows in view, and takes the room the others would have. → what was pressed, and the node whose row or arrow holds the keyboard.
+    fn tree_rows(&mut self, ui: &mut Ui, t: &Tokens, tree: &mut Tree) -> (Vec<Act>, Option<Node>) {
         let gap = ui.spacing().item_spacing.y;
         let stride = ROW_H + gap;
         let total = tree.lines.len();
@@ -164,7 +166,7 @@ impl DiacraftApp {
         let marked = self.explorer_marks();
         let current = self.current_page();
         let mut acts = Vec::new();
-        let mut focused = false;
+        let mut focused = None;
         space(ui, first);
         let lines = tree.lines.get(first..last).unwrap_or_default().to_vec();
         for (line, (words, glyph)) in lines.iter().zip(self.explorer_looks(tree, &lines)) {
@@ -174,7 +176,9 @@ impl DiacraftApp {
                 _ => false,
             };
             let row = rows::draw(ui, t, line, &Look { words: &words, glyph, marked: selected });
-            focused |= row.row.has_focus() || row.arrow.as_ref().is_some_and(egui::Response::has_focus);
+            if row.row.has_focus() || row.arrow.as_ref().is_some_and(egui::Response::has_focus) {
+                focused = Some(line.node);
+            }
             let name = element_of(line.node);
             self.note(name.clone(), row.row.rect, true);
             if let Some(arrow) = &row.arrow {
@@ -206,7 +210,6 @@ impl DiacraftApp {
         let folder_row = matches!(line.node, Node::Branch(_) | Node::Shapes(_) | Node::Layers(_) | Node::Members { .. });
         if row.row.clicked() {
             row.row.request_focus();
-            self.ui.panes.explorer.cursor = Some(line.node);
             if !folder_row {
                 acts.push(Act::Pick(line.node));
             } else if line.folder && !row.row.double_clicked() {
@@ -240,26 +243,25 @@ impl DiacraftApp {
             Act::Pick(_) => return,
         };
         if let Err(e) = done {
-            self.set_notice(&refusal_words(&e));
+            self.say_failure(&e);
         }
     }
 
-    /// F2 on the row last picked: its name box, or why it has none.
-    fn explorer_f2(&mut self) {
-        let params = match self.ui.panes.explorer.cursor {
-            None => return,
-            Some(Node::Branch(_) | Node::Shapes(_) | Node::Layers(_) | Node::Members { .. }) => {
-                self.set_notice("Folders keep their names.");
+    /// F2 on the row of `node`: its name box, or why it has none.
+    fn explorer_f2(&mut self, node: Node) {
+        let params = match node {
+            Node::Branch(_) | Node::Shapes(_) | Node::Layers(_) | Node::Members { .. } => {
+                self.set_notice(tl!("Folders keep their names."));
                 return;
             }
-            Some(Node::Page(id)) => json!({ "of": "page", "id": id }),
-            Some(Node::Shape { page, id }) => json!({ "of": "shape", "page": page, "id": id }),
-            Some(Node::Layer { page, ix }) => json!({ "of": "layer", "page": page, "id": ix }),
-            Some(Node::Style(id)) => json!({ "of": "style", "id": id }),
-            Some(Node::Master(id)) => json!({ "of": "master", "id": id }),
+            Node::Page(id) => json!({ "of": "page", "id": id }),
+            Node::Shape { page, id } => json!({ "of": "shape", "page": page, "id": id }),
+            Node::Layer { page, ix } => json!({ "of": "layer", "page": page, "id": ix }),
+            Node::Style(id) => json!({ "of": "style", "id": id }),
+            Node::Master(id) => json!({ "of": "master", "id": id }),
         };
         if let Err(e) = self.execute("window.explorerRename", &params) {
-            self.set_notice(&refusal_words(&e));
+            self.say_failure(&e);
         }
     }
 
@@ -275,7 +277,6 @@ impl DiacraftApp {
         self.sheet_row_menu(&resp, SheetOf::Document);
         if resp.clicked() {
             resp.request_focus();
-            self.ui.panes.explorer.cursor = None;
         }
         resp.has_focus()
     }
@@ -289,11 +290,14 @@ impl DiacraftApp {
         popup.show(|ui| {
             ui.set_width(170.0);
             let (rect, row) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::click());
-            widgets::name_button(&row, true, "Show ShapeSheet");
+            let words = tc!("ribbon", "Show ShapeSheet");
+            widgets::name_button(&row, true, words);
             paint_button_bg(ui, rect, &row, true, false, &t, 3);
-            ui.painter().text(pos2(rect.left() + 12.0, rect.center().y), Align2::LEFT_CENTER, "Show ShapeSheet", theme::font(size::LABEL), t.text);
+            let font = theme::font(size::LABEL);
+            let shown = fitted(ui, words, &font, rect.width() - 16.0);
+            ui.painter().text(pos2(rect.left() + 12.0, rect.center().y), Align2::LEFT_CENTER, &shown, font, t.text);
             self.note("explorer.menu.sheet", rect, true);
-            if row.clicked() {
+            if tip_when_cut(row, &shown, words).clicked() {
                 chosen = true;
                 ui.close();
             }
@@ -316,7 +320,7 @@ impl DiacraftApp {
             }
         };
         if let Err(e) = self.execute("window.shapesheet", &params) {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
         }
     }
 }
@@ -346,14 +350,6 @@ fn is_one_d(resolver: &Resolver<'_>, sheet: &SheetRef) -> bool {
     ["BeginX", "EndX"]
         .iter()
         .all(|name| resolver.resolve(sheet, &CellAddr::direct(name)).is_some_and(|f| f.formula.cell.is_some() || f.value.cell.is_some()))
-}
-
-/// The words of a refused command for the status bar: its own, without the name of the command.
-fn refusal_words(e: &EngineError) -> String {
-    match e {
-        EngineError::BadParams { msg, .. } => msg.clone(),
-        other => other.to_string(),
-    }
 }
 
 #[cfg(test)]

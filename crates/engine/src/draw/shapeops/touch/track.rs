@@ -49,16 +49,16 @@ impl Track {
     }
 
     /// How many segments the path has: the place of its end.
-    pub(super) fn count(&self) -> f64 {
+    pub(in crate::draw::shapeops) fn count(&self) -> f64 {
         self.count
     }
 
-    pub(super) fn closed(&self) -> bool {
+    pub(in crate::draw::shapeops) fn closed(&self) -> bool {
         self.closed
     }
 
     /// The segments, each with the place it starts at.
-    pub(super) fn segments(&self) -> impl Iterator<Item = (f64, &PathSeg)> {
+    pub(in crate::draw::shapeops) fn segments(&self) -> impl Iterator<Item = (f64, &PathSeg)> {
         self.segs.iter().zip(0_u32..).map(|(seg, k)| (f64::from(k), seg))
     }
 
@@ -78,7 +78,7 @@ impl Track {
         if self.closed { place.floor() } else { place.floor().clamp(0.0, (self.count - 1.0).max(0.0)) }
     }
 
-    pub(super) fn at(&self, place: f64) -> Point {
+    pub(in crate::draw::shapeops) fn at(&self, place: f64) -> Point {
         let base = self.base(place);
         self.seg(base).map_or(Point::ZERO, |seg| seg.eval((place - base).clamp(0.0, 1.0)))
     }
@@ -90,7 +90,7 @@ impl Track {
     }
 
     /// The two ends of an open path.
-    pub(super) fn tips(&self) -> Option<[f64; 2]> {
+    pub(in crate::draw::shapeops) fn tips(&self) -> Option<[f64; 2]> {
         (!self.closed && self.count > 0.0).then_some([0.0, self.count])
     }
 
@@ -124,7 +124,7 @@ impl Track {
     }
 
     /// The nearest place to `p` along the path from `from`: on that segment, and on the ones after it (or before it) as long as they come nearer. → the place, and how far it is.
-    pub(super) fn near(&self, from: f64, p: Point) -> (f64, f64) {
+    pub(in crate::draw::shapeops) fn near(&self, from: f64, p: Point) -> (f64, f64) {
         let mut base = self.base(from);
         let Some((mut t, mut distance)) = self.nearest_on(base, p) else { return (from, f64::INFINITY) };
         for _ in 0..FARTHEST {
@@ -144,7 +144,7 @@ impl Track {
     }
 
     /// The place about `length` from `place` along the path, forward for `ahead` 1 and back for -1: at most a quarter of a segment on, and never past the next joint.
-    pub(super) fn along(&self, place: f64, ahead: f64, length: f64) -> f64 {
+    pub(in crate::draw::shapeops) fn along(&self, place: f64, ahead: f64, length: f64) -> f64 {
         // Going back from a joint, the segment gone along is the one before it.
         let base = if ahead < 0.0 && place.fract() == 0.0 { place - 1.0 } else { self.base(place) };
         let Some(seg) = self.seg(base) else { return place };
@@ -156,7 +156,7 @@ impl Track {
     }
 
     /// Whether the path from `from` on to `to` is `most` long at most, each segment measured by the chords of its halves.
-    pub(super) fn short(&self, from: f64, to: f64, most: f64) -> bool {
+    pub(in crate::draw::shapeops) fn short(&self, from: f64, to: f64, most: f64) -> bool {
         let (mut place, mut length) = (from, 0.0);
         while place < to && length <= most {
             let next = (place.floor() + 1.0).min(to);
@@ -168,7 +168,7 @@ impl Track {
     }
 
     /// The path from `from` to `to`, each segment the part of it that lies between.
-    pub(super) fn stretch(&self, from: f64, to: f64) -> Run {
+    pub(in crate::draw::shapeops) fn stretch(&self, from: f64, to: f64) -> Run {
         let mut run = Run { start: self.at(from), segs: Vec::new() };
         let mut base = self.base(from);
         while base < to {

@@ -202,7 +202,7 @@ fn parts_that_ride(doc: &Document, rule: MacroRule, natively: &Natively, b: &mut
 }
 
 /// **The pictures a stand-in shows**: an item for each shape of a page or master whose `ID` is its own there and that shows an SVG or WebP
-/// picture the drawing holds a PNG stand-in for, with the original in a part of DiaCraft's own, one for each byte string. A drawing with no stand-in is not walked.
+/// picture, or one in a format that nothing here draws, the drawing holds a PNG stand-in for, with the original in a part of DiaCraft's own, one for each byte string. A drawing with no stand-in is not walked.
 fn picture_items(doc: &Document, page_uses: &HashMap<u32, u32>, master_uses: &HashMap<u32, u32>, b: &mut Built) -> R<()> {
     if doc.stand_ins.is_empty() {
         return Ok(());
@@ -242,7 +242,7 @@ fn picture_items_of(
     // List by list, as the items and the parts of the pictures are numbered.
     for (shape, _) in list.walk().list_by_list().to_depth(MAX_SHAPE_DEPTH) {
         *uses.entry(shape.id).or_insert(0) += 1;
-        if shape.foreign.as_ref().and_then(|f| f.picture.as_ref()).is_some_and(|m| doc.stand_ins.png(m).is_some()) {
+        if shape.foreign.as_ref().and_then(|f| f.picture.as_ref()).is_some_and(|m| doc.stand_ins.png_for_vsdx(m).is_some()) {
             crate::work::carry_walked(1);
             found.push(shape);
         }
@@ -252,8 +252,11 @@ fn picture_items_of(
             shared += 1;
             continue;
         }
+        if b.as_filed.contains(&(kind == Kind::MasterPicture, of, shape.id)) {
+            continue;
+        }
         let Some(media) = shape.foreign.as_ref().and_then(|f| f.picture.as_ref()) else { continue };
-        let (Some(original), Some(png)) = (Original::of_media(media), doc.stand_ins.png(media)) else { continue };
+        let (Some(original), Some(png)) = (Original::for_vsdx(media), doc.stand_ins.png(media)) else { continue };
         let blob = match held.get(&(media.bytes.as_ptr() as usize, media.bytes.len())) {
             Some(&blob) => blob,
             None => {
@@ -490,6 +493,7 @@ fn style_items(doc: &Document, sheets: &mut Sheets, stamps: &mut SheetStamps, b:
 /// Everything the model carries. `rule` says what a macro project of the other format does: it rides into a type that allows one, is left out at the caller's choice, or refuses the save.
 pub(crate) fn build(doc: &Document, rule: MacroRule, natively: &Natively) -> R<Built> {
     let mut b = Built::default();
+    b.as_filed.clone_from(&natively.pictures);
     let mut sheets = Sheets::default();
     let mut stamps = SheetStamps::default();
     let parts = parts_that_ride(doc, rule, natively, &mut b)?;

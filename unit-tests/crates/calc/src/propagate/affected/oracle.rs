@@ -285,13 +285,14 @@ fn path_reads(named: &CellAddr) -> Vec<KeyCell> {
     }
 }
 
-/// What `TEXTWIDTH` and `TEXTHEIGHT` read of the sheet that holds the text, and its text does not name: the formats of its runs, its tab stops and
-/// its margins (`functions/measure.rs`).
+/// What `TEXTWIDTH` and `TEXTHEIGHT` read of the sheet that holds the text, and its text does not name: the formats of its runs, its tab stops, its margins and the
+/// row that keeps its words whole (`functions/measure.rs`).
 fn text_reads() -> Vec<KeyCell> {
     let mut reads: Vec<KeyCell> = ["Character", "Paragraph", "Tabs"].into_iter().map(|s| any_of(&SectionKey::new(s, None))).collect();
     reads.extend(
         ["LeftMargin", "RightMargin", "TopMargin", "BottomMargin", "VerticalAlign", "TextDirection", "DefaultTabStop"].into_iter().map(direct_place),
     );
+    reads.push(place_of(&CellAddr::in_row("User", None, RowKey::name("DiaCraftWrap"), "Value")));
     reads
 }
 

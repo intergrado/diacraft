@@ -152,8 +152,18 @@ fn a_complex_script_size_at_the_value_nothing_gives_is_no_attribute_and_another_
     assert_eq!(one(false, "ComplexScriptSize", number(-0.5)), Err(WORDS_RUN_CELL));
     assert_eq!(one(false, "ComplexScriptSize", number(0.2)), Err(WORDS_RUN_CELL));
     // The other cell that has no attribute is refused at any value, as it was.
-    assert_eq!(one(false, "ColorTrans", number(0.0)), Err(WORDS_RUN_CELL));
+    assert_eq!(one(false, "Locale", number(0.0)), Err(WORDS_RUN_CELL));
     assert_eq!(one(true, "TextPosAfterBullet", number(0.0)), Err(WORDS_PARAGRAPH_CELL));
+}
+
+#[test]
+fn a_run_s_transparency_is_the_opacity_it_leaves_and_an_opaque_one_writes_nothing() {
+    assert_eq!(one(false, "ColorTrans", number(0.5)).unwrap(), ["Other.opacity=50%"]);
+    assert_eq!(one(false, "ColorTrans", number(1.0)).unwrap(), ["Other.opacity=0%"]);
+    assert_eq!(one(false, "ColorTrans", number(0.0)).unwrap(), Vec::<String>::new());
+    for no_share in [1.5, -0.1] {
+        assert_eq!(one(false, "ColorTrans", number(no_share)), Err(WORDS_VALUE), "{no_share}");
+    }
 }
 
 /// What the cells of a list's row make of its bullet, or the refusal.
@@ -385,7 +395,7 @@ fn a_group_of_cells_that_is_the_same_in_both_rows_is_left_as_the_file_has_it() {
     );
     assert_eq!(changed(&base, &with("Case", number(2.0)), false).0, ["2Fo.text-transform=capitalize"]);
     assert_eq!(changed(&base, &with("Pos", number(2.0)), false).0, ["2Style.text-position=sub"]);
-    assert_eq!(changed(&base, &with("Color", words("#ff0000")), false).0, ["2Fo.color=#ff0000"]);
+    assert_eq!(changed(&base, &with("Color", words("#ff0000")), false).0, ["2Fo.color=#ff0000", "2Style.use-window-font-color=-"]);
     // The bits of `Style` but the underline's are the style's group: a bold edit leaves the underline's group alone.
     let bold = changed(&base, &with("Style", number(4.0)), false).0;
     assert_eq!(

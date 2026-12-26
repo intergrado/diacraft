@@ -1,7 +1,47 @@
+use super::results::fold_results;
 use super::*;
 use crate::stencils::metrics;
 use crate::stencils::render_agreement::every_builtin_master;
+use crate::window::icons;
 use crate::window::widgets::closed_outline::tests::{overshoot, reach};
+
+/// The masters whose tile runs out of its square: a line of theirs reaches more than three times as far as the shape, and is cut at the edge of the picture. They are the
+/// evidence markers that measure, whose leader runs to a point on the page, and the two lifelines.
+const CUT_LINES: [&str; 33] = [
+    "crime-scene-evidence.baseball-bat",
+    "crime-scene-evidence.blood-pool-large",
+    "crime-scene-evidence.blood-pool-small",
+    "crime-scene-evidence.blood-trail",
+    "crime-scene-evidence.bullet-entrance",
+    "crime-scene-evidence.bullet-exit",
+    "crime-scene-evidence.claw-hammer",
+    "crime-scene-evidence.cleaver",
+    "crime-scene-evidence.crowbar",
+    "crime-scene-evidence.generic-evidence",
+    "crime-scene-evidence.hatchet",
+    "crime-scene-evidence.ice-pick",
+    "crime-scene-evidence.large-knife",
+    "crime-scene-evidence.link-chain",
+    "crime-scene-evidence.long-knife",
+    "crime-scene-evidence.men-s-left",
+    "crime-scene-evidence.men-s-right",
+    "crime-scene-evidence.men-s-tracks",
+    "crime-scene-evidence.numchuks",
+    "crime-scene-evidence.pistol",
+    "crime-scene-evidence.pistol-clip",
+    "crime-scene-evidence.revolver",
+    "crime-scene-evidence.rifle",
+    "crime-scene-evidence.sawed-off-shotgun",
+    "crime-scene-evidence.screwdriver",
+    "crime-scene-evidence.shell-casing",
+    "crime-scene-evidence.short-knife",
+    "crime-scene-evidence.shotgun",
+    "crime-scene-evidence.women-s-left",
+    "crime-scene-evidence.women-s-right",
+    "crime-scene-evidence.women-s-tracks",
+    "uml-sequence.actor-lifeline",
+    "uml-sequence.lifeline",
+];
 
 /// Sample the tessellated stroke at a shoulder gap in a compact 34-point preview.
 /// The scene's contour stays exact; only its acute preview joins change.
@@ -52,45 +92,119 @@ fn four_way_preview_keeps_air_between_its_arrowhead_shoulders_in_both_themes() {
     }
 }
 
-/// How far the strokes of the tile of `master`, painted as a tile paints its picture, go beyond the boxes of their points widened by the width of their lines. `None` for a
-/// master with no figure.
-fn tile_overshoot(ctx: &egui::Context, master: &MasterInfo) -> Option<f32> {
+/// The square a tile's picture is painted in, at the origin.
+fn picture_square() -> Rect {
+    Rect::from_min_size(pos2(0.0, 0.0), vec2(TILE_SIDE * FIGURE_SHARE, TILE_SIDE * FIGURE_SHARE))
+}
+
+/// The shapes that the tile of `master` paints in [`picture_square`], each with the part of the screen it is clipped to. `None` for a master with no figure.
+fn tile_output(ctx: &egui::Context, master: &MasterInfo) -> Option<Vec<egui::epaint::ClippedShape>> {
     let art = Art::Outline(Arc::new(stencils::figure_of(master)?));
-    let picture = Rect::from_min_size(pos2(0.0, 0.0), vec2(TILE_SIDE * FIGURE_SHARE, TILE_SIDE * FIGURE_SHARE));
     let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
         let painter = ui.ctx().layer_painter(egui::LayerId::background());
-        paint_art(&painter, picture, &art, &Tokens::get(ui.ctx()), true);
+        paint_art(&painter, picture_square(), &art, &Tokens::get(ui.ctx()), true);
     });
     output.textures_delta.clear();
-    Some(output.shapes.iter().map(|clipped| overshoot(&clipped.shape)).fold(0.0, f32::max))
+    Some(output.shapes)
+}
+
+/// The shapes of [`tile_output`] without their clips.
+fn tile_shapes(ctx: &egui::Context, master: &MasterInfo) -> Option<Vec<egui::Shape>> {
+    Some(tile_output(ctx, master)?.into_iter().map(|clipped| clipped.shape).collect())
+}
+
+/// How far, in points, the ink of `shapes` reaches out of [`picture_square`] at one pixel to a point: 0 where all of it is inside. The clear edge of a smoothed line is no ink.
+fn ink_outside(shapes: Vec<egui::Shape>) -> f32 {
+    let inside = picture_square();
+    let mut tessellator = egui::epaint::Tessellator::new(1.0, egui::epaint::TessellationOptions::default(), [1, 1], Vec::new());
+    let mut mesh = egui::epaint::Mesh::default();
+    for shape in shapes {
+        tessellator.tessellate_shape(shape, &mut mesh);
+    }
+    let ink = mesh.vertices.iter().filter(|v| v.color.a() > 0);
+    ink.map(|v| (inside.min.x - v.pos.x).max(v.pos.x - inside.max.x).max(inside.min.y - v.pos.y).max(v.pos.y - inside.max.y)).fold(0.0, f32::max)
+}
+
+/// The ids of the built-in masters that `measure` finds over `limit`, each with what it measured, and how many tiles were drawn. Each tile is read from a drop in a session of its
+/// own, so four threads share them.
+fn tiles_over(limit: f32, measure: fn(Vec<egui::Shape>) -> f32) -> (usize, Vec<(String, f32)>) {
+    let masters = every_builtin_master();
+    let over = |part: &[MasterInfo]| {
+        let ctx = egui::Context::default();
+        // The words of a tile are as wide as the window's own faces write them.
+        ctx.set_fonts(crate::fonts::font_definitions());
+        let drawn: Vec<(String, f32)> = part.iter().filter_map(|m| Some((m.id.clone(), measure(tile_shapes(&ctx, m)?)))).collect();
+        (drawn.len(), drawn.into_iter().filter(|(_, out)| *out > limit).collect::<Vec<_>>())
+    };
+    let results: Vec<(usize, Vec<(String, f32)>)> = std::thread::scope(|scope| {
+        let parts: Vec<_> = masters.chunks(masters.len().div_ceil(4)).map(|part| scope.spawn(move || over(part))).collect();
+        parts.into_iter().map(|part| part.join().expect("a thread drew its tiles")).collect()
+    });
+    let checked: usize = results.iter().map(|(n, _)| n).sum();
+    assert!(checked > 6_000, "{checked} tiles were drawn");
+    (checked, results.into_iter().flat_map(|(_, found)| found).collect())
+}
+
+fn worst_overshoot(shapes: Vec<egui::Shape>) -> f32 {
+    shapes.iter().map(overshoot).fold(0.0, f32::max)
 }
 
 #[test]
 fn the_tile_of_the_moon_viewing_ceremony_has_no_spike_at_the_points_of_its_star() {
     let masters = every_builtin_master();
     let moon = masters.iter().find(|m| m.id == "icons-holidays.moon-viewing-ceremony").expect("the Holidays stencil has the moon");
-    let out = tile_overshoot(&egui::Context::default(), moon).expect("its tile has a figure");
+    let out = worst_overshoot(tile_shapes(&egui::Context::default(), moon).expect("its tile has a figure"));
     assert!(out <= reach(icons::STENCIL_STROKE_WIDTH), "the moon's tile goes {out} points beyond the box of its lines");
 }
 
 #[test]
 fn no_tile_of_a_built_in_master_goes_past_the_box_of_its_lines_at_a_sharp_point() {
-    let masters = every_builtin_master();
-    let limit = reach(icons::STENCIL_STROKE_WIDTH);
-    let over = |part: &[MasterInfo]| {
-        let ctx = egui::Context::default();
-        let drawn: Vec<(String, f32)> = part.iter().filter_map(|m| Some((m.id.clone(), tile_overshoot(&ctx, m)?))).collect();
-        (drawn.len(), drawn.into_iter().filter(|(_, out)| *out > limit).collect::<Vec<_>>())
-    };
-    // Each tile is read from a drop in a session of its own, so four threads share them.
-    let results: Vec<(usize, Vec<(String, f32)>)> = std::thread::scope(|scope| {
-        let parts: Vec<_> = masters.chunks(masters.len().div_ceil(4)).map(|part| scope.spawn(move || over(part))).collect();
-        parts.into_iter().map(|part| part.join().expect("a thread drew its tiles")).collect()
-    });
-    let checked: usize = results.iter().map(|(n, _)| n).sum();
-    let failed: Vec<String> = results.iter().flat_map(|(_, f)| f).map(|(id, out)| format!("{id}: {out:.2}")).collect();
-    assert!(checked > 6_000, "{checked} tiles were drawn");
+    let (checked, found) = tiles_over(reach(icons::STENCIL_STROKE_WIDTH), worst_overshoot);
+    let failed: Vec<String> = found.iter().map(|(id, out)| format!("{id}: {out:.2}")).collect();
     assert!(failed.is_empty(), "{} of {checked} tiles go past the box of their lines:\n{}", failed.len(), failed.join("\n"));
+}
+
+#[test]
+fn no_tile_of_a_built_in_master_has_ink_outside_its_square_but_the_cut_lines() {
+    let (checked, found) = tiles_over(0.05, ink_outside);
+    let mut out: Vec<&str> = found.iter().map(|(id, _)| id.as_str()).collect();
+    out.sort_unstable();
+    assert_eq!(out, CUT_LINES, "of {checked} tiles, those with ink outside their square");
+}
+
+/// How far, in points, `figure` stands out of the square its picture is painted in: at the top, whatever stands there, and at any side with what is no open line.
+fn cut_off(figure: &crate::stencils::Figure) -> f32 {
+    let picture = picture_square();
+    let (origin, scale) = figure.placed_in(picture.shrink(picture.width() * 0.12));
+    let at = |p: &(f64, f64)| pos2(origin.x + (p.0 * scale) as f32, origin.y - (p.1 * scale) as f32);
+    let closed = figure.areas.iter().chain(&figure.fills).flat_map(|(points, _)| points).chain(figure.marks.iter().flatten()).map(at);
+    let over = closed.map(|p| picture.signed_distance_to_pos(p)).fold(0.0, f32::max);
+    figure.lines.iter().flatten().map(|p| picture.min.y - at(p).y).fold(over, f32::max)
+}
+
+#[test]
+fn no_tile_of_a_built_in_master_is_cut_at_its_top_or_loses_a_closed_part() {
+    let masters = every_builtin_master();
+    let check = |part: &[MasterInfo]| {
+        let figures = part.iter().filter_map(|master| Some((&master.id, stencils::figure_of(master)?)));
+        figures.map(|(id, figure)| (id.clone(), cut_off(&figure))).filter(|(_, out)| *out > 0.0).collect::<Vec<_>>()
+    };
+    let found: Vec<(String, f32)> = std::thread::scope(|scope| {
+        let parts: Vec<_> = masters.chunks(masters.len().div_ceil(4)).map(|part| scope.spawn(move || check(part))).collect();
+        parts.into_iter().flat_map(|part| part.join().expect("a thread read its figures")).collect()
+    });
+    assert!(found.is_empty(), "these tiles are cut, by so many points: {found:?}");
+}
+
+#[test]
+fn a_cut_line_stops_at_the_edge_of_the_picture() {
+    let masters = every_builtin_master();
+    let marker = masters.iter().find(|m| m.id == "crime-scene-evidence.baseball-bat").expect("the Crime Scene Evidence stencil has the bat");
+    let painted = tile_output(&egui::Context::default(), marker).expect("its tile has a figure");
+    assert!(!painted.is_empty());
+    for clipped in painted {
+        assert!(picture_square().contains_rect(clipped.clip_rect), "a shape of the tile is clipped to {:?} only", clipped.clip_rect);
+    }
 }
 
 /// How far, in points, the lines of the tile of `master`, painted as a tile paints its picture, reach beyond the box of the points they are drawn through, and how many points of

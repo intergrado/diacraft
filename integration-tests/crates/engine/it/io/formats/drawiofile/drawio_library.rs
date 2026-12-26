@@ -29,7 +29,7 @@ const ANNOTATION_1: &str = "shape=mxgraph.flowchart.annotation_1;align=left;html
 const ANNOTATION_2: &str = "shape=mxgraph.flowchart.annotation_2;align=left;labelPosition=right;rotation=30;";
 
 /// The marks the reader puts on a shape for the engine's step: none is left in a drawing.
-const MARKS: [&str; 3] = ["library_master", "library_master_points", "library_master_text"];
+pub(crate) const MARKS: [&str; 3] = ["library_master", "library_master_points", "library_master_text"];
 
 // ------------------------------------------------------------------------------------------------------------------------------------------------ draw.io's flowchart library
 
@@ -52,14 +52,14 @@ const BLOCK_ARROWS: [ArrowCase; 13] = [
     ("arrow", "direction=west;", "arrows.left", &[("direction", "west")]),
     ("arrow", "direction=north;", "arrows.up", &[("direction", "north")]),
     ("arrow", "direction=south;", "arrows.down", &[("direction", "south")]),
-    ("arrow", "dy=0.6;dx=40;notch=20;", "arrows.notched", &[("notch", "15")]),
-    ("arrow", "dy=0;dx=30;notch=30;", "chevron", &[("dy", "0"), ("notch", "15")]),
-    ("twoWayArrow", "direction=west;", "arrows.left-right", &[]),
-    ("twoWayArrow", "direction=south;", "arrows.up-down", &[("direction", "north")]),
+    ("arrow", "dy=0.6;dx=40;notch=20;", "arrows.notched", &[("dy", "0.6"), ("dx", "40"), ("notch", "20")]),
+    ("arrow", "dy=0;dx=30;notch=30;", "chevron", &[("dy", "0"), ("dx", "30"), ("notch", "30")]),
+    ("twoWayArrow", "direction=west;", "arrows.left-right", &[("direction", "west")]),
+    ("twoWayArrow", "direction=south;", "arrows.up-down", &[("direction", "south")]),
     ("stripedArrow", "", "arrows.striped", &[]),
     ("bendArrow", "", "arrows.bent", &[]),
     ("uTurnArrow", "", "arrows.u-turn", &[]),
-    ("quadArrow", "direction=north;", "arrows.four-way", &[]),
+    ("quadArrow", "direction=north;", "arrows.four-way", &[("direction", "north")]),
     ("triadArrow", "", "arrows.left-right-up", &[]),
 ];
 
@@ -67,8 +67,10 @@ const BLOCK_ARROWS: [ArrowCase; 13] = [
 static GROUPED: std::sync::LazyLock<Vec<(&'static str, &'static str)>> =
     std::sync::LazyLock::new(|| rows("grouped", 4).iter().map(|row| (leak(row.get("name")), leak(row.get("master")))).collect());
 
-const LINE_ARROWS: [LineArrow; 2] =
-    [("arrow", "dy=0.6;dx=40;notch=15;", "arrows.notched", &[("notch", "15")], 0.315), ("stripedArrow", "", "arrows.striped", &[], 0.3938)];
+const LINE_ARROWS: [LineArrow; 2] = [
+    ("arrow", "dy=0.6;dx=40;notch=15;", "arrows.notched", &[("dy", "0.6"), ("notch", "15")], 0.315),
+    ("stripedArrow", "", "arrows.striped", &[], 0.3938),
+];
 
 const POINTINGS: [Pointing; 11] = [
     (&[], (-1.0, 0.0), (1.0, 0.0)),
@@ -84,8 +86,6 @@ const POINTINGS: [Pointing; 11] = [
     (&[("flipV", "1"), ("horizontal", "0")], (-1.0, 0.0), (1.0, 0.0)),
 ];
 
-// ------------------------------------------------------------------------------------------------------------------------------------------------ the block arrows that stay boxes
-
 /// Block arrows that no master draws: the name after `mxgraph.arrows2.`, the values the style gives, and the values a save writes beside the name.
 const BOXED_ARROWS: [ArrowCase; 4] = [
     ("arrow", "dy=0;dx=10;notch=0;", "", &[("dy", "0"), ("notch", "0")]),
@@ -96,22 +96,22 @@ const BOXED_ARROWS: [ArrowCase; 4] = [
 
 /// A cell of every row, and of every value of the rows that have several.
 const NOTATION_ROWS: [NotationCase; 25] = [
-    ("bpmn.event;outline=standard;symbol=general;", "bpmn.start-event", &[("outline", "standard")]),
-    ("bpmn.event;outline=eventInt;", "bpmn.intermediate-event", &[("outline", "eventInt")]),
-    ("bpmn.event;outline=eventNonint;", "bpmn.intermediate-event", &[("outline", "eventNonint")]),
-    ("bpmn.event;outline=catching;symbol=timer;", "bpmn.intermediate-event", &[("outline", "catching")]),
+    ("bpmn.event;outline=standard;symbol=general;", "bpmn.start-event", &[("outline", "standard"), ("symbol", "general")]),
+    ("bpmn.event;outline=eventInt;", "bpmn.start-event", &[("outline", "eventInt")]),
+    ("bpmn.event;outline=eventNonint;", "bpmn.start-event", &[("outline", "eventNonint")]),
+    ("bpmn.event;outline=catching;symbol=timer;", "bpmn.intermediate-event", &[("outline", "catching"), ("symbol", "timer")]),
     ("bpmn.event;outline=boundInt;", "bpmn.intermediate-event", &[("outline", "boundInt")]),
     ("bpmn.event;outline=boundNonint;", "bpmn.intermediate-event", &[("outline", "boundNonint")]),
-    ("bpmn.event;outline=throwing;symbol=message;", "bpmn.intermediate-event", &[("outline", "throwing")]),
-    ("bpmn.event;outline=end;symbol=terminate2;", "bpmn.end-event", &[("outline", "end")]),
+    ("bpmn.event;outline=throwing;symbol=message;", "bpmn.intermediate-event", &[("outline", "throwing"), ("symbol", "message")]),
+    ("bpmn.event;outline=end;symbol=terminate2;", "bpmn.end-event", &[("outline", "end"), ("symbol", "terminate2")]),
     ("bpmn.shape;outline=standard;", "bpmn.start-event", &[("outline", "standard")]),
-    ("bpmn.shape;outline=boundNonint;symbol=signal;", "bpmn.intermediate-event", &[("outline", "boundNonint")]),
+    ("bpmn.shape;outline=boundNonint;symbol=signal;", "bpmn.intermediate-event", &[("outline", "boundNonint"), ("symbol", "signal")]),
     ("bpmn.shape;outline=end;", "bpmn.end-event", &[("outline", "end")]),
     ("bpmn.shape;outline=none;symbol=parallelGw;", "bpmn.gateway", &[("outline", "none"), ("symbol", "parallelGw")]),
     ("bpmn.shape;outline=none;symbol=exclusiveGw;", "bpmn.gateway", &[("outline", "none"), ("symbol", "exclusiveGw")]),
-    ("bpmn.gateway2;outline=none;symbol=none;gwType=exclusive;", "bpmn.gateway", &[]),
+    ("bpmn.gateway2;outline=none;symbol=none;gwType=exclusive;", "bpmn.gateway", &[("outline", "none"), ("symbol", "none"), ("gwType", "exclusive")]),
     ("bpmn.task;", "bpmn.task", &[]),
-    ("bpmn.task2;taskMarker=user;", "bpmn.task", &[]),
+    ("bpmn.task2;taskMarker=user;", "bpmn.task", &[("taskMarker", "user")]),
     ("bpmn.task;bpmnShapeType=subprocess;", "bpmn.sub-process", &[("bpmnShapeType", "subprocess")]),
     ("bpmn.task2;bpmnShapeType=subprocess;", "bpmn.sub-process", &[("bpmnShapeType", "subprocess")]),
     ("bpmn.data;", "bpmn.data-object", &[]),
@@ -173,7 +173,7 @@ type Pointing = (&'static [(&'static str, &'static str)], (f64, f64), (f64, f64)
 
 // ------------------------------------------------------------------------------------------------------------------------------------------------ draw.io's BPMN and C4 libraries
 
-/// A cell: its style after `shape=mxgraph.`, the master it opens as, and the values a save writes beside the name (those that chose the master).
+/// A cell: its style after `shape=mxgraph.`, the master it opens as, and the values a save writes beside the name (those that chose the master and the others that drew it).
 type NotationCase = (&'static str, &'static str, &'static [(&'static str, &'static str)]);
 
 /// BPMN and C4 cells that no row's condition meets, or whose name has no row: the style after `shape=mxgraph.`, and the values of it a save writes back beside the name.
@@ -218,12 +218,12 @@ pub(crate) fn opened(name: &str, bytes: &[u8]) -> (Session, Dir, Json) {
 
 // ------------------------------------------------------------------------------------------------------------------------------------------------ reading the drawing
 
-/// Every shape of the first page, depth first, in drawing order.
+/// Every shape of the first page, depth first, in drawing order, but the parts of an instance, which are its master's.
 pub(crate) fn shapes(doc: &Document) -> Vec<Arc<Shape>> {
     let mut out = Vec::new();
     let mut stack: Vec<Arc<Shape>> = doc.pages.get(0).map(|p| p.shapes.iter().rev().cloned().collect()).unwrap_or_default();
     while let Some(shape) = stack.pop() {
-        stack.extend(shape.children.iter().rev().cloned());
+        stack.extend(shape.children.iter().rev().filter(|part| part.master_shape.is_none()).cloned());
         out.push(shape);
     }
     out
@@ -287,7 +287,7 @@ fn has_section(shape: &Shape, name: &str) -> bool {
 
 /// Whether the shape holds an outline of its own: a `Geometry` section with a cell of its own. An instance's worked-out cells are the master's formulas inherited with their values here, which
 /// are no outline of the shape's.
-fn has_own_outline(shape: &Shape) -> bool {
+pub(crate) fn has_own_outline(shape: &Shape) -> bool {
     let own = |cell: &Cell| cell.origin() == diacraft_doc::Origin::Local;
     shape
         .sheet
@@ -303,7 +303,7 @@ pub(crate) fn counted(result: &Json, class: &str) -> Option<u64> {
 }
 
 /// The cases of a class in the `imported` field of an open's result.
-fn cases(result: &Json, class: &str) -> Vec<String> {
+pub(crate) fn cases(result: &Json, class: &str) -> Vec<String> {
     result["imported"]["notes"]
         .as_array()
         .and_then(|notes| notes.iter().find(|n| n["class"] == class))
@@ -458,7 +458,6 @@ fn dlib_v4_a_changed_fill_keeps_the_name_and_an_edited_outline_drops_it() {
     let cell = format!("s{id}");
     assert_eq!(key_of(&xml, &cell, "shape").as_deref(), Some("mxgraph.flowchart.annotation_1"), "{}", style_of(&xml, &cell));
     assert_eq!(key_of(&xml, &cell, "fillColor").as_deref(), Some("#FFCC00"), "{}", style_of(&xml, &cell));
-
     // An outline of its own: written as an outline, with no library name and no kept name.
     s.edit("outline", |d| {
         let part = Arc::make_mut(d.pages.get_mut(0).expect("a page"));
@@ -477,9 +476,10 @@ fn dlib_v4_a_changed_fill_keeps_the_name_and_an_edited_outline_drops_it() {
     })
     .unwrap();
     let xml = String::from_utf8(save_drawio_within(s.document().unwrap(), &options(), &FileLimits::default()).unwrap().bytes).unwrap();
-    let style = style_of(&xml, &cell);
-    assert!(!style.contains("mxgraph.flowchart.annotation_1"), "{style}");
-    assert!(style.contains("shape=stencil("), "{style}");
+    // The note is a group, and its outline lies over its bracket, so the front cell has it.
+    let (own, front) = (style_of(&xml, &cell), style_of(&xml, &format!("{cell}_front")));
+    assert!(!own.contains("mxgraph.flowchart.annotation_1") && !front.contains("mxgraph.flowchart.annotation_1"), "{own} {front}");
+    assert!(front.contains("shape=stencil("), "{front}");
 }
 
 /// The drawing saved as `.vsdx` and opened again holds the master and the name, and saved from there as `.drawio` it is the again.
@@ -685,8 +685,8 @@ fn dlib_v19_no_key_is_found_by_the_search_or_listed() {
     let found_masters = |answer: &Json| -> usize {
         answer["results"].as_array().map_or(0, |stencils| stencils.iter().map(|st| st["masters"].as_array().map_or(0, Vec::len)).sum())
     };
-    // The names of the table are the file's, not DiaCraft's words: no master is found by them, and the listing does not hold them.
-    for text in std::iter::once("mxgraph").chain(diacraft_mxfile::library::rows().iter().map(|row| row.key)) {
+    // The names of the libraries are the file's, not DiaCraft's words: no master is found by them, and the listing does not hold them. draw.io's own (`cloud`) are plain words.
+    for text in std::iter::once("mxgraph").chain(diacraft_mxfile::library::rows().iter().map(|row| row.key).filter(|key| key.contains('.'))) {
         let found = run(&mut s, "stencil.search", json!({ "text": text }));
         assert_eq!(found_masters(&found), 0, "{text}: {found}");
     }
@@ -845,7 +845,7 @@ fn base_ids(id: &str) -> Vec<String> {
 }
 
 /// Whether `shape` is an instance of the built-in master `id`.
-fn is_instance_of(doc: &Document, shape: &Shape, id: &str) -> bool {
+pub(crate) fn is_instance_of(doc: &Document, shape: &Shape, id: &str) -> bool {
     let base = shape.master.and_then(|m| doc.master(m)).and_then(|m| m.raw.get("BaseID"));
     base.is_some_and(|base| base_ids(id).iter().any(|want| want == base))
 }
@@ -1269,7 +1269,7 @@ fn every_basic_row_opens_as_its_master_and_is_saved_back_by_its_name() {
     assert_eq!(check_session(&s), Ok(()));
 }
 
-/// Every row of the block arrows opens as its master, is saved back under its name with the values that chose it (and no other), and opens as the same master again.
+/// Every row of the block arrows opens as its master, is saved back under its name with the values of its own style (and no other), and opens as the same master again.
 #[test]
 fn every_block_arrow_is_saved_with_the_values_that_chose_it_and_reopens_as_the_same_master() {
     let styles: Vec<String> = BLOCK_ARROWS.iter().map(|(name, values, _, _)| format!("shape=mxgraph.arrows2.{name};{values}")).collect();
@@ -1695,7 +1695,7 @@ fn dlib_r23_r24_every_bpmn_and_c4_row_opens_as_its_master_with_the_files_fill_li
     assert_eq!(check_session(&s), Ok(()));
 }
 
-/// A mapped shape is saved by its name with the values that chose its master, and only those (the file's own where a row has several), as
+/// A mapped shape is saved by its name with the values that chose its master and the others of the library's that the file had (the file's own where a row has several), as
 /// one cell, and opens as the same master with the same fill, line and text, through `.drawio` and through `.vsdx`.
 #[test]
 fn every_bpmn_and_c4_row_is_saved_with_the_values_that_chose_it_and_reopens_as_the_same_master() {
@@ -1853,7 +1853,7 @@ fn the_files_fill_and_line_reach_the_parts_of_a_bpmn_shape_and_its_end_ring_stay
 fn shows(doc: &Document, id: u32) -> String {
     let page = doc.first_foreground_page().unwrap().id;
     let at = doc.find_shape(Owner::Page(page), id).unwrap();
-    diacraft_engine::draw::shown_parts_with(&Resolver::new(doc), &at)
+    diacraft_engine::draw::shown_parts_with(&diacraft_engine::draw::worked::Worked::new(doc), &at)
         .iter()
         .map(|part| match part {
             TextPart::Chars(c) => c.to_string(),
@@ -1909,7 +1909,7 @@ fn a_name_typed_on_a_bpmn_shape_stays_with_the_shape_and_the_library_name_is_kep
 }
 
 /// The four margins a save writes for a shape, as the file says them.
-fn margins_written(xml: &str, shape: &Shape) -> Vec<Option<String>> {
+pub(crate) fn margins_written(xml: &str, shape: &Shape) -> Vec<Option<String>> {
     let id = format!("s{}", shape.id);
     ["spacingLeft", "spacingRight", "spacingTop", "spacingBottom"].iter().map(|key| key_of(xml, &id, key)).collect()
 }
@@ -1973,12 +1973,12 @@ fn both_annotations() -> String {
 }
 
 /// What each of [`BLOCK_CELLS`] reads on the shapes of `doc` that keep a draw.io name, and the formula of the width.
-fn blocks_of(doc: &Document) -> Vec<(Vec<String>, Option<String>)> {
+pub(crate) fn blocks_of(doc: &Document) -> Vec<(Vec<String>, Option<String>)> {
     named(doc).iter().map(|s| (BLOCK_CELLS.iter().map(|cell| reads(doc, s.id, cell)).collect(), formula(s, "TxtWidth"))).collect()
 }
 
 /// The saved cell `s<id>` of the `index`th shape that keeps a draw.io name.
-fn cell_id(doc: &Document, index: usize) -> String {
+pub(crate) fn cell_id(doc: &Document, index: usize) -> String {
     format!("s{}", named(doc)[index].id)
 }
 

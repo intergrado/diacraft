@@ -126,6 +126,8 @@ pub(crate) struct Place {
     pub name: (f64, f64),
     /// The title's block: its bottom (the name's top) and its top, two lines up.
     pub title: (f64, f64),
+    /// The lowest the name's block grows to, a share of the card's height: the foot of the family's band, clear of its bars and strips.
+    pub foot: f64,
     /// Where the words stand across the card while it shows no picture: their left and right edges. The words then take the card, centred, against
     /// the reference's "No picture" layout, which keeps them beside the empty place of a picture.
     pub wide: (X, X),
@@ -306,8 +308,14 @@ fn lines(look: Look, kind: Kind, size: (f64, f64)) -> ((f64, f64), (f64, f64)) {
         return ((bottom, bottom + line), (bottom + line, bottom + line));
     }
     let line = if size.1 > 0.0 { (LINE / size.1).min(1.0 / 3.0) } else { 0.15 };
-    // The band of the height the words stand in: the name's lowest bottom and the title's highest top.
-    let (lo, hi) = match look {
+    let (lo, hi) = span(look, kind, size);
+    let bottom = ((lo + hi) * 0.5 - line).max(lo).min(hi - 3.0 * line);
+    ((bottom, bottom + line), (bottom + line, bottom + 3.0 * line))
+}
+
+/// The band of the height the words of a position of `kind` in `look` stand in, shares of the card's height: the lowest a name reaches and the highest a title does.
+fn span(look: Look, kind: Kind, size: (f64, f64)) -> (f64, f64) {
+    match look {
         // Room under the name for the rule.
         Look::Outline | Look::Underline => (0.1, 0.96),
         // Above the bar.
@@ -323,9 +331,7 @@ fn lines(look: Look, kind: Kind, size: (f64, f64)) -> ((f64, f64), (f64, f64)) {
         // Inside the rounded corners, with room under the name for the rule.
         Look::Spacious => (0.12, 0.9),
         _ => (0.06, 0.94),
-    };
-    let bottom = ((lo + hi) * 0.5 - line).max(lo).min(hi - 3.0 * line);
-    ((bottom, bottom + line), (bottom + line, bottom + 3.0 * line))
+    }
 }
 
 /// Where the words of a position of `kind` in `look` stand on a card `size` inches. A Compact card's words are its own members', and the Staff's one
@@ -375,10 +381,14 @@ pub(crate) fn place(look: Look, kind: Kind, size: (f64, f64)) -> Place {
         }
     }
     let mut wide = (left.unwrap_or((0.0, 0.0)), right.unwrap_or((1.0, 0.0)));
+    let mut foot = span(look, kind, size).0;
     match look {
-        // Inside the circle at the height of the words, in both states: the picture stands above them.
+        // Inside the circle at the foot of the name, the lowest of the words, in both states: the picture stands above them. The chord there, to a hundredth of the width inward.
+        // The circle is narrower below, so the name's block stays on its line, and longer words run over its foot.
         Look::Round if kind != Kind::Staff => {
-            wide = ((0.2, 0.0), (0.8, 0.0));
+            foot = name.0;
+            let half = ((name.0 * (1.0 - name.0)).max(0.0).sqrt() * 100.0).floor() / 100.0;
+            wide = ((0.5 - half, 0.0), (0.5 + half, 0.0));
             beside = (Some(wide.0), Some(wide.1));
         }
         // The Staff's slim round card: its line, low on the card, stays inside the curve of its ends.
@@ -394,7 +404,7 @@ pub(crate) fn place(look: Look, kind: Kind, size: (f64, f64)) -> Place {
     if kind == Kind::Staff {
         beside = (further(beside.0, wide.0, false), further(beside.1, wide.1, true));
     }
-    Place { name, title, wide, beside, rule }
+    Place { name, title, foot, wide, beside, rule }
 }
 
 /// A position of `kind` in `look`, on a box `size` (inches: its proportions choose where the Stack family's picture goes): the group's card and its members (the table, M4's

@@ -4,6 +4,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::dates::{iso, iso_date, stored_date};
+use crate::digits::{loses_digits, unsigned};
 use crate::{Cell, Error, Source, Table};
 
 /// The data rows a preview shows.
@@ -98,7 +99,8 @@ fn column_type<'a>(cells: impl Iterator<Item = &'a Cell>, text_file: bool) -> Co
     }
 }
 
-/// A number in the invariant form: an optional sign, digits with at most one `.`, and an optional exponent. `inf`, `NaN`, `12,5` and `0x10` are not.
+/// A number in the invariant form: an optional sign, digits with at most one `.`, and an optional exponent. `inf`, `NaN`, `12,5` and `0x10` are not, nor is one whose digits a float would
+/// change ([`loses_digits`]).
 fn number(text: &str) -> Option<f64> {
     let body = unsigned(text);
     let (mantissa, exponent) = match body.split_once(['e', 'E']) {
@@ -112,11 +114,11 @@ fn number(text: &str) -> Option<f64> {
     if !(mantissa_reads && exponent_reads) {
         return None;
     }
+    // Two different row keys must not become the same number, nor an identifier another one.
+    if loses_digits(text) {
+        return None;
+    }
     text.parse::<f64>().ok().filter(|n| n.is_finite())
-}
-
-fn unsigned(text: &str) -> &str {
-    text.strip_prefix(['+', '-']).unwrap_or(text)
 }
 
 /// A field that starts with a `0` and another digit is a code (`007`), which a number would change.

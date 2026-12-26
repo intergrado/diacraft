@@ -1,0 +1,36 @@
+# DiaCraft's Help in French: the topic `sample-diagrams`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the French note of docs/translating.md
+# and by i18n/app/locales/fr/glossary.tsv. No other program's translation was read.
+title	Sample diagrams	Exemples de diagrammes
+summary	Open a finished example drawing of DiaCraft's own to see what a diagram can hold and to try the tools on it.	Ouvrez un dessin d’exemple achevé, propre à DiaCraft, pour voir ce que peut contenir un diagramme et y essayer les outils.
+keywords	sample, samples, example, examples, demo, try, learn, swimlanes, org chart, network, floor plan, print	exemple, exemples, échantillon, démonstration, essayer, apprendre, couloirs, organigramme, réseau, plan d’étage, imprimer
+description	Open one of five finished example drawings in DiaCraft: an order process, an organization chart, a system overview, an office network and a floor plan.	Ouvrez un des cinq dessins d’exemple de DiaCraft : un processus de commande, un organigramme, une vue de système, un réseau de bureau et un plan d’étage.
+para	DiaCraft has five finished drawings to look at and to take apart. Each one is a new drawing of your own: change anything in it, and nothing of the sample is lost.	DiaCraft a cinq dessins achevés à regarder et à démonter. Chacun devient un nouveau dessin à vous : modifiez-y ce que vous voulez, rien de l’exemple n’est perdu.
+heading	Open a sample	Ouvrir un exemple
+item	Open the File view and choose **New**.	Ouvrez la vue Fichier et choisissez **Nouveau**.
+item	Choose **Sample Diagrams**. Each tile shows a small picture of its drawing.	Choisissez **Exemples de diagrammes**. Chaque vignette montre une petite image de son dessin.
+item	Choose a tile. A pane at the right shows the sample's name and what it holds. In a narrow window the pane takes the place of the tiles.	Choisissez une vignette. Un volet à droite montre le nom de l’exemple et ce qu’il contient. Dans une fenêtre étroite, le volet prend la place des vignettes.
+item	Choose **Open**.	Choisissez **Ouvrir**.
+para	The sample opens in a tab of its own, and the drawings you have open stay as they are. **Close**, or [Esc](key:Escape), goes back to the tiles and makes nothing.	L’exemple s’ouvre dans son propre onglet, et les dessins ouverts restent tels quels. **Fermer**, ou [Échap](key:Escape), revient aux vignettes sans rien créer.
+para	An opened sample has no file and nothing to undo. Closing it without a change asks nothing. Save it with [Save As](cmd:file.save_as) to keep what you make of it.	Un exemple ouvert n’a pas de fichier et rien à annuler. Le fermer sans modification ne demande rien. Enregistrez-le avec [Enregistrer sous](cmd:file.save_as) pour garder ce que vous en faites.
+note	The words inside a sample's shapes are in English.	Les mots dans les formes d’un exemple sont en anglais.
+heading	The samples	Exemples
+cell	Sample	Exemple
+cell	What to look at	Ce qu’il faut regarder
+cell	Order process	Processus de commande
+cell	A cross-functional flowchart with four swimlanes, a decision and glued connectors. Move a step and its connectors follow.	Un logigramme interfonctionnel avec quatre couloirs, une décision et des connecteurs collés. Déplacez une étape, et ses connecteurs la suivent.
+cell	Organization chart	Organigramme
+cell	Ten positions and their reporting lines, with a name and a title in each box. One position is vacant.	Dix postes et leurs liens hiérarchiques, avec un nom et une fonction dans chaque cadre. Un poste est vacant.
+cell	System overview	Vue d’ensemble d’un système
+cell	Blocks inside containers, and two callouts that stay with the shapes they point at.	Des blocs dans des conteneurs, et deux annotations qui restent avec les formes qu’elles désignent.
+cell	Office network	Réseau de bureau
+cell	Network and computer shapes joined from the internet to the desks, with dashed lines for the wireless links.	Des formes de réseau et d’ordinateurs reliées d’internet jusqu’aux postes de travail, avec des lignes en tirets pour les liaisons sans fil.
+cell	Office floor plan	Plan d’étage de bureau
+cell	Walls, doors, windows and furniture drawn to scale at 1:50 in meters, on a page with a border and a title, ready to print.	Des murs, des portes, des fenêtres et du mobilier dessinés à l’échelle de 1:50 en mètres, sur une page avec un cadre et un titre, prête à imprimer.
+para	Opening a sample also opens the stencils its shapes come from in the Shapes window, so that you can add more of the same.	Ouvrir un exemple ouvre aussi, dans la fenêtre Formes, les gabarits dont viennent ses formes, pour que vous puissiez en ajouter d’autres.
+heading	Units	Unités
+para	A sample opens in the units of your region, as a new blank drawing does. The floor plan is always drawn in meters at a scale of 1:50, because its rooms are sized that way.	Un exemple s’ouvre dans les unités de votre région, comme un nouveau dessin vierge. Le plan d’étage est toujours dessiné en mètres à l’échelle de 1:50, car ses pièces ont ces dimensions.
+heading	From a program	Depuis un programme
+para	A program asks for the samples with the command `sample.list` and makes one with `file.new` and its `sample` parameter. Both run from the command line and from an agent; see [Convert drawings from the command line](topic:command-line).	Un programme demande les exemples avec la commande `sample.list` et en crée un avec `file.new` et son paramètre `sample`. Les deux fonctionnent depuis la ligne de commande et depuis un agent ; voir [Convertir des dessins en ligne de commande](topic:command-line).
+heading	Use the keyboard	Utiliser le clavier
+para	Press [Tab](key:Tab) to move from tile to tile, [Enter](key:Enter) to open the pane of the tile that has the focus, and [Esc](key:Escape) to close it.	Appuyez sur [Tab](key:Tab) pour aller d’une vignette à l’autre, sur [Entrée](key:Enter) pour ouvrir le volet de la vignette qui a le focus, et sur [Échap](key:Escape) pour le fermer.

@@ -2,7 +2,7 @@
 id: add-hyperlinks
 title: Add hyperlinks to shapes
 summary: Give a shape, or several shapes at once, a link to a web page, a mail address or a page of this drawing, and follow it with Ctrl+click.
-keywords: hyperlink, hyperlinks, link, links, address, sub-address, URL, web, mail, page, zoom, browse, local file, relative path, several shapes, Ctrl+K
+keywords: hyperlink, hyperlinks, link, links, address, sub-address, URL, web, mail, page, zoom, browse, local file, relative path, several shapes, Ctrl+K, off-page reference, continue on another page
 site: no
 ---
 A hyperlink belongs to a shape. A shape can hold several, and a link can go to a web page, an FTP or mail address, or a page or a shape of this drawing. Use [Link](ctl:HyperlinkInsert) on the Insert tab, or press [Ctrl+K](key:Cmd+K).
@@ -17,7 +17,7 @@ A hyperlink belongs to a shape. A shape can hold several, and a link can go to a
 
 To link to a file, choose **Browse...** beside the **Address**, then **Local File...**. Pick the file in the **Link to File** window and choose Open. Its full path goes into the Address, and nothing is opened.
 
-The browser version cannot give a file's path, so **Local File...** is greyed there. Ctrl and click does not open a link to a file: see [Follow a link](#follow).
+The browser version cannot give a file's path, so **Local File...** is grayed there. Ctrl and click does not open a link to a file: see [Follow a link](#follow).
 
 In the dialog, **New** adds a row, **Delete** takes the chosen link away, and **Default** makes it the link a click follows. A row with no description, address or sub-address is named by its place: **Hyperlink2** for the second row. OK saves the whole list as one step of Undo, and **Cancel** changes nothing.
 
@@ -32,7 +32,27 @@ In the dialog, **New** adds a row, **Delete** takes the chosen link away, and **
 
 **Cancel** changes nothing. If the page has no shape of the name you typed, the link shows the page and the status bar says so.
 
+Browse... lists this drawing's pages, so it opens only while the Address is empty, a zoom such as `?zoom=150`, or this drawing's own file. Otherwise type the Sub-address, or clear the Address first.
+
 A link to a page follows the page's name. Rename the page, and the Sub-address of the link reads the new name. This holds for a name you type in the Sub-address too, when it names a page of this drawing. A link that has an Address keeps its Sub-address as typed.
+
+## Continue on another page {#continue}
+
+A diagram that does not fit on one page goes on with an off-page reference: a shape on each page, each linked to the other.
+
+1. Drag **Off-Page Reference** from Basic Flowchart onto the page. The **Off-Page Reference** dialog opens.
+2. Under **Connect to**, keep **New page** and type its **Name**, or choose **Existing page** and pick the page from the list.
+3. Leave **Put an off-page reference on that page** and **Link the two shapes** ticked, or clear one.
+4. Tick **Keep the text of both shapes the same** when both references should always show the same text.
+5. Choose **OK**. You stay on your page. One Undo takes away the shape and everything the dialog made.
+
+**Cancel** keeps the shape, with no link. With the first box cleared, no second shape is made, and the shape links to the page.
+
+Double-click a linked reference to go to the other page, where the other reference is selected. Double-click that one to come back. Ctrl and click goes there too, with no shape selected. To edit the text of a linked reference, press [F2](key:F2).
+
+To take a link away, choose **Link**, pick its row and choose **Delete**. A double-click then opens the text again. To part two references marked to keep the same text, delete the row `User.DiaCraftTwin` in the ShapeSheet of either shape.
+
+A program uses the command [shape.link_off_page](cmd:shape.link_off_page) and sees no dialog.
 
 ## Link several shapes at once {#several}
 
@@ -65,8 +85,8 @@ A web, FTP or mail address opens in your web browser. A browser decides what to 
 A drawing is a file from somebody else, so DiaCraft opens only some addresses, and only when you click:
 
 - Web (`http`, `https`), FTP (`ftp`, `ftps`) and mail (`mailto`) addresses, and the pages and shapes of this drawing. A link to a file or to another program is never followed, so a drawing from anywhere cannot start a program.
-- Not an address with a backslash, a line break or an invisible character, an address or sub-address longer than 4,096 characters, or an address that no browser can read.
-- Not a web address with a user name before the site, such as `https://example.com@other.example/`: it shows one name and opens another. An FTP address keeps its user name.
+- DiaCraft does not open an address with a backslash, a line break or an invisible character, or one that no browser can read. Nor does it open an address or sub-address longer than 4,096 characters.
+- Nor does it open a web address with a user name before the site, such as `https://example.com@other.example/`: it shows one name and opens another. An FTP address keeps its user name.
 
 The status bar says why an address was not opened. If no web browser can be started, it says so with the address: click those words to copy the address.
 
@@ -74,4 +94,4 @@ Opening a drawing, pointing at a shape and recalculating never open an address. 
 
 ## Limits {#limits}
 
-In the **Browse...** menu of the Address, **Internet Address...** is greyed. In the Zoom list, **Page** and **Width** are greyed. The box **Use relative path for hyperlink** is greyed. With several shapes selected, the dialog only adds links.
+In the **Browse...** menu of the Address, **Internet Address...** is grayed. In the Zoom list, **Page** and **Width** are grayed. The box **Use relative path for hyperlink** is grayed. With several shapes selected, the dialog only adds links.

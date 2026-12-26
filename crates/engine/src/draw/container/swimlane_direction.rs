@@ -13,7 +13,11 @@ use std::collections::HashSet;
 
 use diacraft_doc::{CellAddr, Document};
 
-use super::lists::{Dir, MAX_LIST_MEMBERS, Screen, across_list, direction, mirrored_side, own_role, right_to_left, side_title};
+use super::glued_at_both_ends;
+use super::lists::{
+    Anchor, Dir, MAX_LIST_MEMBERS, Screen, Structure, Trigger, across_list, direction, mirrored_side, own_role, relayout, right_to_left, side_title,
+};
+use super::membership::lane_ties::standing_in;
 use super::page::{Page, Unique};
 use super::settings::{Settings, number_cell, put as put_row};
 use super::swimlane::structure_for;
@@ -36,6 +40,8 @@ struct Heading {
 
 /// What the mirror writes.
 struct Mirrored {
+    /// The structure mirrored, which is laid out again after.
+    structure: Structure,
     /// The parts and what they hold, each moved across by its distance.
     moves: Vec<(u32, (f64, f64))>,
     headings: Vec<Heading>,
@@ -92,6 +98,8 @@ pub(super) fn mirror(doc: &mut Document, page: u32, target: Option<u32>, to_the_
         put_row(doc, page, at, RIGHT_TO_LEFT_ROW, number_cell(flag))?;
     }
     settle(doc, &before, page, &touched, &[])?;
+    // The corner above the lanes' titles goes where the titles went.
+    relayout(doc, page, &plan.structure, Trigger::Lanes, Anchor::List)?;
     Ok(true)
 }
 
@@ -139,10 +147,12 @@ fn plan(doc: &Document, page: u32, target: Option<u32>, to_the_left: bool) -> Re
     let axis = whole.l + whole.r;
     let across = |b: Screen| axis - b.l - b.r;
     let mut moves: Vec<(u32, (f64, f64))> = boxes.iter().map(|(id, b)| (*id, (across(*b), 0.0))).collect();
-    // What the lanes and the phases hold, nested ones too: each shape's middle goes to the mirrored place, and it keeps its size and its turn.
-    let holders: Vec<u32> = lanes.iter().chain(&phases).copied().collect();
-    let part_set: HashSet<u32> = parts.iter().chain(s.frame.iter()).copied().collect();
-    for held in p.contents(&holders)?.into_iter().filter(|h| !part_set.contains(h)) {
+    // What the lanes, their list and the phases hold, nested ones too, each once: its middle goes to the mirrored place, and it keeps its size and its turn.
+    // A connector glued at both ends goes with its shapes.
+    let apart: HashSet<u32> = parts.iter().chain(s.frame.iter()).copied().chain(glued_at_both_ends(doc, page)).collect();
+    let standing = standing_in(&p, &s)?;
+    let nested = p.contents(&standing)?;
+    for held in standing.into_iter().chain(nested).filter(|h| !apart.contains(h)) {
         let Some(b) = p.bounds(held)?.map(Screen::of) else { continue };
         moves.push((held, (across(b), 0.0)));
     }
@@ -156,22 +166,8 @@ fn plan(doc: &Document, page: u32, target: Option<u32>, to_the_left: bool) -> Re
         let (Some(style), Some(at)) = (settings.style.as_deref().and_then(find_style), p.at(*id)) else { continue };
         headings.push(Heading { id: *id, at, style, side, size: (b.width(), b.height()), band: settings.band });
     }
-    // The frame's title, where it is down a side (a pool's name strip, a Side Title style's bar), goes to the other side, and the frame's box moves by its thickness (its size stays), so that the
-    // lanes stay where they are. A title across the top stays, with the frame's edge band.
-    if let Some(frame) = s.frame
-        && let Some((side, depth)) = side_title(&p, frame)?
-    {
-        let b =
-            p.bounds(frame)?.map(Screen::of).ok_or_else(|| Problem::failed(format!("shape {frame} has no box, so the structure is not mirrored")))?;
-        if p.sheet(frame).is_some_and(|sheet| p.reader.pose(&sheet).is_turned_or_flipped()) {
-            return Err(Problem::failed(format!("shape {frame} is turned or flipped, so the structure is not mirrored")));
-        }
-        let settings = Settings::read(&p, frame)?;
-        if let (Some(style), Some(at)) = (settings.style.as_deref().and_then(find_style), p.at(frame)) {
-            let to = mirrored_side(side);
-            headings.push(Heading { id: frame, at, style, side: to, size: (b.width(), b.height()), band: settings.band });
-            moves.push((frame, (if to == Side::Right { depth } else { -depth }, 0.0)));
-        }
+    if let Some(frame) = s.frame {
+        mirror_side_title(&p, frame, &mut headings, &mut moves)?;
     }
     let list = across_list(&s, dir).and_then(|list| p.at(list));
     // The frame says the direction where no list does, and keeps in step where it has said it before.
@@ -182,7 +178,24 @@ fn plan(doc: &Document, page: u32, target: Option<u32>, to_the_left: bool) -> Re
     if list.is_none() && frame.is_none() {
         return Err(Problem::failed(format!("the list of lanes {} is in no frame, so nothing can hold its direction", s.lanes)));
     }
-    Ok(Some(Mirrored { moves, headings, list, frame }))
+    Ok(Some(Mirrored { structure: s, moves, headings, list, frame }))
+}
+
+/// The frame's title, where it is down a side (a pool's name strip, a Side Title style's bar), goes to the other side, and the frame's box moves by its thickness (its size stays), so that the
+/// lanes stay where they are. A title across the top stays, with the frame's edge band.
+fn mirror_side_title(p: &Page<'_>, frame: u32, headings: &mut Vec<Heading>, moves: &mut Vec<(u32, (f64, f64))>) -> Result<(), Problem> {
+    let Some((side, depth)) = side_title(p, frame)? else { return Ok(()) };
+    let b = p.bounds(frame)?.map(Screen::of).ok_or_else(|| Problem::failed(format!("shape {frame} has no box, so the structure is not mirrored")))?;
+    if p.sheet(frame).is_some_and(|sheet| p.reader.pose(&sheet).is_turned_or_flipped()) {
+        return Err(Problem::failed(format!("shape {frame} is turned or flipped, so the structure is not mirrored")));
+    }
+    let settings = Settings::read(p, frame)?;
+    if let (Some(style), Some(at)) = (settings.style.as_deref().and_then(find_style), p.at(frame)) {
+        let to = mirrored_side(side);
+        headings.push(Heading { id: frame, at, style, side: to, size: (b.width(), b.height()), band: settings.band });
+        moves.push((frame, (if to == Side::Right { depth } else { -depth }, 0.0)));
+    }
+    Ok(())
 }
 
 fn row_of(name: &str) -> CellAddr {

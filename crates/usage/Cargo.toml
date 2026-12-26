@@ -1,0 +1,16 @@
+[package]
+name = "diacraft-usage"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "The help page of DiaCraft's programs: a table of what it says and the code that lays it out and paints it"
+publish = false
+autotests = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anstyle = { workspace = true }
+unicode-width = { workspace = true }

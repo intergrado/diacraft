@@ -13,7 +13,7 @@ use crate::tally::io;
 
 /// The one reason a refusal for size gives.
 const REASON: &str =
-    "as an .odg this drawing needs more work or memory than a save may take, because each shape is written with all that it takes from its master";
+    "as an .odg this drawing needs more work or memory than a save may take, and about 1,900 BPMN tasks are the most that one file holds";
 
 /// Every limit a test lowers.
 const LIMITS: [Limit; 4] = [Limit::Steps, Limit::Memory, Limit::Copies, Limit::Items];
@@ -91,7 +91,8 @@ fn cause(words: &str, limit: Limit) -> String {
 }
 
 fn assert_no_count_and_no_broken_file(words: &str, limit: Limit) {
-    assert!(!words.chars().any(|c| c.is_ascii_digit()), "{limit:?}: no count in the words: {words}");
+    let beside = words.replace(REASON, "");
+    assert!(!beside.chars().any(|c| c.is_ascii_digit()), "{limit:?}: no count but the size that a file holds: {words}");
     assert!(!words.contains("read back") && !words.contains("read again"), "{limit:?}: the file made is not said to be broken: {words}");
 }
 

@@ -217,7 +217,7 @@ fn a_marker_and_a_style_sheet_added_to_office_styles_are_one_edit_in_the_order_t
 }
 
 /// A new shape, line and connector whose line and fill are on a graphic style of the file and whose text is on a paragraph style of the file: each names the first as the parent of its
-/// graphic style and the second as the parent of its paragraph style, and the file reads back with the links the model has.
+/// graphic style, and all name one paragraph style whose parent is the second. The file reads back with the links the model has.
 #[test]
 fn a_new_shape_whose_text_is_on_a_paragraph_style_names_it_from_its_paragraph_style() {
     let drawing = Drawing::a4()
@@ -232,9 +232,12 @@ fn a_new_shape_whose_text_is_on_a_paragraph_style_names_it_from_its_paragraph_st
     push_shape(&mut o.doc, on(connector(first + 2, (2.0, 20.0, 9.0, 21.0)), links));
     let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("not saved: {e}"));
     let content = part(&saved.bytes, "content.xml");
-    for (parent, count) in [("Box", 3), ("Lead", 3)] {
+    for (parent, count) in [("Box", 3), ("Lead", 1)] {
         assert_eq!(content.matches(&format!("style:parent-style-name=\"{parent}\"")).count(), count, "{parent}: {content}");
     }
+    let lead = content.split("<style:style ").find(|style| style.contains("style:parent-style-name=\"Lead\"")).unwrap();
+    let name = lead.split_once("style:name=\"").unwrap().1.split('"').next().unwrap();
+    assert_eq!(content.matches(&format!("draw:text-style-name=\"{name}\"")).count(), 3, "{content}");
     let (back, report) = read(&saved.bytes, &Limits::default()).unwrap();
     assert_eq!(report.warnings, Vec::<String>::new());
     let shapes: Vec<&Arc<Shape>> = back.pages.get(0).unwrap().shapes.iter().collect();

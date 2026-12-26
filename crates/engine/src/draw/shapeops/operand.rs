@@ -23,7 +23,7 @@ use crate::draw::layers::{MemberBudget, shape_layers_worked};
 use crate::draw::pen::oned::is_drawn_line_at;
 use crate::draw::reroute::glued_connectors;
 use crate::draw::scan::{self, Scan};
-use crate::draw::{Problem, Reader};
+use crate::draw::{Problem, Reader, has_members};
 
 /// The most rows of the page's `Layer` section that are read, for the locks.
 const MAX_LAYERS: usize = 4_096;
@@ -130,23 +130,26 @@ fn refusal(
 ) -> Result<Option<String>, Problem> {
     let Some(shape) = reader.doc().shape(at) else { return Ok(None) };
     let sheet = SheetRef::Shape(at.clone());
-    let what = |why: &str| Ok(Some(format!("shape {id} {why}")));
-    if shape.kind == ShapeType::Group || !shape.children.is_empty() {
-        return what("is a group: select inside it, and its members are worked on");
+    let why = |words: String| Ok(Some(words));
+    // A group with no members is the shape it draws.
+    if has_members(reader.resolver(), at, shape) {
+        return why(format!(crate::said!("shape {id} is a group: select inside it, and its members are worked on"), id = id));
     }
     match shape.kind {
-        ShapeType::Guide => return what("is a guide"),
-        ShapeType::Foreign => return what("is a picture or an embedded object, which has no geometry of its own to work on"),
+        ShapeType::Guide => return why(format!(crate::said!("shape {id} is a guide"), id = id)),
+        ShapeType::Foreign => {
+            return why(format!(crate::said!("shape {id} is a picture or an embedded object, which has no geometry of its own to work on"), id = id));
+        }
         _ => {}
     }
     if is_container_or_list(reader, &sheet) || super::ties::holds_members(reader, &sheet) {
-        return what("is a container or a list");
+        return why(format!(crate::said!("shape {id} is a container or a list"), id = id));
     }
     if (reader.is_one_d(&sheet) && glued.contains(&id)) || reader.is_routed(&sheet) {
-        return what("is a connector");
+        return why(format!(crate::said!("shape {id} is a connector"), id = id));
     }
     if on_locked_layer(reader, &sheet, shape, locked, budget)? {
-        return what("is on a locked layer");
+        return why(format!(crate::said!("shape {id} is on a locked layer"), id = id));
     }
     Ok(None)
 }
@@ -172,8 +175,12 @@ fn validate_with_budget(doc: &Document, page: u32, op: Op, ids: &[u32], mut budg
         return Err(Problem::bad(format!("{} takes at most {MAX_OPERANDS} shapes", op.name())));
     }
     if ids.len() < op.fewest() {
-        let need = if op.fewest() == 1 { "a shape" } else { "two shapes at least" };
-        return Err(Problem::bad(format!("{} needs {need} (a shape named twice counts once)", op.name())));
+        let name = op.name();
+        return Err(Problem::bad(if op.fewest() == 1 {
+            format!(crate::said!("{name} needs a shape (a shape named twice counts once)"), name = name)
+        } else {
+            format!(crate::said!("{name} needs two shapes at least (a shape named twice counts once)"), name = name)
+        }));
     }
     let (found, document_order) = scan::named(doc, page, &ids)?;
     let by_id: std::collections::HashMap<u32, ShapeRef> = document_order.into_iter().collect();
@@ -272,27 +279,30 @@ fn sections(
 ) -> Result<Vec<Sect>, Problem> {
     let sheet = SheetRef::Shape(at.clone());
     let res = reader.resolver();
-    let too_much = |what: &str| Problem::failed(format!("shape {id} has more geometry than a shape operation reads: {what}"));
+    let too_much = |why: &str| Problem::failed(format!("shape {id} has more geometry than a shape operation reads: {why}"));
     let keys = match res.effective_sections_within(&sheet, "Geometry", MAX_SECTIONS_PER_SHAPE) {
         Some(Ok(keys)) => keys,
-        Some(Err(n)) => return Err(too_much(&format!("{n} sections, at most {MAX_SECTIONS_PER_SHAPE}"))),
+        Some(Err(n)) => return Err(too_much(&format!(crate::said!("{n} sections, at most {max}"), n = n, max = MAX_SECTIONS_PER_SHAPE))),
         None => return Ok(Vec::new()),
     };
     let mut out = Vec::new();
     for key in keys {
         // Every section looked at is charged, a hidden one and an empty one too: each costs a lookup, and 4,096 shapes of 1,024 hidden sections are four million.
-        budget.sections = budget.sections.checked_sub(1).ok_or_else(|| too_much("too many sections in all the shapes"))?;
+        budget.sections = budget.sections.checked_sub(1).ok_or_else(|| too_much(crate::said!("too many sections in all the shapes")))?;
         if flag(reader, &sheet, key.ix, "NoShow") {
             continue;
         }
         let Some(raw) = res.rows_held(&sheet, &key).filter(|n| *n > 0) else { continue };
-        budget.rows = budget.rows.checked_sub(raw).ok_or_else(|| too_much("too many rows in all the shapes"))?;
+        budget.rows = budget.rows.checked_sub(raw).ok_or_else(|| too_much(crate::said!("too many rows in all the shapes")))?;
         let Some(Ok(rows)) = res.effective_rows_within(&sheet, &key, raw) else { continue };
-        budget.bytes = budget.bytes.checked_sub(constructor_bytes(&rows)).ok_or_else(|| too_much("too much constructor text in all the shapes"))?;
+        budget.bytes = budget
+            .bytes
+            .checked_sub(constructor_bytes(&rows))
+            .ok_or_else(|| too_much(crate::said!("too much constructor text in all the shapes")))?;
         let (geom, _) = reader.worked().geom_rows(&sheet, &key, &rows);
         let bound = Bound { curve_work: budget.work, path_elements: budget.elements };
         let built = diacraft_geom::build_paths_bounded(&geom, Size::new(size.0, size.1), rules::FILL_RUN_JOIN, bound)
-            .map_err(|e| too_much(&format!("a section cannot be built ({e})")))?;
+            .map_err(|e| too_much(&format!(crate::said!("a section cannot be built ({e})"), e = e)))?;
         budget.work = budget.work.saturating_sub(built.curve_work);
         let (mut stroke, mut fill) = (built.stroke, built.fill);
         budget.elements = budget.elements.saturating_sub(stroke.elements().len().saturating_add(fill.elements().len()));
@@ -349,25 +359,32 @@ pub(super) fn read(doc: &Document, op: Op, picked: &Picked, budget: &mut Budget)
     Ok(operands)
 }
 
-/// The area each shape covers in the container's coordinates, for a check that only looks (OverlappingShapes): the fill rings of the shown sections that have a fill
-/// area, together, to be filled by the odd-crossings rule; `None` for a shape that covers no area (an open path, no geometry) or whose geometry a command would refuse to read. Each shape
-/// is read within a budget of its own, so a shape that is over it is left out and says nothing of the others. **Locks and layers are not looked at**: a shape on a locked layer has its area.
-pub(super) fn fill_areas(doc: &Document, shapes: &[(u32, ShapeRef)]) -> Vec<Option<BezPath>> {
+/// The area the shape at `at` covers once `map` (its own frame to the page) has carried it, for a check that only looks (OverlappingShapes): the fill rings of the shown sections that have a fill area,
+/// together, to be filled by the odd-crossings rule; `None` for a shape that covers no area (an open path, no geometry, a size that is not a number). An error is geometry that a command would refuse to
+/// read. `budget` is charged as a command charges it, so a caller that reads the members of a group with one budget bounds the whole group. **Locks and layers are not looked at.**
+pub(super) fn fill_of(reader: &Reader<'_>, id: u32, at: &ShapeRef, map: Affine, budget: &mut Budget) -> Result<Option<BezPath>, Problem> {
+    let sheet = SheetRef::Shape(at.clone());
+    let size = (reader.number(&sheet, "Width"), reader.number(&sheet, "Height"));
+    if !(size.0.is_finite() && size.1.is_finite()) {
+        return Ok(None);
+    }
+    let sections = sections(reader, id, at, size, map, budget, false)?;
+    let operand = Operand { id, at: at.clone(), size, map, sections };
+    Ok(operand.has_fill().then(|| operand.fill()))
+}
+
+/// Whether some shape of `shapes` draws a closed outline: a shown section of it takes the fill, covers an area and every run of it comes back to where it
+/// started. A shape whose geometry a command would refuse to read draws none.
+pub(super) fn draws_closed_outline(doc: &Document, shapes: &[(u32, ShapeRef)]) -> bool {
     let reader = Reader::new(doc);
-    shapes
-        .iter()
-        .map(|(id, at)| {
-            let sheet = SheetRef::Shape(at.clone());
-            let map = reader.pose(&sheet).to_affine();
-            let size = (reader.number(&sheet, "Width"), reader.number(&sheet, "Height"));
-            if !(map.as_coeffs().iter().all(|c| c.is_finite()) && size.0.is_finite() && size.1.is_finite()) {
-                return None;
-            }
-            let sections = sections(&reader, *id, at, size, map, &mut Budget::new(), false).ok()?;
-            let operand = Operand { id: *id, at: at.clone(), size, map, sections };
-            operand.has_fill().then(|| operand.fill())
-        })
-        .collect()
+    shapes.iter().any(|(id, at)| {
+        let sheet = SheetRef::Shape(at.clone());
+        let size = (reader.number(&sheet, "Width"), reader.number(&sheet, "Height"));
+        size.0.is_finite()
+            && size.1.is_finite()
+            && sections(&reader, *id, at, size, Affine::IDENTITY, &mut Budget::new(), false)
+                .is_ok_and(|found| found.iter().any(|section| section.takes_fill() && !section.open))
+    })
 }
 
 /// Whether the shape at `at` shows some path, judged from the types of the rows alone: some shown `Geometry` section (not `NoShow`) with a row that is not a `MoveTo`, in the
@@ -377,19 +394,19 @@ pub(super) fn fill_areas(doc: &Document, shapes: &[(u32, ShapeRef)]) -> Vec<Opti
 fn shows_a_path(reader: &Reader<'_>, id: u32, at: &ShapeRef, budget: &mut Budget) -> Result<bool, Problem> {
     let sheet = SheetRef::Shape(at.clone());
     let res = reader.resolver();
-    let too_much = |what: &str| Problem::failed(format!("shape {id} has more geometry than a shape operation reads: {what}"));
+    let too_much = |why: &str| Problem::failed(format!("shape {id} has more geometry than a shape operation reads: {why}"));
     let keys = match res.effective_sections_within(&sheet, "Geometry", MAX_SECTIONS_PER_SHAPE) {
         Some(Ok(keys)) => keys,
-        Some(Err(n)) => return Err(too_much(&format!("{n} sections, at most {MAX_SECTIONS_PER_SHAPE}"))),
+        Some(Err(n)) => return Err(too_much(&format!(crate::said!("{n} sections, at most {max}"), n = n, max = MAX_SECTIONS_PER_SHAPE))),
         None => return Ok(false),
     };
     for key in keys {
-        budget.sections = budget.sections.checked_sub(1).ok_or_else(|| too_much("too many sections in all the shapes"))?;
+        budget.sections = budget.sections.checked_sub(1).ok_or_else(|| too_much(crate::said!("too many sections in all the shapes")))?;
         if flag(reader, &sheet, key.ix, "NoShow") {
             continue;
         }
         let Some(raw) = res.rows_held(&sheet, &key).filter(|n| *n > 0) else { continue };
-        budget.rows = budget.rows.checked_sub(raw).ok_or_else(|| too_much("too many rows in all the shapes"))?;
+        budget.rows = budget.rows.checked_sub(raw).ok_or_else(|| too_much(crate::said!("too many rows in all the shapes")))?;
         let draws = res.section_layers(&sheet, &key).unwrap_or_default().iter().any(|layer| {
             layer.rows.iter().any(|row| {
                 crate::tally::draw::path_row_scanned();

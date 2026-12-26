@@ -10,6 +10,7 @@
 use std::sync::Arc;
 
 use diacraft_engine::sheetview::{CellValue, CellView, FromView, Origin};
+use diacraft_i18n::{filled, tl};
 use egui::text::LayoutJob;
 use egui::{Color32, FontId, Galley, Painter, Pos2, Rect, Stroke, StrokeKind, Ui, pos2};
 
@@ -185,12 +186,12 @@ pub(crate) fn reads_alike(cell: &CellView) -> bool {
 /// What an error value means, in the words of the reference page.
 pub(crate) fn error_meaning(code: &str) -> Option<&'static str> {
     Some(match code {
-        "#DIV/0!" => "Division by zero",
-        "#VALUE!" => "Wrong type of argument or operand",
-        "#REF!" => "The referenced cell does not exist",
-        "#NUM!" => "Invalid number",
-        "#N/A" => "No value available",
-        "#DIM!" => "Power outside the allowed range",
+        "#DIV/0!" => tl!("Division by zero"),
+        "#VALUE!" => tl!("Wrong type of argument or operand"),
+        "#REF!" => tl!("The referenced cell does not exist"),
+        "#NUM!" => tl!("Invalid number"),
+        "#N/A" => tl!("No value available"),
+        "#DIM!" => tl!("Power outside the allowed range"),
         _ => return None,
     })
 }
@@ -198,33 +199,32 @@ pub(crate) fn error_meaning(code: &str) -> Option<&'static str> {
 /// Where a cell comes from, in a line for the tooltip and the footer: "Own", "From the master Process (ID 3)", "From the style Normal", "Default: not in the drawing".
 pub(crate) fn where_from(cell: &CellView) -> String {
     match (cell.origin, &cell.from) {
-        (Origin::Local, _) => "Own: the sheet holds this cell".to_owned(),
-        (Origin::Default, _) => "Default: not in the drawing".to_owned(),
+        (Origin::Local, _) => tl!("Own: the sheet holds this cell").to_owned(),
+        (Origin::Default, _) => tl!("Default: not in the drawing").to_owned(),
         (Origin::Inherited, Some(FromView { kind: "style", name, .. })) => match name {
-            Some(name) => format!("From the style {name}"),
-            None => "From a style".to_owned(),
+            Some(name) => tl!("From the style {name}").replace("{name}", name),
+            None => tl!("From a style").to_owned(),
         },
         (Origin::Inherited, Some(FromView { id, name, .. })) => match name {
-            Some(name) => format!("From the master {name} (ID {id})"),
-            None => format!("From a master (ID {id})"),
+            Some(name) => filled(tl!("From the master {name} (ID {id})"), &[("name", name), ("id", &id.to_string())]),
+            None => tl!("From a master (ID {id})").replace("{id}", &id.to_string()),
         },
-        (Origin::Inherited, None) => "Inherited".to_owned(),
-    }
-}
-
-/// The word of a cell's place in its name for assistive technology.
-fn origin_word(origin: Origin) -> &'static str {
-    match origin {
-        Origin::Local => "own",
-        Origin::Inherited => "inherited",
-        Origin::Default => "default",
+        (Origin::Inherited, None) => tl!("Inherited").to_owned(),
     }
 }
 
 /// The name of a cell for assistive technology: its place, its formula, its value and where it comes from ("Shape Transform, Width: formula 2 in, value 2.0000 in, inherited").
 pub fn accessible_name(section: &str, cell: &CellView) -> String {
     let name = cell.reference.as_deref().unwrap_or(&cell.name);
-    format!("{section}, {name}: formula {}, value {}, {}", cell.formula, cell.shown, origin_word(cell.origin))
+    let whole = match cell.origin {
+        // i18n: a cell of the ShapeSheet said by a screen reader: its section, name, formula and value; "own" means this sheet holds it.
+        Origin::Local => tl!("{section}, {name}: formula {formula}, value {value}, own"),
+        // i18n: the same, for a cell that a master or a style gives.
+        Origin::Inherited => tl!("{section}, {name}: formula {formula}, value {value}, inherited"),
+        // i18n: the same, for a cell that nothing gives.
+        Origin::Default => tl!("{section}, {name}: formula {formula}, value {value}, default"),
+    };
+    filled(whole, &[("section", section), ("name", name), ("formula", &cell.formula), ("value", &cell.shown)])
 }
 
 /// The value a formula that did not parse was saved with, for its tooltip.
@@ -233,7 +233,8 @@ fn saved_value(cell: &CellView) -> String {
         CellValue::Number(n) => format!("{n}{}", cell.unit.map_or(String::new(), |u| format!(" {}", u.to_ascii_lowercase()))),
         CellValue::Text(t) => t.clone(),
         CellValue::Bool(b) => if *b { "TRUE" } else { "FALSE" }.to_owned(),
-        CellValue::None => "none".to_owned(),
+        // i18n: the value of a cell that holds none, inside the sentence about a formula that could not be read.
+        CellValue::None => tl!("none").to_owned(),
     }
 }
 
@@ -241,13 +242,14 @@ fn saved_value(cell: &CellView) -> String {
 pub fn tooltip(cell: &CellView) -> String {
     let mut out = String::new();
     out.push_str(cell.reference.as_deref().unwrap_or(&cell.name));
-    out.push_str("\nFormula: ");
-    out.push_str(&cell.formula);
+    out.push('\n');
+    out.push_str(&tl!("Formula: {formula}").replace("{formula}", &cell.formula));
     if cell.truncated {
-        out.push_str("\n(cut at 4,096 characters here: the formula bar holds it whole)");
+        out.push('\n');
+        out.push_str(tl!("(cut at 4,096 characters here: the formula bar holds it whole)"));
     }
-    out.push_str("\nValue: ");
-    out.push_str(&cell.shown);
+    out.push('\n');
+    out.push_str(&tl!("Value: {value}").replace("{value}", &cell.shown));
     if let Some(code) = &cell.error {
         match error_meaning(code) {
             Some(meaning) => out.push_str(&format!("\n{code}: {meaning}")),
@@ -255,12 +257,17 @@ pub fn tooltip(cell: &CellView) -> String {
         }
     }
     if !cell.parsed {
-        out.push_str(&format!("\nThis formula could not be read: it is kept as it is. The value saved with it is {}.", saved_value(cell)));
+        out.push('\n');
+        out.push_str(
+            &tl!("This formula could not be read: it is kept as it is. The value saved with it is {value}.").replace("{value}", &saved_value(cell)),
+        );
     } else if !cell.worked_out {
-        out.push_str("\nDiaCraft cannot work this function out yet: the value is the one saved before.");
+        out.push('\n');
+        out.push_str(tl!("DiaCraft cannot work this function out yet: the value is the one saved before."));
     }
     if cell.guarded {
-        out.push_str("\nGuarded: GUARD keeps the drawing's own actions from changing it.");
+        out.push('\n');
+        out.push_str(tl!("Guarded: GUARD keeps the drawing's own actions from changing it."));
     }
     out.push('\n');
     out.push_str(&where_from(cell));

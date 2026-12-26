@@ -2,6 +2,7 @@
 
 pub mod row_refs;
 
+pub(crate) mod data_rows;
 pub(crate) mod locate;
 pub(crate) mod names;
 pub(crate) mod parts;

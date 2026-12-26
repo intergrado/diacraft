@@ -221,7 +221,7 @@ fn markup_whose_prefix_nothing_binds_is_said_by_a_note_for_the_text_and_one_for_
     let unbound: Vec<&SaveNote> = notes.iter().filter(|n| n.class() == "text_markup_unbound").collect();
     assert_eq!(unbound.len(), 1, "one note for the shape's text: {notes:?}");
     // The paragraph, the element, the span, the link and the mark.
-    assert!(unbound[0].to_string().contains("5 elements of the text of shape"), "{}", unbound[0]);
+    assert!(unbound[0].to_string().contains("5 links or marks in the text of shape"), "{}", unbound[0]);
     assert!(notes.iter().any(|n| n.class() == "new_shape_unwritten"), "the shape's attribute and child are said too: {notes:?}");
     assert!(!content(&bytes).contains("qq:"), "nothing is written with a prefix nothing binds: {}", content(&bytes));
 }

@@ -1,4 +1,4 @@
-DiaCraft: third-party licences
+DiaCraft: third-party licenses
 ================================================================================
 
 DiaCraft is free software under the MIT License or the Apache License 2.0, at your option
@@ -18,14 +18,14 @@ This file is made by `cargo xtask licenses` from Cargo.lock and the crates' own 
 1. What is in it
 --------------------------------------------------------------------------------
 
-  Linux                  319 crates (diacraft 305, diacraft-cli 169), 10 licences, 163 texts
-  Linux (ARM64)          318 crates (diacraft 304, diacraft-cli 168), 10 licences, 162 texts
-  Windows                295 crates (diacraft 279, diacraft-cli 179), 11 licences, 147 texts
-  Windows (ARM64)        294 crates (diacraft 278, diacraft-cli 178), 11 licences, 146 texts
-  macOS (Apple silicon)  266 crates (diacraft 252, diacraft-cli 171), 10 licences, 139 texts
-  macOS (Intel)          267 crates (diacraft 253, diacraft-cli 172), 10 licences, 140 texts
+  Linux                  347 crates (diacraft 335, diacraft-cli 200), 11 licences, 176 texts
+  Linux (ARM64)          346 crates (diacraft 334, diacraft-cli 199), 11 licences, 175 texts
+  Windows                316 crates (diacraft 302, diacraft-cli 213), 12 licences, 153 texts
+  Windows (ARM64)        315 crates (diacraft 301, diacraft-cli 212), 12 licences, 152 texts
+  macOS (Apple silicon)  294 crates (diacraft 282, diacraft-cli 203), 11 licences, 152 texts
+  macOS (Intel)          295 crates (diacraft 283, diacraft-cli 204), 11 licences, 153 texts
 
-The counts leave out DiaCraft's own 41 crates, which are under DiaCraft's licence. A crate that
+The counts leave out DiaCraft's own 47 crates, which are under DiaCraft's licence. A crate that
 offers a choice of licences (MIT OR Apache-2.0) is listed under the one DiaCraft uses it under:
 MIT where it is offered, then Apache-2.0. The programs also use the computer's own libraries
 (its C library, the window system and the graphics drivers), which are not part of the download.
@@ -66,71 +66,71 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 
 accesskit 0.25.2
-    licence MIT OR Apache-2.0, used under MIT; text 8, 29
+    licence MIT OR Apache-2.0, used under MIT; text 8, 30
     https://github.com/AccessKit/accesskit
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 accesskit_atspi_common 0.21.2
-    licence MIT OR Apache-2.0, used under MIT; text 8, 29
+    licence MIT OR Apache-2.0, used under MIT; text 8, 30
     https://github.com/AccessKit/accesskit
     built into diacraft: Linux, Linux (ARM64)
 accesskit_consumer 0.39.3
-    licence MIT OR Apache-2.0, used under MIT; text 8, 29
+    licence MIT OR Apache-2.0, used under MIT; text 8, 30
     https://github.com/AccessKit/accesskit
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 accesskit_macos 0.27.3
-    licence MIT OR Apache-2.0, used under MIT; text 8, 29
+    licence MIT OR Apache-2.0, used under MIT; text 8, 30
     https://github.com/AccessKit/accesskit
     built into diacraft: macOS
 accesskit_unix 0.24.2
-    licence MIT OR Apache-2.0, used under MIT; text 8, 29
+    licence MIT OR Apache-2.0, used under MIT; text 8, 30
     https://github.com/AccessKit/accesskit
     built into diacraft: Linux, Linux (ARM64)
 accesskit_windows 0.35.3
-    licence MIT OR Apache-2.0, used under MIT; text 8, 29
+    licence MIT OR Apache-2.0, used under MIT; text 8, 30
     https://github.com/AccessKit/accesskit
     built into diacraft: Windows, Windows (ARM64)
 accesskit_winit 0.34.3
-    licence Apache-2.0; text 1, 8, 29
+    licence Apache-2.0; text 1, 8, 30
     https://github.com/AccessKit/accesskit
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 adler2 2.0.1
-    licence 0BSD OR MIT OR Apache-2.0, used under MIT; text 29
+    licence 0BSD OR MIT OR Apache-2.0, used under MIT; text 30
     https://github.com/oyvindln/adler2
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 aes 0.9.4
-    licence MIT OR Apache-2.0, used under MIT; text 30
-    https://github.com/RustCrypto/block-ciphers
-    built into diacraft: Windows, Windows (ARM64)
-ahash 0.8.17
     licence MIT OR Apache-2.0, used under MIT; text 31
+    https://github.com/RustCrypto/block-ciphers
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
+ahash 0.8.17
+    licence MIT OR Apache-2.0, used under MIT; text 32
     https://github.com/tkaitchuck/ahash
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 allocator-api2 0.2.22
-    licence MIT OR Apache-2.0, used under MIT; text 29
+    licence MIT OR Apache-2.0, used under MIT; text 30
     https://github.com/zakarumych/allocator-api2
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64)
 anstream 1.0.1
-    licence MIT OR Apache-2.0, used under MIT; text 32
+    licence MIT OR Apache-2.0, used under MIT; text 33
     https://github.com/rust-cli/anstyle.git
     built into diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 anstyle 1.0.15
-    licence MIT OR Apache-2.0, used under MIT; text 32
+    licence MIT OR Apache-2.0, used under MIT; text 33
     https://github.com/rust-cli/anstyle.git
-    built into diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 anstyle-parse 1.0.1
-    licence MIT OR Apache-2.0, used under MIT; text 32
+    licence MIT OR Apache-2.0, used under MIT; text 33
     https://github.com/rust-cli/anstyle.git
     built into diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 anstyle-query 1.1.6
-    licence MIT OR Apache-2.0, used under MIT; text 32
+    licence MIT OR Apache-2.0, used under MIT; text 33
     https://github.com/rust-cli/anstyle.git
     built into diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 anstyle-wincon 3.0.12
-    licence MIT OR Apache-2.0, used under MIT; text 32
+    licence MIT OR Apache-2.0, used under MIT; text 33
     https://github.com/rust-cli/anstyle.git
     built into diacraft-cli: Windows, Windows (ARM64)
 arboard 3.7.0
-    licence MIT OR Apache-2.0, used under MIT; text 33
+    licence MIT OR Apache-2.0, used under MIT; text 34
     https://github.com/1Password/arboard
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 arrayref 0.3.9
@@ -138,75 +138,75 @@ arrayref 0.3.9
     https://github.com/droundy/arrayref
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 arrayvec 0.7.9
-    licence MIT OR Apache-2.0, used under MIT; text 34
+    licence MIT OR Apache-2.0, used under MIT; text 35
     https://github.com/bluss/arrayvec
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 as-raw-xcb-connection 1.0.1
-    licence MIT OR Apache-2.0, used under MIT; text 35
+    licence MIT OR Apache-2.0, used under MIT; text 36
     https://github.com/psychon/as-raw-xcb-connection
     built into diacraft: Linux, Linux (ARM64)
 ash 0.38.0+1.3.281
-    licence MIT OR Apache-2.0, used under MIT; text 36
+    licence MIT OR Apache-2.0, used under MIT; text 37
     https://github.com/ash-rs/ash
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64)
 async-channel 2.5.0
-    licence Apache-2.0 OR MIT, used under MIT; text 29
+    licence Apache-2.0 OR MIT, used under MIT; text 30
     https://github.com/smol-rs/async-channel
     built into diacraft: Linux, Linux (ARM64)
 atspi 0.31.0
-    licence Apache-2.0 OR MIT, used under MIT; text 37
+    licence Apache-2.0 OR MIT, used under MIT; text 38
     https://github.com/odilia-app/atspi
     built into diacraft: Linux, Linux (ARM64)
 atspi-common 0.15.0
-    licence Apache-2.0 OR MIT, used under MIT; text 37
+    licence Apache-2.0 OR MIT, used under MIT; text 38
     https://github.com/odilia-app/atspi
     built into diacraft: Linux, Linux (ARM64)
 atspi-proxies 0.15.0
-    licence Apache-2.0 OR MIT, used under MIT; text 37
+    licence Apache-2.0 OR MIT, used under MIT; text 38
     https://github.com/odilia-app/atspi
     built into diacraft: Linux, Linux (ARM64)
 base64 0.23.1
-    licence MIT OR Apache-2.0, used under MIT; text 38
+    licence MIT OR Apache-2.0, used under MIT; text 39
     https://github.com/marshallpierce/rust-base64
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 bit-set 0.10.0
-    licence Apache-2.0 OR MIT, used under MIT; text 39
+    licence Apache-2.0 OR MIT, used under MIT; text 40
     https://github.com/contain-rs/bit-set
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 bit-vec 0.9.1
-    licence Apache-2.0 OR MIT, used under MIT; text 40
+    licence Apache-2.0 OR MIT, used under MIT; text 41
     https://github.com/contain-rs/bit-vec
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 bitflags 1.3.2
-    licence MIT/Apache-2.0, used under MIT; text 41
+    licence MIT/Apache-2.0, used under MIT; text 42
     https://github.com/bitflags/bitflags
     built into diacraft: macOS
 bitflags 2.13.2
-    licence MIT OR Apache-2.0, used under MIT; text 41
+    licence MIT OR Apache-2.0, used under MIT; text 42
     https://github.com/bitflags/bitflags
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 block-buffer 0.12.3
-    licence MIT OR Apache-2.0, used under MIT; text 42
+    licence MIT OR Apache-2.0, used under MIT; text 43
     https://github.com/RustCrypto/utils
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 block2 0.5.1
-    licence MIT; text 43
-    https://github.com/madsmtm/objc2
-    built into diacraft: macOS
-block2 0.6.2
     licence MIT; text 44
     https://github.com/madsmtm/objc2
     built into diacraft: macOS
+block2 0.6.2
+    licence MIT; text 45
+    https://github.com/madsmtm/objc2
+    built into diacraft: macOS
 bumpalo 3.20.4
-    licence MIT OR Apache-2.0, used under MIT; text 45
+    licence MIT OR Apache-2.0, used under MIT; text 46
     https://github.com/fitzgen/bumpalo
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 bytemuck 1.25.2
-    licence Zlib OR Apache-2.0 OR MIT, used under MIT; text 46
+    licence Zlib OR Apache-2.0 OR MIT, used under MIT; text 47
     https://github.com/Lokathor/bytemuck
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 byteorder-lite 0.1.0
-    licence Unlicense OR MIT, used under MIT; text 47
+    licence Unlicense OR MIT, used under MIT; text 48
     https://github.com/image-rs/byteorder-lite
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 calendrical_calculations 0.2.4
@@ -214,55 +214,59 @@ calendrical_calculations 0.2.4
     https://github.com/unicode-org/icu4x
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 calloop 0.13.0
-    licence MIT; text 48
+    licence MIT; text 49
     https://github.com/Smithay/calloop
     built into diacraft: Linux, Linux (ARM64)
 calloop 0.14.5
-    licence MIT; text 48
+    licence MIT; text 49
     https://github.com/Smithay/calloop
     built into diacraft: Linux, Linux (ARM64)
 calloop-wayland-source 0.3.0
-    licence MIT; text 49
+    licence MIT; text 50
     https://github.com/smithay/calloop-wayland-source
     built into diacraft: Linux, Linux (ARM64)
 calloop-wayland-source 0.4.2
-    licence MIT; text 49
+    licence MIT; text 50
     https://github.com/smithay/calloop-wayland-source
     built into diacraft: Linux, Linux (ARM64)
 cfg-if 1.0.5
-    licence MIT OR Apache-2.0, used under MIT; text 50
+    licence MIT OR Apache-2.0, used under MIT; text 51
     https://github.com/rust-lang/cfg-if
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 cipher 0.5.2
-    licence MIT OR Apache-2.0, used under MIT; text 51
+    licence MIT OR Apache-2.0, used under MIT; text 52
     https://github.com/RustCrypto/traits
-    built into diacraft: Windows, Windows (ARM64)
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 clap 4.6.10
-    licence MIT OR Apache-2.0, used under MIT; text 32
+    licence MIT OR Apache-2.0, used under MIT; text 33
     https://github.com/clap-rs/clap
     built into diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 clap_builder 4.6.10
-    licence MIT OR Apache-2.0, used under MIT; text 32
+    licence MIT OR Apache-2.0, used under MIT; text 33
     https://github.com/clap-rs/clap
     built into diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 clap_complete 4.6.12
-    licence MIT OR Apache-2.0, used under MIT; text 32
+    licence MIT OR Apache-2.0, used under MIT; text 33
     https://github.com/clap-rs/clap
     built into diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 clap_lex 1.1.2
-    licence MIT OR Apache-2.0, used under MIT; text 32
+    licence MIT OR Apache-2.0, used under MIT; text 33
     https://github.com/clap-rs/clap
     built into diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 clap_mangen 0.3.4
-    licence MIT OR Apache-2.0, used under MIT; text 32
+    licence MIT OR Apache-2.0, used under MIT; text 33
     https://github.com/clap-rs/clap
     built into diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 clipboard-win 5.5.0
     licence BSL-1.0; text 12
     https://github.com/DoumanAsh/clipboard-win
     built into diacraft: Windows, Windows (ARM64)
+cmov 0.5.4
+    licence Apache-2.0 OR MIT, used under MIT; text 53
+    https://github.com/RustCrypto/utils
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 cobs 0.3.0
-    licence MIT OR Apache-2.0, used under MIT; text 52
+    licence MIT OR Apache-2.0, used under MIT; text 54
     https://github.com/jamesmunns/cobs.rs
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 codespan-reporting 0.13.1
@@ -270,247 +274,299 @@ codespan-reporting 0.13.1
     https://github.com/brendanzab/codespan
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 color 0.3.3
-    licence Apache-2.0 OR MIT, used under MIT; text 53
+    licence Apache-2.0 OR MIT, used under MIT; text 55
     https://github.com/linebender/color
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 color_quant 1.1.0
-    licence MIT; text 54
+    licence MIT; text 56
     https://github.com/image-rs/color_quant.git
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 colorchoice 1.0.6
-    licence MIT OR Apache-2.0, used under MIT; text 32
+    licence MIT OR Apache-2.0, used under MIT; text 33
     https://github.com/rust-cli/anstyle.git
     built into diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 concurrent-queue 2.5.0
-    licence Apache-2.0 OR MIT, used under MIT; text 29
+    licence Apache-2.0 OR MIT, used under MIT; text 30
     https://github.com/smol-rs/concurrent-queue
     built into diacraft: Linux, Linux (ARM64)
 const-oid 0.10.3
-    licence Apache-2.0 OR MIT, used under MIT; text 55
+    licence Apache-2.0 OR MIT, used under MIT; text 57
     https://github.com/RustCrypto/formats
-    built into diacraft: Windows, Windows (ARM64)
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
+constant_time_eq 0.6.2
+    licence CC0-1.0 OR MIT-0 OR Apache-2.0, used under Apache-2.0; text 1, 58
+    https://codeberg.org/cesarb/constant_time_eq
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 core-foundation 0.9.4
-    licence MIT OR Apache-2.0, used under MIT; text 56
+    licence MIT OR Apache-2.0, used under MIT; text 59
     https://github.com/servo/core-foundation-rs
     built into diacraft: macOS
 core-foundation-sys 0.8.7
-    licence MIT OR Apache-2.0, used under MIT; text 56
+    licence MIT OR Apache-2.0, used under MIT; text 59
     https://github.com/servo/core-foundation-rs
     built into diacraft: macOS
 core-graphics 0.23.2
-    licence MIT OR Apache-2.0, used under MIT; text 15, 56
+    licence MIT OR Apache-2.0, used under MIT; text 15, 59
     https://github.com/servo/core-foundation-rs
     built into diacraft: macOS
 core-graphics-types 0.1.3
-    licence MIT OR Apache-2.0, used under MIT; text 56
+    licence MIT OR Apache-2.0, used under MIT; text 59
     https://github.com/servo/core-foundation-rs
     built into diacraft: macOS
 core_detect 1.0.0
-    licence MIT/Apache-2.0, used under MIT; text 57
+    licence MIT/Apache-2.0, used under MIT; text 60
     https://github.com/thomcc/core_detect
     built into diacraft and diacraft-cli: Linux, Windows, macOS (Intel)
 core_maths 0.1.1
-    licence MIT; text 58
+    licence MIT; text 61
     https://github.com/robertbastian/core_maths
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 cpubits 0.1.1
-    licence MIT OR Apache-2.0, used under MIT; text 59
+    licence MIT OR Apache-2.0, used under MIT; text 62
     https://github.com/RustCrypto/utils
-    built into diacraft: Windows, Windows (ARM64)
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 cpufeatures 0.3.2
-    licence MIT OR Apache-2.0, used under MIT; text 55
+    licence MIT OR Apache-2.0, used under MIT; text 57
     https://github.com/RustCrypto/utils
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 craft-atomic 0.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 60
+    licence MIT OR Apache-2.0, used under MIT; text 63
     https://github.com/storytold/craft-libs
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 craft-behavior 0.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 60
+    licence MIT OR Apache-2.0, used under MIT; text 63
     https://github.com/storytold/craft-libs
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
+craft-cfb 0.1.0
+    licence MIT OR Apache-2.0, used under MIT; text 63
+    https://github.com/storytold/craft-libs
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
+craft-docx 0.1.0
+    licence MIT OR Apache-2.0, used under MIT; text 63
+    https://github.com/storytold/craft-libs
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
+craft-drawingml 0.1.0
+    licence MIT OR Apache-2.0, used under MIT; text 63
+    https://github.com/storytold/craft-libs
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 craft-effects 0.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 60
+    licence MIT OR Apache-2.0, used under MIT; text 63
+    https://github.com/storytold/craft-libs
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
+craft-flow 0.1.0
+    licence MIT OR Apache-2.0, used under MIT; text 63
     https://github.com/storytold/craft-libs
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 craft-geom 0.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 60
+    licence MIT OR Apache-2.0, used under MIT; text 63
     https://github.com/storytold/craft-libs
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 craft-host 0.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 60
+    licence MIT OR Apache-2.0, used under MIT; text 63
+    https://github.com/storytold/craft-libs
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
+craft-html 0.1.0
+    licence MIT OR Apache-2.0, used under MIT; text 63
     https://github.com/storytold/craft-libs
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 craft-i18n 0.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 60
+    licence MIT OR Apache-2.0, used under MIT; text 63
     https://github.com/storytold/craft-libs
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 craft-jpeg 0.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 60
+    licence MIT OR Apache-2.0, used under MIT; text 63
     https://github.com/storytold/craft-libs
     built into diacraft: Windows, Windows (ARM64)
 craft-keymap 0.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 60
+    licence MIT OR Apache-2.0, used under MIT; text 63
     https://github.com/storytold/craft-libs
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
+craft-markdown 0.1.0
+    licence MIT OR Apache-2.0, used under MIT; text 63
+    https://github.com/storytold/craft-libs
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
+craft-math 0.1.0
+    licence MIT OR Apache-2.0, used under MIT; text 63
+    https://github.com/storytold/craft-libs
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
+craft-offcrypto 0.1.0
+    licence MIT OR Apache-2.0, used under MIT; text 63
+    https://github.com/storytold/craft-libs
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
+craft-opc 0.1.0
+    licence MIT OR Apache-2.0, used under MIT; text 63
+    https://github.com/storytold/craft-libs
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 craft-pathops 0.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 60
+    licence MIT OR Apache-2.0, used under MIT; text 63
     https://github.com/storytold/craft-libs
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 craft-pdf 0.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 60
+    licence MIT OR Apache-2.0, used under MIT; text 63
     https://github.com/storytold/craft-libs
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 craft-plist 0.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 60, 61
+    licence MIT OR Apache-2.0, used under MIT; text 63, 64
     https://github.com/storytold/craft-libs
     built into diacraft: Linux, Linux (ARM64), macOS
 craft-print 0.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 60
+    licence MIT OR Apache-2.0, used under MIT; text 63
     https://github.com/storytold/craft-libs
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 craft-proof 0.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 60
+    licence MIT OR Apache-2.0, used under MIT; text 63
     https://github.com/storytold/craft-libs
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 craft-settings 0.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 60
+    licence MIT OR Apache-2.0, used under MIT; text 63
     https://github.com/storytold/craft-libs
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 craft-snap 0.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 60
+    licence MIT OR Apache-2.0, used under MIT; text 63
     https://github.com/storytold/craft-libs
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 craft-stream-codecs 0.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 60
+    licence MIT OR Apache-2.0, used under MIT; text 63
     https://github.com/storytold/craft-libs
     built into diacraft: Windows, Windows (ARM64)
 craft-theme 0.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 60
+    licence MIT OR Apache-2.0, used under MIT; text 63
     https://github.com/storytold/craft-libs
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 craft-tracked 0.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 60
+    licence MIT OR Apache-2.0, used under MIT; text 63
     https://github.com/storytold/craft-libs
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 craft-win32 0.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 60
+    licence MIT OR Apache-2.0, used under MIT; text 63
     https://github.com/storytold/craft-libs
     built into diacraft: Windows, Windows (ARM64)
 craft-window 0.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 60
+    licence MIT OR Apache-2.0, used under MIT; text 63
     https://github.com/storytold/craft-libs
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 craft-winprint-gdi 0.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 9, 62
+    licence MIT OR Apache-2.0, used under MIT; text 9, 65
     https://github.com/intergrado/winprint.rs
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
-craft-xml 0.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 60
-    https://github.com/storytold/craft-libs
-    built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
-crc32fast 1.5.6
+craft-wordmodel 0.1.0
     licence MIT OR Apache-2.0, used under MIT; text 63
+    https://github.com/storytold/craft-libs
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
+craft-xml 0.1.0
+    licence MIT OR Apache-2.0, used under MIT; text 63
+    https://github.com/storytold/craft-libs
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
+craft-zip 0.1.0
+    licence MIT OR Apache-2.0, used under MIT; text 63
+    https://github.com/storytold/craft-libs
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
+crc32fast 1.5.6
+    licence MIT OR Apache-2.0, used under MIT; text 66
     https://github.com/srijs/rust-crc32fast
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 crossbeam-utils 0.8.23
-    licence MIT OR Apache-2.0, used under MIT; text 64
+    licence MIT OR Apache-2.0, used under MIT; text 67
     https://github.com/crossbeam-rs/crossbeam
     built into diacraft: Linux, Linux (ARM64)
 crypto-common 0.2.2
-    licence MIT OR Apache-2.0, used under MIT; text 65
+    licence MIT OR Apache-2.0, used under MIT; text 68
     https://github.com/RustCrypto/traits
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
+ctutils 0.4.9
+    licence Apache-2.0 OR MIT, used under MIT; text 69
+    https://github.com/RustCrypto/utils
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 cursor-icon 1.2.0
-    licence MIT OR Apache-2.0 OR Zlib, used under MIT; text 49
+    licence MIT OR Apache-2.0 OR Zlib, used under MIT; text 50
     https://github.com/rust-windowing/cursor-icon
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 digest 0.11.3
-    licence MIT OR Apache-2.0, used under MIT; text 66
+    licence MIT OR Apache-2.0, used under MIT; text 70
     https://github.com/RustCrypto/traits
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 dirs 7.0.0
-    licence MIT OR Apache-2.0, used under MIT; text 67
+    licence MIT OR Apache-2.0, used under MIT; text 71
     https://codeberg.org/dirs/dirs-rs
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 dirs-sys 0.5.0
-    licence MIT OR Apache-2.0, used under MIT; text 67
+    licence MIT OR Apache-2.0, used under MIT; text 71
     https://github.com/dirs-dev/dirs-sys-rs
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 dispatch 0.2.0
-    licence MIT; text 68
+    licence MIT; text 72
     http://github.com/SSheldon/rust-dispatch
     built into diacraft: macOS
 dispatch2 0.3.1
-    licence Zlib OR Apache-2.0 OR MIT, used under MIT; text 69
+    licence Zlib OR Apache-2.0 OR MIT, used under MIT; text 73
     https://github.com/madsmtm/objc2
     built into diacraft: macOS
 dlib 0.5.3
-    licence MIT; text 70
+    licence MIT; text 74
     https://github.com/elinorbgr/dlib
     built into diacraft: Linux, Linux (ARM64)
 downcast-rs 1.2.1
-    licence MIT/Apache-2.0, used under MIT; text 71
+    licence MIT/Apache-2.0, used under MIT; text 75
     https://github.com/marcianx/downcast-rs
     built into diacraft: Linux, Linux (ARM64)
 dpi 0.1.2
-    licence Apache-2.0 AND MIT, used under Apache-2.0 and MIT; text 4, 72
+    licence Apache-2.0 AND MIT, used under Apache-2.0 and MIT; text 4, 76
     https://github.com/rust-windowing/winit
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 ecolor 0.37.0
-    licence MIT OR Apache-2.0, used under MIT; text 73
+    licence MIT OR Apache-2.0, used under MIT; text 77
     https://github.com/emilk/egui
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 eframe 0.37.0
-    licence MIT OR Apache-2.0, used under MIT; text 73
+    licence MIT OR Apache-2.0, used under MIT; text 77
     https://github.com/emilk/egui/tree/main/crates/eframe
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 egui 0.37.0
-    licence MIT OR Apache-2.0, used under MIT; text 73
+    licence MIT OR Apache-2.0, used under MIT; text 77
     https://github.com/emilk/egui
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 egui-wgpu 0.37.0
-    licence MIT OR Apache-2.0, used under MIT; text 73
+    licence MIT OR Apache-2.0, used under MIT; text 77
     https://github.com/emilk/egui/tree/main/crates/egui-wgpu
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 egui-winit 0.37.0
-    licence MIT OR Apache-2.0, used under MIT; text 73
+    licence MIT OR Apache-2.0, used under MIT; text 77
     https://github.com/emilk/egui/tree/main/crates/egui-winit
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 either 1.19.0
-    licence MIT OR Apache-2.0, used under MIT; text 74
+    licence MIT OR Apache-2.0, used under MIT; text 78
     https://github.com/rayon-rs/either
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 emath 0.37.0
-    licence MIT OR Apache-2.0, used under MIT; text 73
+    licence MIT OR Apache-2.0, used under MIT; text 77
     https://github.com/emilk/egui/tree/main/crates/emath
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 encoding_rs 0.8.44
-    licence (Apache-2.0 OR MIT) AND BSD-3-Clause, used under MIT and BSD-3-Clause; text 10, 16, 75
+    licence (Apache-2.0 OR MIT) AND BSD-3-Clause, used under MIT and BSD-3-Clause; text 10, 16, 79
     https://github.com/hsivonen/encoding_rs
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 endi 1.1.1
-    licence MIT; text 29
+    licence MIT; text 30
     https://github.com/zeenix/endi
     built into diacraft: Linux, Linux (ARM64)
 enumflags2 0.7.12
-    licence MIT OR Apache-2.0, used under MIT; text 76
+    licence MIT OR Apache-2.0, used under MIT; text 80
     https://github.com/meithecatte/enumflags2
     built into diacraft: Linux, Linux (ARM64)
 epaint 0.37.0
-    licence MIT OR Apache-2.0, used under MIT; text 73
+    licence MIT OR Apache-2.0, used under MIT; text 77
     https://github.com/emilk/egui/tree/main/crates/epaint
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 epaint_default_fonts 0.37.0
-    licence (MIT OR Apache-2.0) AND OFL-1.1 AND Ubuntu-font-1.0, used under MIT and OFL-1.1 and Ubuntu-font-1.0; text 73, 77, 188, 189
+    licence (MIT OR Apache-2.0) AND OFL-1.1 AND Ubuntu-font-1.0, used under MIT and OFL-1.1 and Ubuntu-font-1.0; text 77, 81, 195, 196
     https://github.com/emilk/egui/tree/main/crates/epaint_default_fonts
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 equivalent 1.0.3
-    licence Apache-2.0 OR MIT, used under MIT; text 78
+    licence Apache-2.0 OR MIT, used under MIT; text 82
     https://github.com/indexmap-rs/equivalent
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 errno 0.3.15
-    licence MIT OR Apache-2.0, used under MIT; text 79
+    licence MIT OR Apache-2.0, used under MIT; text 83
     https://github.com/lambda-fairy/rust-errno
     built into diacraft and diacraft-cli: macOS
 error-code 3.4.0
@@ -518,111 +574,115 @@ error-code 3.4.0
     https://github.com/DoumanAsh/error-code
     built into diacraft: Windows, Windows (ARM64)
 etagere 0.3.1
-    licence MIT OR Apache-2.0, used under MIT; text 17, 80
+    licence MIT OR Apache-2.0, used under MIT; text 17, 84
     https://github.com/nical/etagere
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 euclid 0.22.14
-    licence MIT OR Apache-2.0, used under MIT; text 15, 56
+    licence MIT OR Apache-2.0, used under MIT; text 15, 59
     https://github.com/servo/euclid
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 event-listener 5.4.2
-    licence Apache-2.0 OR MIT, used under MIT; text 29
+    licence Apache-2.0 OR MIT, used under MIT; text 30
     https://github.com/smol-rs/event-listener
     built into diacraft: Linux, Linux (ARM64)
 event-listener-strategy 0.5.4
-    licence Apache-2.0 OR MIT, used under MIT; text 29
+    licence Apache-2.0 OR MIT, used under MIT; text 30
     https://github.com/smol-rs/event-listener-strategy
     built into diacraft: Linux, Linux (ARM64)
 fastrand 2.5.0
-    licence Apache-2.0 OR MIT, used under MIT; text 29
+    licence Apache-2.0 OR MIT, used under MIT; text 30
     https://github.com/smol-rs/fastrand
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 fax 0.2.7
-    licence MIT; text 81
+    licence MIT; text 85
     https://github.com/pdf-rs/fax
-    built into diacraft: Windows, Windows (ARM64), macOS
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 fdeflate 0.3.7
-    licence MIT OR Apache-2.0, used under MIT; text 53
+    licence MIT OR Apache-2.0, used under MIT; text 55
     https://github.com/image-rs/fdeflate
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 fearless_simd 1.3.0
-    licence Apache-2.0 OR MIT, used under MIT; text 82
+    licence Apache-2.0 OR MIT, used under MIT; text 86
     https://github.com/linebender/fearless_simd
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 fixed_decimal 0.7.3
-    licence Unicode-3.0; text 190
+    licence Unicode-3.0; text 197
     https://github.com/unicode-org/icu4x
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 fixedbitset 0.5.9
-    licence MIT OR Apache-2.0, used under MIT; text 83
+    licence MIT OR Apache-2.0, used under MIT; text 87
     https://github.com/petgraph/fixedbitset
     built into diacraft: Linux, Linux (ARM64)
 flate2 1.1.11
-    licence MIT OR Apache-2.0, used under MIT; text 84
+    licence MIT OR Apache-2.0, used under MIT; text 88
     https://github.com/rust-lang/flate2-rs
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 float-cmp 0.9.0
-    licence MIT; text 85
+    licence MIT; text 89
     https://github.com/mikedilger/float-cmp
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 foldhash 0.1.5
-    licence Zlib; text 193
+    licence Zlib; text 200
     https://github.com/orlp/foldhash
     built into diacraft: Linux, Linux (ARM64)
 foldhash 0.2.0
-    licence Zlib; text 193
+    licence Zlib; text 200
     https://github.com/orlp/foldhash
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 font-types 0.12.7
-    licence MIT OR Apache-2.0, used under MIT; text 86
+    licence MIT OR Apache-2.0, used under MIT; text 90
     https://github.com/googlefonts/fontations
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 foreign-types 0.5.0
-    licence MIT/Apache-2.0, used under MIT; text 87
+    licence MIT/Apache-2.0, used under MIT; text 91
     https://github.com/sfackler/foreign-types
     built into diacraft: macOS
 foreign-types-shared 0.3.1
-    licence MIT/Apache-2.0, used under MIT; text 87
+    licence MIT/Apache-2.0, used under MIT; text 91
     https://github.com/sfackler/foreign-types
     built into diacraft: macOS
 form_urlencoded 1.2.3
-    licence MIT OR Apache-2.0, used under MIT; text 88
+    licence MIT OR Apache-2.0, used under MIT; text 92
     https://github.com/servo/rust-url
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 futures-core 0.3.34
-    licence MIT OR Apache-2.0, used under MIT; text 89
+    licence MIT OR Apache-2.0, used under MIT; text 93
     https://github.com/rust-lang/futures-rs
     built into diacraft: Linux, Linux (ARM64)
 futures-io 0.3.34
-    licence MIT OR Apache-2.0, used under MIT; text 89
+    licence MIT OR Apache-2.0, used under MIT; text 93
     https://github.com/rust-lang/futures-rs
     built into diacraft: Linux, Linux (ARM64)
 futures-lite 2.7.0
-    licence Apache-2.0 OR MIT, used under MIT; text 29, 90
+    licence Apache-2.0 OR MIT, used under MIT; text 30, 94
     https://github.com/smol-rs/futures-lite
     built into diacraft: Linux, Linux (ARM64)
 futures-task 0.3.34
-    licence MIT OR Apache-2.0, used under MIT; text 89
+    licence MIT OR Apache-2.0, used under MIT; text 93
     https://github.com/rust-lang/futures-rs
     built into diacraft: Linux, Linux (ARM64)
 futures-util 0.3.34
-    licence MIT OR Apache-2.0, used under MIT; text 89
+    licence MIT OR Apache-2.0, used under MIT; text 93
     https://github.com/rust-lang/futures-rs
     built into diacraft: Linux, Linux (ARM64)
 gethostname 1.1.0
     licence Apache-2.0; text 3
     https://codeberg.org/swsnr/gethostname.rs.git
     built into diacraft: Linux, Linux (ARM64)
-getrandom 0.4.4
-    licence MIT OR Apache-2.0, used under MIT; text 91
+getrandom 0.3.4
+    licence MIT OR Apache-2.0, used under MIT; text 95
     https://github.com/rust-random/getrandom
-    built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
+getrandom 0.4.4
+    licence MIT OR Apache-2.0, used under MIT; text 96
+    https://github.com/rust-random/getrandom
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 gif 0.14.2
-    licence MIT OR Apache-2.0, used under MIT; text 92
+    licence MIT OR Apache-2.0, used under MIT; text 97
     https://github.com/image-rs/image-gif
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 glow 0.17.0
-    licence MIT OR Apache-2.0 OR Zlib, used under MIT; text 29
+    licence MIT OR Apache-2.0 OR Zlib, used under MIT; text 30
     https://github.com/grovesNL/glow
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64)
 glutin_wgl_sys 0.6.1
@@ -630,191 +690,199 @@ glutin_wgl_sys 0.6.1
     https://github.com/rust-windowing/glutin
     built into diacraft: Windows, Windows (ARM64)
 gpu-allocator 0.28.0
-    licence MIT OR Apache-2.0, used under MIT; text 93
+    licence MIT OR Apache-2.0, used under MIT; text 98
     https://github.com/Traverse-Research/gpu-allocator
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64)
 guillotiere 0.7.0
-    licence MIT/Apache-2.0, used under MIT; text 18, 94
+    licence MIT/Apache-2.0, used under MIT; text 18, 99
     https://github.com/nical/guillotiere
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 half 2.7.1
-    licence MIT OR Apache-2.0, used under MIT; text 53
+    licence MIT OR Apache-2.0, used under MIT; text 55
     https://github.com/VoidStarKat/half-rs
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 harfrust 0.16.2
-    licence MIT; text 95, 191
+    licence MIT; text 100, 198
     https://github.com/harfbuzz/harfrust
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 hashbrown 0.15.5
-    licence MIT OR Apache-2.0, used under MIT; text 96
+    licence MIT OR Apache-2.0, used under MIT; text 101
     https://github.com/rust-lang/hashbrown
     built into diacraft: Linux, Linux (ARM64)
 hashbrown 0.16.1
-    licence MIT OR Apache-2.0, used under MIT; text 96
+    licence MIT OR Apache-2.0, used under MIT; text 101
     https://github.com/rust-lang/hashbrown
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64)
 hashbrown 0.17.2
-    licence MIT OR Apache-2.0, used under MIT; text 96
+    licence MIT OR Apache-2.0, used under MIT; text 101
     https://github.com/rust-lang/hashbrown
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 hayro-ccitt 0.3.0
-    licence Apache-2.0 OR MIT, used under MIT; text 97
+    licence Apache-2.0 OR MIT, used under MIT; text 102
     https://github.com/LaurenzV/hayro
     built into diacraft: Windows, Windows (ARM64)
 hayro-jbig2 0.3.0
-    licence Apache-2.0 OR MIT, used under MIT; text 60, 97
+    licence Apache-2.0 OR MIT, used under MIT; text 63, 102
     https://github.com/LaurenzV/hayro
     built into diacraft: Windows, Windows (ARM64)
 hayro-syntax 0.7.2
-    licence Apache-2.0 OR MIT, used under MIT; text 60, 97
+    licence Apache-2.0 OR MIT, used under MIT; text 63, 102
     https://github.com/LaurenzV/hayro
     built into diacraft: Windows, Windows (ARM64)
 hex 0.4.3
-    licence MIT OR Apache-2.0, used under MIT; text 98
+    licence MIT OR Apache-2.0, used under MIT; text 103
     https://github.com/KokaKiwi/rust-hex
     built into diacraft: Linux, Linux (ARM64)
+hmac 0.13.0
+    licence MIT OR Apache-2.0, used under MIT; text 104
+    https://github.com/RustCrypto/MACs
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 hybrid-array 0.4.16
-    licence MIT OR Apache-2.0, used under MIT; text 99
+    licence MIT OR Apache-2.0, used under MIT; text 53
     https://github.com/RustCrypto/hybrid-array
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 icu_calendar 2.3.0
-    licence Unicode-3.0; text 190
+    licence Unicode-3.0; text 197
     https://github.com/unicode-org/icu4x
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 icu_collections 2.3.0
-    licence Unicode-3.0; text 190
+    licence Unicode-3.0; text 197
     https://github.com/unicode-org/icu4x
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 icu_datetime 2.3.0
-    licence Unicode-3.0; text 190
+    licence Unicode-3.0; text 197
     https://github.com/unicode-org/icu4x
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 icu_decimal 2.3.0
-    licence Unicode-3.0; text 190
+    licence Unicode-3.0; text 197
     https://github.com/unicode-org/icu4x
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 icu_locale_core 2.3.0
-    licence Unicode-3.0; text 190
+    licence Unicode-3.0; text 197
     https://github.com/unicode-org/icu4x
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 icu_locale_fallback 2.3.0
-    licence Unicode-3.0; text 190
+    licence Unicode-3.0; text 197
     https://github.com/unicode-org/icu4x
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 icu_locale_fallback_data 2.3.0
-    licence Unicode-3.0; text 190
+    licence Unicode-3.0; text 197
     https://github.com/unicode-org/icu4x
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 icu_normalizer 2.3.0
-    licence Unicode-3.0; text 190
+    licence Unicode-3.0; text 197
     https://github.com/unicode-org/icu4x
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 icu_normalizer_data 2.3.0
-    licence Unicode-3.0; text 190
+    licence Unicode-3.0; text 197
     https://github.com/unicode-org/icu4x
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 icu_pattern 0.5.1
-    licence Unicode-3.0; text 190
+    licence Unicode-3.0; text 197
     https://github.com/unicode-org/icu4x
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 icu_plurals 2.3.0
-    licence Unicode-3.0; text 190
+    licence Unicode-3.0; text 197
     https://github.com/unicode-org/icu4x
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 icu_properties 2.3.0
-    licence Unicode-3.0; text 190
+    licence Unicode-3.0; text 197
     https://github.com/unicode-org/icu4x
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 icu_properties_data 2.3.0
-    licence Unicode-3.0; text 190
+    licence Unicode-3.0; text 197
     https://github.com/unicode-org/icu4x
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 icu_provider 2.3.1
-    licence Unicode-3.0; text 190
+    licence Unicode-3.0; text 197
     https://github.com/unicode-org/icu4x
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 icu_provider_adapters 2.3.0
-    licence Unicode-3.0; text 190
+    licence Unicode-3.0; text 197
     https://github.com/unicode-org/icu4x
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 icu_provider_blob 2.3.0
-    licence Unicode-3.0; text 190
+    licence Unicode-3.0; text 197
     https://github.com/unicode-org/icu4x
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 icu_time 2.3.0
-    licence Unicode-3.0; text 190
+    licence Unicode-3.0; text 197
     https://github.com/unicode-org/icu4x
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 idna 1.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 100
+    licence MIT OR Apache-2.0, used under MIT; text 105
     https://github.com/servo/rust-url/
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 idna_adapter 1.2.2
-    licence Apache-2.0 OR MIT, used under MIT; text 101
+    licence Apache-2.0 OR MIT, used under MIT; text 106
     https://github.com/hsivonen/idna_adapter
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 image 0.25.10
-    licence MIT OR Apache-2.0, used under MIT; text 53
+    licence MIT OR Apache-2.0, used under MIT; text 55
     https://github.com/image-rs/image
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 image-webp 0.2.5
-    licence MIT OR Apache-2.0, used under MIT; text 53
+    licence MIT OR Apache-2.0, used under MIT; text 55
     https://github.com/image-rs/image-webp
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 imagesize 0.14.0
-    licence MIT; text 102
+    licence MIT; text 107
     https://github.com/Roughsketch/imagesize
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 indexmap 2.15.0
-    licence Apache-2.0 OR MIT, used under MIT; text 103
+    licence Apache-2.0 OR MIT, used under MIT; text 108
     https://github.com/indexmap-rs/indexmap
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 inout 0.2.6
-    licence MIT OR Apache-2.0, used under MIT; text 104
+    licence MIT OR Apache-2.0, used under MIT; text 109
     https://github.com/RustCrypto/utils
-    built into diacraft: Windows, Windows (ARM64)
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 is_terminal_polyfill 1.70.2
-    licence MIT OR Apache-2.0, used under MIT; text 32
+    licence MIT OR Apache-2.0, used under MIT; text 33
     https://github.com/polyfill-rs/is_terminal_polyfill
     built into diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 itertools 0.15.0
-    licence MIT OR Apache-2.0, used under MIT; text 74
+    licence MIT OR Apache-2.0, used under MIT; text 78
     https://github.com/rust-itertools/itertools
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 itoa 1.0.19
-    licence MIT OR Apache-2.0, used under MIT; text 29
+    licence MIT OR Apache-2.0, used under MIT; text 30
     https://github.com/dtolnay/itoa
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 jiff 1.1.1
-    licence Unlicense OR MIT, used under MIT; text 19, 47
+    licence Unlicense OR MIT, used under MIT; text 19, 48
     https://github.com/BurntSushi/jiff
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 jiff-core 1.1.1
-    licence Unlicense OR MIT, used under MIT; text 19, 47
+    licence Unlicense OR MIT, used under MIT; text 19, 48
     https://github.com/BurntSushi/jiff
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 jiff-tzdb 1.0.0
-    licence Unlicense OR MIT, used under MIT; text 19, 47
+    licence Unlicense OR MIT, used under MIT; text 19, 48
     https://github.com/BurntSushi/jiff
     built into diacraft and diacraft-cli: Windows, Windows (ARM64)
 jiff-tzdb-platform 1.0.0
-    licence Unlicense OR MIT, used under MIT; text 19, 47
+    licence Unlicense OR MIT, used under MIT; text 19, 48
     https://github.com/BurntSushi/jiff
     built into diacraft and diacraft-cli: Windows, Windows (ARM64)
+jpeg-encoder 0.7.1
+    licence (MIT OR Apache-2.0) AND IJG, used under MIT and IJG; text 20, 110
+    https://github.com/vstroebel/jpeg-encoder
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 khronos-egl 6.0.0
-    licence MIT/Apache-2.0, used under MIT; text 29
+    licence MIT/Apache-2.0, used under MIT; text 30
     https://github.com/timothee-haudebourg/khronos-egl
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64)
 krilla 0.8.2
-    licence MIT OR Apache-2.0, used under MIT; text 13, 60
+    licence MIT OR Apache-2.0, used under MIT; text 13, 63
     https://github.com/LaurenzV/krilla
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 kurbo 0.13.2
-    licence Apache-2.0 OR MIT, used under MIT; text 82
+    licence Apache-2.0 OR MIT, used under MIT; text 86
     https://github.com/linebender/kurbo
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 libc 0.2.191
-    licence MIT OR Apache-2.0, used under MIT; text 105
+    licence MIT OR Apache-2.0, used under MIT; text 111
     https://github.com/rust-lang/libc
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS; diacraft-cli: Linux, Linux (ARM64), macOS
 libloading 0.8.9
@@ -822,66 +890,66 @@ libloading 0.8.9
     https://github.com/nagisa/rust_libloading/
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 libm 0.2.16
-    licence MIT; text 106
+    licence MIT; text 112
     https://github.com/rust-lang/compiler-builtins
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 libmimalloc-sys 0.1.49
-    licence MIT; text 107, 108
+    licence MIT; text 113, 114
     https://github.com/purpleprotocol/mimalloc_rust/tree/master/libmimalloc-sys
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
     C code: it builds the mimalloc memory allocator, a C library, from the sources in the
     crate's c_src folder and links it into the program as the allocator (the desktop app and
     the command line, not the web build); the library's own licence is listed below.
 linebender_resource_handle 0.1.1
-    licence Apache-2.0 OR MIT, used under MIT; text 53
+    licence Apache-2.0 OR MIT, used under MIT; text 55
     https://github.com/linebender/raw_resource_handle
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 linesweeper 0.5.0
-    licence MIT OR Apache-2.0, used under MIT; text 60, 82
+    licence MIT OR Apache-2.0, used under MIT; text 63, 86
     https://github.com/jneem/linesweeper
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 linux-raw-sys 0.12.1
-    licence Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT, used under MIT; text 20, 29
+    licence Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT, used under MIT; text 21, 30
     https://github.com/sunfishcode/linux-raw-sys
     built into diacraft and diacraft-cli: Linux, Linux (ARM64)
 linux-raw-sys 0.4.15
-    licence Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT, used under MIT; text 20, 29
+    licence Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT, used under MIT; text 21, 30
     https://github.com/sunfishcode/linux-raw-sys
     built into diacraft: Linux, Linux (ARM64)
 litemap 0.8.3
-    licence Unicode-3.0; text 190
+    licence Unicode-3.0; text 197
     https://github.com/unicode-org/icu4x
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 lock_api 0.4.14
-    licence MIT OR Apache-2.0, used under MIT; text 109
+    licence MIT OR Apache-2.0, used under MIT; text 115
     https://github.com/Amanieu/parking_lot
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 log 0.4.35
-    licence MIT OR Apache-2.0, used under MIT; text 41
+    licence MIT OR Apache-2.0, used under MIT; text 42
     https://github.com/rust-lang/log
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 md-5 0.11.0
-    licence MIT OR Apache-2.0, used under MIT; text 110
+    licence MIT OR Apache-2.0, used under MIT; text 116
     https://github.com/RustCrypto/hashes
     built into diacraft: Windows, Windows (ARM64)
 memchr 2.8.4
-    licence Unlicense OR MIT, used under MIT; text 19, 47
+    licence Unlicense OR MIT, used under MIT; text 19, 48
     https://github.com/BurntSushi/memchr
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 memmap2 0.9.12
-    licence MIT OR Apache-2.0, used under MIT; text 111
+    licence MIT OR Apache-2.0, used under MIT; text 117
     https://github.com/RazrFalcon/memmap2-rs
     built into diacraft: Linux, Linux (ARM64)
 mimalloc 0.1.52
-    licence MIT; text 107
+    licence MIT; text 113
     https://github.com/purpleprotocol/mimalloc_rust
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 miniz_oxide 0.8.9
-    licence MIT OR Zlib OR Apache-2.0, used under MIT; text 112
+    licence MIT OR Zlib OR Apache-2.0, used under MIT; text 118
     https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 miniz_oxide 0.9.1
-    licence MIT OR Zlib OR Apache-2.0, used under MIT; text 112
+    licence MIT OR Zlib OR Apache-2.0, used under MIT; text 118
     https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 moxcms 0.8.2
@@ -889,173 +957,177 @@ moxcms 0.8.2
     https://github.com/awxkee/moxcms.git
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 naga 30.0.2
-    licence MIT OR Apache-2.0, used under MIT; text 113
+    licence MIT OR Apache-2.0, used under MIT; text 119
     https://github.com/gfx-rs/wgpu
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 naga-types 30.0.2
-    licence MIT OR Apache-2.0, used under MIT; text 113
+    licence MIT OR Apache-2.0, used under MIT; text 119
     https://github.com/gfx-rs/wgpu
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
+nix 0.32.0
+    licence MIT; text 120
+    https://github.com/nix-rust/nix
+    built into diacraft and diacraft-cli: macOS
 nohash-hasher 0.2.0
-    licence Apache-2.0 OR MIT, used under MIT; text 114
+    licence Apache-2.0 OR MIT, used under MIT; text 121
     https://github.com/paritytech/nohash-hasher
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 nom 8.0.0
-    licence MIT; text 115
+    licence MIT; text 122
     https://github.com/rust-bakery/nom
     built into diacraft: Linux, Linux (ARM64)
 num-traits 0.2.19
-    licence MIT OR Apache-2.0, used under MIT; text 41
+    licence MIT OR Apache-2.0, used under MIT; text 42
     https://github.com/rust-num/num-traits
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 objc-sys 0.3.5
-    licence MIT; text 44
+    licence MIT; text 45
     https://github.com/madsmtm/objc2
     built into diacraft: macOS
 objc2 0.5.3
-    licence MIT; text 43
+    licence MIT; text 44
     https://github.com/madsmtm/objc2
     built into diacraft: macOS
 objc2 0.6.5
-    licence MIT; text 44
+    licence MIT; text 45
     https://github.com/madsmtm/objc2
     built into diacraft and diacraft-cli: macOS
 objc2-app-kit 0.2.2
-    licence MIT; text 116
+    licence MIT; text 123
     https://github.com/madsmtm/objc2
     built into diacraft: macOS
 objc2-app-kit 0.3.2
-    licence Zlib OR Apache-2.0 OR MIT, used under MIT; text 116
+    licence Zlib OR Apache-2.0 OR MIT, used under MIT; text 123
     https://github.com/madsmtm/objc2
     built into diacraft: macOS
 objc2-core-foundation 0.3.2
-    licence Zlib OR Apache-2.0 OR MIT, used under MIT; text 117
+    licence Zlib OR Apache-2.0 OR MIT, used under MIT; text 124
     https://github.com/madsmtm/objc2
     built into diacraft: macOS
 objc2-core-graphics 0.3.2
-    licence Zlib OR Apache-2.0 OR MIT, used under MIT; text 118
+    licence Zlib OR Apache-2.0 OR MIT, used under MIT; text 125
     https://github.com/madsmtm/objc2
     built into diacraft: macOS
 objc2-encode 4.1.0
-    licence MIT; text 44
+    licence MIT; text 45
     https://github.com/madsmtm/objc2
     built into diacraft and diacraft-cli: macOS
 objc2-foundation 0.2.2
-    licence MIT; text 119
+    licence MIT; text 126
     https://github.com/madsmtm/objc2
     built into diacraft: macOS
 objc2-foundation 0.3.2
-    licence MIT; text 119
+    licence MIT; text 126
     https://github.com/madsmtm/objc2
     built into diacraft and diacraft-cli: macOS
 objc2-metal 0.3.2
-    licence Zlib OR Apache-2.0 OR MIT, used under MIT; text 120
+    licence Zlib OR Apache-2.0 OR MIT, used under MIT; text 127
     https://github.com/madsmtm/objc2
     built into diacraft: macOS
 objc2-quartz-core 0.3.2
-    licence Zlib OR Apache-2.0 OR MIT, used under MIT; text 121
+    licence Zlib OR Apache-2.0 OR MIT, used under MIT; text 128
     https://github.com/madsmtm/objc2
     built into diacraft: macOS
 objc2-uniform-type-identifiers 0.3.2
-    licence Zlib OR Apache-2.0 OR MIT, used under MIT; text 122
+    licence Zlib OR Apache-2.0 OR MIT, used under MIT; text 129
     https://github.com/madsmtm/objc2
     built into diacraft: macOS
 once_cell 1.21.4
-    licence MIT OR Apache-2.0, used under MIT; text 29
+    licence MIT OR Apache-2.0, used under MIT; text 30
     https://github.com/matklad/once_cell
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 once_cell_polyfill 1.70.2
-    licence MIT OR Apache-2.0, used under MIT; text 32
+    licence MIT OR Apache-2.0, used under MIT; text 33
     https://github.com/polyfill-rs/once_cell_polyfill
     built into diacraft-cli: Windows, Windows (ARM64)
 option-ext 0.2.0
-    licence MPL-2.0; text 186
+    licence MPL-2.0; text 193
     https://github.com/soc/option-ext.git
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
     Mozilla Public License 2.0: this crate is used as published, unmodified. Its source code is
     available from https://crates.io/crates/option-ext/0.2.0.
 ordered-float 5.5.1
-    licence MIT; text 123
+    licence MIT; text 130
     https://github.com/reem/rust-ordered-float
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64)
 ordered-stream 0.2.0
-    licence MIT OR Apache-2.0, used under MIT; text 29
+    licence MIT OR Apache-2.0, used under MIT; text 30
     https://github.com/danieldg/ordered-stream
     built into diacraft: Linux, Linux (ARM64)
 os_pipe 1.2.4
-    licence MIT; text 124
+    licence MIT; text 131
     https://github.com/oconnor663/os_pipe.rs
     built into diacraft: Linux, Linux (ARM64)
 parking 2.2.1
-    licence Apache-2.0 OR MIT, used under MIT; text 21, 29
+    licence Apache-2.0 OR MIT, used under MIT; text 22, 30
     https://github.com/smol-rs/parking
     built into diacraft: Linux, Linux (ARM64)
 parking_lot 0.12.5
-    licence MIT OR Apache-2.0, used under MIT; text 109
+    licence MIT OR Apache-2.0, used under MIT; text 115
     https://github.com/Amanieu/parking_lot
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 parking_lot_core 0.9.12
-    licence MIT OR Apache-2.0, used under MIT; text 109
+    licence MIT OR Apache-2.0, used under MIT; text 115
     https://github.com/Amanieu/parking_lot
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 pdf-writer 0.15.0
-    licence MIT OR Apache-2.0, used under MIT; text 53
+    licence MIT OR Apache-2.0, used under MIT; text 55
     https://github.com/typst/pdf-writer
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 peniko 0.6.1
-    licence Apache-2.0 OR MIT, used under MIT; text 82
+    licence Apache-2.0 OR MIT, used under MIT; text 86
     https://github.com/linebender/peniko
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 percent-encoding 2.3.2
-    licence MIT OR Apache-2.0, used under MIT; text 100
+    licence MIT OR Apache-2.0, used under MIT; text 105
     https://github.com/servo/rust-url/
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 petgraph 0.8.3
-    licence MIT OR Apache-2.0, used under MIT; text 74
+    licence MIT OR Apache-2.0, used under MIT; text 78
     https://github.com/petgraph/petgraph
     built into diacraft: Linux, Linux (ARM64)
 phf 0.14.0
-    licence MIT; text 125
+    licence MIT; text 132
     https://github.com/rust-phf/rust-phf
     built into diacraft: Linux, Linux (ARM64)
 phf_shared 0.14.0
-    licence MIT; text 125
+    licence MIT; text 132
     https://github.com/rust-phf/rust-phf
     built into diacraft: Linux, Linux (ARM64)
 pin-project-lite 0.2.19
-    licence Apache-2.0 OR MIT, used under MIT; text 29
+    licence Apache-2.0 OR MIT, used under MIT; text 30
     https://github.com/taiki-e/pin-project-lite
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 png 0.18.1
-    licence MIT OR Apache-2.0, used under MIT; text 126
+    licence MIT OR Apache-2.0, used under MIT; text 133
     https://github.com/image-rs/image-png
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 polling 3.12.0
-    licence Apache-2.0 OR MIT, used under MIT; text 29
+    licence Apache-2.0 OR MIT, used under MIT; text 30
     https://github.com/smol-rs/polling
     built into diacraft: Linux, Linux (ARM64)
 pollster 1.0.3
-    licence MIT OR Apache-2.0, used under MIT; text 127
+    licence MIT OR Apache-2.0, used under MIT; text 134
     https://github.com/zesterer/pollster
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 polycool 0.4.0
-    licence MIT OR Apache-2.0, used under MIT; text 82
+    licence MIT OR Apache-2.0, used under MIT; text 86
     https://github.com/linebender/kurbo
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 postcard 1.2.0
-    licence MIT OR Apache-2.0, used under MIT; text 128
+    licence MIT OR Apache-2.0, used under MIT; text 135
     https://github.com/jamesmunns/postcard
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 potential_utf 0.1.6
-    licence Unicode-3.0; text 190
+    licence Unicode-3.0; text 197
     https://github.com/unicode-org/icu4x
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 presser 0.3.1
-    licence MIT OR Apache-2.0, used under MIT; text 129
+    licence MIT OR Apache-2.0, used under MIT; text 136
     https://github.com/EmbarkStudios/presser
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64)
 profiling 1.0.18
-    licence MIT OR Apache-2.0, used under MIT; text 130
+    licence MIT OR Apache-2.0, used under MIT; text 137
     https://github.com/aclysma/profiling
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 pxfm 0.2.2
@@ -1063,63 +1135,63 @@ pxfm 0.2.2
     https://github.com/awxkee/pxfm
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 quick-error 2.0.1
-    licence MIT/Apache-2.0, used under MIT; text 131
+    licence MIT/Apache-2.0, used under MIT; text 138
     http://github.com/tailhook/quick-error
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 quick-xml 0.41.0
-    licence MIT; text 132
+    licence MIT; text 139
     https://github.com/tafia/quick-xml
-    built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 quick-xml 0.42.0
-    licence MIT; text 132
+    licence MIT; text 139
     https://github.com/tafia/quick-xml
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 range-alloc 0.1.5
-    licence MIT OR Apache-2.0, used under MIT; text 133
+    licence MIT OR Apache-2.0, used under MIT; text 140
     https://github.com/gfx-rs/range-alloc
     built into diacraft: Windows, Windows (ARM64)
 raw-window-handle 0.6.2
-    licence MIT OR Apache-2.0 OR Zlib, used under MIT; text 134
+    licence MIT OR Apache-2.0 OR Zlib, used under MIT; text 141
     https://github.com/rust-windowing/raw-window-handle
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 raw-window-metal 1.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 29
+    licence MIT OR Apache-2.0, used under MIT; text 30
     https://github.com/rust-windowing/raw-window-metal
     built into diacraft: macOS
 read-fonts 0.47.0
-    licence MIT OR Apache-2.0, used under MIT; text 86
+    licence MIT OR Apache-2.0, used under MIT; text 90
     https://github.com/googlefonts/fontations
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 renderdoc-sys 1.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 135
+    licence MIT OR Apache-2.0, used under MIT; text 142
     https://github.com/ebkalderon/renderdoc-rs
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64)
 rfd 0.18.0
-    licence MIT; text 136, 137
+    licence MIT; text 143, 144
     https://github.com/PolyMeilex/rfd
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 roff 1.1.1
-    licence MIT OR Apache-2.0, used under MIT; text 32
+    licence MIT OR Apache-2.0, used under MIT; text 33
     https://github.com/rust-cli/roff-rs
     built into diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 roxmltree 0.21.3
-    licence MIT OR Apache-2.0, used under MIT; text 138
+    licence MIT OR Apache-2.0, used under MIT; text 145
     https://github.com/RazrFalcon/roxmltree
-    built into diacraft: Windows, Windows (ARM64)
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 rustc-hash 1.1.0
-    licence Apache-2.0/MIT, used under MIT; text 29
+    licence Apache-2.0/MIT, used under MIT; text 30
     https://github.com/rust-lang-nursery/rustc-hash
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 rustc-hash 2.1.5
-    licence Apache-2.0 OR MIT, used under MIT; text 29
+    licence Apache-2.0 OR MIT, used under MIT; text 30
     https://github.com/rust-lang/rustc-hash
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 rustix 0.38.44
-    licence Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT, used under MIT; text 22, 29
+    licence Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT, used under MIT; text 23, 30
     https://github.com/bytecodealliance/rustix
     built into diacraft: Linux, Linux (ARM64)
 rustix 1.1.6
-    licence Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT, used under MIT; text 22, 29
+    licence Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT, used under MIT; text 23, 30
     https://github.com/bytecodealliance/rustix
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), macOS
 ryu 1.0.23
@@ -1127,15 +1199,15 @@ ryu 1.0.23
     https://github.com/dtolnay/ryu
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 same-file 1.0.6
-    licence Unlicense/MIT, used under MIT; text 19, 139
+    licence Unlicense/MIT, used under MIT; text 19, 146
     https://github.com/BurntSushi/same-file
     built into diacraft and diacraft-cli: Windows, Windows (ARM64)
 scoped-tls 1.0.1
-    licence MIT/Apache-2.0, used under MIT; text 50
+    licence MIT/Apache-2.0, used under MIT; text 51
     https://github.com/alexcrichton/scoped-tls
     built into diacraft: Linux, Linux (ARM64)
 scopeguard 1.2.0
-    licence MIT OR Apache-2.0, used under MIT; text 140
+    licence MIT OR Apache-2.0, used under MIT; text 147
     https://github.com/bluss/scopeguard
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 self_cell 1.3.0
@@ -1143,63 +1215,67 @@ self_cell 1.3.0
     https://github.com/Voultapher/self_cell
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 serde 1.0.230
-    licence MIT OR Apache-2.0, used under MIT; text 29
+    licence MIT OR Apache-2.0, used under MIT; text 30
     https://github.com/serde-rs/serde
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 serde_core 1.0.230
-    licence MIT OR Apache-2.0, used under MIT; text 29
+    licence MIT OR Apache-2.0, used under MIT; text 30
     https://github.com/serde-rs/serde
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 serde_json 1.0.157
-    licence MIT OR Apache-2.0, used under MIT; text 29
+    licence MIT OR Apache-2.0, used under MIT; text 30
     https://github.com/serde-rs/json
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 serde_spanned 1.1.3
-    licence MIT OR Apache-2.0, used under MIT; text 32
+    licence MIT OR Apache-2.0, used under MIT; text 33
     https://github.com/toml-rs/toml
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
+sha1 0.11.0
+    licence MIT OR Apache-2.0, used under MIT; text 116
+    https://github.com/RustCrypto/hashes
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 sha2 0.11.3
-    licence MIT OR Apache-2.0, used under MIT; text 110
+    licence MIT OR Apache-2.0, used under MIT; text 116
     https://github.com/RustCrypto/hashes
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 simd-adler32 0.3.10
-    licence MIT; text 141
+    licence MIT; text 148
     https://github.com/mcountryman/simd-adler32
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 simdutf8 0.1.5
-    licence MIT OR Apache-2.0, used under MIT; text 53
+    licence MIT OR Apache-2.0, used under MIT; text 55
     https://github.com/rusticstuff/simdutf8
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 siphasher 1.0.5
-    licence MIT OR Apache-2.0, used under MIT; text 23, 29
+    licence MIT OR Apache-2.0, used under MIT; text 24, 30
     https://github.com/jedisct1/rust-siphash
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 skrifa 0.50.0
-    licence MIT OR Apache-2.0, used under MIT; text 86
+    licence MIT OR Apache-2.0, used under MIT; text 90
     https://github.com/googlefonts/fontations
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 slab 0.4.12
-    licence MIT; text 142
+    licence MIT; text 149
     https://github.com/tokio-rs/slab
     built into diacraft: Linux, Linux (ARM64)
 smallvec 1.16.7
-    licence MIT OR Apache-2.0, used under MIT; text 143
+    licence MIT OR Apache-2.0, used under MIT; text 150
     https://github.com/smallvec/smallvec
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 smithay-client-toolkit 0.19.2
-    licence MIT; text 48
+    licence MIT; text 49
     https://github.com/smithay/client-toolkit
     built into diacraft: Linux, Linux (ARM64)
 smithay-client-toolkit 0.20.0
-    licence MIT; text 48
+    licence MIT; text 49
     https://github.com/smithay/client-toolkit
     built into diacraft: Linux, Linux (ARM64)
 smithay-clipboard 0.7.3
-    licence MIT; text 144
+    licence MIT; text 151
     https://github.com/smithay/smithay-clipboard
     built into diacraft: Linux, Linux (ARM64)
 smol_str 0.2.2
-    licence MIT OR Apache-2.0, used under MIT; text 29
+    licence MIT OR Apache-2.0, used under MIT; text 30
     https://github.com/rust-analyzer/smol_str
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 spirv 0.4.0+sdk-1.4.341.0
@@ -1207,55 +1283,55 @@ spirv 0.4.0+sdk-1.4.341.0
     https://github.com/gfx-rs/rspirv
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64)
 stable_deref_trait 1.2.1
-    licence MIT OR Apache-2.0, used under MIT; text 145
+    licence MIT OR Apache-2.0, used under MIT; text 152
     https://github.com/storyyeller/stable_deref_trait
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 static_assertions 1.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 146
+    licence MIT OR Apache-2.0, used under MIT; text 153
     https://github.com/nvzqz/static-assertions-rs
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 strict-num 0.1.1
-    licence MIT; text 147
+    licence MIT; text 154
     https://github.com/RazrFalcon/strict-num
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 stringprep 0.1.5
-    licence MIT/Apache-2.0, used under MIT; text 148
+    licence MIT/Apache-2.0, used under MIT; text 155
     https://github.com/sfackler/rust-stringprep
     built into diacraft: Windows, Windows (ARM64)
 strum 0.28.0
-    licence MIT; text 149
+    licence MIT; text 156
     https://github.com/Peternator7/strum
     built into diacraft: Windows, Windows (ARM64)
 subsetter 0.2.6
-    licence MIT OR Apache-2.0, used under MIT; text 53, 60, 187
+    licence MIT OR Apache-2.0, used under MIT; text 55, 63, 194
     https://github.com/typst/subsetter
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 svgtypes 0.16.2
-    licence Apache-2.0 OR MIT, used under MIT; text 150
+    licence Apache-2.0 OR MIT, used under MIT; text 157
     https://github.com/linebender/svgtypes
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 sys-locale 0.3.2
-    licence MIT OR Apache-2.0, used under MIT; text 151
+    licence MIT OR Apache-2.0, used under MIT; text 158
     https://github.com/1Password/sys-locale
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 tempfile 3.27.0
-    licence MIT OR Apache-2.0, used under MIT; text 152
+    licence MIT OR Apache-2.0, used under MIT; text 159
     https://github.com/Stebalien/tempfile
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 terminal_size 0.4.4
-    licence MIT OR Apache-2.0, used under MIT; text 153
+    licence MIT OR Apache-2.0, used under MIT; text 160
     https://github.com/eminence/terminal-size
-    built into diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 thiserror 1.0.69
-    licence MIT OR Apache-2.0, used under MIT; text 29
+    licence MIT OR Apache-2.0, used under MIT; text 30
     https://github.com/dtolnay/thiserror
     built into diacraft: Linux, Linux (ARM64)
 thiserror 2.0.21
-    licence MIT OR Apache-2.0, used under MIT; text 29
+    licence MIT OR Apache-2.0, used under MIT; text 30
     https://github.com/dtolnay/thiserror
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 tiff 0.11.3
-    licence MIT; text 154
+    licence MIT; text 161
     https://github.com/image-rs/image-tiff
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 tiny-skia-path 0.12.0
@@ -1263,59 +1339,63 @@ tiny-skia-path 0.12.0
     https://github.com/linebender/tiny-skia/tree/master/path
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 tinystr 0.8.5
-    licence Unicode-3.0; text 190
+    licence Unicode-3.0; text 197
     https://github.com/unicode-org/icu4x
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 tinyvec 1.13.3
-    licence Zlib OR Apache-2.0 OR MIT, used under MIT; text 29
+    licence Zlib OR Apache-2.0 OR MIT, used under MIT; text 30
     https://github.com/Lokathor/tinyvec
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 toml 1.2.3+spec-1.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 32
+    licence MIT OR Apache-2.0, used under MIT; text 33
     https://github.com/toml-rs/toml
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 toml_datetime 1.1.3+spec-1.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 32
+    licence MIT OR Apache-2.0, used under MIT; text 33
     https://github.com/toml-rs/toml
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 toml_edit 0.25.22+spec-1.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 32
+    licence MIT OR Apache-2.0, used under MIT; text 33
     https://github.com/toml-rs/toml
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 toml_parser 1.1.7+spec-1.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 32
+    licence MIT OR Apache-2.0, used under MIT; text 33
     https://github.com/toml-rs/toml
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 toml_writer 1.2.0+spec-1.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 32
+    licence MIT OR Apache-2.0, used under MIT; text 33
     https://github.com/toml-rs/toml
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 tracing 0.1.45
-    licence MIT; text 155
+    licence MIT; text 162
     https://github.com/tokio-rs/tracing
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 tracing-core 0.1.37
-    licence MIT; text 155, 156
+    licence MIT; text 162, 163
     https://github.com/tokio-rs/tracing
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 trash 5.4.2
-    licence MIT; text 157
+    licence MIT; text 164
     https://github.com/Byron/trash-rs
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 tree_magic_mini 3.2.2
-    licence MIT; text 158
+    licence MIT; text 165
     https://github.com/mbrubeck/tree_magic/
     built into diacraft: Linux, Linux (ARM64)
 type-map 0.5.1
-    licence MIT/Apache-2.0, used under MIT; text 159
+    licence MIT/Apache-2.0, used under MIT; text 166
     https://github.com/kardeiz/type-map
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
+typed-path 0.13.0
+    licence MIT OR Apache-2.0, used under MIT; text 30
+    https://github.com/chipsenkbeil/typed-path
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 typenum 1.20.1
-    licence MIT OR Apache-2.0, used under MIT; text 24, 160
+    licence MIT OR Apache-2.0, used under MIT; text 25, 167
     https://github.com/paholg/typenum
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 unicode-bidi 0.3.18
-    licence MIT OR Apache-2.0, used under MIT; text 25, 161
+    licence MIT OR Apache-2.0, used under MIT; text 26, 168
     https://github.com/servo/unicode-bidi
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 unicode-general-category 1.1.0
@@ -1323,7 +1403,7 @@ unicode-general-category 1.1.0
     https://github.com/yeslogic/unicode-general-category
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 unicode-ident 1.0.27
-    licence (MIT OR Apache-2.0) AND Unicode-3.0, used under MIT and Unicode-3.0; text 29, 192
+    licence (MIT OR Apache-2.0) AND Unicode-3.0, used under MIT and Unicode-3.0; text 30, 199
     https://github.com/dtolnay/unicode-ident
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 unicode-linebreak 0.1.5
@@ -1331,330 +1411,338 @@ unicode-linebreak 0.1.5
     https://github.com/axelf4/unicode-linebreak
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 unicode-normalization 0.1.26
-    licence (MIT OR Apache-2.0) AND Unicode-3.0, used under MIT and Unicode-3.0; text 15, 161, 192
+    licence (MIT OR Apache-2.0) AND Unicode-3.0, used under MIT and Unicode-3.0; text 15, 168, 199
     https://github.com/unicode-rs/unicode-normalization
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 unicode-properties 0.1.5
-    licence (MIT OR Apache-2.0) AND Unicode-3.0, used under MIT and Unicode-3.0; text 15, 161, 191
+    licence (MIT OR Apache-2.0) AND Unicode-3.0, used under MIT and Unicode-3.0; text 15, 168, 198
     https://github.com/unicode-rs/unicode-properties
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 unicode-segmentation 1.14.0
-    licence MIT OR Apache-2.0, used under MIT; text 15, 161
+    licence MIT OR Apache-2.0, used under MIT; text 15, 168
     https://github.com/unicode-rs/unicode-segmentation
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 unicode-width 0.2.3
-    licence MIT OR Apache-2.0, used under MIT; text 15, 161
+    licence MIT OR Apache-2.0, used under MIT; text 15, 168
     https://github.com/unicode-rs/unicode-width
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 url 2.5.9
-    licence MIT OR Apache-2.0, used under MIT; text 100
+    licence MIT OR Apache-2.0, used under MIT; text 105
     https://github.com/servo/rust-url
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 urlencoding 2.1.3
-    licence MIT; text 162
+    licence MIT; text 169
     https://github.com/kornelski/rust_urlencoding
     built into diacraft: Linux, Linux (ARM64)
 utf16_iter 1.1.0
-    licence Apache-2.0 OR MIT, used under MIT; text 26, 75
+    licence Apache-2.0 OR MIT, used under MIT; text 27, 79
     https://github.com/hsivonen/utf16_iter
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 utf8_iter 1.1.0
-    licence Apache-2.0 OR MIT, used under MIT; text 27, 75
+    licence Apache-2.0 OR MIT, used under MIT; text 28, 79
     https://github.com/hsivonen/utf8_iter
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 utf8parse 0.2.2
-    licence Apache-2.0 OR MIT, used under MIT; text 163
+    licence Apache-2.0 OR MIT, used under MIT; text 170
     https://github.com/alacritty/vte
     built into diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 utf_types 1.0.0
-    licence Apache-2.0 OR MIT, used under MIT; text 28, 75
+    licence Apache-2.0 OR MIT, used under MIT; text 29, 79
     https://github.com/hsivonen/utf_types
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 uuid 1.29.3
-    licence Apache-2.0 OR MIT, used under MIT; text 164
+    licence Apache-2.0 OR MIT, used under MIT; text 171
     https://github.com/uuid-rs/uuid
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 vello_common 0.5.0
-    licence Apache-2.0 OR MIT, used under MIT; text 165
+    licence Apache-2.0 OR MIT, used under MIT; text 172
     https://github.com/linebender/vello
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 vello_cpu 0.5.0
-    licence Apache-2.0 OR MIT, used under MIT; text 165
+    licence Apache-2.0 OR MIT, used under MIT; text 172
     https://github.com/linebender/vello
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 wayland-backend 0.3.17
-    licence MIT; text 166
+    licence MIT; text 173
     https://github.com/smithay/wayland-rs
     built into diacraft: Linux, Linux (ARM64)
     C code: it builds a small C file of its own (log_shim.c, under the crate's licence) when its
     `log` feature is on; the Wayland client library itself is the computer's, loaded at run
     time.
 wayland-client 0.31.15
-    licence MIT; text 166
+    licence MIT; text 173
     https://github.com/smithay/wayland-rs
     built into diacraft: Linux, Linux (ARM64)
 wayland-csd-frame 0.3.0
-    licence MIT; text 49
+    licence MIT; text 50
     https://github.com/rust-windowing/wayland-csd-frame
     built into diacraft: Linux, Linux (ARM64)
 wayland-cursor 0.31.14
-    licence MIT; text 166
+    licence MIT; text 173
     https://github.com/smithay/wayland-rs
     built into diacraft: Linux, Linux (ARM64)
 wayland-protocols 0.32.13
-    licence MIT; text 166, 167
+    licence MIT; text 173, 174
     https://github.com/smithay/wayland-rs
     built into diacraft: Linux, Linux (ARM64)
 wayland-protocols-experimental 20250721.0.1
-    licence MIT; text 166
+    licence MIT; text 173
     https://github.com/smithay/wayland-rs
     built into diacraft: Linux, Linux (ARM64)
 wayland-protocols-misc 0.3.12
-    licence MIT; text 166
+    licence MIT; text 173
     https://github.com/smithay/wayland-rs
     built into diacraft: Linux, Linux (ARM64)
 wayland-protocols-wlr 0.3.12
-    licence MIT; text 166
+    licence MIT; text 173
     https://github.com/smithay/wayland-rs
     built into diacraft: Linux, Linux (ARM64)
 wayland-sys 0.31.11
-    licence MIT; text 166
+    licence MIT; text 173
     https://github.com/smithay/wayland-rs
     built into diacraft: Linux, Linux (ARM64)
 web-time 1.1.0
-    licence MIT OR Apache-2.0, used under MIT; text 168
+    licence MIT OR Apache-2.0, used under MIT; text 175
     https://github.com/daxpedda/web-time
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 webbrowser 1.2.8
-    licence MIT OR Apache-2.0, used under MIT; text 169
+    licence MIT OR Apache-2.0, used under MIT; text 176
     https://github.com/amodm/webbrowser-rs
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 weezl 0.1.12
-    licence MIT OR Apache-2.0, used under MIT; text 170
+    licence MIT OR Apache-2.0, used under MIT; text 177
     https://github.com/image-rs/weezl
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 wgpu 30.0.2
-    licence MIT OR Apache-2.0, used under MIT; text 113
+    licence MIT OR Apache-2.0, used under MIT; text 119
     https://github.com/gfx-rs/wgpu
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 wgpu-core 30.0.2
-    licence MIT OR Apache-2.0, used under MIT; text 113
+    licence MIT OR Apache-2.0, used under MIT; text 119
     https://github.com/gfx-rs/wgpu
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 wgpu-core-deps-apple 30.0.2
-    licence MIT OR Apache-2.0, used under MIT; text 113
+    licence MIT OR Apache-2.0, used under MIT; text 119
     https://github.com/gfx-rs/wgpu
     built into diacraft: macOS
 wgpu-core-deps-windows-linux-android 30.0.2
-    licence MIT OR Apache-2.0, used under MIT; text 113
+    licence MIT OR Apache-2.0, used under MIT; text 119
     https://github.com/gfx-rs/wgpu
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64)
 wgpu-hal 30.0.2
-    licence MIT OR Apache-2.0, used under MIT; text 113
+    licence MIT OR Apache-2.0, used under MIT; text 119
     https://github.com/gfx-rs/wgpu
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 wgpu-naga-bridge 30.0.2
-    licence MIT OR Apache-2.0, used under MIT; text 113
+    licence MIT OR Apache-2.0, used under MIT; text 119
     https://github.com/gfx-rs/wgpu
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 wgpu-types 30.0.2
-    licence MIT OR Apache-2.0, used under MIT; text 113
+    licence MIT OR Apache-2.0, used under MIT; text 119
     https://github.com/gfx-rs/wgpu
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 winapi-util 0.1.11
-    licence Unlicense OR MIT, used under MIT; text 19, 139
+    licence Unlicense OR MIT, used under MIT; text 19, 146
     https://github.com/BurntSushi/winapi-util
     built into diacraft and diacraft-cli: Windows, Windows (ARM64)
 windows 0.62.2
-    licence MIT OR Apache-2.0, used under MIT; text 171
+    licence MIT OR Apache-2.0, used under MIT; text 178
     https://github.com/microsoft/windows-rs
     built into diacraft: Windows, Windows (ARM64)
 windows-collections 0.3.2
-    licence MIT OR Apache-2.0, used under MIT; text 171
+    licence MIT OR Apache-2.0, used under MIT; text 178
     https://github.com/microsoft/windows-rs
     built into diacraft: Windows, Windows (ARM64)
 windows-core 0.62.2
-    licence MIT OR Apache-2.0, used under MIT; text 171
+    licence MIT OR Apache-2.0, used under MIT; text 178
     https://github.com/microsoft/windows-rs
     built into diacraft: Windows, Windows (ARM64)
 windows-future 0.3.2
-    licence MIT OR Apache-2.0, used under MIT; text 171
+    licence MIT OR Apache-2.0, used under MIT; text 178
     https://github.com/microsoft/windows-rs
     built into diacraft: Windows, Windows (ARM64)
 windows-link 0.101.0
-    licence MIT OR Apache-2.0, used under MIT; text 171
+    licence MIT OR Apache-2.0, used under MIT; text 178
     https://github.com/microsoft/windows-rs
     built into diacraft and diacraft-cli: Windows, Windows (ARM64)
 windows-link 0.2.1
-    licence MIT OR Apache-2.0, used under MIT; text 171
+    licence MIT OR Apache-2.0, used under MIT; text 178
     https://github.com/microsoft/windows-rs
     built into diacraft and diacraft-cli: Windows, Windows (ARM64)
 windows-numerics 0.3.1
-    licence MIT OR Apache-2.0, used under MIT; text 171
+    licence MIT OR Apache-2.0, used under MIT; text 178
     https://github.com/microsoft/windows-rs
     built into diacraft: Windows, Windows (ARM64)
 windows-registry 0.6.1
-    licence MIT OR Apache-2.0, used under MIT; text 171
+    licence MIT OR Apache-2.0, used under MIT; text 178
     https://github.com/microsoft/windows-rs
     built into diacraft and diacraft-cli: Windows, Windows (ARM64)
 windows-result 0.4.1
-    licence MIT OR Apache-2.0, used under MIT; text 171
+    licence MIT OR Apache-2.0, used under MIT; text 178
     https://github.com/microsoft/windows-rs
     built into diacraft and diacraft-cli: Windows, Windows (ARM64)
 windows-strings 0.5.1
-    licence MIT OR Apache-2.0, used under MIT; text 171
+    licence MIT OR Apache-2.0, used under MIT; text 178
     https://github.com/microsoft/windows-rs
     built into diacraft and diacraft-cli: Windows, Windows (ARM64)
 windows-sys 0.101.0
-    licence MIT OR Apache-2.0, used under MIT; text 171
+    licence MIT OR Apache-2.0, used under MIT; text 178
     https://github.com/microsoft/windows-rs
     built into diacraft and diacraft-cli: Windows, Windows (ARM64)
 windows-sys 0.52.0
-    licence MIT OR Apache-2.0, used under MIT; text 171
-    https://github.com/microsoft/windows-rs
-    built into diacraft: Windows, Windows (ARM64)
-windows-sys 0.61.2
-    licence MIT OR Apache-2.0, used under MIT; text 171
+    licence MIT OR Apache-2.0, used under MIT; text 178
     https://github.com/microsoft/windows-rs
     built into diacraft and diacraft-cli: Windows, Windows (ARM64)
-windows-targets 0.52.6
-    licence MIT OR Apache-2.0, used under MIT; text 171
+windows-sys 0.59.0
+    licence MIT OR Apache-2.0, used under MIT; text 178
+    https://github.com/microsoft/windows-rs
+    built into diacraft and diacraft-cli: Windows, Windows (ARM64)
+windows-sys 0.61.2
+    licence MIT OR Apache-2.0, used under MIT; text 178
     https://github.com/microsoft/windows-rs
     built into diacraft: Windows, Windows (ARM64)
+windows-targets 0.52.6
+    licence MIT OR Apache-2.0, used under MIT; text 178
+    https://github.com/microsoft/windows-rs
+    built into diacraft and diacraft-cli: Windows, Windows (ARM64)
 windows-threading 0.2.1
-    licence MIT OR Apache-2.0, used under MIT; text 171
+    licence MIT OR Apache-2.0, used under MIT; text 178
     https://github.com/microsoft/windows-rs
     built into diacraft: Windows, Windows (ARM64)
 windows_aarch64_msvc 0.52.6
-    licence MIT OR Apache-2.0, used under MIT; text 171
+    licence MIT OR Apache-2.0, used under MIT; text 178
     https://github.com/microsoft/windows-rs
-    built into diacraft: Windows (ARM64)
+    built into diacraft and diacraft-cli: Windows (ARM64)
 windows_x86_64_msvc 0.52.6
-    licence MIT OR Apache-2.0, used under MIT; text 171
+    licence MIT OR Apache-2.0, used under MIT; text 178
     https://github.com/microsoft/windows-rs
-    built into diacraft: Windows
+    built into diacraft and diacraft-cli: Windows
 winit 0.30.13
     licence Apache-2.0; text 4
     https://github.com/rust-windowing/winit
     built into diacraft: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 winnow 1.0.5
-    licence MIT; text 29
+    licence MIT; text 30
     https://github.com/winnow-rs/winnow
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 winprint 0.2.1
-    licence BSD-3-Clause; text 1, 9, 62
+    licence BSD-3-Clause; text 1, 9, 65
     https://github.com/ArcticLampyrid/winprint.rs/
     built into diacraft: Windows, Windows (ARM64)
 winsafe 0.0.29
-    licence MIT; text 172
+    licence MIT; text 179
     https://github.com/rodrigocfd/winsafe
     built into diacraft: Windows, Windows (ARM64)
 wl-clipboard-rs 0.9.5
-    licence MIT OR Apache-2.0, used under MIT; text 173
+    licence MIT OR Apache-2.0, used under MIT; text 180
     https://github.com/YaLTeR/wl-clipboard-rs
     built into diacraft: Linux, Linux (ARM64)
 write-fonts 0.56.0
-    licence MIT OR Apache-2.0, used under MIT; text 86
+    licence MIT OR Apache-2.0, used under MIT; text 90
     https://github.com/googlefonts/fontations
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 write16 1.0.0
-    licence Apache-2.0 OR MIT, used under MIT; text 28, 75
+    licence Apache-2.0 OR MIT, used under MIT; text 29, 79
     https://github.com/hsivonen/write16
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 writeable 0.6.4
-    licence Unicode-3.0; text 190
+    licence Unicode-3.0; text 197
     https://github.com/unicode-org/icu4x
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 x11-dl 2.21.0
-    licence MIT; text 29
+    licence MIT; text 30
     https://github.com/AltF02/x11-rs.git
     built into diacraft: Linux, Linux (ARM64)
 x11rb 0.13.2
-    licence MIT OR Apache-2.0, used under MIT; text 174
+    licence MIT OR Apache-2.0, used under MIT; text 181
     https://github.com/psychon/x11rb
     built into diacraft: Linux, Linux (ARM64)
 x11rb-protocol 0.13.2
-    licence MIT OR Apache-2.0, used under MIT; text 174
+    licence MIT OR Apache-2.0, used under MIT; text 181
     https://github.com/psychon/x11rb
     built into diacraft: Linux, Linux (ARM64)
 xcursor 0.3.12
-    licence MIT; text 175
+    licence MIT; text 182
     https://github.com/esposm03/xcursor-rs
     built into diacraft: Linux, Linux (ARM64)
 xkbcommon-dl 0.4.2
-    licence MIT; text 176
+    licence MIT; text 183
     https://github.com/rust-windowing/xkbcommon-dl
     built into diacraft: Linux, Linux (ARM64)
 xkeysym 0.2.1
-    licence MIT OR Apache-2.0 OR Zlib, used under MIT; text 177
+    licence MIT OR Apache-2.0 OR Zlib, used under MIT; text 184
     https://github.com/notgull/xkeysym
     built into diacraft: Linux, Linux (ARM64)
 xml 1.4.0
-    licence MIT; text 178
+    licence MIT; text 185
     https://github.com/kornelski/xml-rs
     built into diacraft: Windows, Windows (ARM64)
 xmp-writer 0.3.4
-    licence MIT OR Apache-2.0, used under MIT; text 53
+    licence MIT OR Apache-2.0, used under MIT; text 55
     https://github.com/typst/xmp-writer
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 yoke 0.8.4
-    licence Unicode-3.0; text 190
+    licence Unicode-3.0; text 197
     https://github.com/unicode-org/icu4x
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 zbus 6.7.0
-    licence MIT; text 179
+    licence MIT; text 186
     https://github.com/z-galaxy/zbus/
     built into diacraft: Linux, Linux (ARM64)
 zbus_utils 6.2.0
-    licence MIT; text 179
+    licence MIT; text 186
     https://github.com/z-galaxy/zbus/
     built into diacraft: Linux, Linux (ARM64)
 zcheapstr 1.4.0
-    licence MIT; text 180
+    licence MIT; text 187
     https://github.com/z-galaxy/zcheapstr/
     built into diacraft: Linux, Linux (ARM64)
 zerocopy 0.8.66
-    licence BSD-2-Clause OR Apache-2.0 OR MIT, used under MIT; text 181
+    licence BSD-2-Clause OR Apache-2.0 OR MIT, used under MIT; text 188
     https://github.com/google/zerocopy
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 zerofrom 0.1.8
-    licence Unicode-3.0; text 190
+    licence Unicode-3.0; text 197
     https://github.com/unicode-org/icu4x
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 zeroize 1.9.2
-    licence Apache-2.0 OR MIT, used under MIT; text 182
+    licence Apache-2.0 OR MIT, used under MIT; text 189
     https://github.com/RustCrypto/utils
-    built into diacraft: Windows, Windows (ARM64)
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 zerotrie 0.2.5
-    licence Unicode-3.0; text 190
+    licence Unicode-3.0; text 197
     https://github.com/unicode-org/icu4x
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 zerovec 0.11.9
-    licence Unicode-3.0; text 190
+    licence Unicode-3.0; text 197
     https://github.com/unicode-org/icu4x
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
+zip 9.10.1
+    licence MIT; text 163
+    https://github.com/zip-rs/zip2
+    built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 zlib-rs 0.6.10
-    licence Zlib; text 194
+    licence Zlib; text 201
     https://github.com/trifectatechfoundation/zlib-rs
     built into diacraft: Windows, Windows (ARM64)
 zmij 1.0.23
-    licence MIT; text 29
+    licence MIT; text 30
     https://github.com/dtolnay/zmij
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 zocket 0.2.1
-    licence MIT; text 183
+    licence MIT; text 190
     https://github.com/z-galaxy/zocket
     built into diacraft: Linux, Linux (ARM64)
 zruntime 0.2.5
-    licence MIT; text 184
+    licence MIT; text 191
     https://github.com/z-galaxy/zruntime
     built into diacraft: Linux, Linux (ARM64)
 zune-core 0.5.5
-    licence MIT OR Apache-2.0 OR Zlib, used under MIT; text 185
+    licence MIT OR Apache-2.0 OR Zlib, used under MIT; text 192
     https://github.com/etemesi254/zune-image
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 zune-jpeg 0.5.17
-    licence MIT OR Apache-2.0 OR Zlib, used under MIT; text 185
+    licence MIT OR Apache-2.0 OR Zlib, used under MIT; text 192
     https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg
     built into diacraft and diacraft-cli: Linux, Linux (ARM64), Windows, Windows (ARM64), macOS
 
@@ -1669,7 +1757,8 @@ A crate that ships no text of its licence is listed with the licence's standard 
 Text 1: Apache License 2.0
 ================================================================================
 From: LICENSE-APACHE, standard text
-Carried by: accesskit_winit 0.34.3, ryu 1.0.23, spirv 0.4.0+sdk-1.4.341.0, winprint 0.2.1
+Carried by: accesskit_winit 0.34.3, constant_time_eq 0.6.2, ryu 1.0.23, spirv
+    0.4.0+sdk-1.4.341.0, winprint 0.2.1
 
 Apache License
                         Version 2.0, January 2004
@@ -3326,6 +3415,82 @@ You may use this code under the terms of either license.
 ================================================================================
 Text 20: Licence text
 ================================================================================
+From: LICENSE-IJG
+Carried by: jpeg-encoder 0.7.1
+
+jpeg-encoder IJG License
+========================
+
+The jpeg-encoder crate declares license "(MIT OR Apache-2.0) AND IJG".
+The published crate includes MIT and Apache license files, but it does not
+currently include a top-level IJG license file. This Chromium-local file
+documents the IJG terms for the IJG-derived portions of jpeg-encoder until the
+crate publishes the missing license file upstream.
+
+The IJG-derived portions include, at least:
+
+- src/fdct.rs, which is ported from mozjpeg to Rust and states that it was part
+  of the Independent JPEG Group's software.
+- src/avx2/fdct.rs, which is ported from mozjpeg / jfdctint-avx2.asm to Rust
+  and states that it is based on the x86 SIMD extension for the IJG JPEG
+  library.
+
+In the IJG terms below, "this software" refers to the IJG-derived portions of
+jpeg-encoder listed above, not to the jpeg-encoder crate as a whole. The rest
+of jpeg-encoder remains covered by the crate's MIT OR Apache-2.0 terms.
+
+Conditions of distribution and use
+==================================
+
+In plain English:
+
+1. We don't promise that this software works.  (But if you find any bugs,
+   please let us know!)
+2. You can use this software for whatever you want.  You don't have to pay us.
+3. You may not pretend that you wrote this software. If you use it in a
+   program, you must acknowledge somewhere in your documentation that
+   you've used the IJG code.
+
+In legalese:
+
+The authors make NO WARRANTY or representation, either express or implied,
+with respect to this software, its quality, accuracy, merchantability, or
+fitness for a particular purpose.  This software is provided "AS IS", and you,
+its user, assume the entire risk as to its quality and accuracy.
+
+This software is copyright (C) 1991-2020, Thomas G. Lane, Guido Vollbeding.
+All Rights Reserved except as specified below.
+
+Permission is hereby granted to use, copy, modify, and distribute this
+software (or portions thereof) for any purpose, without fee, subject to these
+conditions:
+(1) If any part of the source code for this software is distributed, then this
+README file must be included, with this copyright and no-warranty notice
+unaltered; and any additions, deletions, or changes to the original files
+must be clearly indicated in accompanying documentation.
+(2) If only executable code is distributed, then the accompanying
+documentation must state that "this software is based in part on the work of
+the Independent JPEG Group".
+(3) Permission for use of this software is granted only if the user accepts
+full responsibility for any undesirable consequences; the authors accept
+NO LIABILITY for damages of any kind.
+
+These conditions apply to any software derived from or based on the IJG code,
+not just to the unmodified library.  If you use our work, you ought to
+acknowledge us.
+
+Permission is NOT granted for the use of any IJG author's name or company name
+in advertising or publicity relating to this software or products derived from
+it. This software may be referred to only as "the Independent JPEG Group's
+software".
+
+We specifically permit and encourage the use of this software as the basis of
+commercial products, provided that all warranty or liability claims are
+assumed by the product vendor.
+
+================================================================================
+Text 21: Licence text
+================================================================================
 From: COPYRIGHT
 Carried by: linux-raw-sys 0.12.1, linux-raw-sys 0.4.15
 
@@ -3360,7 +3525,7 @@ is licensed under:
 at your option.
 
 ================================================================================
-Text 21: Licence text
+Text 22: Licence text
 ================================================================================
 From: LICENSE-THIRD-PARTY
 Carried by: parking 2.2.1
@@ -3376,7 +3541,7 @@ option. All files in the project carrying such notice may not be
 copied, modified, or distributed except according to those terms.
 
 ================================================================================
-Text 22: Licence text
+Text 23: Licence text
 ================================================================================
 From: COPYRIGHT
 Carried by: rustix 0.38.44, rustix 1.1.6
@@ -3412,7 +3577,7 @@ is licensed under:
 at your option.
 
 ================================================================================
-Text 23: Licence text
+Text 24: Licence text
 ================================================================================
 From: COPYING
 Carried by: siphasher 1.0.5
@@ -3426,7 +3591,7 @@ http://www.apache.org/licenses/LICENSE-2.0> or the MIT license
 option.
 
 ================================================================================
-Text 24: Licence text
+Text 25: Licence text
 ================================================================================
 From: LICENSE
 Carried by: typenum 1.20.1
@@ -3434,7 +3599,7 @@ Carried by: typenum 1.20.1
 MIT OR Apache-2.0
 
 ================================================================================
-Text 25: Licence text
+Text 26: Licence text
 ================================================================================
 From: COPYRIGHT
 Carried by: unicode-bidi 0.3.18
@@ -3449,7 +3614,7 @@ carrying such notice may not be copied, modified, or distributed except
 according to those terms.
 
 ================================================================================
-Text 26: Licence text
+Text 27: Licence text
 ================================================================================
 From: COPYRIGHT
 Carried by: utf16_iter 1.1.0
@@ -3498,7 +3663,7 @@ licensed under the Apache License, Version 2.0 <LICENSE-APACHE> or
 <LICENSE-MIT> or <http://opensource.org/licenses/MIT>, at your option.
 
 ================================================================================
-Text 27: Licence text
+Text 28: Licence text
 ================================================================================
 From: COPYRIGHT
 Carried by: utf8_iter 1.1.0
@@ -3547,7 +3712,7 @@ licensed under the Apache License, Version 2.0 <LICENSE-APACHE> or
 <LICENSE-MIT> or <http://opensource.org/licenses/MIT>, at your option.
 
 ================================================================================
-Text 28: Licence text
+Text 29: Licence text
 ================================================================================
 From: COPYRIGHT
 Carried by: utf_types 1.0.0, write16 1.0.0
@@ -3574,7 +3739,7 @@ Test code is dedicated to the Public Domain when so designated (see
 the individual files for PD/CC0-dedicated sections).
 
 ================================================================================
-Text 29: MIT License
+Text 30: MIT License
 ================================================================================
 From: LICENSE-MIT, LICENSE-MIT.md
 Carried by: accesskit 0.25.2, accesskit_atspi_common 0.21.2, accesskit_consumer 0.39.3,
@@ -3587,8 +3752,8 @@ Carried by: accesskit 0.25.2, accesskit_atspi_common 0.21.2, accesskit_consumer 
     2.2.1, pin-project-lite 0.2.19, polling 3.12.0, raw-window-metal 1.1.0,
     rustc-hash 1.1.0, rustc-hash 2.1.5, rustix 0.38.44, rustix 1.1.6, serde
     1.0.230, serde_core 1.0.230, serde_json 1.0.157, siphasher 1.0.5, smol_str
-    0.2.2, thiserror 1.0.69, thiserror 2.0.21, tinyvec 1.13.3, unicode-ident
-    1.0.27, winnow 1.0.5, x11-dl 2.21.0, zmij 1.0.23
+    0.2.2, thiserror 1.0.69, thiserror 2.0.21, tinyvec 1.13.3, typed-path
+    0.13.0, unicode-ident 1.0.27, winnow 1.0.5, x11-dl 2.21.0, zmij 1.0.23
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -3615,7 +3780,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 30: MIT License
+Text 31: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: aes 0.9.4
@@ -3648,7 +3813,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 31: MIT License
+Text 32: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: ahash 0.8.17
@@ -3680,7 +3845,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 32: MIT License
+Text 33: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: anstream 1.0.1, anstyle 1.0.15, anstyle-parse 1.0.1, anstyle-query 1.1.6,
@@ -3712,7 +3877,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 33: MIT License
+Text 34: MIT License
 ================================================================================
 From: LICENSE-MIT.txt
 Carried by: arboard 3.7.0
@@ -3740,7 +3905,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 34: MIT License
+Text 35: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: arrayvec 0.7.9
@@ -3772,7 +3937,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 35: MIT License
+Text 36: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: as-raw-xcb-connection 1.0.1
@@ -3804,7 +3969,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 36: MIT License
+Text 37: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: ash 0.38.0+1.3.281
@@ -3836,7 +4001,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 37: MIT License
+Text 38: MIT License
 ================================================================================
 From: LICENSE-MIT.txt
 Carried by: atspi 0.31.0, atspi-common 0.15.0, atspi-proxies 0.15.0
@@ -3862,7 +4027,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ================================================================================
-Text 38: MIT License
+Text 39: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: base64 0.23.1
@@ -3890,7 +4055,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ================================================================================
-Text 39: MIT License
+Text 40: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: bit-set 0.10.0
@@ -3922,7 +4087,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 40: MIT License
+Text 41: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: bit-vec 0.9.1
@@ -3954,7 +4119,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 41: MIT License
+Text 42: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: bitflags 1.3.2, bitflags 2.13.2, log 0.4.35, num-traits 0.2.19
@@ -3986,7 +4151,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 42: MIT License
+Text 43: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: block-buffer 0.12.3
@@ -4018,7 +4183,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 43: MIT License
+Text 44: MIT License
 ================================================================================
 From: standard text
 Carried by: block2 0.5.1, objc2 0.5.3
@@ -4046,7 +4211,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 44: MIT License
+Text 45: MIT License
 ================================================================================
 From: standard text
 Carried by: block2 0.6.2, objc-sys 0.3.5, objc2 0.6.5, objc2-encode 4.1.0
@@ -4074,7 +4239,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 45: MIT License
+Text 46: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: bumpalo 3.20.4
@@ -4106,7 +4271,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 46: MIT License
+Text 47: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: bytemuck 1.25.2
@@ -4122,7 +4287,7 @@ The above copyright notice and this permission notice (including the next paragr
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 47: MIT License
+Text 48: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: byteorder-lite 0.1.0, jiff 1.1.1, jiff-core 1.1.1, jiff-tzdb 1.0.0,
@@ -4151,7 +4316,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ================================================================================
-Text 48: MIT License
+Text 49: MIT License
 ================================================================================
 From: LICENSE.txt
 Carried by: calloop 0.13.0, calloop 0.14.5, smithay-client-toolkit 0.19.2,
@@ -4178,7 +4343,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ================================================================================
-Text 49: MIT License
+Text 50: MIT License
 ================================================================================
 From: LICENSE, LICENSE-MIT, LICENSE.txt
 Carried by: calloop-wayland-source 0.3.0, calloop-wayland-source 0.4.2, cursor-icon 1.2.0,
@@ -4205,7 +4370,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ================================================================================
-Text 50: MIT License
+Text 51: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: cfg-if 1.0.5, scoped-tls 1.0.1
@@ -4237,7 +4402,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 51: MIT License
+Text 52: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: cipher 0.5.2
@@ -4269,7 +4434,39 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 52: MIT License
+Text 53: MIT License
+================================================================================
+From: LICENSE-MIT
+Carried by: cmov 0.5.4, hybrid-array 0.4.16
+
+Copyright (c) 2022-2026 The RustCrypto Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+================================================================================
+Text 54: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: cobs 0.3.0
@@ -4295,7 +4492,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 53: MIT License
+Text 55: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: color 0.3.3, fdeflate 0.3.7, half 2.7.1, image 0.25.10, image-webp 0.2.5,
@@ -4323,7 +4520,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 54: MIT License
+Text 56: MIT License
 ================================================================================
 From: LICENSE
 Carried by: color_quant 1.1.0
@@ -4351,7 +4548,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 55: MIT License
+Text 57: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: const-oid 0.10.3, cpufeatures 0.3.2
@@ -4383,7 +4580,28 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 56: MIT License
+Text 58: MIT License
+================================================================================
+From: LICENSE-MIT0
+Carried by: constant_time_eq 0.6.2
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+================================================================================
+Text 59: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: core-foundation 0.9.4, core-foundation-sys 0.8.7, core-graphics 0.23.2,
@@ -4416,7 +4634,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 57: MIT License
+Text 60: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: core_detect 1.0.0
@@ -4448,7 +4666,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 58: MIT License
+Text 61: MIT License
 ================================================================================
 From: LICENSE
 Carried by: core_maths 0.1.1
@@ -4476,7 +4694,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 59: MIT License
+Text 62: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: cpubits 0.1.1
@@ -4508,16 +4726,20 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 60: MIT License
+Text 63: MIT License
 ================================================================================
 From: LICENSE-MIT
-Carried by: craft-atomic 0.1.0, craft-behavior 0.1.0, craft-effects 0.1.0, craft-geom
-    0.1.0, craft-host 0.1.0, craft-i18n 0.1.0, craft-jpeg 0.1.0, craft-keymap
-    0.1.0, craft-pathops 0.1.0, craft-pdf 0.1.0, craft-plist 0.1.0,
-    craft-print 0.1.0, craft-proof 0.1.0, craft-settings 0.1.0, craft-snap
-    0.1.0, craft-stream-codecs 0.1.0, craft-theme 0.1.0, craft-tracked 0.1.0,
-    craft-win32 0.1.0, craft-window 0.1.0, craft-xml 0.1.0, hayro-jbig2 0.3.0,
-    hayro-syntax 0.7.2, krilla 0.8.2, linesweeper 0.5.0, subsetter 0.2.6
+Carried by: craft-atomic 0.1.0, craft-behavior 0.1.0, craft-cfb 0.1.0, craft-docx 0.1.0,
+    craft-drawingml 0.1.0, craft-effects 0.1.0, craft-flow 0.1.0, craft-geom
+    0.1.0, craft-host 0.1.0, craft-html 0.1.0, craft-i18n 0.1.0, craft-jpeg
+    0.1.0, craft-keymap 0.1.0, craft-markdown 0.1.0, craft-math 0.1.0,
+    craft-offcrypto 0.1.0, craft-opc 0.1.0, craft-pathops 0.1.0, craft-pdf
+    0.1.0, craft-plist 0.1.0, craft-print 0.1.0, craft-proof 0.1.0,
+    craft-settings 0.1.0, craft-snap 0.1.0, craft-stream-codecs 0.1.0,
+    craft-theme 0.1.0, craft-tracked 0.1.0, craft-win32 0.1.0, craft-window
+    0.1.0, craft-wordmodel 0.1.0, craft-xml 0.1.0, craft-zip 0.1.0,
+    hayro-jbig2 0.3.0, hayro-syntax 0.7.2, krilla 0.8.2, linesweeper 0.5.0,
+    subsetter 0.2.6
 
 MIT License
 
@@ -4542,7 +4764,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 61: MIT License
+Text 64: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: craft-plist 0.1.0
@@ -4570,7 +4792,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 62: MIT License
+Text 65: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: craft-winprint-gdi 0.1.0, winprint 0.2.1
@@ -4598,7 +4820,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 63: MIT License
+Text 66: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: crc32fast 1.5.6
@@ -4626,7 +4848,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 64: MIT License
+Text 67: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: crossbeam-utils 0.8.23
@@ -4660,7 +4882,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 65: MIT License
+Text 68: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: crypto-common 0.2.2
@@ -4692,7 +4914,39 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 66: MIT License
+Text 69: MIT License
+================================================================================
+From: LICENSE-MIT
+Carried by: ctutils 0.4.9
+
+Copyright (c) 2025-2026 The RustCrypto Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+================================================================================
+Text 70: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: digest 0.11.3
@@ -4725,7 +4979,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 67: MIT License
+Text 71: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: dirs 7.0.0, dirs-sys 0.5.0
@@ -4751,7 +5005,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 68: MIT License
+Text 72: MIT License
 ================================================================================
 From: standard text
 Carried by: dispatch 0.2.0
@@ -4779,7 +5033,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 69: MIT License
+Text 73: MIT License
 ================================================================================
 From: standard text
 Carried by: dispatch2 0.3.1
@@ -4807,7 +5061,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 70: MIT License
+Text 74: MIT License
 ================================================================================
 From: LICENSE.txt
 Carried by: dlib 0.5.3
@@ -4833,7 +5087,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ================================================================================
-Text 71: MIT License
+Text 75: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: downcast-rs 1.2.1
@@ -4865,7 +5119,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 72: MIT License
+Text 76: MIT License
 ================================================================================
 From: LICENSE-LIBM-MIT
 Carried by: dpi 0.1.2
@@ -4923,7 +5177,7 @@ have been licensed under extremely permissive terms.
 ------------------------------------------------------------------------------
 
 ================================================================================
-Text 73: MIT License
+Text 77: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: ecolor 0.37.0, eframe 0.37.0, egui 0.37.0, egui-wgpu 0.37.0, egui-winit
@@ -4956,7 +5210,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 74: MIT License
+Text 78: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: either 1.19.0, itertools 0.15.0, petgraph 0.8.3
@@ -4988,7 +5242,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 75: MIT License
+Text 79: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: encoding_rs 0.8.44, utf16_iter 1.1.0, utf8_iter 1.1.0, utf_types 1.0.0,
@@ -5021,7 +5275,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 76: MIT License
+Text 80: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: enumflags2 0.7.12
@@ -5053,7 +5307,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 77: MIT License
+Text 81: MIT License
 ================================================================================
 From: Hack-Regular.txt
 Carried by: epaint_default_fonts 0.37.0
@@ -5091,7 +5345,7 @@ THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
 Except as contained in this notice, the names of Gnome, the Gnome Foundation, and Bitstream Inc., shall not be used in advertising or otherwise to promote the sale, use or other dealings in this Font Software without prior written authorization from the Gnome Foundation or Bitstream Inc., respectively. For further information, contact: fonts at gnome dot org.
 
 ================================================================================
-Text 78: MIT License
+Text 82: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: equivalent 1.0.3
@@ -5123,7 +5377,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 79: MIT License
+Text 83: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: errno 0.3.15
@@ -5155,7 +5409,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 80: MIT License
+Text 84: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: etagere 0.3.1
@@ -5182,7 +5436,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 81: MIT License
+Text 85: MIT License
 ================================================================================
 From: LICENSE
 Carried by: fax 0.2.7
@@ -5196,7 +5450,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 82: MIT License
+Text 86: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: fearless_simd 1.3.0, kurbo 0.13.2, linesweeper 0.5.0, peniko 0.6.1, polycool
@@ -5229,7 +5483,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 83: MIT License
+Text 87: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: fixedbitset 0.5.9
@@ -5261,7 +5515,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 84: MIT License
+Text 88: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: flate2 1.1.11
@@ -5293,7 +5547,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 85: MIT License
+Text 89: MIT License
 ================================================================================
 From: LICENSE
 Carried by: float-cmp 0.9.0
@@ -5319,7 +5573,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 IN THE SOFTWARE.
 
 ================================================================================
-Text 86: MIT License
+Text 90: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: font-types 0.12.7, read-fonts 0.47.0, skrifa 0.50.0, write-fonts 0.56.0
@@ -5351,7 +5605,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 87: MIT License
+Text 91: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: foreign-types 0.5.0, foreign-types-shared 0.3.1
@@ -5377,7 +5631,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 88: MIT License
+Text 92: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: form_urlencoded 1.2.3
@@ -5409,7 +5663,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 89: MIT License
+Text 93: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: futures-core 0.3.34, futures-io 0.3.34, futures-task 0.3.34, futures-util
@@ -5443,7 +5697,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 90: MIT License
+Text 94: MIT License
 ================================================================================
 From: LICENSE-THIRD-PARTY
 Carried by: futures-lite 2.7.0
@@ -5495,7 +5749,40 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 91: MIT License
+Text 95: MIT License
+================================================================================
+From: LICENSE-MIT
+Carried by: getrandom 0.3.4
+
+Copyright (c) 2018-2025 The rust-random Project Developers
+Copyright (c) 2014 The Rust Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+================================================================================
+Text 96: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: getrandom 0.4.4
@@ -5528,7 +5815,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 92: MIT License
+Text 97: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: gif 0.14.2
@@ -5556,7 +5843,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 93: MIT License
+Text 98: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: gpu-allocator 0.28.0
@@ -5570,7 +5857,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 94: MIT License
+Text 99: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: guillotiere 0.7.0
@@ -5597,7 +5884,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 95: MIT License
+Text 100: MIT License
 ================================================================================
 From: LICENSE
 Carried by: harfrust 0.16.2
@@ -5626,7 +5913,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 96: MIT License
+Text 101: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: hashbrown 0.15.5, hashbrown 0.16.1, hashbrown 0.17.2
@@ -5658,7 +5945,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 97: MIT License
+Text 102: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: hayro-ccitt 0.3.0, hayro-jbig2 0.3.0, hayro-syntax 0.7.2
@@ -5672,7 +5959,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 98: MIT License
+Text 103: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: hex 0.4.3
@@ -5699,12 +5986,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 99: MIT License
+Text 104: MIT License
 ================================================================================
 From: LICENSE-MIT
-Carried by: hybrid-array 0.4.16
+Carried by: hmac 0.13.0
 
-Copyright (c) 2022-2026 The RustCrypto Project Developers
+Copyright (c) 2017 Artyom Pavlov
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -5731,7 +6018,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 100: MIT License
+Text 105: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: idna 1.1.0, percent-encoding 2.3.2, url 2.5.9
@@ -5763,7 +6050,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 101: MIT License
+Text 106: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: idna_adapter 1.2.2
@@ -5795,7 +6082,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 102: MIT License
+Text 107: MIT License
 ================================================================================
 From: LICENSE
 Carried by: imagesize 0.14.0
@@ -5823,7 +6110,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 103: MIT License
+Text 108: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: indexmap 2.15.0
@@ -5855,7 +6142,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 104: MIT License
+Text 109: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: inout 0.2.6
@@ -5888,7 +6175,39 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 105: MIT License
+Text 110: MIT License
+================================================================================
+From: LICENSE-MIT
+Carried by: jpeg-encoder 0.7.1
+
+Copyright (c) 2021 Volker Ströbel <volkerstroebel@mysurdity.de>
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+================================================================================
+Text 111: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: libc 0.2.191
@@ -5920,7 +6239,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 106: MIT License
+Text 112: MIT License
 ================================================================================
 From: LICENSE.txt
 Carried by: libm 0.2.16
@@ -6185,7 +6504,7 @@ have been licensed under extremely permissive terms.
 Copyright notices are retained in src/* files where relevant.
 
 ================================================================================
-Text 107: MIT License
+Text 113: MIT License
 ================================================================================
 From: LICENSE.txt
 Carried by: libmimalloc-sys 0.1.49, mimalloc 0.1.52
@@ -6217,7 +6536,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 108: MIT License
+Text 114: MIT License
 ================================================================================
 From: LICENSE
 Carried by: libmimalloc-sys 0.1.49
@@ -6245,7 +6564,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 109: MIT License
+Text 115: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: lock_api 0.4.14, parking_lot 0.12.5, parking_lot_core 0.9.12
@@ -6277,10 +6596,10 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 110: MIT License
+Text 116: MIT License
 ================================================================================
 From: LICENSE-MIT
-Carried by: md-5 0.11.0, sha2 0.11.3
+Carried by: md-5 0.11.0, sha1 0.11.0, sha2 0.11.3
 
 Copyright (c) 2016-2026 The RustCrypto Project Developers
 Copyright (c) 2016 Artyom Pavlov
@@ -6312,7 +6631,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 111: MIT License
+Text 117: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: memmap2 0.9.12
@@ -6345,7 +6664,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 112: MIT License
+Text 118: MIT License
 ================================================================================
 From: LICENSE, LICENSE-MIT.md
 Carried by: miniz_oxide 0.8.9, miniz_oxide 0.9.1
@@ -6377,7 +6696,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 113: MIT License
+Text 119: MIT License
 ================================================================================
 From: LICENSE.MIT
 Carried by: naga 30.0.2, naga-types 30.0.2, wgpu 30.0.2, wgpu-core 30.0.2,
@@ -6407,7 +6726,35 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 114: MIT License
+Text 120: MIT License
+================================================================================
+From: LICENSE
+Carried by: nix 0.32.0
+
+The MIT License (MIT)
+
+Copyright (c) 2015 Carl Lerche + nix-rust Authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+================================================================================
+Text 121: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: nohash-hasher 0.2.0
@@ -6432,7 +6779,7 @@ WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 115: MIT License
+Text 122: MIT License
 ================================================================================
 From: LICENSE
 Carried by: nom 8.0.0
@@ -6459,7 +6806,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 116: MIT License
+Text 123: MIT License
 ================================================================================
 From: standard text
 Carried by: objc2-app-kit 0.2.2, objc2-app-kit 0.3.2
@@ -6487,7 +6834,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 117: MIT License
+Text 124: MIT License
 ================================================================================
 From: standard text
 Carried by: objc2-core-foundation 0.3.2
@@ -6515,7 +6862,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 118: MIT License
+Text 125: MIT License
 ================================================================================
 From: standard text
 Carried by: objc2-core-graphics 0.3.2
@@ -6543,7 +6890,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 119: MIT License
+Text 126: MIT License
 ================================================================================
 From: standard text
 Carried by: objc2-foundation 0.2.2, objc2-foundation 0.3.2
@@ -6571,7 +6918,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 120: MIT License
+Text 127: MIT License
 ================================================================================
 From: standard text
 Carried by: objc2-metal 0.3.2
@@ -6599,7 +6946,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 121: MIT License
+Text 128: MIT License
 ================================================================================
 From: standard text
 Carried by: objc2-quartz-core 0.3.2
@@ -6627,7 +6974,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 122: MIT License
+Text 129: MIT License
 ================================================================================
 From: standard text
 Carried by: objc2-uniform-type-identifiers 0.3.2
@@ -6655,7 +7002,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 123: MIT License
+Text 130: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: ordered-float 5.5.1
@@ -6687,7 +7034,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 124: MIT License
+Text 131: MIT License
 ================================================================================
 From: LICENSE
 Carried by: os_pipe 1.2.4
@@ -6713,7 +7060,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ================================================================================
-Text 125: MIT License
+Text 132: MIT License
 ================================================================================
 From: LICENSE
 Carried by: phf 0.14.0, phf_shared 0.14.0
@@ -6740,7 +7087,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 126: MIT License
+Text 133: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: png 0.18.1
@@ -6772,7 +7119,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 127: MIT License
+Text 134: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: pollster 1.0.3
@@ -6804,7 +7151,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 128: MIT License
+Text 135: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: postcard 1.2.0
@@ -6836,7 +7183,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 129: MIT License
+Text 136: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: presser 0.3.1
@@ -6868,7 +7215,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 130: MIT License
+Text 137: MIT License
 ================================================================================
 From: standard text
 Carried by: profiling 1.0.18
@@ -6896,7 +7243,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 131: MIT License
+Text 138: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: quick-error 2.0.1
@@ -6922,7 +7269,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 132: MIT License
+Text 139: MIT License
 ================================================================================
 From: LICENSE-MIT.md
 Carried by: quick-xml 0.41.0, quick-xml 0.42.0
@@ -6952,7 +7299,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ================================================================================
-Text 133: MIT License
+Text 140: MIT License
 ================================================================================
 From: LICENSE.MIT
 Carried by: range-alloc 0.1.5
@@ -6980,7 +7327,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 134: MIT License
+Text 141: MIT License
 ================================================================================
 From: LICENSE-MIT.md
 Carried by: raw-window-handle 0.6.2
@@ -7008,7 +7355,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 135: MIT License
+Text 142: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: renderdoc-sys 1.1.0
@@ -7040,7 +7387,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 136: MIT License
+Text 143: MIT License
 ================================================================================
 From: LICENSE
 Carried by: rfd 0.18.0
@@ -7068,7 +7415,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 137: MIT License
+Text 144: MIT License
 ================================================================================
 From: LICENSE
 Carried by: rfd 0.18.0
@@ -7096,7 +7443,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 138: MIT License
+Text 145: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: roxmltree 0.21.3
@@ -7124,7 +7471,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 139: MIT License
+Text 146: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: same-file 1.0.6, winapi-util 0.1.11
@@ -7152,7 +7499,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ================================================================================
-Text 140: MIT License
+Text 147: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: scopeguard 1.2.0
@@ -7184,7 +7531,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 141: MIT License
+Text 148: MIT License
 ================================================================================
 From: LICENSE.md
 Carried by: simd-adler32 0.3.10
@@ -7212,7 +7559,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 142: MIT License
+Text 149: MIT License
 ================================================================================
 From: LICENSE
 Carried by: slab 0.4.12
@@ -7244,7 +7591,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 143: MIT License
+Text 150: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: smallvec 1.16.7
@@ -7276,7 +7623,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 144: MIT License
+Text 151: MIT License
 ================================================================================
 From: LICENSE
 Carried by: smithay-clipboard 0.7.3
@@ -7302,7 +7649,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ================================================================================
-Text 145: MIT License
+Text 152: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: stable_deref_trait 1.2.1
@@ -7334,7 +7681,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 146: MIT License
+Text 153: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: static_assertions 1.1.0
@@ -7362,7 +7709,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 147: MIT License
+Text 154: MIT License
 ================================================================================
 From: LICENSE
 Carried by: strict-num 0.1.1
@@ -7388,7 +7735,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ================================================================================
-Text 148: MIT License
+Text 155: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: stringprep 0.1.5
@@ -7414,7 +7761,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 149: MIT License
+Text 156: MIT License
 ================================================================================
 From: LICENSE
 Carried by: strum 0.28.0
@@ -7442,7 +7789,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 150: MIT License
+Text 157: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: svgtypes 0.16.2
@@ -7468,7 +7815,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ================================================================================
-Text 151: MIT License
+Text 158: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: sys-locale 0.3.2
@@ -7496,7 +7843,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 152: MIT License
+Text 159: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: tempfile 3.27.0
@@ -7528,7 +7875,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 153: MIT License
+Text 160: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: terminal_size 0.4.4
@@ -7554,7 +7901,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 154: MIT License
+Text 161: MIT License
 ================================================================================
 From: LICENSE
 Carried by: tiff 0.11.3
@@ -7582,7 +7929,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 155: MIT License
+Text 162: MIT License
 ================================================================================
 From: LICENSE
 Carried by: tracing 0.1.45, tracing-core 0.1.37
@@ -7614,10 +7961,10 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 156: MIT License
+Text 163: MIT License
 ================================================================================
 From: LICENSE
-Carried by: tracing-core 0.1.37
+Carried by: tracing-core 0.1.37, zip 9.10.1
 
 The MIT License (MIT)
 
@@ -7642,7 +7989,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 157: MIT License
+Text 164: MIT License
 ================================================================================
 From: LICENSE.txt
 Carried by: trash 5.4.2
@@ -7665,7 +8012,7 @@ DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
 OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 158: MIT License
+Text 165: MIT License
 ================================================================================
 From: LICENSE
 Carried by: tree_magic_mini 3.2.2
@@ -7693,7 +8040,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 159: MIT License
+Text 166: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: type-map 0.5.1
@@ -7779,7 +8126,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 160: MIT License
+Text 167: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: typenum 1.20.1
@@ -7807,7 +8154,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 161: MIT License
+Text 168: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: unicode-bidi 0.3.18, unicode-normalization 0.1.26, unicode-properties 0.1.5,
@@ -7840,7 +8187,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 162: MIT License
+Text 169: MIT License
 ================================================================================
 From: LICENSE
 Carried by: urlencoding 2.1.3
@@ -7867,7 +8214,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ================================================================================
-Text 163: MIT License
+Text 170: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: utf8parse 0.2.2
@@ -7899,7 +8246,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 164: MIT License
+Text 171: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: uuid 1.29.3
@@ -7932,7 +8279,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 165: MIT License
+Text 172: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: vello_common 0.5.0, vello_cpu 0.5.0
@@ -7964,7 +8311,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 166: MIT License
+Text 173: MIT License
 ================================================================================
 From: LICENSE.txt
 Carried by: wayland-backend 0.3.17, wayland-client 0.31.15, wayland-cursor 0.31.14,
@@ -7993,7 +8340,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ================================================================================
-Text 167: MIT License
+Text 174: MIT License
 ================================================================================
 From: COPYING
 Carried by: wayland-protocols 0.32.13
@@ -8033,7 +8380,7 @@ The above is the version of the MIT "Expat" License used by X.org:
     http://cgit.freedesktop.org/xorg/xserver/tree/COPYING
 
 ================================================================================
-Text 168: MIT License
+Text 175: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: web-time 1.1.0
@@ -8061,7 +8408,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 169: MIT License
+Text 176: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: webbrowser 1.2.8
@@ -8095,7 +8442,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 170: MIT License
+Text 177: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: weezl 0.1.12
@@ -8123,15 +8470,15 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 171: MIT License
+Text 178: MIT License
 ================================================================================
 From: license-mit
 Carried by: windows 0.62.2, windows-collections 0.3.2, windows-core 0.62.2, windows-future
     0.3.2, windows-link 0.101.0, windows-link 0.2.1, windows-numerics 0.3.1,
     windows-registry 0.6.1, windows-result 0.4.1, windows-strings 0.5.1,
-    windows-sys 0.101.0, windows-sys 0.52.0, windows-sys 0.61.2,
-    windows-targets 0.52.6, windows-threading 0.2.1, windows_aarch64_msvc
-    0.52.6, windows_x86_64_msvc 0.52.6
+    windows-sys 0.101.0, windows-sys 0.52.0, windows-sys 0.59.0, windows-sys
+    0.61.2, windows-targets 0.52.6, windows-threading 0.2.1,
+    windows_aarch64_msvc 0.52.6, windows_x86_64_msvc 0.52.6
 
 MIT License
 
@@ -8156,7 +8503,7 @@ MIT License
     SOFTWARE
 
 ================================================================================
-Text 172: MIT License
+Text 179: MIT License
 ================================================================================
 From: LICENSE.md
 Carried by: winsafe 0.0.29
@@ -8182,7 +8529,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 173: MIT License
+Text 180: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: wl-clipboard-rs 0.9.5
@@ -8214,7 +8561,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 174: MIT License
+Text 181: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: x11rb 0.13.2, x11rb-protocol 0.13.2
@@ -8246,7 +8593,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 175: MIT License
+Text 182: MIT License
 ================================================================================
 From: LICENSE
 Carried by: xcursor 0.3.12
@@ -8274,7 +8621,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 176: MIT License
+Text 183: MIT License
 ================================================================================
 From: LICENSE
 Carried by: xkbcommon-dl 0.4.2
@@ -8302,7 +8649,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 177: MIT License
+Text 184: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: xkeysym 0.2.1
@@ -8328,7 +8675,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 178: MIT License
+Text 185: MIT License
 ================================================================================
 From: LICENSE
 Carried by: xml 1.4.0
@@ -8356,7 +8703,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 179: MIT License
+Text 186: MIT License
 ================================================================================
 From: LICENSE
 Carried by: zbus 6.7.0, zbus_utils 6.2.0
@@ -8388,7 +8735,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 180: MIT License
+Text 187: MIT License
 ================================================================================
 From: LICENSE
 Carried by: zcheapstr 1.4.0
@@ -8420,7 +8767,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 181: MIT License
+Text 188: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: zerocopy 0.8.66
@@ -8452,7 +8799,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 182: MIT License
+Text 189: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: zeroize 1.9.2
@@ -8484,7 +8831,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 183: MIT License
+Text 190: MIT License
 ================================================================================
 From: LICENSE
 Carried by: zocket 0.2.1
@@ -8516,7 +8863,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-Text 184: MIT License
+Text 191: MIT License
 ================================================================================
 From: LICENSE
 Carried by: zruntime 0.2.5
@@ -8554,7 +8901,7 @@ benchmark (`benches/broadcast.rs`) come from the async-broadcast crate
 Copyright (c) 2020 Yoshua Wuyts, Stjepan Glavina & Zeeshan Ali Khan
 
 ================================================================================
-Text 185: MIT License
+Text 192: MIT License
 ================================================================================
 From: LICENSE-MIT
 Carried by: zune-core 0.5.5, zune-jpeg 0.5.17
@@ -8582,7 +8929,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 186: Mozilla Public License 2.0
+Text 193: Mozilla Public License 2.0
 ================================================================================
 From: LICENSE.txt
 Carried by: option-ext 0.2.0
@@ -8962,7 +9309,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 
 ================================================================================
-Text 187: Notice
+Text 194: Notice
 ================================================================================
 From: NOTICE
 Carried by: subsetter 0.2.6
@@ -9501,7 +9848,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-Text 188: SIL Open Font License 1.1
+Text 195: SIL Open Font License 1.1
 ================================================================================
 From: OFL.txt
 Carried by: epaint_default_fonts 0.37.0
@@ -9600,7 +9947,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ================================================================================
-Text 189: Ubuntu Font Licence 1.0
+Text 196: Ubuntu Font Licence 1.0
 ================================================================================
 From: UFL.txt
 Carried by: epaint_default_fonts 0.37.0
@@ -9703,7 +10050,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM OTHER
 DEALINGS IN THE FONT SOFTWARE.
 
 ================================================================================
-Text 190: Unicode License v3
+Text 197: Unicode License v3
 ================================================================================
 From: LICENSE
 Carried by: fixed_decimal 0.7.3, icu_calendar 2.3.0, icu_collections 2.3.0, icu_datetime
@@ -9763,7 +10110,7 @@ Portions of ICU4X may have been adapted from ICU4C and/or ICU4J.
 ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 
 ================================================================================
-Text 191: Unicode License v3
+Text 198: Unicode License v3
 ================================================================================
 From: LICENSE-UNICODE
 Carried by: harfrust 0.16.2, unicode-properties 0.1.5
@@ -9809,7 +10156,7 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 
 ================================================================================
-Text 192: Unicode License v3
+Text 199: Unicode License v3
 ================================================================================
 From: LICENSE-UNICODE
 Carried by: unicode-ident 1.0.27, unicode-normalization 0.1.26
@@ -9855,7 +10202,7 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 
 ================================================================================
-Text 193: zlib License
+Text 200: zlib License
 ================================================================================
 From: LICENSE
 Carried by: foldhash 0.1.5, foldhash 0.2.0
@@ -9881,7 +10228,7 @@ the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 
 ================================================================================
-Text 194: zlib License
+Text 201: zlib License
 ================================================================================
 From: LICENSE
 Carried by: zlib-rs 0.6.10
@@ -10375,4 +10722,4 @@ version and the MCP bundles carry none.
       https://github.com/LibreOffice/dictionaries/tree/4f1df64b2e8e14751aa7c2205d170ca016071315/sv_SE/dictionaries
 
 ================================================================================
-End of the third-party licences.
+End of the third-party licenses.

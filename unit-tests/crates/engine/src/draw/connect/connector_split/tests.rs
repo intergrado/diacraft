@@ -27,18 +27,6 @@ fn the_distance_to_a_segment_is_to_its_nearest_point_and_a_point_segment_is_a_po
 }
 
 #[test]
-fn a_path_is_one_straight_leg_when_every_point_lies_on_the_line_from_its_first_to_its_last() {
-    assert_eq!(straight_leg(&[(0.0, 1.0), (4.0, 1.0)]), Some(((0.0, 1.0), (4.0, 1.0))));
-    assert_eq!(straight_leg(&[(0.0, 1.0), (2.0, 1.0), (4.0, 1.0)]), Some(((0.0, 1.0), (4.0, 1.0))), "a point on the line");
-    assert_eq!(straight_leg(&[(4.0, 1.0), (0.0, 1.0)]), Some(((4.0, 1.0), (0.0, 1.0))), "the way it runs");
-    assert_eq!(straight_leg(&[(0.0, 0.0), (0.0, 3.0), (4.0, 3.0)]), None, "a bend");
-    assert_eq!(straight_leg(&[(0.0, 0.0), (6.0, 0.0), (4.0, 0.0)]), None, "a path that doubles back is no leg");
-    assert_eq!(straight_leg(&[(1.0, 1.0), (1.0, 1.0)]), None, "no length");
-    assert_eq!(straight_leg(&[(1.0, 1.0)]), None);
-    assert_eq!(straight_leg(&[]), None);
-}
-
-#[test]
 fn a_route_read_with_no_path_charges_the_rows_it_read_for_the_chord_it_falls_back_to() {
     use diacraft_doc::RowKey;
     use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};

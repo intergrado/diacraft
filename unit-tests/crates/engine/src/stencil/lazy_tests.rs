@@ -144,7 +144,7 @@ fn a_search_past_the_listed_cap_lists_five_hundred_in_the_order_of_the_names_and
     assert_eq!(answer["matches"], expected as u64, "{}", answer["matches"]);
     assert_eq!((answer["listed"].as_u64(), answer["truncated"].as_bool()), (Some(MAX_LISTED as u64), Some(true)));
     let notes = answer["notes"].as_array().unwrap();
-    assert!(notes[0].as_str().unwrap().contains(&format!("{expected} masters match and the first {MAX_LISTED} are listed")), "{notes:?}");
+    assert!(notes[0].as_str().unwrap().contains(&format!("{expected} masters match and {MAX_LISTED} are listed")), "{notes:?}");
     let ids: Vec<&str> =
         answer["results"].as_array().unwrap().iter().flat_map(|g| g["masters"].as_array().unwrap()).map(|m| m["id"].as_str().unwrap()).collect();
     assert_eq!(ids.len(), MAX_LISTED);
@@ -179,7 +179,7 @@ fn a_search_of_exactly_five_hundred_matches_is_whole_and_one_more_is_truncated()
     assert!(whole.notes().is_empty(), "{:?}", whole.notes());
     let past = search_stencils(&opened(501), &query);
     assert_eq!((past.matches, past.listed, past.stopped), (501, MAX_LISTED, None));
-    assert!(past.notes()[0].contains("501 masters match and the first 500 are listed"), "{:?}", past.notes());
+    assert!(past.notes()[0].contains("501 masters match and 500 are listed"), "{:?}", past.notes());
     // In the order of their names `Vexillum 99` is the last of the 501, so it is the one left out.
     assert_eq!(past.groups[0].masters.last().unwrap()["name"], "Vexillum 98", "the first five hundred in the order of the names");
     assert!(past.groups[0].masters.iter().all(|m| m["name"] != "Vexillum 99"));

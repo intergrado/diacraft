@@ -171,8 +171,9 @@ impl Builder {
         let i = id.index();
         let (Some(cell), Some(Some(own)), Some(paints)) = (graph.cell(id), walk.styles.get(i), walk.paints.get(i)) else { return Ok(None) };
         let Some((front, style)) = self.front_of(reading, graph, id, (own, paints), named)? else { return Ok(None) };
+        let own = Arc::clone(own);
         let paints = Self::paints_of(graph, cell, &style, &walk.paints);
-        walk.fronts.insert(i, Front { cell: front, paints });
+        walk.fronts.insert(i, Front { cell: front, paints, own });
         if let Some(slot) = walk.styles.get_mut(i) {
             *slot = Some(style);
         }

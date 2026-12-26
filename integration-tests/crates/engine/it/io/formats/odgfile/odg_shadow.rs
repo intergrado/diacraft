@@ -21,7 +21,7 @@ const STYLE: u32 = 9;
 /// The cells an `.odg`'s shadow markup stands for.
 const CELLS: [&str; 6] = ["ShdwPattern", "ShapeShdwType", "ShdwForegnd", "ShdwForegndTrans", "ShapeShdwOffsetX", "ShapeShdwOffsetY"];
 
-fn put(sheet: &mut Sheet, cells: &[(&str, &str)]) {
+pub(crate) fn put(sheet: &mut Sheet, cells: &[(&str, &str)]) {
     for (name, value) in cells {
         sheet.cells.insert(CellName::new(name), Cell::constant(Value::from_text(value)));
     }
@@ -99,7 +99,7 @@ fn on_page(page: &[(&str, &str)], own: &[(&str, &str)]) -> Session {
 }
 
 /// The drawing saved as an `.odg` in `dir`, and the path.
-fn saved(s: &mut Session, dir: &Dir, name: &str) -> String {
+pub(crate) fn saved(s: &mut Session, dir: &Dir, name: &str) -> String {
     let path = dir.path(name);
     run(s, "file.save_as", json!({ "path": path }));
     path
@@ -121,7 +121,7 @@ fn graphics(path: &str) -> String {
 }
 
 /// The start tag `text` begins with: up to the first `>` that is in no attribute's value.
-fn start_tag(text: &str) -> &str {
+pub(crate) fn start_tag(text: &str) -> &str {
     let mut quoted = false;
     let end = text.char_indices().find(|(_, c)| {
         quoted ^= *c == '"';
@@ -131,7 +131,7 @@ fn start_tag(text: &str) -> &str {
 }
 
 /// The value of the attribute `name` of the start tag `tag`.
-fn attr(tag: &str, name: &str) -> Option<String> {
+pub(crate) fn attr(tag: &str, name: &str) -> Option<String> {
     let at = tag.find(&format!(" {name}=\""))? + name.len() + 3;
     Some(tag[at..at + tag[at..].find('"')?].to_owned())
 }
@@ -143,7 +143,7 @@ fn said(path: &str) -> [Option<String>; 5] {
 }
 
 /// The length an attribute of the file holds, in inches.
-fn inches(text: &str) -> f64 {
+pub(crate) fn inches(text: &str) -> f64 {
     let cut = text.find(|c: char| c.is_ascii_alphabetic()).expect("a unit");
     let number: f64 = text[..cut].parse().expect("a number");
     match &text[cut..] {
@@ -185,7 +185,7 @@ fn number_of(s: &Session, name: &str) -> Option<f64> {
 }
 
 /// The file at `path` opened, with the warnings the open gave, one of which would say that DiaCraft's data was left out.
-fn opened_quietly(path: &str) -> Session {
+pub(crate) fn opened_quietly(path: &str) -> Session {
     let mut s = Session::isolated();
     let answer = run(&mut s, "file.open", json!({ "path": path }));
     let warnings = answer["warnings"].to_string();

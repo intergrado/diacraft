@@ -1,18 +1,19 @@
-//! The package entries that go with a deleted frame (delete; the design's
-//! "Objects DiaCraft can't draw"): the entries under its object folder (`draw:object`), the file of its `draw:object-ole`, the replacement image or
-//! the picture its frame shows, each when no other element of the drawing names it, and the manifest rows of each, and nothing else.
+//! The package entries that go with a deleted element (delete): each entry that the element or anything it holds
+//! names, when no other element of the drawing names it, with the manifest rows of each, and nothing else. That is an object's folder (`draw:object`) or file (`draw:object-ole`), the image that
+//! stands for it, the picture of a picture frame and the preview of a table. A picture that was replaced goes as a deleted one's does: its element goes and another is written.
 //!
-//! **A reference is an `href` attribute** the scan noted (`scan::HrefAt`), and two spell one name when they are the same after percent-decoding
-//! and the leading `./` and trailing `/` are taken off. A deleted shape names what its own element and everything inside it name; the
-//! replacement image is the `draw:image` of a frame that also holds an object. The image goes only if nothing outside the deleted shapes names
-//! it (in `content.xml` or in `styles.xml`: a background picture is a reference). The picture of an ordinary frame goes the same way, but for one
-//! the drawing holds as an entry of the package beside the pictures its shapes show, which no save takes out while the drawing holds it. **Nothing
-//! structural is ever removed**, whatever a hostile `href` says: not `mimetype`, the four XML parts, `manifest.rdf`, `META-INF/`, `Thumbnails/`,
-//! `Configurations2/`, `Basic/` or `Scripts/`.
+//! **A reference is an `href` attribute** the scan noted (`scan::HrefAt`), and it names an entry by the name it spells once it is percent-decoded, a leading `./` and a trailing `/` taken off, or by
+//! the name as written when the package holds no such entry. What anything outside the deleted elements names stays, in `content.xml` or in `styles.xml` (a background or the picture of a fill is
+//! a reference), in either spelling, and so does what no element named: an entry another program left is not known to be the drawing's. **A folder goes only with the object that names it**, and never
+//! `Pictures/` or `ObjectReplacements/`, which hold the pictures of many. **Nothing structural is ever removed**, whatever a hostile `href` says: not `mimetype`, the four XML parts,
+//! `manifest.rdf`, `META-INF/`, `Thumbnails/`, `Configurations2/`, `Basic/` or `Scripts/`.
 
 use std::collections::{HashMap, HashSet};
 
+use diacraft_doc::package::makes_the_package;
+
 use crate::package::percent_decode;
+use crate::unshown::spellings;
 use crate::write::markup::scan::{Holder, HrefAt};
 
 /// What the deleted shapes of one part are: the references the part holds, and which shapes of each page are gone (by the page's index in the
@@ -32,11 +33,8 @@ pub(crate) struct Doomed {
 }
 
 /// The names the package keeps whatever a reference says.
-fn structural(name: &str) -> bool {
-    matches!(name, "mimetype" | "content.xml" | "styles.xml" | "meta.xml" | "settings.xml" | "manifest.rdf" | "")
-        || ["META-INF", "Thumbnails", "Configurations2", "Basic", "Scripts"]
-            .iter()
-            .any(|dir| name == *dir || name.strip_prefix(dir).is_some_and(|rest| rest.starts_with('/')))
+pub(crate) fn structural(name: &str) -> bool {
+    makes_the_package(name)
 }
 
 /// An `href` as the name it spells: percent-decoded, with a leading `./` and a trailing `/` taken off.
@@ -51,53 +49,70 @@ fn is_gone(refs: &PartRefs<'_>, h: &HrefAt) -> bool {
     h.shape != 0 && h.page.and_then(|p| refs.gone.get(&p)).and_then(|flags| flags.get(h.shape as usize)).copied().unwrap_or(false)
 }
 
-/// The entries of the package that the deleted shapes of `parts` take with them. `names` are the names of every entry, sorted, and `held` those the
-/// drawing holds as entries: the picture of an ordinary frame stays when it is one of them.
-pub(crate) fn doomed(parts: &[PartRefs<'_>], names: &[&str], held: &HashSet<&str>) -> Doomed {
-    // The object frames among the deleted shapes: those holding an object, by the part, page and shape.
-    let mut frames: HashSet<(usize, u32, u32)> = HashSet::new();
-    for (at, part) in parts.iter().enumerate() {
-        for h in part.hrefs.iter().filter(|h| is_gone(part, h) && matches!(h.holder, Holder::Object | Holder::Ole)) {
-            frames.insert((at, h.page.unwrap_or(0), h.shape));
+/// Whether `name` is a folder that holds the pictures of many shapes, which no one of them owns.
+fn is_shared_folder(name: &str) -> bool {
+    matches!(name, "Pictures" | "ObjectReplacements")
+}
+
+/// Whether one of `named` is `entry` or a folder that it is in.
+pub(crate) fn is_named(named: &HashSet<String>, entry: &str) -> bool {
+    named.contains(entry) || entry.match_indices('/').any(|(at, _)| entry.get(..at).is_some_and(|folder| named.contains(folder)))
+}
+
+/// The entries of the package that the deleted shapes of `parts` take with them. `names` are the names of every entry, sorted.
+pub(crate) fn doomed(parts: &[PartRefs<'_>], names: &[&str]) -> Doomed {
+    // What the deleted shapes name, and whether as an object, which may be a folder.
+    let mut candidates: HashMap<&str, bool> = HashMap::new();
+    for part in parts {
+        for h in part.hrefs.iter().filter(|h| is_gone(part, h)) {
+            *candidates.entry(h.href.as_str()).or_default() |= matches!(h.holder, Holder::Object | Holder::Ole);
         }
     }
-    let mut candidates: HashSet<String> = HashSet::new();
-    for (at, part) in parts.iter().enumerate() {
-        for h in part.hrefs.iter().filter(|h| is_gone(part, h)) {
-            let object = matches!(h.holder, Holder::Object | Holder::Ole);
-            let replacement = h.holder == Holder::Image && frames.contains(&(at, h.page.unwrap_or(0), h.shape));
-            let name = normalised(&h.href);
-            // The picture of an ordinary frame is an entry of its own: an image that names a folder takes nothing.
-            let picture = h.holder == Holder::Image && !held.contains(name.as_str()) && names.binary_search(&name.as_str()).is_ok();
-            if object || replacement || picture {
-                candidates.insert(name);
+    let mut out = Doomed::default();
+    if candidates.is_empty() {
+        return out;
+    }
+    // What the rest of the drawing still names, in either part.
+    let kept: HashSet<String> = parts.iter().flat_map(|p| p.hrefs.iter().filter(|h| !is_gone(p, h)).flat_map(|h| spellings(&h.href))).collect();
+    for (href, object) in candidates {
+        // The first of the two names that the package holds is the one the reader takes.
+        let held = spellings(href).into_iter().find_map(|name| {
+            let found = entries_of(&name, object, names);
+            (!found.is_empty()).then_some((name, found))
+        });
+        let Some((name, found)) = held.filter(|(name, _)| !structural(name)) else { continue };
+        let goes = |entry: &&str| !is_named(&kept, entry.trim_end_matches('/'));
+        let whole = found.iter().all(&goes);
+        let is_folder = found.iter().any(|entry| **entry != *name);
+        for entry in found.into_iter().filter(goes) {
+            out.entries.insert(entry.to_owned());
+            // The row of the folder's own entry is the folder's, whose turn is below.
+            if entry.strip_suffix('/') != Some(name.as_str()) {
+                out.rows.insert(entry.to_owned());
             }
         }
-    }
-    // What the rest of the drawing still names, in either part, decoded and as it is written.
-    let spelled = |h: &HrefAt| [normalised(&h.href), h.href.strip_prefix("./").unwrap_or(&h.href).to_owned()];
-    let kept: HashSet<String> = parts.iter().flat_map(|p| p.hrefs.iter().filter(|h| !is_gone(p, h)).flat_map(spelled)).collect();
-    let mut out = Doomed::default();
-    for name in candidates.iter().filter(|n| !structural(n) && !kept.contains(*n)) {
-        let folder = format!("{name}/");
-        let start = names.partition_point(|n| *n < folder.as_str());
-        // The entries under the folder (the folder's own entry, named with its slash, among them), and the file of that name.
-        let mut found: Vec<&str> = names.get(start..).unwrap_or_default().iter().take_while(|n| n.starts_with(&folder)).copied().collect();
-        let is_folder = !found.is_empty();
-        if names.binary_search(&name.as_str()).is_ok() {
-            found.push(name);
-        }
-        for entry in found {
-            out.rows.insert(entry.to_owned());
-            out.entries.insert(entry.to_owned());
-        }
-        // The folder's own row, written with its slash or without.
-        if is_folder {
-            out.rows.insert(folder);
-            out.rows.insert(name.clone());
+        // The folder's own row, written with its slash or without, once nothing is left in it.
+        if is_folder && whole {
+            out.rows.insert(format!("{name}/"));
+            out.rows.insert(name);
         }
     }
     out
+}
+
+/// The entries of `names`, sorted, that the name `name` stands for: the file of that name and, for an `object`, those in the folder of that name (the folder's own entry, named with its slash,
+/// among them).
+pub(crate) fn entries_of<'n>(name: &str, object: bool, names: &[&'n str]) -> Vec<&'n str> {
+    let mut found: Vec<&'n str> = Vec::new();
+    if object && !name.is_empty() && !is_shared_folder(name) {
+        let folder = format!("{name}/");
+        let start = names.partition_point(|n| *n < folder.as_str());
+        found.extend(names.get(start..).unwrap_or_default().iter().take_while(|n| n.starts_with(&folder)));
+    }
+    if let Some(file) = names.binary_search(&name).ok().and_then(|at| names.get(at).copied()) {
+        found.push(file);
+    }
+    found
 }
 
 #[cfg(test)]

@@ -1,0 +1,60 @@
+use diacraft_doc::{Document, Shape, Value};
+
+use super::draw_on;
+use crate::stencil::Units;
+
+const MM: f64 = 1.0 / 25.4;
+
+/// The class.
+const DUCK: &[u8] = b"classDiagram\nclass Duck{\n+String beakColor\n+swim()\n+quack() bool\n}";
+
+fn start(units: Units) -> Document {
+    crate::template::document("file.open", &crate::template::BLANK, crate::template::BLANK.start(units)).unwrap()
+}
+
+/// The drawing of `text` on a page of `units`.
+fn drawn(text: &[u8], units: Units) -> Document {
+    let diagram = diacraft_mermaid::read_class(text).unwrap();
+    let (doc, imported) = draw_on(start(units), diagram, "d.mmd", 1 << 31).unwrap_or_else(|_| panic!("the drawing is made"));
+    assert_eq!(imported.warning_count(), 0);
+    doc
+}
+
+fn shapes(doc: &Document) -> Vec<&Shape> {
+    doc.pages.get(0).unwrap().shapes.iter().map(|shape| &**shape).collect()
+}
+
+fn number(shape: &Shape, cell: &str) -> f64 {
+    shape.sheet.cell(cell).and_then(|cell| cell.value.as_ref()).and_then(Value::number).unwrap()
+}
+
+#[test]
+fn a_class_has_the_sizes_of_the_units_of_its_page() {
+    for (units, width, height) in [(Units::Metric, 65.0 * MM, 33.1285 * MM), (Units::Us, 2.5, 1.28125)] {
+        let doc = drawn(DUCK, units);
+        let all = shapes(&doc);
+        // The class, then its members and the separator.
+        assert_eq!(all.len(), 5);
+        assert!((number(all[0], "Width") - width).abs() < 1.0e-6, "{units:?}: {}", number(all[0], "Width"));
+        assert!((number(all[0], "Height") - height).abs() < 1.0e-6, "{units:?}: {}", number(all[0], "Height"));
+    }
+}
+
+/// `count` classes of two members, each related to the first: the times that values are worked out, and the drawing.
+fn worked_out(count: usize) -> (u64, Document) {
+    let text: String = (0..count).map(|n| format!("class C{n}{{\n+a{n}\n+b() int\n}}\nC0 --> C{n}\n")).collect();
+    diacraft_calc::work::reset();
+    let doc = drawn(format!("classDiagram\n{text}").as_bytes(), Units::Us);
+    assert_eq!(shapes(&doc).len(), count * 4 + count);
+    (diacraft_calc::work::commits(), doc)
+}
+
+#[test]
+fn the_shapes_and_the_routes_are_each_worked_out_once() {
+    // One for each master, which a drawing takes once however many shapes are made of it, one for the shapes, one for the routes and one for the page's size.
+    for count in [2, 20] {
+        let (commits, doc) = worked_out(count);
+        assert_eq!(doc.masters.len(), 4, "a class, a member, a separator and a relation");
+        assert!(commits <= 4 + 3, "{count} classes: {commits} commits");
+    }
+}

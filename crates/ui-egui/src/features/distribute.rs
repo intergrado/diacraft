@@ -3,7 +3,7 @@
 //! The window is thin: the two direct entries send `shape.distribute` for the shapes selected on the page on view, and the dialog sends it once, with `guides` when **Create guides and
 //! glue shapes to them** is ticked.
 //!
-//! * The two direct entries are the ways `space_across` and `space_down` (`ribbon/spec.rs`, `DistributeCenter` and `DistributeMiddle`), and their undo steps are named for
+//! * The two direct entries are the ways `space_across` and `space_down` (`ribbon/spec/home.rs`, `DistributeCenter` and `DistributeMiddle`), and their undo steps are named for
 //!   them ([`row_label`]); the dialog's step keeps the name of the command.
 //! * The dialog has the group Vertical distribution above and Horizontal distribution below, four buttons each, and one choice shared by the eight: a press on one
 //!   releases the one pressed, and a press on the one pressed leaves it so. It opens with Horizontal Space pressed ([`START`]), and OK and the guides box are live.
@@ -11,14 +11,15 @@
 
 use std::sync::Arc;
 
-use egui::{Context, CornerRadius, Galley, Id, Key, Modifiers, Painter, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
+use egui::{Context, CornerRadius, Galley, Id, Painter, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
 use serde_json::{Value, json};
 
 use diacraft_engine::draw::{DISTRIBUTE_LEAST, distribute_count};
 use diacraft_engine::undo_label;
-use diacraft_i18n::{n_, tl};
+use diacraft_i18n::{n_, reason, tl, tn};
 
 use crate::app::DiacraftApp;
+use crate::commands::refusal::refusal_words;
 use crate::help::ScreenTips as _;
 use crate::window::theme::{self, Tokens, size};
 use crate::window::widgets;
@@ -82,7 +83,8 @@ impl DiacraftApp {
         let selected = self.ui.edit.selection();
         let n = selected.len();
         if n < DISTRIBUTE_LEAST {
-            return Err(format!("Distribute needs three shapes or more: {}", selected_words(n)));
+            let why = selected_words(n);
+            return Err(format!("Distribute needs three shapes or more: {why}"));
         }
         // A few shapes are counted as the engine counts them, so that a connector between two of three is not one of the three; a large selection has its three.
         if n <= COUNTED_UP_TO
@@ -125,14 +127,10 @@ impl DiacraftApp {
         if self.session.revision() != before {
             self.keep_preview(page, &ids);
         }
-        let mut words: Vec<String> = answer["says"].as_str().map(str::to_owned).into_iter().collect();
+        let mut words: Vec<String> = answer["says"].as_str().map(|says| reason(says).into_owned()).into_iter().collect();
         let loose: Vec<String> = answer["loose"].as_array().into_iter().flatten().filter_map(Value::as_u64).map(|id| format!("Sheet.{id}")).collect();
         if !loose.is_empty() {
-            let verb = if loose.len() == 1 { "is" } else { "are" };
-            words.push(format!(
-                "{} {verb} not glued to a guide: a turned or flipped shape, a line, a shape in a group and one a move lock kept off its guide cannot be.",
-                loose.join(", ")
-            ));
+            words.push(loose_words(&loose));
         }
         Ok((!words.is_empty()).then(|| words.join(" ")))
     }
@@ -167,7 +165,7 @@ impl DiacraftApp {
             }
             Err(e) => {
                 if let Some(d) = self.ui.distribute.as_mut() {
-                    d.error = Some(e.to_string());
+                    d.error = Some(refusal_words(&e));
                 }
             }
         }
@@ -184,7 +182,7 @@ impl DiacraftApp {
         let Some(mut d) = self.ui.distribute.take() else { return };
         let (mut ok, mut cancel) = (false, false);
         let mut seen: Vec<(String, Rect, bool)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("distribute_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("distribute_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(380.0);
             ui.label(RichText::new(tl!("Distribute Shapes")).font(theme::font(size::TAB + 1.0)).color(t.text));
             ui.add_space(6.0);
@@ -222,13 +220,11 @@ impl DiacraftApp {
         for (name, rect, enabled) in seen {
             self.note(name, rect, enabled);
         }
-        if !egui::Popup::is_any_open(ctx) {
-            if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-                cancel = true;
-            }
-            if crate::window::widgets::take_default_enter(ctx) {
-                ok = true;
-            }
+        if crate::window::widgets::take_escape(ctx, self.ui.menu_was_open) {
+            cancel = true;
+        }
+        if crate::window::widgets::take_default_enter(ctx, self.ui.menu_was_open) {
+            ok = true;
         }
         self.ui.distribute = Some(d);
         if cancel {
@@ -237,6 +233,17 @@ impl DiacraftApp {
             self.apply_distribute_dialog();
         }
     }
+}
+
+/// What the status bar says of the shapes `loose` that stayed off the guide.
+fn loose_words(loose: &[String]) -> String {
+    let count = u64::try_from(loose.len()).unwrap_or(u64::MAX);
+    let said = tn!(
+        count,
+        "{names} is not glued to a guide: a turned or flipped shape, a line, a shape in a group and one a move lock kept off its guide cannot be.",
+        "{names} are not glued to a guide: a turned or flipped shape, a line, a shape in a group and one a move lock kept off its guide cannot be."
+    );
+    said.replace("{names}", &loose.join(", "))
 }
 
 /// How many shapes are selected, in words.

@@ -3,9 +3,11 @@
 //! The window is thin: it reads the fields, turns the drawing's lengths into paper inches, sends one `shape.array` for the shapes selected on the page on view, and selects what the answer
 //! names, the copies. It holds no rule of the grid: the engine decides what is refused, and its words stay in the dialog.
 //!
-//! The two groups stand side by side, Rows and Columns, each with a Spacing and a Number; then what a spacing measures and the box Match primary shape's rotation. **It opens the same every
-//! time**: Between shape centers, 2 rows 0.5 in apart and 3 columns 1 in apart (10 mm and 25 mm on a metric page), the box clear. Nothing is kept for the next time. **Apply** makes the
-//! array with the dialog still open. **OK** after an Apply with nothing changed only closes; after a change it makes another. **Cancel** closes and takes nothing back (Undo does).
+//! The two groups stand side by side, Rows and Columns, each with a Spacing and a Number; then what a spacing measures and the box Match primary shape's rotation. **It opens on the size of
+//! what is selected**: Between shape centers, 2 rows spaced by the height and 3 columns by the width of the box of the shapes selected, as measures it, the box clear; with
+//! nothing selected, Rows 3 in and Columns 2 in. Nothing is kept for the next time, and a selection that changes while it is open does not change the numbers. **Apply** makes the array with the
+//! dialog still open. **OK** after an Apply with nothing changed only closes; after a change it makes another. With nothing selected then, both are refused in words. **Cancel** closes and
+//! takes nothing back (Undo does).
 
 mod draft;
 
@@ -13,16 +15,16 @@ use draft::Draft;
 
 use diacraft_engine::draw::ruler_grid::ruler_grid;
 use diacraft_engine::draw::units_per_inch;
-use diacraft_engine::stencil::Units;
 use diacraft_i18n::tl;
 use diacraft_units::Unit;
-use egui::{Context, Id, Key, Modifiers, Rect, RichText, Ui, vec2};
+use egui::{Context, Id, Rect, RichText, Ui, vec2};
 use serde_json::{Value, json};
 
 use crate::answer::ids_of;
 use crate::app::DiacraftApp;
 use crate::features::format::SELECTION_ELSEWHERE;
 use crate::panes::measure::parse_length;
+use crate::window::sentence::labelled;
 use crate::window::theme::{self, Tokens, size};
 use crate::window::widgets;
 
@@ -59,7 +61,7 @@ impl ArrayDialog {
     fn params(&self, ids: &[u32]) -> Result<Value, String> {
         let k = if self.k.is_finite() && self.k > 0.0 { self.k } else { 1.0 };
         let d = &self.draft;
-        let spacing = |text: &str, field: &str| parse_length(text, self.unit).map(|inches| inches / k).map_err(|words| format!("{field}: {words}"));
+        let spacing = |text: &str, field: &str| parse_length(text, self.unit).map(|inches| inches / k).map_err(|words| labelled(field, &words));
         Ok(json!({
             "ids": ids,
             "rows": places(&d.rows, tl!("Rows, Number"))?,
@@ -96,17 +98,16 @@ impl DiacraftApp {
         })
     }
 
-    /// Opens the dialog on the shapes selected; one that is open stays as it is.
+    /// Opens the dialog on the shapes selected, or with none selected on the size offered for that; one that is open stays as it is.
     pub(crate) fn open_array_dialog(&mut self) -> diacraft_engine::Result<()> {
         if self.ui.array.is_some() {
             return Ok(());
         }
-        let (page, _) = self.selection_target("arrange.array_shapes")?;
+        let (page, (width, height)) = self.arrange_dialog_size("arrange.array_shapes")?;
         let Some(doc) = self.session().document() else { return Ok(()) };
         let unit = ruler_grid(doc, page).map_or(Unit::Inch, |fields| fields.unit);
         let k = units_per_inch(doc, page);
-        let metric = Units::of_page(doc, page) == Units::Metric;
-        self.ui.array = Some(ArrayDialog { page, unit, k, draft: Draft::starting(unit, metric), applied: None, error: None });
+        self.ui.array = Some(ArrayDialog { page, unit, k, draft: Draft::starting(unit, width, height), applied: None, error: None });
         Ok(())
     }
 
@@ -116,13 +117,13 @@ impl DiacraftApp {
 
     /// Sends one `shape.array` of the selection with what the fields hold, and selects the copies → whether it was made. A refusal stays in the dialog, which stays.
     fn send_array(&mut self) -> bool {
-        let target = self.selection_target("arrange.array_shapes").map_err(|e| crate::dialogs::shape_data::words(&e));
+        let target = self.arrange_dialog_target("arrange.array_shapes");
         let Some(d) = self.ui.array.as_ref() else { return false };
         let page = d.page;
         let sent = target.and_then(|(selection_page, ids)| if selection_page == page { d.params(&ids) } else { Err(SELECTION_ELSEWHERE.to_owned()) });
         let answer = sent.and_then(|params| {
             self.commit_pending_text();
-            self.execute("shape.array", &params).map_err(|e| crate::dialogs::shape_data::words(&e))
+            self.execute("shape.array", &params).map_err(|e| crate::commands::refusal::refusal_words(&e))
         });
         match answer {
             Ok(answer) => {
@@ -161,7 +162,7 @@ impl DiacraftApp {
         let Some(mut d) = self.ui.array.take() else { return };
         let mut pressed = Pressed::default();
         let mut seen: Vec<(String, Rect, bool)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("array_shapes_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("array_shapes_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(400.0);
             ui.label(RichText::new(tl!("Array Shapes")).font(theme::font(size::TAB + 1.0)).color(t.text));
             ui.add_space(6.0);
@@ -187,7 +188,10 @@ impl DiacraftApp {
             seen.push(("array.rotation".to_owned(), turned.rect, true));
             ui.add_space(8.0);
             if let Some(error) = &d.error {
-                let said = ui.add(egui::Label::new(RichText::new(error).font(theme::font(size::LABEL)).color(t.notice_text)).wrap());
+                let said = ui.add(
+                    egui::Label::new(RichText::new(diacraft_i18n::reason(error).into_owned()).font(theme::font(size::LABEL)).color(t.notice_text))
+                        .wrap(),
+                );
                 seen.push(("array.error".to_owned(), said.rect, true));
                 ui.add_space(4.0);
             }
@@ -197,13 +201,11 @@ impl DiacraftApp {
         for (name, rect, enabled) in seen {
             self.note(name, rect, enabled);
         }
-        if !egui::Popup::is_any_open(ctx) {
-            if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-                pressed.cancel = true;
-            }
-            if !typing && crate::window::widgets::take_default_enter(ctx) {
-                pressed.ok = true;
-            }
+        if crate::window::widgets::take_escape(ctx, self.ui.menu_was_open) {
+            pressed.cancel = true;
+        }
+        if !typing && crate::window::widgets::take_default_enter(ctx, self.ui.menu_was_open) {
+            pressed.ok = true;
         }
         self.ui.array = Some(d);
         if pressed.cancel {
@@ -218,7 +220,7 @@ impl DiacraftApp {
 
 /// A whole number of places typed in a field, or the words that refuse it.
 fn places(text: &str, field: &str) -> Result<u32, String> {
-    text.trim().parse().map_err(|_| format!("{field}: {}", tl!("give a whole number.")))
+    text.trim().parse().map_err(|_| labelled(field, tl!("give a whole number.")))
 }
 
 /// The row at the foot of the dialog: Help, Apply, OK and Cancel. The buttons are known by `array.apply`, `array.ok` and `array.cancel`.

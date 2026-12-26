@@ -28,7 +28,7 @@ pub struct Taken {
     pub info: Info,
     /// The bytes the drawing is to hold.
     pub bytes: Arc<[u8]>,
-    /// Whether the file was an SVGZ, whose inflated bytes are held.
+    /// Whether the file was a gzip stream (an SVGZ, an EMZ or a WMZ), whose inflated bytes are held.
     pub compressed: bool,
     /// Whether the picture is drawn and not shown as a placeholder (what the stand-in's draw says besides).
     pub drawn: bool,

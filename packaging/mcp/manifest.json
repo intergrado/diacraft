@@ -31,6 +31,7 @@
     { "name": "command_run", "description": "Run one command by id with its parameters." },
     { "name": "command_batch", "description": "Run up to 256 commands in order as one undo step, all or nothing." },
     { "name": "doc_inspect", "description": "The open document: title, pages, and the undo and redo depth." },
+    { "name": "page_picture", "description": "A picture of a page as an export draws it, as a PNG image." },
     { "name": "ui_inspect", "description": "The state of the DiaCraft window. Needs the app running." },
     { "name": "ui_screenshot", "description": "Save the next frame of the DiaCraft window as a PNG. Needs the app running." }
   ],

@@ -1,0 +1,5 @@
+<svg data-goes="Figure" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 51.18 51.18">
+  <path class="outline" d="M 19.346 10.236 H 31.834 V 40.944 H 19.346 Z" fill="white" stroke="black" stroke-width="1.45" stroke-linejoin="round" stroke-linecap="round"/>
+  <path class="line" d="M 25.539 0 V 51.18" fill="none" stroke="black" stroke-width="1.45" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="41.968" y="28.661" font-size="8.189" font-family="sans-serif" text-anchor="middle" fill="black">F1</text>
+</svg>

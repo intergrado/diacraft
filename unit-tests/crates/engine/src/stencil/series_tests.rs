@@ -126,8 +126,11 @@ fn no_master_of_a_shipped_stencil_changed_identity() {
                 // build wrote. The identity it writes is held by the table test of `catalogue_tests::renewed` and by the list's own (`meta/renewed.rs`).
                 if m.written_identity() != m.identity {
                     let (series, at) = (m.identity.0, was(m));
-                    let was_written = format!("{{D1AC{series:04X}-0000-4000-8000-{at:012X}}}");
-                    return (at, format!("{at} {} {was_written} {was_written} {was_written}\n", m.id));
+                    // That build gave the Decision alone, of these, an identity for each unit system.
+                    let [base, us, metric] = [0, 1, 2]
+                        .map(|of| if m.id == "decision" { of } else { 0 })
+                        .map(|of| format!("{{D1AC{series:04X}-{of:04X}-4000-8000-{at:012X}}}"));
+                    return (at, format!("{at} {} {base} {us} {metric}\n", m.id));
                 }
                 if REBUILT.iter().any(|(rebuilt, _)| *rebuilt == m.id) {
                     let old = format!("{{D1AC{:04X}-0000-4000-8000-{:012X}}}", m.identity.0, was(m));
@@ -263,7 +266,7 @@ fn the_identity_guard_names_a_shared_identity_and_a_taken_namespace_and_no_serie
 #[test]
 fn the_high_series_fixtures_are_the_whole_catalogue_while_installed_and_leave_the_shipped_one_as_it_was() {
     // The identity of Rectangle's US size.
-    let rectangle = "{D1AC0001-0001-4000-8000-000000000039}";
+    let rectangle = "{D1AC0001-0001-4000-8000-00000000007B}";
     let shipped = all_masters().count();
     let shipped_is_read = move || {
         assert_eq!(all_masters().count(), shipped);

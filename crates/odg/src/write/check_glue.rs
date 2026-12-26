@@ -39,7 +39,7 @@ pub(super) fn check_glue(made: &mut MadeFile<'_>, outs: &[(PartKind, PartOut)], 
         return Ok(());
     }
     let failed = |words: &str| WriteError::SelfCheck(words.to_owned());
-    let (doc, report) = made.get(limits, work)?;
+    let Some((doc, report)) = made.get(limits, work)? else { return Ok(()) };
     // The rows the elements say, each in the reader's form, as the save compared them.
     let split = crate::ext::connects::take_counted(doc, work);
     let doc = split.as_ref().map_or(doc, |(doc, _)| doc);

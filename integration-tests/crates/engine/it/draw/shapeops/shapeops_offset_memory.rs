@@ -214,21 +214,25 @@ fn assert_ends_well_either_way(scenario: &str) -> String {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the child runs under `ulimit -v`, and macOS cannot limit the address space of a process")]
 fn the_most_copies_a_command_makes_are_made_in_a_bounded_address_space() {
     assert_ends_well("lines10000", "ok made=10000");
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the child runs under `ulimit -v`, and macOS cannot limit the address space of a process")]
 fn four_thousand_ninety_six_shapes_of_one_line_each_are_offset_in_a_bounded_address_space() {
     assert_ends_well("lines4096", "ok made=8192");
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the child runs under `ulimit -v`, and macOS cannot limit the address space of a process")]
 fn four_thousand_ninety_six_rectangles_are_offset_in_a_bounded_address_space() {
     assert_ends_well("squares4096", "ok made=8192");
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the child runs under `ulimit -v`, and macOS cannot limit the address space of a process")]
 fn stars_and_combs_that_cross_in_very_many_places_end_in_a_bounded_address_space() {
     for scenario in ["star501", "star2001", "serpentine25m"] {
         assert_ends_well_either_way(scenario);
@@ -236,11 +240,13 @@ fn stars_and_combs_that_cross_in_very_many_places_end_in_a_bounded_address_space
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the child runs under `ulimit -v`, and macOS cannot limit the address space of a process")]
 fn a_polygon_of_50000_vertices_is_offset_or_refused_in_a_bounded_address_space() {
     assert_ends_well_either_way("polygon50000");
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "the child runs under `ulimit -v`, and macOS cannot limit the address space of a process")]
 fn fit_curve_of_long_polylines_and_of_many_circles_ends_in_a_bounded_address_space() {
     for scenario in ["sine100000", "circle100000"] {
         assert_ends_well_either_way(scenario);

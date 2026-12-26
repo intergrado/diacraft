@@ -5,7 +5,7 @@ use std::sync::Arc;
 use diacraft_doc::{CellAddr, CellName, Document, Master, Shape, ShapeList, ShapeRef, Sheet, SheetRef};
 
 use crate::draw::drop_scale::{self, exact_length, factor_cell};
-use crate::draw::{Follow, Problem, below, charge_all, checked, localise_geometry, tie_to_group};
+use crate::draw::{Follow, Problem, below, charge_all, checked, localise_geometry, scale_members_of, settle, tie_to_group};
 
 use super::{Layout, fix_pins, length, members};
 
@@ -108,6 +108,8 @@ pub(super) fn settle_instance(
     // A drop of many (`Follow::Unsettled`) leaves what reads the new cells to the one settle of its caller. A scaled drop and one with lines are worked out here all the same: the pins
     // below are set from the numbers worked out.
     let now = follow != Follow::Unsettled || plan.factor.is_some() || !lines.is_empty();
+    let before = plan.factor.map(|_| doc.clone());
+    let member_lines = carry_members(doc, at, plan)?;
     if now {
         drop_scale::recalculate(doc, page, written.iter().map(|(below, cell)| below_at(below, cell)).collect())?;
     }
@@ -135,6 +137,10 @@ pub(super) fn settle_instance(
     if charge_all(doc, &listed).is_ok() {
         localise_geometry(doc, page, &listed)?;
     }
+    // A line among the members that the stretch carried has its route made again.
+    if let Some(before) = before.filter(|_| !member_lines.is_empty()) {
+        settle(doc, &before, page, &[], &member_lines)?;
+    }
     // **The instance holds the answers the drawing gives it**: the cells of the instance and its members
     // whose formula calls `DOCLASTSAVE` or `CONTAINERSHEETREF` are worked out, with what reads them, and each answer that differs from the master's
     // cache is the instance's own cell, `F` `Inh` with the new value, as the file that is saved after the drop holds it. A trial instance (Change
@@ -143,4 +149,23 @@ pub(super) fn settle_instance(
         drop_scale::recalculate(doc, page, diacraft_calc::answering_cells(doc, at))?;
     }
     Ok(())
+}
+
+/// Carries what the members of a group that a drop beyond the range of eight scaled hold as plain numbers by the stretch of their group, as a resize does and at every depth:
+/// a master made of a group of drawn shapes holds the size and the place of each as numbers. → the lines among them. Nothing for any other drop.
+fn carry_members(doc: &mut Document, at: &ShapeRef, plan: &Layout) -> Result<Vec<u32>, Problem> {
+    let mut lines = Vec::new();
+    let Some(factor) = plan.factor else { return Ok(lines) };
+    // The groups the drop sized, each with the sizes it wrote: the instance, or for a master of several shapes the members that stand for them.
+    let groups: Vec<(ShapeRef, &[(&'static str, f64)])> = if plan.members.is_empty() {
+        vec![(at.clone(), &plan.exact)]
+    } else {
+        plan.members.iter().zip(0_u32..).map(|(member, slot)| (at.child(slot), member.exact.as_slice())).collect()
+    };
+    let mut left = plan.shapes;
+    for (group, exact) in groups {
+        let by = |name: &str| if exact.iter().any(|(written, _)| *written == name) { factor } else { 1.0 };
+        scale_members_of(doc, &group, (1.0, 1.0), (by("Width"), by("Height")), &mut left, &mut lines)?;
+    }
+    Ok(lines)
 }

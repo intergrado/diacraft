@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use diacraft_doc::{Owner, Resolver, ShapeType, TextPart};
+use diacraft_doc::{Owner, ShapeType, TextPart};
 use diacraft_engine::draw::shown_parts_with;
 use diacraft_engine::external::{self, External, Kind, Read};
 use diacraft_engine::{ClipboardOffer, EngineError, Received, Session};
@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use crate::draw::shapes::edit::{doc, num, paste_step};
 use crate::io::clipboard::external_paste::{Scratch, jpeg_header, png_bytes};
 use crate::{blank_session, run, snapshot};
+use diacraft_engine::draw::worked::Worked;
 
 /// A rectangle at the top left, and a group of a rectangle and a label at the bottom right, on a drawing of 2 in by 1 in.
 const DRAWING: &str = "<svg xmlns='http://www.w3.org/2000/svg' width='192' height='96'>\
@@ -52,9 +53,9 @@ fn assert_cells(s: &Session, id: u32, want: [(&str, f64); 4]) {
 
 fn words(s: &Session, id: u32) -> String {
     let d = doc(s);
-    let res = Resolver::new(d);
+    let worked = Worked::new(d);
     let at = d.find_shape(Owner::Page(1), id).unwrap();
-    shown_parts_with(&res, &at).iter().filter_map(|p| if let TextPart::Chars(t) = p { Some(t.to_string()) } else { None }).collect()
+    shown_parts_with(&worked, &at).iter().filter_map(|p| if let TextPart::Chars(t) = p { Some(t.to_string()) } else { None }).collect()
 }
 
 #[test]
@@ -254,12 +255,12 @@ fn an_svg_goes_on_the_page_as_editable_shapes_at_its_size_on_paper_whatever_the_
         let shape = d.page(1).unwrap().shapes.iter().find(|sh| sh.id == group).unwrap();
         assert_eq!((shape.kind.clone(), shape.children.len()), (ShapeType::Group, 2), "scale {k}");
         let members: Vec<u32> = shape.children.iter().map(|m| m.id).collect();
-        let res = Resolver::new(d);
+        let worked = Worked::new(d);
         let label = members
             .iter()
             .find(|id| {
                 let at = d.find_shape(Owner::Page(1), **id).unwrap();
-                shown_parts_with(&res, &at).iter().any(|p| matches!(p, TextPart::Chars(t) if t.contains("Label")))
+                shown_parts_with(&worked, &at).iter().any(|p| matches!(p, TextPart::Chars(t) if t.contains("Label")))
             })
             .copied()
             .expect("the label is a text of a member");

@@ -826,7 +826,7 @@ fn drag_down_arrow(w: &mut Window, to: (f64, f64)) -> Pos2 {
 
 /// The outlines the last frame painted in the glue colour that egui draws: what is lit as the shape a release would join. A closed path of two points draws nothing (its corners have no
 /// direction), so it is not one.
-fn glue_outlines(w: &Window) -> Vec<Vec<Pos2>> {
+pub fn glue_outlines(w: &Window) -> Vec<Vec<Pos2>> {
     let glue = egui::epaint::PathStroke::new(2.0, Tokens::light().glue_on);
     painted(w)
         .into_iter()

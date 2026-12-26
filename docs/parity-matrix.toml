@@ -102,7 +102,7 @@ sources = [
   "https://wiki.documentfoundation.org/index.php?oldid=886199",
 ]
 read = "2026-11-26"
-note = "click, Shift+click, a selection frame, Select All and Tab from object to object; the foundation's comparison lists no lasso; no select-by-type or partly-enclosed option documented"
+note = "click, Shift+click, a selection frame, Select All and Tab from object to object; The Document Foundation's comparison lists no lasso; no select-by-type or partly-enclosed option documented"
 [row.drawio]
 value = "Partial"
 basis = "documented"
@@ -328,7 +328,7 @@ sources = [
   "https://help.libreoffice.org/latest/en-US/text/shared/01/05290000.html",
 ]
 read = "2026-11-26"
-note = "group, ungroup, groups within groups, Enter Group to edit a member and add or delete members; no group behaviour settings"
+note = "group, ungroup, groups within groups, Enter Group to edit a member and add or delete members; no group behavior settings"
 [row.drawio]
 value = "Partial"
 basis = "documented"
@@ -336,7 +336,7 @@ sources = [
   "https://www.drawio.com/docs/manual/editor/group-shapes-connectors/",
 ]
 read = "2026-11-26"
-note = "group, ungroup, nested groups and selecting a shape inside a group; no group behaviour settings documented"
+note = "group, ungroup, nested groups and selecting a shape inside a group; no group behavior settings documented"
 
 [[row]]
 area = "drawing"
@@ -535,7 +535,7 @@ sources = [
   "https://www.drawio.com/docs/manual/editor/panels/editor-grid-change/",
 ]
 read = "2026-11-26"
-note = "grid shown or hidden, size and colour, rulers from the View menu; no setting of the ruler's origin or its divisions documented"
+note = "grid shown or hidden, size and color, rulers from the View menu; no setting of the ruler's origin or its divisions documented"
 
 [[row]]
 area = "drawing"
@@ -605,7 +605,7 @@ sources = [
   "https://www.drawio.com/docs/manual/shapes/snap-to-point/",
 ]
 read = "2026-11-26"
-note = "snap to the grid and the page centre, Alt to drag without snapping, alignment and spacing guides; no choice of snap targets or extension lines"
+note = "snap to the grid and the page center, Alt to drag without snapping, alignment and spacing guides; no choice of snap targets or extension lines"
 
 [[row]]
 area = "drawing"
@@ -732,7 +732,7 @@ note = "pinch to zoom and touch-and-hold for the context menu are documented; th
 [[row]]
 area = "shapes"
 id = "shapes-window"
-feature = "Shapes window with stencils, Quick Shapes and favourites"
+feature = "Shapes window with stencils, Quick Shapes and favorites"
 checklist = [
   "Shapes window with stacked stencils",
   "Drag a master onto the page",
@@ -766,7 +766,7 @@ sources = [
   "https://www.drawio.com/docs/manual/shapes/quick-add-shapes/",
 ]
 read = "2026-11-26"
-note = "a shapes panel of libraries that open, close and reorder, a scratchpad of favourites and quick-add of shapes; no stamp tool"
+note = "a shapes panel of libraries that open, close and reorder, a scratchpad of favorites and quick-add of shapes; no stamp tool"
 
 [[row]]
 area = "shapes"
@@ -1031,7 +1031,7 @@ sources = [
   "https://help.libreoffice.org/latest/en-US/text/shared/02/24010000.html",
 ]
 read = "2026-11-26"
-note = "crop, brightness, contrast, colour and image filters; no auto balance"
+note = "crop, brightness, contrast, color and image filters; no auto balance"
 [row.drawio]
 value = "Partial"
 basis = "documented"
@@ -1481,7 +1481,7 @@ note = "text shapes, vertical writing direction, labels moved and rotated by the
 [[row]]
 area = "text"
 id = "text-font"
-feature = "Font, size, colour, bold, italic and underline"
+feature = "Font, size, color, bold, italic and underline"
 checklist = [
   "Font and size",
   "Font colour",
@@ -1499,7 +1499,7 @@ sources = [
   "https://help.libreoffice.org/latest/en-US/text/shared/01/05020200.html",
 ]
 read = "2026-11-26"
-note = "font, size, colour, bold, italic, underline, strikethrough and case"
+note = "font, size, color, bold, italic, underline, strikethrough and case"
 [row.drawio]
 value = "Partial"
 basis = "documented"
@@ -1508,7 +1508,7 @@ sources = [
   "https://www.drawio.com/docs/manual/styles/text-styles/",
 ]
 read = "2026-11-26"
-note = "font, size, colour, bold, italic, underline and strikethrough; no case change command"
+note = "font, size, color, bold, italic, underline and strikethrough; no case change command"
 
 [[row]]
 area = "text"
@@ -1996,7 +1996,7 @@ note = "layers added, renamed, deleted and reordered, shapes moved between them;
 [[row]]
 area = "layers-themes"
 id = "layers-properties"
-feature = "Show, print, lock, snap and colour by layer"
+feature = "Show, print, lock, snap and color by layer"
 checklist = [
   "Layer visibility",
   "Layer printing",
@@ -2015,7 +2015,7 @@ sources = [
   "https://help.libreoffice.org/latest/en-US/text/sdraw/guide/layer_tipps.html",
 ]
 read = "2026-11-26"
-note = "visible, printable and locked per layer; no layer colour, snap and glue setting or clean-up"
+note = "visible, printable and locked per layer; no layer color, snap and glue setting or clean-up"
 [row.drawio]
 value = "Partial"
 basis = "documented"
@@ -2024,7 +2024,7 @@ sources = [
   "https://www.drawio.com/docs/manual/layers/layers-lock/",
 ]
 read = "2026-11-26"
-note = "hidden and locked per layer; no printing, colour, snap or glue setting per layer documented"
+note = "hidden and locked per layer; no printing, color, snap or glue setting per layer documented"
 
 [[row]]
 area = "layers-themes"
@@ -2114,7 +2114,7 @@ sources = [
   "https://help.libreoffice.org/latest/en-US/text/shared/01/themesdialog.html",
 ]
 read = "2026-11-26"
-note = "a shared help page describes document themes (theme colours for elements that refer to them) without saying whether Draw offers it; the Draw menus would settle it"
+note = "a shared help page describes document themes (theme colors for elements that refer to them) without saying whether Draw offers it; the Draw menus would settle it"
 [row.drawio]
 value = "Partial"
 basis = "documented"
@@ -2127,7 +2127,7 @@ note = "global style schemes restyle every shape, connector and the background i
 [[row]]
 area = "layers-themes"
 id = "themes-variants"
-feature = "Theme variants, swaps and custom theme colours"
+feature = "Theme variants, swaps and custom theme colors"
 checklist = [
   "Theme variants",
   "Swap a theme's colours",
@@ -2146,7 +2146,7 @@ basis = "unknown"
 sources = [
 ]
 read = "2026-11-26"
-note = "see themes-apply"
+note = "see the row Apply and remove themes"
 [row.drawio]
 value = "Not yet"
 basis = "absent"
@@ -2192,7 +2192,7 @@ note = "style presets in the format panel, copy and paste of styles, a default s
 [[row]]
 area = "layers-themes"
 id = "fill-colour"
-feature = "Fill colour and transparency"
+feature = "Fill color and transparency"
 checklist = [
   "Fill colour",
   "Custom colours by RGB or hex",
@@ -2210,7 +2210,7 @@ sources = [
   "https://help.libreoffice.org/latest/en-US/text/shared/02/24090000.html",
 ]
 read = "2026-11-26"
-note = "fill colour, custom colours by RGB or hex, transparency and palettes"
+note = "fill color, custom colors by RGB or hex, transparency and palettes"
 [row.drawio]
 value = "Partial"
 basis = "documented"
@@ -2218,7 +2218,7 @@ sources = [
   "https://www.drawio.com/docs/manual/styles/shape-styles/",
 ]
 read = "2026-11-26"
-note = "fill colour from a palette or hex code and opacity; no palette editor documented"
+note = "fill color from a palette or hex code and opacity; no palette editor documented"
 
 [[row]]
 area = "layers-themes"
@@ -2256,7 +2256,7 @@ note = "gradient fills and sketch fill styles; no custom patterns"
 [[row]]
 area = "layers-themes"
 id = "line-format"
-feature = "Line colour, weight, dashes and arrowheads"
+feature = "Line color, weight, dashes and arrowheads"
 checklist = [
   "Line colour",
   "Line weight",
@@ -2274,7 +2274,7 @@ sources = [
   "https://help.libreoffice.org/latest/en-US/text/shared/guide/linestyles.html",
 ]
 read = "2026-11-26"
-note = "line colour, width, style, arrow styles and transparency"
+note = "line color, width, style, arrow styles and transparency"
 [row.drawio]
 value = "Full"
 basis = "documented"
@@ -2283,7 +2283,7 @@ sources = [
   "https://www.drawio.com/docs/manual/connectors/change-connector-arrows/",
 ]
 read = "2026-11-26"
-note = "colour, thickness, dash pattern, arrows and opacity"
+note = "color, thickness, dash pattern, arrows and opacity"
 
 [[row]]
 area = "layers-themes"
@@ -2331,7 +2331,7 @@ sources = [
   "https://help.libreoffice.org/latest/en-US/text/shared/01/05210600.html",
 ]
 read = "2026-11-26"
-note = "shadows with a position, distance, colour and transparency; no page shadow setting or live-preview pane"
+note = "shadows with a position, distance, color and transparency; no page shadow setting or live-preview pane"
 [row.drawio]
 value = "Partial"
 basis = "documented"
@@ -2340,7 +2340,7 @@ sources = [
   "https://www.drawio.com/docs/manual/editor/panels/format-panel/",
 ]
 read = "2026-11-26"
-note = "shadows with colour, offset, opacity and blur from the format panel"
+note = "shadows with color, offset, opacity and blur from the format panel"
 
 [[row]]
 area = "layers-themes"
@@ -2365,7 +2365,7 @@ sources = [
   "https://wiki.documentfoundation.org/index.php?oldid=886199",
 ]
 read = "2026-11-26"
-note = "3-D objects and effects with rotation and lighting; the foundation's own comparison lists no sketched outline style"
+note = "3-D objects and effects with rotation and lighting; The Document Foundation's own comparison lists no sketched outline style"
 [row.drawio]
 value = "Partial"
 basis = "documented"
@@ -2411,7 +2411,7 @@ sources = [
   "https://www.drawio.com/docs/manual/pages/",
 ]
 read = "2026-11-26"
-note = "pages added, deleted, renamed, duplicated, reordered and moved between"
+note = "pages added, deleted, renamed, duplicated and reordered, and moving from page to page"
 
 [[row]]
 area = "pages"
@@ -2500,7 +2500,7 @@ sources = [
   "https://www.drawio.com/docs/tutorials/watermark-diagrams/",
 ]
 read = "2026-11-26"
-note = "background colours and images, and watermarks on locked layers or a background page; no gallery of borders and titles"
+note = "background colors and images, and watermarks on locked layers or a background page; no gallery of borders and titles"
 
 [[row]]
 area = "pages"
@@ -2590,7 +2590,7 @@ sources = [
   "https://github.com/jgraph/drawio/blob/44dc33fb1ec64c9675b4346e667191a4e0de24de/src/main/webapp/resources/dia.txt#units",
 ]
 read = "2026-11-26"
-note = "a page scale and the editor's units (points, inches, millimetres, metres); not per page"
+note = "a page scale and the editor's units (points, inches, millimeters, meters); not per page"
 
 [[row]]
 area = "diagrams"
@@ -2646,7 +2646,7 @@ sources = [
   "https://help.libreoffice.org/latest/en-US/text/shared/01/01110000.html",
 ]
 read = "2026-11-26"
-note = "the Templates dialog organises and edits templates and saves a document as one; no starter or sample diagrams for diagram kinds"
+note = "the Templates dialog organizes and edits templates and saves a document as one; no starter or sample diagrams for diagram kinds"
 [row.drawio]
 value = "Partial"
 basis = "documented"
@@ -2666,6 +2666,7 @@ checklist = [
   "Off-page reference links two pages",
   "Number Shapes",
   "Work Flow Diagram template",
+  "Microsoft SharePoint Workflow template",  # brand-ok
 ]
 diacraft = { rule = "checklist" }
 reference = { value = "Full", edition = "desktop", source = "inventory", note = "" }
@@ -2876,7 +2877,6 @@ checklist = [
   "Create a workflow diagram from the Process tab",
   "Process repository on SharePoint",
   "Import a cloud flow as a BPMN diagram",
-  "Microsoft SharePoint Workflow template",  # brand-ok
 ]
 diacraft = { rule = "checklist" }
 reference = { value = "Full", edition = "plan2", source = "inventory, compare-plans", note = "workflow export to the vendor's automation service and SharePoint workflows are marked for Plan 2 only" }
@@ -3263,7 +3263,7 @@ sources = [
   "https://www.drawio.com/docs/diagram-types/structural-formulas/",
 ]
 read = "2026-11-26"
-note = "diagrams for teachers and chemical structural formulas; not the range of maths, science and sports templates"
+note = "diagrams for teachers and chemical structural formulas; not the range of math, science and sports templates"
 
 [[row]]
 area = "diagrams"
@@ -3555,7 +3555,7 @@ sources = [
   "https://wiki.documentfoundation.org/index.php?oldid=886199",
 ]
 read = "2026-11-26"
-note = "crow's foot arrow endings, per the foundation's comparison; no entity shapes or ER templates"
+note = "crow's foot arrow endings, per The Document Foundation's comparison; no entity shapes or ER templates"
 [row.drawio]
 value = "Partial"
 basis = "documented"
@@ -3829,7 +3829,7 @@ note = "refresh a data source to update the shapes; no schedule or conflict reso
 [[row]]
 area = "data"
 id = "data-graphics"
-feature = "Data graphics: bars, icons, callouts and colour by value"
+feature = "Data graphics: bars, icons, callouts and color by value"
 checklist = [
   "Choose fields shown as graphics",
   "Data graphic scope by selection",
@@ -3866,7 +3866,7 @@ sources = [
   "https://www.drawio.com/docs/manual/advanced/placeholders/",
 ]
 read = "2026-11-26"
-note = "style rules colour shapes by their data, placeholders show values; no data bars, icon sets or legends"
+note = "style rules color shapes by their data, placeholders show values; no data bars, icon sets or legends"
 
 [[row]]
 area = "data"
@@ -4150,8 +4150,8 @@ area = "files"
 id = "format-odg"
 feature = "OpenDocument drawings (.odg, .otg, .fodg)"
 checklist = []
-diacraft = { rule = "manual", value = "Partial", source = "docs/file-format-parity.md", note = "the OpenDocument Graphics row: read and written in their own format, with dashes, glue and connection points written for other programs, and what is not held named" }
-reference = { value = "Not yet", edition = "none", source = "absent", note = "no vendor page read lists OpenDocument drawings among the formats it opens or saves" }
+diacraft = { rule = "manual", value = "Partial", source = "docs/file-format-parity.md", note = "the OpenDocument Graphics row: read and written in their own format, with dashes, glue and connection points written for other programs, and DiaCraft says what the file does not hold" }
+reference = { value = "Not yet", edition = "none", source = "absent", note = "no vendor page read lists OpenDocument drawings among the formats that the program opens or saves" }
 [row.libreoffice]
 value = "Full"
 basis = "oracle"
@@ -4174,8 +4174,8 @@ area = "files"
 id = "format-drawio"
 feature = "draw.io diagrams (.drawio)"
 checklist = []
-diacraft = { rule = "manual", value = "Partial", source = "docs/file-format-parity.md", note = "the draw.io row: .drawio and .dio files, plain or compressed, open as new drawings with their pages, layers, shapes, connectors, text and data, and DiaCraft says what it drew plainly or left out; it routes the connectors that have no waypoints itself, the shapes of draw.io's flowchart, basic, block arrow, BPMN, C4, cloud and Kubernetes libraries open as DiaCraft's own, and other library shapes become rectangles; pictures and page colours open, inline stencils open as outlines with their connection points, and a diagram inside a .drawio.svg or .drawio.png image opens and is saved back; every page is saved or exported as a .drawio file, plain or compressed, and DiaCraft says what the file could not keep" }
-reference = { value = "Not yet", edition = "none", source = "absent", note = "no vendor page read lists draw.io files among the formats it opens or saves" }
+diacraft = { rule = "manual", value = "Partial", source = "docs/file-format-parity.md", note = "the draw.io row: .drawio and .dio files, plain or compressed, open as new drawings with their pages, layers, shapes, connectors, text and data, and DiaCraft says what it drew plainly or left out; it routes the connectors that have no waypoints itself, the shapes of draw.io's flowchart, basic, block arrow, BPMN, C4, cloud and Kubernetes libraries open as DiaCraft's own, ten more shapes such as the cloud and the UML lifeline keep their outline, and other library shapes become rectangles; pictures and page colors open, inline stencils open as outlines with their connection points, and a diagram inside a .drawio.svg or .drawio.png image opens and is saved back; every page is saved or exported as a .drawio file, plain or compressed, and DiaCraft says what the file could not keep" }
+reference = { value = "Not yet", edition = "none", source = "absent", note = "no vendor page read lists draw.io files among the formats that the program opens or saves" }
 [row.libreoffice]
 value = "Not yet"
 basis = "oracle"
@@ -4482,6 +4482,7 @@ area = "export"
 id = "export-office"
 feature = "Export to word processor documents and slide decks"
 checklist = [
+  "Document a process as a web page or a PDF",
   "Export a page to a Word document",
   "Pick and order Word snippets",
   "Word export property options",
@@ -4634,7 +4635,7 @@ sources = [
   "https://wiki.documentfoundation.org/index.php?oldid=886199",
 ]
 read = "2026-11-26"
-note = "the foundation's comparison says ink drawing is not supported"
+note = "The Document Foundation's comparison says ink drawing is not supported"
 [row.drawio]
 value = "Partial"
 basis = "documented"
@@ -4734,7 +4735,7 @@ sources = [
   "https://www.drawio.com/docs/manual/editor/explore/",
 ]
 read = "2026-11-26"
-note = "keyboard navigation and an Explore view of a shape and its neighbours"
+note = "keyboard navigation and an Explore view of a shape and its neighbors"
 
 [[row]]
 area = "review"
@@ -4803,7 +4804,7 @@ sources = [
   "https://www.drawio.com/docs/manual/collaboration/synchronize/",
 ]
 read = "2026-11-26"
-note = "real-time editing with shared cursors, sharing and synchronised changes, for diagrams in some cloud places"
+note = "real-time editing with shared cursors, sharing and synchronized changes, for diagrams in some cloud places"
 
 [[row]]
 area = "review"
@@ -4862,7 +4863,7 @@ sources = [
   "https://help.libreoffice.org/latest/en-US/text/shared/guide/scripting.html",
 ]
 read = "2026-11-26"
-note = "macros in Basic and other languages organised, run and edited; the recording guide names only Writer and Calc"
+note = "macros in Basic and other languages organized, run and edited; the recording guide names only Writer and Calc"
 [row.drawio]
 value = "Not yet"
 basis = "absent"
@@ -4889,7 +4890,7 @@ sources = [
   "https://help.libreoffice.org/latest/en-US/text/shared/01/06130001.html",
 ]
 read = "2026-11-26"
-note = "macros are organised in the document that holds them"
+note = "macros are organized in the document that holds them"
 [row.drawio]
 value = "Not yet"
 basis = "absent"
@@ -5084,7 +5085,7 @@ area = "platforms"
 id = "platform-web"
 feature = "Runs in a web browser"
 checklist = []
-diacraft = { rule = "manual", value = "Full", source = "docs/hardware-parity.md", note = "the web app runs in the browser; it has no printer and a few built-in typefaces" }
+diacraft = { rule = "manual", value = "Full", source = "docs/hardware-parity.md", note = "the web app runs in the browser; it cannot print on a printer, and it has a few built-in typefaces" }
 reference = { value = "Partial", edition = "web", source = "compare-plans", note = "the web app in every plan, with fewer features than the desktop app" }
 [row.libreoffice]
 value = "unknown"
@@ -5093,7 +5094,7 @@ sources = [
   "https://wiki.documentfoundation.org/index.php?oldid=886199",
 ]
 read = "2026-11-26"
-note = "for the browser the foundation's comparison points to a LibreOffice-based online suite from another vendor; no browser edition of LibreOffice Draw itself was found"
+note = "for the browser The Document Foundation's comparison points to a LibreOffice-based online suite from another vendor; no browser edition of LibreOffice Draw itself was found"
 [row.drawio]
 value = "Full"
 basis = "documented"
@@ -5128,7 +5129,7 @@ sources = [
   "https://help.libreoffice.org/latest/en-US/text/shared/guide/edit_symbolbar.html",
 ]
 read = "2026-11-26"
-note = "a tabbed Notebookbar interface beside menus and toolbars, and customisable toolbars"
+note = "a tabbed Notebookbar interface beside menus and toolbars, and customizable toolbars"
 [row.drawio]
 value = "Partial"
 basis = "documented"
@@ -5168,7 +5169,7 @@ sources = [
   "https://wiki.documentfoundation.org/index.php?oldid=886199",
 ]
 read = "2026-11-26"
-note = "status bar, options and light, dark and high contrast application colours"
+note = "status bar, options and light, dark and high contrast application colors"
 [row.drawio]
 value = "Partial"
 basis = "documented"
@@ -5246,7 +5247,7 @@ lacks = "yes"
 basis = "absent"
 sources = ["compare-plans"]
 read = "2026-11-26"
-note = "its own format does not open OpenDocument drawings at all (see the row above)"
+note = "no page read says that it opens OpenDocument drawings (see the row above)"
 [only.libreoffice]
 lacks = "yes"
 basis = "oracle"

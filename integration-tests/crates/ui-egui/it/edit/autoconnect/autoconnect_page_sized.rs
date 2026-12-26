@@ -5,6 +5,8 @@
 //!
 //! The drawing: a metric A4 portrait page, a rectangle at (45, 145) mm, AutoConnect on, Title Blocks the stencil on view.
 
+use std::sync::Arc;
+
 use diacraft_engine::draw::shape_corners;
 use diacraft_ui_egui::edit::autoconnect::{ARROWS_DELAY, FLYOUT_DELAY};
 use diacraft_ui_egui::theme::Tokens;
@@ -14,6 +16,7 @@ use serde_json::json;
 use crate::edit::autoconnect::autoconnect::{arrow, flyout, flyout_tiles, glide, glued, rectangle_at, rest_at, show_arrows};
 use crate::edit::select_look::selection_look::painted;
 use crate::edit::text::editing::{at, edit_window, edit_window_with, shape_ids};
+use crate::host::stencil_fetch::{Fake, browser_window, file, in_the_browser};
 use crate::support::{Rest, TempDir, Window, button, click, move_to, run_command};
 
 /// The metric A4 portrait page, in paper inches.
@@ -310,6 +313,41 @@ fn the_flyouts_preview_is_worked_out_once_for_each_tile_and_not_for_each_frame()
     let second = diacraft_engine::snap::counts().drops;
     glide(&mut w, other, tile.center());
     assert_eq!(diacraft_engine::snap::counts().drops, second, "a tile pointed at before is not worked out again");
+}
+
+/// In the browser a flyout may be open while the stencil's file is on its way: once it has come the preview of a page-sized master is the page, with the flyout as it is.
+#[test]
+fn a_page_sized_preview_comes_with_the_stencils_file_while_the_flyout_is_open() {
+    let dir = TempDir::new("acarrive");
+    let path = dir.file("titles.diacraft");
+    let mut made = diacraft_engine::Session::new();
+    made.execute("file.new", &json!({"units": "metric"})).unwrap();
+    made.execute("stencil.open", &json!({"id": "title-blocks"})).unwrap();
+    made.execute("shape.drop", &json!({"master": "rectangle", "page": 1, "x": mm(RECT.0), "y": mm(RECT.1)})).unwrap();
+    made.execute("file.save_as", &json!({"path": path.to_str().unwrap()})).unwrap();
+    in_the_browser(|| {
+        let host = Arc::new(Fake::default());
+        let mut w = browser_window(&host, [1400.0, 900.0]);
+        w.state_mut().execute("file.open", &json!({"path": path.to_str().unwrap()})).unwrap();
+        w.rest();
+        run_command(&mut w, "view.zoom", json!({"percent": 50}));
+        run_command(&mut w, "window.stencil", json!({"stencil": "title-blocks"}));
+        let from = open_the_right_flyout(&mut w);
+        let (_, names) = flyout(&w).unwrap();
+        assert_eq!(names[2], "Frame", "the flyout offers the frame before its file has come: {names:?}");
+        let tile = flyout_tiles(&w)[2];
+        glide(&mut w, from, tile.center());
+        // The master's listed size is the page's already: where the preview stands tells whether it is the page's.
+        let on_the_page = |w: &Window| w.state().autoconnect_ghost().is_some_and(|c| near(c.0, WIDE / 2.0) && near(c.1, HIGH / 2.0));
+        assert!(!on_the_page(&w), "no page-sized preview yet");
+        assert!(host.wanted("title-blocks") > 0, "the file is on its way: {:?}", host.asked_for());
+        host.answer("title-blocks", file("title-blocks"));
+        w.step();
+        let centre = w.state().autoconnect_ghost().expect("a preview");
+        let size = w.state().autoconnect_ghost_size().unwrap();
+        assert!(near(centre.0, WIDE / 2.0) && near(centre.1, HIGH / 2.0), "centred on the page: {centre:?}");
+        assert!(near(size.0, WIDE) && near(size.1, HIGH), "the page's size: {size:?}");
+    });
 }
 
 // ---- the click --------------------------------------------------------------------------------------------------------------------------------------------------

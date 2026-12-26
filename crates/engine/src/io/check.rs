@@ -4,9 +4,9 @@
 //! held back by it**: the file is written, and the card says what differs.
 //!
 //! What is no loss, what is not checked and the words are in `docs/diacraft-format.md` 7.7 ("The check after the save") and `docs/commands/file.md`.
-//! One read of the file and one walk of both drawings, charged in steps before any table is built (`compare::budget`): a
-//! check that cannot finish says why, in words. `class` holds the classes, their stable ids and words; `cells` when two cells are the same content;
-//! `kept` whether what a format keeps beside the cells came back; `compare` the walk.
+//! One walk of both drawings, charged in steps before any table is built (`compare::budget`): a check that cannot finish
+//! says why, in words. `class` holds the classes, their stable ids and words; `cells` when two cells are the same content; `kept` whether what a
+//! format keeps beside the cells came back; `compare` the walk; `odg` the check of an `.odg`, which reads a very large file in parts.
 
 pub(crate) mod cells;
 mod class;
@@ -14,12 +14,16 @@ mod comments;
 pub(crate) mod compare;
 mod kept;
 pub(crate) mod meter;
+mod odg;
 
 pub use class::{ALL, Class};
+pub(crate) use odg::{check_odg, check_odg_splice};
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 
+use crate::import::of_count;
+use crate::{counted, said};
 use diacraft_doc::{Document, Owner};
 use serde_json::{Value, json};
 
@@ -29,6 +33,8 @@ const REASON_CHARS: usize = 300;
 thread_local! {
     /// A test's way to plant a loss: a function that changes the drawing read back before it is compared (never set outside a test).
     static TAMPER: RefCell<Option<Tamper>> = const { RefCell::new(None) };
+    /// How an `.odg` is checked: a test's way to have it checked in parts whatever room there is (never set outside a test).
+    static CHECKS_BY: Cell<odg::Checks> = const { Cell::new(odg::BY_THE_ROOM) };
 }
 
 /// The bit of [`Said::muted`] that is no class: the rows of the shape's text are told by the characters they format and not by their numbers, which the markup gives anew.
@@ -43,19 +49,20 @@ pub struct Rewritten {
     pub(crate) page_ids: std::collections::HashSet<u32>,
     /// What the saves into the file said of a shape, by (page `ID`, shape `ID`): the classes the check leaves alone for it ([`Said`]).
     pub(crate) muted: std::collections::HashMap<(u32, u32), u32>,
-    /// The links in the text of each of the shapes that had any, where the text at the last save has them (`compare/links.rs`).
-    pub(crate) links: std::collections::HashMap<(Owner, u32), Arc<[diacraft_odg::TextLink]>>,
+    /// The shapes that a save into the file wrote as new ones: the drawing holds the markup of the element that each came from, a copy's or an undone deletion's.
+    pub(crate) added: std::collections::HashSet<(Owner, u32)>,
+    /// The file was written from the model of the drawing, and saved into since: the drawing holds the markup of the file it came from, which that save wrote again only where the cells still say it.
+    pub(crate) of_the_model: bool,
 }
 
 /// What a save of an `.odg` said of its file, by (the `ID` of the page, the `ID` of the shape): the connectors whose route it kept as the file has it or wrote no path
 /// for, the groups whose frame it did not keep, the shapes whose outline it approximated, whose shear it dropped, whose fields and text elements it wrote as plain text, whose line pattern it wrote solid,
-/// and the new shapes whose markup it did not write (its notes say so). `muted` holds, for each shape, the classes the check leaves alone for it, `unwritten` the new shapes, and `links_left_out` how
-/// many links of a shape's text it had no place for. The check does not name again what the save said.
+/// and the new shapes whose markup it did not write (its notes say so). `muted` holds, for each shape, the classes the check leaves alone for it, and `unwritten` the new shapes. The check does not
+/// name again what the save said.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Said {
     pub(crate) muted: std::collections::HashMap<(u32, u32), u32>,
     pub(crate) unwritten: std::collections::HashSet<(u32, u32)>,
-    pub(crate) links_left_out: std::collections::HashMap<(u32, u32), usize>,
 }
 
 /// One class that differs, and how many of its items do.
@@ -128,28 +135,32 @@ impl Outcome {
 /// The words of the card for a check, one string for each part that applies, in order: **the classes that differ**, each with its count, then **the values group**, then, for a check that could not
 /// finish, **why**. Empty when nothing is to be said (a check that found nothing, or none made): with nothing to say there is no card.
 pub fn words(outcome: &Outcome) -> Vec<String> {
+    let whole = |(label, said): (Option<&str>, String)| label.map_or_else(|| said.clone(), |label| format!("{label}: {said}"));
+    sentences(outcome).into_iter().map(whole).collect()
+}
+
+/// [`words`] apart: each sentence, after the name of the class it is about where it is about one. A window translates the two and puts them together.
+pub fn sentences(outcome: &Outcome) -> Vec<(Option<&'static str>, String)> {
     let mut out = Vec::new();
     match outcome {
         Outcome::Checked(checked) => {
             if !checked.classes.is_empty() {
-                let n = checked.classes.len();
-                out.push(format!(
-                    "DiaCraft read the file back and compared it with the drawing, and the file differs in {n} way{}. The drawing in DiaCraft is as it was.",
-                    if n == 1 { "" } else { "s" }
-                ));
-                for differs in &checked.classes {
-                    out.push(format!("{}: {}", differs.class.label(), differs.class.words(differs.count)));
-                }
+                let pair = counted!(
+                    "DiaCraft read the file back and compared it with the drawing, and the file differs in {n} way. The drawing in DiaCraft is as it was.",
+                    "DiaCraft read the file back and compared it with the drawing, and the file differs in {n} ways. The drawing in DiaCraft is as it was."
+                );
+                out.push((None, of_count(pair, u64::try_from(checked.classes.len()).unwrap_or(u64::MAX))));
+                out.extend(checked.classes.iter().map(|differs| (Some(differs.class.label()), differs.class.words(differs.count))));
             }
             if checked.as_values {
-                out.push(
+                let values = said!(
                     "Written as values the file format holds: units, the form of a formula (Width*1 for Width), values taken from style sheets, links to style sheets, and the forms of an earlier version of the file format in the form its current version takes. It is the same content."
-                        .to_owned(),
                 );
+                out.push((None, values.to_owned()));
             }
         }
         Outcome::Unchecked(reason) => {
-            out.push(format!("The file was written; DiaCraft could not check it: {reason}"));
+            out.push((None, format!(said!("The file was written; DiaCraft could not check it: {reason}"), reason = reason)));
         }
     }
     out
@@ -175,32 +186,33 @@ pub fn compare(before: &Document, after: &Document, macros_left_out: bool) -> Ou
 pub(crate) fn compare_within(before: &Document, after: &Document, macros_left_out: bool, max_steps: u64) -> Outcome {
     let changed = tampered(after);
     let after = changed.as_ref().unwrap_or(after);
-    finish(compare::Compare::new(before, after, macros_left_out, max_steps), false)
+    finish(compare::Compare::new(before, after, macros_left_out, max_steps))
 }
 
-/// Runs a comparison and says what it found. `splice` is for a save into the drawing's own file, which says no group of allowances: the file is the person's own, in the forms it holds, and a card that
+/// Runs a comparison and says what it found.
+fn finish(mut walk: compare::Compare<'_, '_>) -> Outcome {
+    let ran = walk.run();
+    found(&walk, ran, false)
+}
+
+/// What `walk`, a comparison that `ran`, found. `splice` is for a save into the drawing's own file, which says no group of allowances: the file is the person's own, in the forms it holds, and a card that
 /// says "written as values the file format holds" after every save of a drawing with a page or a shape made here would be said for nothing.
-fn finish(walk: compare::Compare<'_>, splice: bool) -> Outcome {
-    finish_with(walk, splice).0
-}
-
-/// [`finish`], and what the comparison found rewritten (a splice's).
-fn finish_with(mut walk: compare::Compare<'_>, splice: bool) -> (Outcome, Rewritten) {
-    if walk.run().is_err() {
-        return (Outcome::Unchecked("the drawing is too big to compare with the file in one step".to_owned()), walk.rewrote());
+fn found(walk: &compare::Compare<'_, '_>, ran: Result<(), meter::Stop>, splice: bool) -> Outcome {
+    if ran.is_err() {
+        return Outcome::Unchecked(said!("the drawing is too big to compare with the file in one step").to_owned());
     }
-    let tally = walk.tally.clone();
+    let tally = &walk.tally;
     let classes = ALL.into_iter().map(|class| Differs { class, count: tally.count(class) }).filter(|d| d.count > 0).collect();
-    (Outcome::Checked(Checked { classes, as_values: tally.as_values && !splice }), walk.rewrote())
+    Outcome::Checked(Checked { classes, as_values: tally.as_values && !splice })
 }
 
 /// Why a file could not be read back, in words that name nothing from the file: the class of the reader's refusal, and for want of room or memory, that.
 fn unread(class: &str) -> Outcome {
     let room = ["large", "memory", "limit", "exceeded", "too_many", "complex"].iter().any(|word| class.contains(word));
     let words = if room {
-        format!("there was not enough room or memory to read the file back ({class})")
+        format!(said!("there was not enough room or memory to read the file back ({class})"), class = class)
     } else {
-        format!("the file does not read back ({class})")
+        format!(said!("the file does not read back ({class})"), class = class)
     };
     Outcome::Unchecked(crate::shown(&words, REASON_CHARS))
 }
@@ -221,57 +233,10 @@ pub fn explain_odg(before: &Document, after: &Document) -> Vec<String> {
 }
 
 /// What a comparison finds, in the words of its trace.
-fn traced(mut walk: compare::Compare<'_>) -> Vec<String> {
+fn traced(mut walk: compare::Compare<'_, '_>) -> Vec<String> {
     walk.trace_on = true;
     let _ = walk.run();
     walk.trace
-}
-
-/// The check of an `.odg` the `.odg` writer made from `before`: the file read back as an Open reads it, and compared. **The read is the save's own**, made beside the drawing the save holds: the save
-/// refused before it began what would not fit a second copy of the drawing beside the first, and the writer's own check of the file made one such copy already, which has been let go.
-pub(crate) fn check_odg(before: &Document, bytes: &[u8], macros_left_out: bool, said: &Said, beside: Beside<'_>) -> Outcome {
-    let limits = diacraft_odg::Limits { threads: 1, ..diacraft_odg::Limits::default() };
-    // An `.odg` reads its background pages after its other pages, wherever the drawing has them: the pages are compared in that order.
-    let ordered = diacraft_odg::file_order(before);
-    let before = ordered.as_ref().unwrap_or(before);
-    match crate::odgfile::read_odg(bytes, &limits) {
-        Ok((after, _)) => {
-            let changed = tampered(&after);
-            let after = changed.as_ref().unwrap_or(&after);
-            let walk = compare::Compare::new(before, after, macros_left_out, compare::budget(before, after)).for_odg_model().told(said);
-            finish(walk.with_beside(beside), false)
-        }
-        Err(e) => unread(e.class()),
-    }
-}
-
-/// The check of a save that splices into the drawing's own `.odg`: `before` is the drawing the save was made from, `baseline` the drawing as the file was last read or saved, `earlier`
-/// what the saves before rewrote, and `bytes` the file written, read back as an Open reads it. What the save rewrote and what it left as it was are judged apart ([`compare::Compare::for_splice`]).
-/// Gives what the file has had rewritten by now, for the next save.
-pub(crate) fn check_odg_splice(
-    before: &Document,
-    baseline: Option<&Document>,
-    (earlier, said): (&Rewritten, &Said),
-    bytes: &[u8],
-    macros_left_out: bool,
-    beside: Beside<'_>,
-) -> (Outcome, Rewritten) {
-    let limits = diacraft_odg::Limits { threads: 1, ..diacraft_odg::Limits::default() };
-    let ordered = diacraft_odg::file_order(before);
-    let before = ordered.as_ref().unwrap_or(before);
-    match crate::odgfile::read_odg(bytes, &limits) {
-        Ok((after, _)) => {
-            let changed = tampered(&after);
-            let after = changed.as_ref().unwrap_or(&after);
-            finish_with(
-                compare::Compare::new(before, after, macros_left_out, compare::budget(before, after))
-                    .for_splice(baseline, earlier, said)
-                    .with_beside(beside),
-                true,
-            )
-        }
-        Err(e) => (unread(e.class()), earlier.clone()),
-    }
 }
 
 /// `given`, the drawing as a writer was given it, **with each title or property the person changed**: one that `left`, the drawing as the person left it, holds otherwise than

@@ -8,70 +8,66 @@ The reference app was never taken apart. What it does comes from public document
 
 ## Where it stands
 
-DiaCraft 0.3.0 is an early release. A drawing can be drawn, formatted, arranged, themed, set up and saved, and much of the reference app is still missing. The [changelog](https://diacraft.dev/changelog) says what each release brought.
+DiaCraft 0.3.1 is an early release. A drawing can be drawn, formatted, arranged, themed, set up and saved, and much of the reference app is still missing. The [changelog](https://diacraft.dev/changelog) says what each release brought.
 
 | Area | Where it stands | Details |
 |---|---|---|
-| Features | 60% weighted feature breadth over 978 rows: 99% of P0, 78% of P1 and 33% of P2, measured by `cargo xtask parity`. | [Parity checklist](docs/parity-checklist.md) |
-| Window | The whole window is drawn. Formatting, arranging, drawing tools, page setup, themes, layers, containers, comments and the panes work; many other controls do nothing yet. | [UI parity](docs/ui-parity.md) |
-| File formats | VSDX, OpenDocument, draw.io, Excalidraw and `.diacraft` files open and save. DOT, GraphML, BPMN, Mermaid and older XML files open; `.vsd` files do not. | [File format parity](docs/file-format-parity.md) |
+| Features | 65% weighted feature breadth over 979 rows: 99% of P0, 84% of P1 and 38% of P2, measured by `cargo xtask parity`. | [Parity checklist](docs/parity-checklist.md) |
+| Window | One window holds several drawings in tabs. Formatting, arranging, drawing, page setup, themes, containers, comments and the panes work. Many other controls do nothing yet. | [UI parity](docs/ui-parity.md) |
+| File formats | VSDX, OpenDocument, draw.io, Excalidraw, BPMN and `.diacraft` files open and save. DOT, GraphML, Mermaid, XPDL and older XML files open; `.vsd` files do not. | [File format parity](docs/file-format-parity.md) |
 | Platforms | Run on Linux, on two Macs and on one Windows 11 machine. The browser version runs in headless Chrome and Firefox. | [Hardware parity](docs/hardware-parity.md) |
-| Languages | The ribbon, mini toolbar, right-click menu and some dialogs come in seven more languages, the rest in English. Spelling is checked as you type. | [Localization parity](docs/localization-parity.md) |
+| Languages | The whole window comes in nine more languages, and Help and the website in four of them. Spelling is checked as you type. | [Localization parity](docs/localization-parity.md) |
 | Automation | The command line, the MCP server and the window run the same commands. An agent's files can be kept to the folders a person grants. | [Command line](docs/cli.md), [MCP server](docs/mcp.md) |
 
-**Stencils.** <!-- generated: stencils count -->275 built-in stencils with 6,883 masters, and the 95 templates of File, New. Another 97 masters do not show in a stencil, such as parts and forms that come with another master and masters kept so older drawings open.<!-- end generated --> The [stencil list](docs/stencils.md) names them.
+**Stencils.** <!-- generated: stencils count -->276 built-in stencils with 6,903 masters, and the 101 templates of File, New. Another 97 masters do not show in a stencil, such as parts and forms that come with another master and masters kept so older drawings open.<!-- end generated --> The [stencil list](docs/stencils.md) names them.
 
 ## Next releases
 
-### 0.3.0
-
-0.3.0 fixes many faults that a review of the program's code found. Some of them could lose or overwrite a person's work, or let a program that drives the window go past the folders it was given. The release also puts the code and the docs in order, and brings the libraries up to date.
-
-It adds no new tools to the window. These are the main things that work differently on purpose:
-
-- A draw.io container is drawn behind the shapes it holds, as draw.io draws it.
-- A new drawing has print margins of a quarter of an inch, and a page larger than its paper prints on sheets that overlap by the margins.
-- A new freehand line, or a new result of Fit Curve, can differ very slightly.
-- A very large glow, soft edge or inner shadow is left out of a picture or a print from a smaller size than before. This keeps the memory it needs in bounds.
-
-The [changelog](https://diacraft.dev/changelog#release-0-3-0) has the whole list.
-
 ### 0.3.1
 
-0.3.1 is planned to mend the faults that are known and not mended in 0.3.0. One of them is that Save can refuse a very large drawing for which it has the room. It is also planned to bring the items below. A number leads to the issue on GitHub.
+0.3.1 mends faults that 0.3.0 left, and brings what people asked for. A number leads to the issue on GitHub. The [changelog](https://diacraft.dev/changelog#release-0-3-1) has the whole list, and says what works differently on purpose.
 
 #### What people asked for
 
+- **Several drawings.** One window holds several drawings, each in a tab that a drag puts in order ([#31](https://github.com/intergrado/diacraft/issues/31)).
+- **Plumbing.** A stencil has fittings for drain, waste and vent lines, with a template ([#40](https://github.com/intergrado/diacraft/issues/40)).
+- **Finding shapes.** A stencil opens from the search results. Help and the website show every shape ([#40](https://github.com/intergrado/diacraft/issues/40)).
 - **Help beside a dialog.** A dialog opens in the space beside the Help pane, not under it ([#29](https://github.com/intergrado/diacraft/issues/29)).
-- **Several drawings.** One window holds several drawings, each in a tab ([#31](https://github.com/intergrado/diacraft/issues/31)).
-- **Plumbing.** The stencils get fittings for drain, waste and vent lines ([#40](https://github.com/intergrado/diacraft/issues/40)).
-- **Finding shapes.** A stencil opens from the search results. A catalogue shows every shape, in Help and on the website ([#40](https://github.com/intergrado/diacraft/issues/40)).
-- **SVG text.** The text of an exported SVG picture stays in place in Inkscape ([#111](https://github.com/intergrado/diacraft/issues/111); contributed by sribalan98, [pull request 121](https://github.com/intergrado/diacraft/pull/121)).
+- **SVG text.** The text of an exported SVG picture stays on its line when another program moves it ([#111](https://github.com/intergrado/diacraft/issues/111); contributed by sribalan98, [pull request 121](https://github.com/intergrado/diacraft/pull/121)).
 - **Masters with a picture.** A master that holds a picture can be dropped from a stencil ([#119](https://github.com/intergrado/diacraft/issues/119)).
 - **draw.io shapes.** Ten more of draw.io's built-in shapes open with their own outlines (contributed by foah, [pull request 115](https://github.com/intergrado/diacraft/pull/115)).
 - **Older XML drawings.** A drawing that gives no page size gets one when it opens (contributed by Djelli96, [pull request 54](https://github.com/intergrado/diacraft/pull/54)).
+- **Smaller fixes** in formulas, data, graphs, pictures and file names came from Djelli96, pull requests [122](https://github.com/intergrado/diacraft/pull/122) to [140](https://github.com/intergrado/diacraft/pull/140).
 
 #### Business process diagrams (BPMN)
 
 - **Sub-processes.** A sub-process has a page of its own ([#102](https://github.com/intergrado/diacraft/issues/102)).
 - **Drawing.** An event can be attached to the edge of an activity, and connection rules say which shapes a flow can join. Shapes hold resources and formatted documentation. File, New has starter templates.
-- **Checks.** Check Diagram has the whole set of BPMN checks.
+- **Checks.** Check Diagram has the whole set of BPMN checks, and more of DiaCraft's own.
 - **Files.** A diagram is saved as a BPMN 2.0 file, with the settings of other programs and the standard's technical details kept. XPDL files open.
-- **Simulation and report.** DiaCraft simulates a process, keeps its scenarios in the form of the BPSim standard, and writes a report of the process as a web page, PDF or Word document.
+- **Simulation.** DiaCraft runs a process with made-up cases and shows its counts, times, waits and costs in tables. It keeps the scenarios in the form of the BPSim standard.
+- **Report.** DiaCraft writes a report of a process as a web page, PDF or Word document.
 
 #### Drawing and text
 
 - **Off-page references.** Dropping an Off-Page Reference links two pages ([#88](https://github.com/intergrado/diacraft/issues/88)).
+- **Better shapes.** More than 500 built-in shapes have a new drawing. More than 600 have a body, which hides what lies behind and takes a click.
+- **Themes** color containers, lanes, pools, cubes and the cards of org charts.
 - **Swimlanes.** A bar shows where a dragged lane will land ([#93](https://github.com/intergrado/diacraft/issues/93)).
 - **Layers.** Shapes bring their layers with them to another page ([#107](https://github.com/intergrado/diacraft/issues/107)).
-- **The hand-drawn look.** It has a button on the Design tab, and labels in handwriting. In 0.3.0 only the ShapeSheet or a command turns it on. A hand-drawn Excalidraw scene keeps its look when it is opened and saved.
+- **The hand-drawn look.** It has a button on the Design tab. A command writes the labels of a page by hand. A hand-drawn Excalidraw scene keeps its look when it is opened and saved.
 - **Underline and strikethrough** can be double ([#94](https://github.com/intergrado/diacraft/issues/94)).
 - **Symbols.** More Symbols shows any character of a font by Unicode block, and has a tab of special characters ([#105](https://github.com/intergrado/diacraft/issues/105)).
-- **AutoCorrect** mends words as you type.
+- **AutoCorrect** mends words as you type. You choose its rules, your own replacements and the exceptions.
+
+#### Languages
+
+- **The window** comes in German, French, Spanish, Brazilian Portuguese, Italian, Swedish, Danish, Japanese and Simplified Chinese.
+- **Help and the website** come in the first four. All of it is translated with AI. What programs read stays in English.
 
 #### Org charts
 
-- **People as a table.** The people of a chart are exported as a CSV table that the import reads back ([#103](https://github.com/intergrado/diacraft/issues/103)).
+- **People as a table.** The people of a chart are exported as a workbook or a CSV table that the import reads back ([#103](https://github.com/intergrado/diacraft/issues/103)).
 - **Pictures.** A folder of pictures goes on many positions at once ([#104](https://github.com/intergrado/diacraft/issues/104)).
 
 #### The window
@@ -85,22 +81,23 @@ The [changelog](https://diacraft.dev/changelog#release-0-3-0) has the whole list
 - **Rulers.** A drag moves the rulers' zero point ([#95](https://github.com/intergrado/diacraft/issues/95)).
 - **Options** has boxes for the window's colors, AutoConnect, freeform smoothing and Enter that ends text editing ([#98](https://github.com/intergrado/diacraft/issues/98)). It also takes the name and initials for your comments ([#99](https://github.com/intergrado/diacraft/issues/99)).
 
-#### Files and pictures
+#### Files, pictures and programs
 
-- **Mermaid.** Sequence diagrams ([#58](https://github.com/intergrado/diacraft/issues/58)) and class diagrams ([#59](https://github.com/intergrado/diacraft/issues/59)) open, and a flowchart is saved as Mermaid text ([#60](https://github.com/intergrado/diacraft/issues/60)).
-- **GIF and TIFF** pictures are drawn in the desktop app, not shown as a placeholder ([#106](https://github.com/intergrado/diacraft/issues/106)).
-- **Export.** A page is exported as JPG, GIF, TIFF, BMP, EMF or WMF too, and the export to PDF has more options.
-
-#### Languages, programs and the browser
-
-- **Languages.** The rest of the window and the command line's help come in German, French, Spanish, Brazilian Portuguese, Japanese and Simplified Chinese. The help topics and the website come in the first four. All of it is translated with AI. What programs read, such as the MCP server's answers and formula names, stays in English.
+- **Mermaid.** Sequence diagrams ([#58](https://github.com/intergrado/diacraft/issues/58)) and class diagrams ([#59](https://github.com/intergrado/diacraft/issues/59)) open, and a page is exported or copied as Mermaid text ([#60](https://github.com/intergrado/diacraft/issues/60)).
+- **GIF and TIFF** pictures are drawn, not shown as a placeholder ([#106](https://github.com/intergrado/diacraft/issues/106)).
+- **Export.** A page or the shapes selected are exported as JPG, GIF, TIFF, BMP, EMF or WMF too, with a choice of size, colors and compression. A PDF holds all pages, with links and a contents list.
 - **Pictures for agents.** A tool of the MCP server hands an agent a picture of a page, with or without the app ([#108](https://github.com/intergrado/diacraft/issues/108)).
-- **The browser version.** The download is smaller.
+- **The browser version** keeps recovery copies in the browser's own storage.
 - **Proofs.** More properties of the code are proved with Kani.
 
 ### 0.3.2
 
 0.3.2 is planned to bring these items:
+
+#### Business processes
+
+- **More kinds of diagram.** Choreography and conversation diagrams can be drawn.
+- **Simulation** takes shifts and working hours, and puts the results of several scenarios in one table.
 
 #### Working together and data
 
@@ -111,7 +108,7 @@ The [changelog](https://diacraft.dev/changelog#release-0-3-0) has the whole list
 
 #### Masters, stencils and mind maps
 
-- **Masters and stencils.** The Shapes window edits masters and stencils, shows the Document Stencil and keeps My Shapes. In 0.3.0 only commands do this.
+- **Masters and stencils.** The Shapes window edits masters and stencils, shows the Document Stencil and keeps My Shapes. In 0.3.1 only commands do this.
 - **Masters from SVG files.** An SVG file becomes a master.
 - **Mind maps.** They have a tab and an outline of their own.
 - **Layouts.** Re-Layout Page has two more layouts, network and mind map.

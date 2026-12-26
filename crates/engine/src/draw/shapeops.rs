@@ -14,12 +14,14 @@ mod carry;
 mod fit;
 mod join;
 mod look;
+mod meeting;
 mod offset;
 mod operand;
 mod ops;
 mod rows;
 mod runs;
 mod snap;
+mod split;
 mod ties;
 mod touch;
 mod trim;
@@ -84,7 +86,7 @@ pub enum Op {
     Subtract,
     /// One shape holding the paths of all, those that abut chained into one section.
     Join,
-    /// One shape for each stretch of the paths between the places they cross or touch.
+    /// One shape for each stretch of each path between the places it is cut at.
     Trim,
     /// Parallel paths on each side of each path, the originals kept.
     Offset,
@@ -169,9 +171,25 @@ pub(super) fn cell_of(p: Point) -> (i64, i64) {
     ((p.x / MERGE).floor() as i64, (p.y / MERGE).floor() as i64)
 }
 
-/// The area each of the top-level shapes of a page covers, in the page's coordinates (inches), for the check of overlapping shapes: see [`operand::fill_areas`].
-pub(crate) fn fill_areas(doc: &diacraft_doc::Document, shapes: &[(u32, diacraft_doc::ShapeRef)]) -> Vec<Option<kurbo::BezPath>> {
-    operand::fill_areas(doc, shapes)
+/// The area one shape shows, carried into the page by `map`, for the check of overlapping shapes: see [`operand::fill_of`].
+pub(crate) fn fill_of(
+    reader: &crate::draw::Reader<'_>,
+    id: u32,
+    at: &diacraft_doc::ShapeRef,
+    map: kurbo::Affine,
+    budget: &mut Budget,
+) -> Result<Option<kurbo::BezPath>, crate::draw::Problem> {
+    operand::fill_of(reader, id, at, map, budget)
+}
+
+/// The area that several fills cover together, each filled by the odd-crossings rule: `None` when the path library refuses them.
+pub(crate) fn united(fills: &[kurbo::BezPath]) -> Option<kurbo::BezPath> {
+    ops::union(fills).ok()
+}
+
+/// Whether some of the shapes draws a closed outline that takes a fill: see [`operand::draws_closed_outline`].
+pub(crate) fn draws_closed_outline(doc: &diacraft_doc::Document, shapes: &[(u32, diacraft_doc::ShapeRef)]) -> bool {
+    operand::draws_closed_outline(doc, shapes)
 }
 
 /// The area two fills share, in square inches, or `None` when the path library refuses them (a shape it cannot work on shares nothing a check can measure).

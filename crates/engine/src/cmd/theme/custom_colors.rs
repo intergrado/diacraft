@@ -14,15 +14,15 @@ fn colours_given(p: &Value, cmd: &str) -> Result<Option<[Option<Rgba>; 9]>> {
     let object = match p.get("colors") {
         None | Some(Value::Null) => return Ok(None),
         Some(Value::Object(object)) => object,
-        Some(_) => return Err(bad(cmd, "`colors` must be an object of colours")),
+        Some(_) => return Err(bad(cmd, "`colors` must be an object of colors")),
     };
     let mut out = [None; 9];
     for (key, value) in object {
         let slot = COLOUR_KEYS.iter().position(|k| k == key).and_then(|at| out.get_mut(at));
         let Some(slot) = slot else {
-            return Err(bad(cmd, format!("`colors` has no colour `{}`: it has accent1 to accent6, dark, light and background", shown(key))));
+            return Err(bad(cmd, format!("`colors` has no color `{}`: it has accent1 to accent6, dark, light and background", shown(key))));
         };
-        *slot = Some(value.as_str().and_then(parsed).ok_or_else(|| bad(cmd, format!("the colour `{}` must be text as #RRGGBB", shown(key))))?);
+        *slot = Some(value.as_str().and_then(parsed).ok_or_else(|| bad(cmd, format!("the color `{}` must be text as #RRGGBB", shown(key))))?);
     }
     Ok(Some(out))
 }
@@ -32,6 +32,7 @@ fn custom_named(s: &Session, p: &Value, cmd: &str) -> Result<CustomSet> {
     let name = required_text(p, "name", cmd)?;
     s.document()
         .and_then(|d| theme::find_custom_set(d, name))
+        // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
         .ok_or_else(|| bad(cmd, format!("the drawing has no theme colors called `{}` (see theme.list)", shown(name))))
 }
 
@@ -57,7 +58,7 @@ pub(super) fn colors_new(s: &mut Session, p: &Value) -> Result<Value> {
         ],
         background: background.ok_or_else(missing)?,
     };
-    let (pages, scope) = themed_pages(s, p, ID, "no page has a theme: apply one first")?;
+    let (pages, scope) = themed_pages(s, p, ID, crate::said!("no page has a theme: apply one first"))?;
     let base = if crate::odgfile::is_odg(s.source()) { theme::Base::FilesDefault } else { theme::Base::Root };
     s.edit_if("New Theme Colors", |doc| {
         let master = theme::add_set(doc, &name, &colours).map_err(|e| e.into_engine(ID))?;

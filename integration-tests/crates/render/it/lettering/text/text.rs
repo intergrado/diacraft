@@ -343,6 +343,16 @@ fn a_block_that_matches_a_kept_one_is_not_laid_out_again_and_one_that_differs_is
     assert_eq!(laid(boxed(2, 2.25, 1.5)), 2, "another width is laid out again");
 }
 
+#[test]
+fn the_same_text_on_a_hundred_shapes_is_laid_out_once() {
+    let shapes = (0..100)
+        .map(|i| rect(i + 1, f64::from(i % 10) * 0.4, f64::from(i / 10) * 0.4, 0.35, 0.35).cell("LinePattern", "0").text("Same words"))
+        .collect();
+    let mut renderer = diacraft_render::Renderer::new();
+    draw_with(&mut renderer, &one_page(shapes));
+    assert_eq!(renderer.texts_laid_out(), 1, "one text in one format at one width is one layout");
+}
+
 /// Issue 9: a face the file names that the machine lacks is its own kind of note, and the sample says which face and what drew it. A drawing made where Liberation Sans is
 /// installed and opened where it is not (the web build) showed "1 text block drawn in a stand-in font or cut short" with the face named in neither the line nor the tooltip; and a face
 /// the machine has is no note at all (the same drawing on the desktop showed nothing).

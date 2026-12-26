@@ -213,12 +213,12 @@ fn kept_own(doc: &Document, on: bool) -> usize {
 
 /// The words of the status bar for `kept` shapes that keep their own setting.
 fn says(kept: usize) -> String {
-    if kept == 1 { "1 shape keeps its own sketch setting".to_owned() } else { format!("{kept} shapes keep their own sketch setting") }
+    crate::counted!(kept, "{n} shape keeps its own sketch setting", "{n} shapes keep their own sketch setting")
 }
 
 fn document_sketch(s: &mut Session, p: &Value) -> Result<Value> {
     let asked = asked(p)?;
-    let label = if asked.on { "Hand-drawn" } else { "No sketch" };
+    let label = if asked.on { crate::step!("Hand-drawn") } else { crate::step!("No sketch") };
     s.edit_if(label, |doc| {
         let before = Since::of(doc);
         let on_styles = style_writes(doc, &asked)?;
@@ -249,3 +249,7 @@ fn write(doc: &mut Document, writes: Vec<Write>) -> Result<Vec<WriteOutcome>> {
     }
     doc.write_batch(writes).map_err(|e| failed(ID, format!("the write was refused: {e}")))
 }
+
+#[cfg(test)]
+#[path = "../../../../../unit-tests/crates/engine/src/cmd/drawing/hand_drawn/tests.rs"]
+mod tests;

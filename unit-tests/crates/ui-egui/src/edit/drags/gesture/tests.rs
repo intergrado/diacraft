@@ -66,6 +66,7 @@ fn the_end_of_a_connector_is_found_by_the_pointer() {
     let item = Item {
         id: 1,
         kind: Kind::Connector,
+        is_group: false,
         open_line: false,
         corners: [(0.0, 0.0); 4],
         frame: ((0.0, 0.0), (4.0, 0.0)),
@@ -83,12 +84,19 @@ fn the_end_of_a_connector_is_found_by_the_pointer() {
         degrees: 0.0,
         outline: vec![vec![(0.0, 0.0), (4.0, 0.0)]],
         painted: vec![true],
+        filled: vec![Default::default()],
+        more: Vec::new(),
+        own_blocks: 0,
         inks: Vec::new(),
+        fill_shows: Default::default(),
+        dress: crate::edit::scene::Dress::UNREAD,
+        said: None,
         hidden: false,
         text_blocks: Vec::new(),
         ends: Some(((0.0, 0.0), (4.0, 0.0))),
         glue: [None, None],
         bounds: ((0.0, 0.0), (4.0, 0.0)),
+        resizing: Default::default(),
     };
     assert_eq!(end_at(&item, (0.05, 0.0), 0.1), Some(Which::Begin));
     assert_eq!(end_at(&item, (3.95, 0.02), 0.1), Some(Which::End));

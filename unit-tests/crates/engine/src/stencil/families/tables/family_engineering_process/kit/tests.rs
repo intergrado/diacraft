@@ -46,3 +46,13 @@ fn a_line_beside_an_invisible_box_is_still_drawn() {
         assert_eq!(runs, 1, "{figure}: one run is stroked, the line and not the box: {made:?}");
     }
 }
+
+/// `!` fills a closed path and strokes nothing, and is a fault before a path that is not closed.
+#[test]
+fn a_path_that_is_filled_only_has_no_line() {
+    let made = strict("!R 0 0 1 1; !C .5 .5 .2; M 0 0 L 1 1").unwrap();
+    assert_eq!(made.iter().map(|p| (p.fill, p.stroke)).collect::<Vec<_>>(), [(true, false), (true, false), (false, true)]);
+    for bad in ["!M 0 0 L 1 1", "~!R 0 0 1 1", "!~R 0 0 1 1"] {
+        assert!(strict(bad).is_err(), "{bad}");
+    }
+}

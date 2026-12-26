@@ -1,4 +1,4 @@
-//! The rows of Switch Windows in the View tab: one for each window of the drawing, in the order they were opened, the one in front ticked.
+//! The rows of Switch Windows in the View tab: one for each window of each drawing, in the order of the row of tabs, the one in front ticked.
 //!
 //! A row brings its window to the front (`window.showView`). The rows of the first nine windows take the KeyTips 1 to 9. Close Window, DiaCraft's own row,
 //! follows them in the menu's items.

@@ -9,9 +9,14 @@ mod generic_family;
 
 pub use generic_family::{GenericFamily, generic_family};
 
-use diacraft_doc::{CellAddr, Document, Reading, RowKey, SectionKey, SheetRef};
+use std::collections::BTreeSet;
+
+use diacraft_color::Rgba;
+use diacraft_doc::{CellAddr, Document, Reading, RowKey, SectionKey, SheetRef, TextPart};
+use diacraft_fonts::script::FontSlot;
 
 use crate::cells::read::{Cx, eval_ctx};
+use crate::lettering::text::{automatic, text_of};
 
 /// Reads the faces the renderer sets text in, from a document, as the renderer reads them. Made by [`with_face_reader`].
 pub struct FaceReader<'x, 'a, 'c> {
@@ -23,8 +28,53 @@ impl FaceReader<'_, '_, '_> {
     /// cell names one, and the renderer then draws the font database's default (`FontDb::default_family` names it). A shape that is not in the
     /// document reads as one with no cells, and names none.
     pub fn named_font(&self, shape: &diacraft_doc::ShapeRef, run: u32) -> Option<String> {
+        self.cx.reads_shape(shape);
         let name = run_font(self.cx, &SheetRef::Shape(shape.clone()), run);
         (!name.is_empty()).then_some(name)
+    }
+
+    /// The face a letter of the slot `slot` reads in the `Character` row `run` of `shape`: that of the slot's own cell, and where that cell names none the one of
+    /// [`FaceReader::named_font`], as the layout reads them. `None` when neither names one.
+    pub fn slot_font(&self, shape: &diacraft_doc::ShapeRef, run: u32, slot: FontSlot) -> Option<String> {
+        let cell = match slot {
+            FontSlot::Latin => return self.named_font(shape, run),
+            FontSlot::Asian => "AsianFont",
+            FontSlot::Complex => "ComplexScriptFont",
+        };
+        self.cx.reads_shape(shape);
+        let name = face_name(self.cx, &SheetRef::Shape(shape.clone()), &row_cell("Character", run, cell));
+        if name.is_empty() { self.named_font(shape, run) } else { Some(name) }
+    }
+
+    /// The faces the `Font` cells name for the words `shape` shows, its own or its master's: one for each run that shows a letter or a field, in the order of the runs' rows. A run
+    /// that names none has no entry, and a shape with no words has none.
+    pub fn shown_fonts(&self, shape: &diacraft_doc::ShapeRef) -> Vec<String> {
+        self.cx.reads_shape(shape);
+        let Some(text) = text_of(self.cx, shape) else { return Vec::new() };
+        let mut run = 0;
+        let mut shown = BTreeSet::new();
+        for part in &text.parts {
+            match part {
+                TextPart::Cp(ix) => run = *ix,
+                TextPart::Chars(chars) if !chars.is_empty() => {
+                    shown.insert(run);
+                }
+                TextPart::Fld { text, .. } if !text.is_empty() => {
+                    shown.insert(run);
+                }
+                _ => {}
+            }
+        }
+        let sheet = SheetRef::Shape(shape.clone());
+        shown.into_iter().map(|run| run_font(self.cx, &sheet, run)).filter(|name| !name.is_empty()).collect()
+    }
+
+    /// The colour the renderer draws the words of the `Character` row `run` of `shape` in **in place of the one its cell holds** (`automatic.rs`): the black or white of an automatic colour, and
+    /// that of a group's words on a theme of DiaCraft's own where the root style's black, or the theme's answer to a group that asks for it, does not read. `None` for all other words, whose cell says
+    /// it.
+    pub fn words_colour(&self, shape: &diacraft_doc::ShapeRef, run: u32) -> Option<Rgba> {
+        self.cx.reads_shape(shape);
+        automatic::drawn_colour(self.cx, &SheetRef::Shape(shape.clone()), &row_cell("Character", run, "Color"))
     }
 }
 

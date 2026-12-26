@@ -88,18 +88,18 @@ fn three() -> (Window, Vec<u32>) {
 
 // ---- the controls follow the selection --------------------------------------------------------------------------------------------------------
 
-/// An arrange control is quiet with nothing selected and works with a shape selected; the six sides of Align want two shapes, as they move the others to the first. The format controls work
-/// with nothing selected too, on the next shapes drawn (`next_shape.rs`). The words of a quiet one say why.
+/// An arrange control but Position (its Array Shapes and Move Shapes open at any time) is quiet with nothing selected; the six sides of Align want two shapes, as they move the
+/// others to the first. The format controls work with nothing selected too, on the next shapes drawn (`next_shape.rs`). The words of a quiet one say why.
 #[test]
 fn the_formatting_controls_work_on_a_selection_and_are_quiet_without_one() {
     let mut w = edit_window(WIDE);
     let controls = ["Bold", "Italic", "Font", "FontSize", "FontSizeIncrease", "FontColorGallery", "AlignLeft", "TextAlignTop", "FillColorGallery"];
     let arrange = ["PositionMenu", "ObjectBringToFrontMenu", "ObjectSendToBackMenu"];
-    for c in arrange.iter().chain(["AlignGallery"].iter()) {
+    for c in ["ObjectBringToFrontMenu", "ObjectSendToBackMenu", "AlignGallery"] {
         assert!(!enabled(&w, c), "{c} has nothing to act on");
     }
-    for c in &controls {
-        assert!(enabled(&w, c), "{c} acts on the next shapes drawn");
+    for c in controls.iter().chain(&["PositionMenu"]) {
+        assert!(enabled(&w, c), "{c} acts on the next shapes drawn, or opens its boxes");
     }
     let ids = three_shapes(&mut w);
     assert_eq!(w.state().selection(), &ids[2..], "the shape dropped last is selected");
@@ -514,7 +514,7 @@ fn alignment_comes_from_the_paragraph_buttons_and_the_keys() {
     key(&mut w, Key::V, CTRL_SHIFT);
     assert_eq!(look(&w, ids[2]).valign, VAlign::Bottom, "Ctrl+Shift+V");
     // The colour of the text.
-    hit(&mut w, "ribbon.Home.FontColorGallery");
+    hit(&mut w, "ribbon.Home.FontColorGallery.menu");
     let colour = pick_swatch(&mut w, "color", 7);
     assert_eq!(look(&w, ids[2]).color, colour);
 }

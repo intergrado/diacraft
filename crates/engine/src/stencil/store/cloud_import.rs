@@ -11,10 +11,13 @@ use std::sync::LazyLock;
 
 use diacraft_doc::Master;
 
-use crate::stencil::{MasterSpec, find_any};
+use crate::stencil::{MasterSpec, find_any, packed};
 
 /// The data file: a header line, then `key<TAB>generic master id or nothing<TAB>width mm<TAB>height mm` for each reference master.
-static DATA: &str = include_str!("../families/tables/family_cloud/import_keys.tsv");
+static DATA: LazyLock<String> = LazyLock::new(|| packed::table(PACK));
+
+/// The data file, deflated by `build.rs`.
+static PACK: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/cloud-import-keys.bin"));
 
 const MM_PER_INCH: f64 = 25.4;
 /// The longest name looked up, in bytes: no key is longer, and a longer name of a drawing is no key and is not folded.
@@ -68,7 +71,7 @@ fn fold(name: &str) -> String {
 }
 
 /// The name a drawing gives a master, without the `.<number>` that tells a second master of the same name from the first.
-fn base_name(name: &str) -> &str {
+pub(crate) fn base_name(name: &str) -> &str {
     match name.rsplit_once('.') {
         Some((base, digits)) if !base.is_empty() && !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) => base,
         _ => name,

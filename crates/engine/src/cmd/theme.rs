@@ -7,6 +7,7 @@
 //! page, the default) or `all` (every page of the drawing, backgrounds too: "a theme's menu chooses the current page or all pages, and pages in one
 //! file can differ").
 
+mod choice;
 mod custom_colors;
 
 use diacraft_color::Rgba;
@@ -21,6 +22,7 @@ use crate::theme::{
     self, Applied, CUSTOM_PREFIX, CatalogueTheme, Choice, ColorSet, CustomSet, ListKind, OfferedScheme, PreviewChoice, Selection, VARIANT_NAMES,
 };
 use crate::undo_label;
+use choice::{NO_THEME, NO_VARIANT, apply_choice, refuse_if_all_locked};
 use custom_colors::{colors_delete, colors_duplicate, colors_edit, colors_new};
 
 /// The nine colours a set holds, in the order `SetEdit` gives them.
@@ -326,7 +328,7 @@ fn selection_json(page: u32, sel: Selection, custom: Option<String>) -> Value {
 }
 
 /// The pages the command works on, from `scope` and `page`.
-fn target_pages(s: &Session, p: &Value, cmd: &str) -> Result<(Vec<u32>, &'static str)> {
+pub(in crate::cmd) fn target_pages(s: &Session, p: &Value, cmd: &str) -> Result<(Vec<u32>, &'static str)> {
     let doc = s.document_or(cmd)?;
     let named = optional_whole(p, "page", cmd)?;
     let scope = optional_text(p, "scope", cmd)?;
@@ -438,30 +440,10 @@ fn outcome_json(scope: &str, applied: &Applied) -> Map<String, Value> {
     ] {
         out.insert(key.to_owned(), value);
     }
-    out
-}
-
-/// A theme command that a lock refused whole, so that nothing at all changed, fails: the locked layer's words and the theme locks'.
-fn refuse_if_all_locked(cmd: &str, applied: &Applied) -> Result<()> {
-    let (layer, theme) = (applied.locked, applied.theme_locked);
-    if applied.changed() || (layer == 0 && theme == 0) {
-        return Ok(());
+    if applied.seeds_renewed > 0 {
+        out.insert("seeds_renewed".to_owned(), json!(applied.seeds_renewed));
     }
-    let shapes = |n: usize| if n == 1 { "1 shape".to_owned() } else { format!("{n} shapes") };
-    let verb = |n: usize, one: &'static str, many: &'static str| if n == 1 { one } else { many };
-    let kept = |n: usize| format!("{} {} own look, as {} theme locks say", shapes(n), verb(n, "keeps its", "keep their"), verb(n, "its", "their"));
-    let words = match (layer, theme) {
-        (_, 0) => super::protect::on_locked_layer(&format!("{} {}", shapes(layer), verb(layer, "is", "are")), "changed"),
-        (0, _) => format!("{}, so nothing was changed{}", kept(theme), crate::draw::protect::CLEAR_LOCK),
-        _ => format!(
-            "{} {} on a locked layer and {}, so nothing was changed: unlock the layer first{}",
-            shapes(layer),
-            verb(layer, "is", "are"),
-            kept(theme),
-            crate::draw::protect::CLEAR_LOCK
-        ),
-    };
-    Err(failed(cmd, words))
+    out
 }
 
 fn applied_json(theme: &str, variant: u8, scope: &str, applied: &Applied) -> Value {
@@ -479,7 +461,7 @@ fn color_set_json(set: &str, scope: &str, applied: &Applied) -> Value {
 
 /// The set a parameter names, one of ours or a custom set of the drawing by `custom:<name>`: its id and what applying it chooses.
 fn set_named(s: &Session, word: &str, cmd: &str) -> Result<(String, Choice)> {
-    let unknown = || bad(cmd, format!("no colour set `{}` (see theme.list)", shown(word)));
+    let unknown = || bad(cmd, format!("no color set `{}` (see theme.list)", shown(word)));
     match word.strip_prefix(CUSTOM_PREFIX) {
         Some(name) => {
             let set = s.document().and_then(|d| theme::find_custom_set(d, name)).ok_or_else(unknown)?;
@@ -492,7 +474,7 @@ fn set_named(s: &Session, word: &str, cmd: &str) -> Result<(String, Choice)> {
 /// The pages a colour set goes on: [`target_pages`]. A custom set is taken by pages with a theme, so with scope `all` the others are left out.
 fn set_pages(s: &Session, p: &Value, cmd: &str, choice: Choice) -> Result<(Vec<u32>, &'static str)> {
     match choice {
-        Choice::Custom(_) => themed_pages(s, p, cmd, "no page has a theme: apply one first"),
+        Choice::Custom(_) => themed_pages(s, p, cmd, crate::said!("no page has a theme: apply one first")),
         _ => target_pages(s, p, cmd),
     }
 }
@@ -500,7 +482,7 @@ fn set_pages(s: &Session, p: &Value, cmd: &str, choice: Choice) -> Result<(Vec<u
 /// Gives pages a theme, or none → `{theme, variant, scope, pages, changed_pages, shapes_linked, cells_rewritten, theme_added, style_added, locked}`:
 /// the pages worked on and those that changed, how many times a shape began to follow the `Theme` style, how many scheme cells of shapes were
 /// given the page's numbers, whether the theme's part and the style were added to the drawing, and how many shapes on a locked layer were passed over
-/// (no link and no cell is written into them). A page that has the theme and variant, with every shape following it, is no undo step.
+/// (no link and no cell is written into them). A page that has the theme and variant, with every shape following it, is no undo step. `seeds_renewed` as `choice.rs` says.
 fn apply(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "theme.apply";
     let word = required_text(p, "theme", ID)?;
@@ -517,9 +499,9 @@ fn apply(s: &mut Session, p: &Value) -> Result<Value> {
     };
     // A drawing from an `.odg` bases the `Theme` style it makes on the file's default graphic style (`theme::Base`); any other drawing on the root.
     let base = if crate::odgfile::is_odg(s.source()) { theme::Base::FilesDefault } else { theme::Base::Root };
-    s.edit_if(if matches!(choice, Choice::None) { "No theme" } else { "Apply theme" }, |doc| {
-        let applied = theme::apply(doc, &pages, choice, base).map_err(|e| e.into_engine(ID))?;
-        refuse_if_all_locked(ID, &applied)?;
+    let mut seeds = s.sketch_seeds();
+    s.edit_if(if matches!(choice, Choice::None) { crate::step!("No theme") } else { crate::step!("Apply theme") }, |doc| {
+        let applied = apply_choice(doc, &pages, choice, base, &mut seeds, ID)?;
         Ok((applied_json(&name, variant.unwrap_or(0), scope, &applied), applied.changed()))
     })
 }
@@ -532,9 +514,9 @@ fn color_set(s: &mut Session, p: &Value) -> Result<Value> {
     let (id, choice) = set_named(s, required_text(p, "set", ID)?, ID)?;
     let (pages, scope) = set_pages(s, p, ID, choice)?;
     let base = if crate::odgfile::is_odg(s.source()) { theme::Base::FilesDefault } else { theme::Base::Root };
+    let mut seeds = s.sketch_seeds();
     s.edit_if(undo_label::APPLY_THEME_TO_PAGE, |doc| {
-        let applied = theme::apply(doc, &pages, choice, base).map_err(|e| e.into_engine(ID))?;
-        refuse_if_all_locked(ID, &applied)?;
+        let applied = apply_choice(doc, &pages, choice, base, &mut seeds, ID)?;
         Ok((color_set_json(&id, scope, &applied), applied.changed()))
     })
 }
@@ -550,7 +532,7 @@ fn variant(s: &mut Session, p: &Value) -> Result<Value> {
         (Some(_), _, _) => return Err(bad(ID, "`variant` goes alone: give it, or `colors` and `styles`")),
         (None, c, st) => (c, st),
     };
-    let (pages, scope) = themed_pages(s, p, ID, "no page has a theme to give a variant")?;
+    let (pages, scope) = themed_pages(s, p, ID, NO_VARIANT)?;
     s.edit_if("Theme variant", |doc| {
         let applied = theme::set_variants(doc, &pages, colours, styles).map_err(|e| e.into_engine(ID))?;
         refuse_if_all_locked(ID, &applied)?;
@@ -578,7 +560,7 @@ fn scheme_json(scheme: &OfferedScheme, scope: &str, applied: &Applied) -> Value 
 /// undo step. A page with no theme is refused, and with scope `all` the pages that have none are left out.
 fn take_scheme(s: &mut Session, p: &Value, kind: ListKind, id: &str, label: &str) -> Result<Value> {
     let scheme = scheme_named(required_text(p, "scheme", id)?, id)?;
-    let (pages, scope) = themed_pages(s, p, id, "no page has a theme")?;
+    let (pages, scope) = themed_pages(s, p, id, NO_THEME)?;
     s.edit_if(label, |doc| {
         let applied = theme::set_scheme(doc, &pages, kind, scheme).map_err(|e| e.into_engine(id))?;
         Ok((scheme_json(scheme, scope, &applied), applied.changed()))
@@ -603,7 +585,7 @@ fn embellishment(s: &mut Session, p: &Value) -> Result<Value> {
         .zip(theme::EMBELLISHMENT_LEVELS)
         .find(|(_, name)| name.eq_ignore_ascii_case(word))
         .ok_or_else(|| bad(ID, format!("`level` must be automatic, low, medium or high, not `{}`", shown(word))))?;
-    let (pages, scope) = themed_pages(s, p, ID, "no page has a theme")?;
+    let (pages, scope) = themed_pages(s, p, ID, NO_THEME)?;
     s.edit_if("Embellishment", |doc| {
         let applied = theme::set_embellishment(doc, &pages, level).map_err(|e| e.into_engine(ID))?;
         let mut out = outcome_json(scope, &applied);
@@ -649,7 +631,7 @@ fn remove_theme(s: &mut Session, p: &Value) -> Result<Value> {
         let done = theme::remove_theme(doc, page, &ids).map_err(|problem| problem.into_engine(ID))?;
         if ids.iter().all(|id| done.cleared.contains(id)) {
             return Err(failed(
-                ID,
+                ID, // i18n: A word with a dot, such as shape.allow_themes, is the name of a command and stays as it is.
                 "Allow Themes is cleared for every shape named, so they keep their theme: tick it first (shape.allow_themes with allow true)",
             ));
         }
@@ -758,9 +740,9 @@ fn preview(s: &mut Session, p: &Value) -> Result<Value> {
         None => None,
     };
     let (pages, scope) = match (scheme, &set) {
-        (Some(_), _) => themed_pages(s, p, ID, "no page has a theme")?,
+        (Some(_), _) => themed_pages(s, p, ID, NO_THEME)?,
         (None, Some((_, choice))) => set_pages(s, p, ID, *choice)?,
-        (None, None) => theme_word.map_or_else(|| themed_pages(s, p, ID, "no page has a theme to give a variant"), |_| target_pages(s, p, ID))?,
+        (None, None) => theme_word.map_or_else(|| themed_pages(s, p, ID, NO_VARIANT), |_| target_pages(s, p, ID))?,
     };
     // `name` and `shown_variant` are what the answer of a theme or a variant says; a colour set answers as `theme.color_set` does, and a scheme as `theme.effects` does.
     let (choice, name, shown_variant) = match (&set, theme_word) {

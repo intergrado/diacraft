@@ -1,5 +1,6 @@
-//! Built-in masters through a `.drawio` file: one master for each kind of outline, saved and opened again, draws the same outline in the same box, with the same number of runs, filled or
-//! not as before, and its label turned as before (M-OUT-GEO). The order in which a group draws over its members is not compared here.
+//! Built-in masters through a `.drawio` file: one master for each kind of outline, saved and opened again, draws the same outline in the same box, with the same number of runs and the
+//! same length (within 1 %), filled or not as before, and its label turned as before (M-OUT-GEO). The order in which a group draws over its
+//! members is not compared here.
 
 use diacraft_doc::{CellAddr, Document, Member, Owner, Resolver, ShapeRef, SheetRef};
 use diacraft_engine::draw::{Pose, text_block_place};
@@ -9,11 +10,12 @@ use serde_json::json;
 use crate::io::formats::drawiofile::drawio_save_shapes::{reopen, save};
 use crate::{blank_session, run};
 
-/// What a page draws: the box of its shown outlines on the page (inches), the number of their runs, whether any of them is filled, and the turn of the label of the first shape.
+/// What a page draws: the box of its shown outlines on the page (inches), the number of their runs, their length, whether any of them is filled, and the turn of the label of the first shape.
 #[derive(Debug)]
 struct Drawn {
     frame: Option<Rect>,
     runs: usize,
+    length: f64,
     filled: bool,
     turn: Option<f64>,
 }
@@ -65,6 +67,7 @@ fn walk(res: &Resolver<'_>, at: &ShapeRef, to_page: Affine, drawn: &mut Drawn) {
         let path = to_page * built.stroke;
         let bounds = path.bounding_box();
         drawn.frame = Some(drawn.frame.map_or(bounds, |all| all.union(bounds)));
+        drawn.length += path.perimeter(1e-4);
         let (mut start, mut last, mut closed) = (Point::ORIGIN, Point::ORIGIN, false);
         for element in path.elements() {
             match *element {
@@ -92,7 +95,7 @@ fn walk(res: &Resolver<'_>, at: &ShapeRef, to_page: Affine, drawn: &mut Drawn) {
 fn drawn(doc: &Document, label: bool) -> Drawn {
     let res = Resolver::new(doc);
     let page = doc.first_foreground_page().expect("a page");
-    let mut drawn = Drawn { frame: None, runs: 0, filled: false, turn: None };
+    let mut drawn = Drawn { frame: None, runs: 0, length: 0.0, filled: false, turn: None };
     for shape in page.shapes.iter() {
         let at = doc.find_shape(Owner::Page(page.id), shape.id).expect("the shape");
         walk(&res, &at, Affine::IDENTITY, &mut drawn);
@@ -117,6 +120,11 @@ fn differences(before: &Drawn, after: &Drawn) -> Vec<String> {
     }
     if before.runs != after.runs {
         out.push(format!("{} runs became {}", before.runs, after.runs));
+    }
+    // A curve written as its box keeps the box and the runs, and is another length. A length that is not a number is no match.
+    let longer = (after.length - before.length).abs();
+    if longer.is_nan() || longer > 0.01 * before.length {
+        out.push(format!("length {:.3} became {:.3}", before.length, after.length));
     }
     if before.filled != after.filled {
         out.push(format!("filled {} became {}", before.filled, after.filled));

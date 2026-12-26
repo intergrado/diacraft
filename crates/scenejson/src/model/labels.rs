@@ -12,7 +12,7 @@ use std::{
     sync::Arc,
 };
 pub(super) struct LabelPlan(Vec<(usize, usize)>);
-/// The source editor puts a label in these and no other: never in a `line`.
+/// The shapes whose label follows them. The source editor never labels a `line`; it does label a sticky note, but that label stays free text here.
 fn holds_label(kind: &str) -> bool {
     matches!(kind, "rectangle" | "ellipse" | "diamond" | "arrow")
 }
@@ -21,6 +21,8 @@ pub(super) fn resolve(scene: &Scene, b: &mut Budget<'_>) -> Result<LabelPlan, Im
     let mut reverse = BTreeMap::new();
     // The first shape that can hold a label and lists each text: a text with no `containerId` is its label, as the source editor fills the field in.
     let mut listed = BTreeMap::new();
+    // The first sticky note that lists each text: its label too, though it does not follow the note here.
+    let mut noted = BTreeMap::new();
     // Texts that two shapes list as their label: each keeps the owner its own `containerId` names.
     let mut conflicted = BTreeSet::new();
     for (i, e) in scene.elements.iter().enumerate().filter(|(_, e)| !e.deleted) {
@@ -36,12 +38,13 @@ pub(super) fn resolve(scene: &Scene, b: &mut Budget<'_>) -> Result<LabelPlan, Im
             }
             if holds_label(&e.kind) {
                 listed.entry(r.id.as_str()).or_insert(i);
+            } else if e.kind == "stickynote" {
+                noted.entry(r.id.as_str()).or_insert(i);
             }
             if let Some(old) = reverse.insert(r.id.as_str(), i)
                 && old != i
-                && conflicted.insert(r.id.as_str())
             {
-                b.note("label_owner_conflict", &r.id)?;
+                conflicted.insert(r.id.as_str());
             }
         }
     }
@@ -49,11 +52,14 @@ pub(super) fn resolve(scene: &Scene, b: &mut Budget<'_>) -> Result<LabelPlan, Im
     for (i, e) in scene.elements.iter().enumerate().filter(|(_, e)| !e.deleted && e.kind == "text") {
         let owner = match e.container.as_deref() {
             Some(named) => ids.get(named).copied(),
-            None => listed.get(e.id.as_str()).copied(),
+            None => listed.get(e.id.as_str()).or_else(|| noted.get(e.id.as_str())).copied(),
         };
-        if let Some(r) = reverse.get(e.id.as_str())
+        // Two shapes that list one text are a conflict only when one of them gets it.
+        let kept = owner.and_then(|o| scene.elements.get(o)).is_some_and(|target| holds_label(&target.kind));
+        if kept && conflicted.contains(e.id.as_str()) {
+            b.note("label_owner_conflict", &e.id)?;
+        } else if let Some(r) = reverse.get(e.id.as_str())
             && Some(*r) != owner
-            && !conflicted.contains(e.id.as_str())
         {
             b.note("label_inconsistent", &e.id)?;
         }
@@ -65,7 +71,8 @@ pub(super) fn resolve(scene: &Scene, b: &mut Budget<'_>) -> Result<LabelPlan, Im
                 continue;
             }
         }
-        if e.container.is_some() {
+        // It is a label all the same when it names a container or a sticky note lists it.
+        if e.container.is_some() || owner.is_some() {
             b.note("label_detached", &e.id)?;
         }
     }

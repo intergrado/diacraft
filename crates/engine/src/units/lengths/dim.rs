@@ -10,8 +10,8 @@ pub enum Dim {
 impl Dim {
     pub(super) fn words(self) -> &'static str {
         match self {
-            Dim::Length => "a length",
-            Dim::Angle => "an angle",
+            Dim::Length => crate::said!("a length"),
+            Dim::Angle => crate::said!("an angle"),
         }
     }
 }

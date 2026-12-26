@@ -167,7 +167,6 @@ fn lay_out_with(doc: &mut Document, page: u32, flowing: &Flowing, drawn: &Drawn,
         routing: Routing::Everywhere(flowing.routes.0, flowing.routes.1),
         resize_page: None,
         org: false,
-        keep_glue: true,
         straight_bends: flowing.straight_bends,
     };
     let before = doc.clone();

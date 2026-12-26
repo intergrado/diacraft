@@ -13,7 +13,7 @@ use super::super::cells::class_of;
 use super::super::meter::Stop;
 use super::{Compare, RESOLVE_STEPS, counts_rows, cut, text_rows};
 
-impl Compare<'_> {
+impl Compare<'_, '_> {
     /// The rows of the section `before` of the drawing that are deleted there and that the file's sheet has from the sheets above it. A row the file's own section `after` holds is one the file adds, which is
     /// judged by its cells. → the classes (bits) the sheet counts; the rows of the other classes are counted here.
     pub(super) fn rows_came_back(&mut self, sheets: &(SheetRef, SheetRef), before: &Section, after: &Section) -> Result<u32, Stop> {

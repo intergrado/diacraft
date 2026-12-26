@@ -38,6 +38,29 @@ pub(super) fn refuse_deleting_parts(doc: &Document, page_id: u32, hosts: &[u32],
     protect::refuse_deleting_locked(doc, page_id, &deleted)
 }
 
+/// Refuses what would take away or make again the items of the data graphics that the shapes `hosts` hold, when one of them or a part of one is locked against deletion.
+pub(super) fn refuse_locked_items(doc: &Document, page_id: u32, hosts: &[u32]) -> Result<(), Problem> {
+    let mut items = Vec::new();
+    for at in places_of(doc, page_id, hosts)? {
+        let held = doc.shape(&at).into_iter().flat_map(|host| host.children.iter().filter(|c| page::is_member(doc, c)));
+        items.extend(held.map(|item| item.id));
+    }
+    protect::refuse_deleting_locked(doc, page_id, &items)
+}
+
+/// Refuses the change of the shapes `hosts`, each of which shows a data graphic, for another master when a shape inside one is on a locked layer, that of data graphics
+/// aside, whose shapes are drawn again though it is locked, or when an item is locked against deletion.
+pub(in crate::draw) fn refuse_changing(doc: &Document, page_id: u32, hosts: &[u32]) -> Result<(), Problem> {
+    let besides = page::find_data_layer(doc, page_id)?;
+    for (host, at) in hosts.iter().zip(places_of(doc, page_id, hosts)?) {
+        let inside: Vec<u32> = doc.shape(&at).map(|shape| subtree_ids(shape)).into_iter().flatten().filter(|id| id != host).collect();
+        if let Some((member, layer)) = layers::locked_besides(doc, page_id, &inside, 1, besides)?.pop() {
+            return Err(Problem::bad(layers::locked_member_words(*host, member, &layer, "changed")));
+        }
+    }
+    refuse_locked_items(doc, page_id, hosts)
+}
+
 /// Refuses when one of the design graphics `graphics`, or a part of one, is on a locked layer or is locked against deletion: a command that takes graphics away asks
 /// before its first write.
 pub(in crate::draw) fn refuse_locked_going(doc: &Document, page_id: u32, graphics: &[u32]) -> Result<(), Problem> {

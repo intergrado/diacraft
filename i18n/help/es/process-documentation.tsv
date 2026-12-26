@@ -1,0 +1,66 @@
+# DiaCraft's Help in Spanish: the topic `process-documentation`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the Spanish style note of docs/translating.md
+# and by i18n/app/locales/es/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Document a business process	Documentar un proceso de negocio
+summary	Write the processes of a BPMN drawing as one web page, PDF or Word document, from the window, a script or the command line.	Convierta los procesos de un dibujo BPMN en una página web, un PDF o un documento de Word, desde la ventana, un script o la línea de comandos.
+keywords	process documentation, document, bpmn, report, web page, html, pdf, word, docx, export, flow order, lane, roles, branches, command line, diacraft-cli	documentación de procesos, documentar, documento, bpmn, informe, página web, html, pdf, word, docx, exportar, orden del flujo, carril, roles, responsables, ramas, línea de comandos, diacraft-cli
+para	DiaCraft writes the processes of a BPMN drawing as one document: a web page, a PDF or a Word document. Write it from the window, from the command line, or from a script or a program.	DiaCraft escribe los procesos de un dibujo BPMN en un solo documento: una página web, un PDF o un documento de Word. Puede crearlo desde la ventana, desde la línea de comandos o desde un script o un programa.
+heading	Write it from the window	Crear el documento desde la ventana
+item	Select **Process**, then **Export**, then **Process Document**. To write a Word document, select [Word](ctl:ExportToWord) instead: it opens the same card with **Word** chosen.	Seleccione **Proceso**, luego **Exportar** y luego **Documento del proceso**. Para escribir un documento de Word, seleccione en su lugar [Word](ctl:ExportToWord): abre la misma tarjeta con **Word** elegido.
+item	Type a **Title** and a **Subtitle**, or keep those shown.	Escriba un **Título** y un **Subtítulo**, o conserve los que se muestran.
+item	Tick the pages to tell. **All process pages** ticks the pages that hold BPMN shapes, and **None** unticks every page.	Marque las páginas de las que quiere informar. **Todas las páginas del proceso** marca las páginas que contienen formas BPMN, y **Ninguna** desmarca todas las páginas.
+item	Under **Tell about**, **Order**, **Diagram** and **Table of contents**, choose what the document holds.	En **Informar sobre**, **Orden**, **Diagrama** e **Índice**, elija qué contiene el documento.
+item	Choose the **File type**. For a PDF or a Word document, choose the **Paper** too.	Elija el **Tipo de archivo**. Para un PDF o un documento de Word, elija también el **Papel**.
+item	Select **Save...** and give the file its name.	Seleccione **Guardar...** y dé un nombre al archivo.
+para	With **Remember these choices in the drawing** ticked, the next card starts with your choices. It is one step that [Ctrl+Z](key:Cmd+Z) takes back. With **Open when done** ticked, a web page or a PDF opens when it is written. In a browser, the file is downloaded.	Con **Recordar estas opciones en el dibujo** marcada, la próxima tarjeta empieza con sus opciones. Es un paso que [Ctrl+Z](key:Cmd+Z) deshace. Con **Abrir al terminar** marcada, una página web o un PDF se abre cuando está escrito. En un navegador, el archivo se descarga.
+para	In the list of pages, move with the arrow keys and tick with [Space](key:Space). [Enter](key:Enter) saves and [Esc](key:Escape) cancels.	En la lista de páginas, muévase con las teclas de flecha y marque con [Space](key:Space). [Enter](key:Enter) guarda y [Esc](key:Escape) cancela.
+heading	Write it from the command line	Crear el documento desde la línea de comandos
+item	Save the drawing.	Guarde el dibujo.
+item	Run `diacraft-cli document order.vsdx --out order.html`.	Ejecute `diacraft-cli document order.vsdx --out order.html`.
+para	The ending of the file gives the type: `.html`, `.htm`, `.pdf` or `.docx`. The command changes nothing in the drawing.	La extensión del archivo da el tipo: `.html`, `.htm`, `.pdf` o `.docx`. El comando no cambia nada en el dibujo.
+para	A program or a script sends the command `process.document` with the `path` of the file to write.	Un programa o un script envía el comando `process.document` con el `path` del archivo que se va a escribir.
+heading	Word	Word
+para	A Word document tells the same as the web page. Its headings are numbered, the links of the branches go to their elements, and each page's diagram is a picture on a sheet of its own. Your word processor fills in the page numbers of the table of contents when you update it.	Un documento de Word dice lo mismo que la página web. Sus encabezados están numerados, los vínculos de las ramas llevan a sus elementos, y el diagrama de cada página es una imagen en su propia hoja. Su procesador de textos completa los números de página del índice cuando lo actualiza.
+para	The desktop app and the command line write Word, with no office program. The browser version does not, and **Word** is grayed there.	La aplicación de escritorio y la línea de comandos escriben documentos de Word sin ningún programa de oficina. La versión para navegador no lo hace, y ahí **Word** está atenuado.
+heading	What the document holds	Qué contiene el documento
+item	The title, the line under it, the author and a table of contents.	El título, la línea que va debajo, el autor y un índice.
+item	One chapter for each page, with its description and its diagram.	Un capítulo por página, con su descripción y su diagrama.
+item	One section for each pool, and one for the elements in no pool.	Una sección por pool, y una para los elementos que no están en ningún pool.
+item	Each task, event and gateway, with its lane, its description, who answers for it and where each branch goes.	Cada tarea, evento y compuerta, con su carril, su descripción, quién responde de él y adónde va cada rama.
+item	The messages and notes of a page, and at the end the resources of the drawing.	Los mensajes y las notas de una página y, al final, los recursos del dibujo.
+para	A page without BPMN shapes shows its diagram and a table of the shapes that hold Shape Data.	Una página sin formas BPMN muestra su diagrama y una tabla de las formas que contienen datos de forma.
+para	In a diagram, click a shape to go to its section. This works in the web page and in the PDF. In a PDF, click the name of a pool to go to its section.	En un diagrama, haga clic en una forma para ir a su sección. Funciona en la página web y en el PDF. En un PDF, haga clic en el nombre de un pool para ir a su sección.
+heading	The order of the elements	El orden de los elementos
+para	The elements follow the flow of the process. A branch is told to its end, and what follows a join comes after all its branches. A loop is told once. What no start event reaches comes last.	Los elementos siguen el flujo del proceso. Una rama se cuenta hasta el final, y lo que sigue a una unión viene después de todas sus ramas. Un bucle se cuenta una vez. Lo que no alcanza ningún evento de inicio viene al final.
+para	You can choose the order by name instead, or the order in which the shapes were added.	También puede elegir el orden por nombre, o el orden en que se agregaron las formas.
+heading	Choose what it holds	Elegir qué contiene
+para	Give the choices as options of the command line, or as parameters of `process.document`.	Indique sus elecciones como opciones de la línea de comandos o como parámetros de `process.document`.
+cell	Choice	Qué se elige
+cell	Option	Opción
+cell	Pages	Páginas
+cell	`--page N`, once for each page	`--page N`, una vez por página
+cell	Title and subtitle	Título y subtítulo
+cell	`--title`, `--subtitle`	`--title`, `--subtitle`
+cell	Order	Orden
+cell	`--order flow`, `name` or `drawing`	`--order flow`, `name` o `drawing`
+cell	Kinds of element	Tipos de elemento
+cell	`--kinds activities,gateways,events,data`	`--kinds activities,gateways,events,data`
+cell	Diagrams on upright sheets	Diagramas en hojas verticales
+cell	`--portrait`	`--portrait`
+cell	Leave out notes	Sin notas
+cell	`--no-notes`	`--no-notes`
+cell	Grays	Grises
+cell	`--black-and-white`	`--black-and-white`
+cell	No table of contents	Sin índice
+cell	`--no-contents`	`--no-contents`
+cell	No other Shape Data	Sin otros datos de forma
+cell	`--no-shape-data`	`--no-shape-data`
+cell	Only the resources in use	Solo los recursos en uso
+cell	`--used-resources`	`--used-resources`
+cell	Paper of a PDF or a Word document	Papel de un PDF o de un documento de Word
+cell	`--paper a4` or `letter`	`--paper a4` o `letter`
+heading	Keep the choices for the next time	Conservar las opciones para la próxima vez
+para	The command `process.document_set` keeps choices in the drawing. The next run repeats them, and so does the command line. It is one step that [Ctrl+Z](key:Cmd+Z) takes back.	El comando `process.document_set` guarda las opciones en el dibujo. La ejecución siguiente las repite, y la línea de comandos también. Es un paso que [Ctrl+Z](key:Cmd+Z) deshace.
+para	The option `--no-saved` leaves the kept choices aside for one run. The command `process.document_options` tells what the drawing keeps and what a run would use.	La opción `--no-saved` deja de lado las opciones guardadas durante una ejecución. El comando `process.document_options` dice qué guarda el dibujo y qué usaría una ejecución.
+para	To write the documentation of single shapes, see [Draw business process diagrams](topic:business-process-diagrams#documentation).	Para escribir la documentación de formas sueltas, vea [Dibujar diagramas de procesos de negocio](topic:business-process-diagrams#documentation).

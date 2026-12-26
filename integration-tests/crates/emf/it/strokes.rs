@@ -3,10 +3,11 @@
 //! tester made is here: a filled and outlined shape, a bare line, a dashed line, a curve and a group.
 
 use diacraft_color::Rgba;
+use diacraft_emf::{ExportError, is_nothing_drawn};
 use diacraft_render::{Paint, Target};
 use kurbo::{Cap, Join};
 
-use crate::support::{body, line, poly, target};
+use crate::support::{body, line, poly, target, target_dual};
 
 const RED: Rgba = Rgba { r: 255, g: 0, b: 0, a: 255 };
 const BLACK: Rgba = Rgba { r: 0, g: 0, b: 0, a: 255 };
@@ -124,4 +125,29 @@ fn a_dot_of_a_solid_line_is_two_points_wherever_it_stands() {
         }
     }
     assert!(lost.is_empty(), "{lost:#?}");
+}
+
+/// The file of round or square lines 10 points wide, 0.5 inch above the foot of a 2 by 1 inch area, or why there is none.
+fn lines_of(paths: &[kurbo::BezPath], cap: Cap, dual: bool) -> Result<Vec<u8>, ExportError> {
+    let mut t = if dual { target_dual(2.0, 1.0) } else { target(2.0, 1.0) };
+    for path in paths {
+        t.stroke(path, &line(10.0, cap, Join::Round), &Paint::Solid(BLACK));
+    }
+    t.finish()
+}
+
+/// A line of no length, a closed one-point piece, and a long line with both beside it.
+#[test]
+fn a_piece_of_no_length_writes_nothing_under_any_cap() {
+    let point = poly(&[(1.0, 0.5), (1.0, 0.5)], false);
+    let closed_point = poly(&[(1.5, 0.5)], true);
+    let long = poly(&[(0.25, 0.25), (1.75, 0.25)], false);
+    let mut with = long.clone();
+    with.extend(point.iter().chain(closed_point.iter()));
+    for (cap, dual) in [(Cap::Round, false), (Cap::Square, false), (Cap::Round, true), (Cap::Square, true)] {
+        let dots = lines_of(&[point.clone(), closed_point.clone()], cap, dual);
+        assert!(dots.as_ref().is_err_and(is_nothing_drawn), "{cap:?}, dual {dual}: a dot: {dots:?}");
+        let alone = lines_of(std::slice::from_ref(&long), cap, dual).unwrap();
+        assert_eq!(lines_of(std::slice::from_ref(&with), cap, dual).unwrap(), alone, "{cap:?}, dual {dual}: beside a line");
+    }
 }

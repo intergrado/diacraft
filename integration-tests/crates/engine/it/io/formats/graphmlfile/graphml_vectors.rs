@@ -131,7 +131,7 @@ fn v2_edges_of_every_kind_come_in_the_order_of_the_file() {
     );
     let (a, b) = (o.node("a"), o.node("b"));
     let joined: Vec<_> = o.glue().chunks(2).map(|pair| (pair[0].2, pair[1].2)).collect();
-    assert_eq!(joined, [(a, b), (b, a), (a, a), (b, a)]);
+    assert_eq!(joined, [(a, b), (b, a), (a, a), (a, b)]);
     let marks: Vec<_> = o.connectors().into_iter().map(|id| (o.num(id, "BeginArrow"), o.num(id, "EndArrow"))).collect();
     assert_eq!(marks, [(0.0, 4.0), (0.0, 0.0), (0.0, 4.0), (0.0, 4.0)]);
     assert_eq!((o.count("graphml_edge_invalid"), o.count("graphml_hyperedge_dropped")), (1, 1));
@@ -759,6 +759,27 @@ fn a_drawing_is_the_same_after_a_save_and_an_open() {
                 "{extension}: {one:?} {other:?}"
             );
         }
+    }
+}
+
+/// An edge written as a hyperedge has its arrowhead at its `out` end, whichever end the file names first. A save in each drawing format keeps it.
+#[test]
+fn a_hyperedge_of_two_ends_points_at_its_out_end_and_is_saved_so() {
+    let end = |node: &str, way: &str| format!(r#"<endpoint node="{node}"{way}/>"#);
+    let (from, to) = (end("a", r#" type="in""#), end("b", r#" type="out""#));
+    let pairs = [(&from, &to), (&to, &from), (&from, &end("b", "")), (&end("b", ""), &from), (&end("a", ""), &to), (&to, &end("a", ""))];
+    let edges: String = pairs.map(|(one, other)| format!("<hyperedge>{one}{other}</hyperedge>")).concat();
+    let mut o = open(&format!(r#"<graph edgedefault="undirected"><node id="a"/><node id="b"/>{edges}</graph>"#));
+    let (a, b) = (o.node("a"), o.node("b"));
+    let ends = |o: &Opened| o.glue().chunks(2).map(|pair| (pair[0].2, pair[1].2)).collect::<Vec<_>>();
+    let marks = |o: &Opened| o.connectors().into_iter().map(|id| (o.num(id, "BeginArrow"), o.num(id, "EndArrow"))).collect::<Vec<_>>();
+    assert_eq!((ends(&o), marks(&o)), (vec![(a, b); 6], vec![(0.0, 4.0); 6]));
+    let dir = crate::support::native_common::Dir::new();
+    for extension in ["diacraft", "vsdx"] {
+        let file = dir.path(&format!("saved.{extension}"));
+        run(&mut o.s, "file.save_as", json!({"path": file}));
+        let again = Opened::file(&format!("again.{extension}"), &std::fs::read(&file).unwrap());
+        assert_eq!((ends(&again), marks(&again)), (ends(&o), marks(&o)), "{extension}");
     }
 }
 

@@ -131,9 +131,10 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
                 "preset: text, optional, none to take the 3-D rotation away (no other preset is available), and the \
                  settings below replace what it wrote; x: number, optional. The turn about the vertical axis in degrees \
                  from 0 to 359.9; y: number, optional, the turn about the horizontal axis in degrees from 0 to 359.9; z: \
-                 number, optional. The turn about the view axis in degrees from 0 to 359.9; perspective: number, \
-                 optional. The field of view in degrees from 0 to 120, which above 0 makes the rotation a perspective \
-                 one; keep_text_flat: boolean, optional, true to leave the text out of the turn; distance_from_ground: \
+                 number, optional. The turn about the view axis in degrees from 0 to 359.9. An x, y or z other than 0, a \
+                 whole turn aside, gives a shape with no 3-D rotation the parallel view, unless preset none or reset \
+                 is given with it; perspective: number, optional. The field of view in degrees from 0 to 120, which \
+                 above 0 makes the rotation a perspective one; keep_text_flat: boolean, optional, true to leave the text out of the turn; distance_from_ground: \
                  number, optional. It is in points from -4000 to 4000; reset: boolean, optional. With true every 3-D \
                  Rotation cell is set to none before the settings given. A number outside its range is held to it"
             ),
@@ -168,6 +169,7 @@ fn word_of(p: &Value, key: &str, cmd: &str, read: fn(&str) -> Option<u8>, words:
 }
 
 fn nothing_to_set(cmd: &str, of: &str) -> crate::EngineError {
+    // i18n: Here "set" is the verb: nothing is to be changed.
     bad(cmd, format!("nothing to set: give at least one of {of}"))
 }
 

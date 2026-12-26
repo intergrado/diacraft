@@ -483,7 +483,8 @@ fn assert_charged_over_held(kind: u32, test: &str) {
     if anon_bytes() == 0 {
         return;
     }
-    if std::env::var_os(ONE_ARENA).is_none() {
+    // Any other value, as with none, is not one arena: the case starts itself again with "1".
+    if std::env::var(ONE_ARENA).ok().as_deref() != Some("1") {
         let (ended_well, _) = cost::run_child(&format!("snap::reads::tests::{test}"), ONE_ARENA, "1", 3_000_000);
         assert!(ended_well, "kind {kind}: the case in a process of one arena failed, as it says above");
         return;

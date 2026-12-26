@@ -107,8 +107,14 @@ fn a_row_is_counted_when_characters_use_it_and_once() {
     assert_eq!(commit_scratch_estimate(&doc(unused), Scope::Page(1)), one, "a row no characters follow is not read");
     let indentation = vec![TextPart::Cp(0), chars("a"), TextPart::Cp(3), chars("\n   ")];
     assert_eq!(commit_scratch_estimate(&doc(indentation), Scope::Page(1)), one, "indentation draws nothing, and names no row");
-    let two = vec![TextPart::Cp(0), chars("a"), TextPart::Cp(3), chars("b")];
-    assert_eq!(commit_scratch_estimate(&doc(two), Scope::Page(1)) - one, CHARACTER_ROW_MEMO_ENTRIES * ENTRY, "a second row with characters in it");
+    let two = || vec![TextPart::Cp(0), chars("a"), TextPart::Cp(3), chars("b")];
+    assert_eq!(commit_scratch_estimate(&doc(two()), Scope::Page(1)) - one, CHARACTER_ROW_MEMO_ENTRIES * ENTRY, "a second row with characters in it");
+    let unmarked = vec![chars("a"), TextPart::Cp(3), chars("b")];
+    assert_eq!(
+        commit_scratch_estimate(&doc(unmarked), Scope::Page(1)),
+        commit_scratch_estimate(&doc(two()), Scope::Page(1)),
+        "the words before a marker use row 0"
+    );
 }
 
 /// The estimate of a text of several runs is under what the commit holds for it, at one, five and twenty runs and one, three and eight paragraphs, as the estimate of

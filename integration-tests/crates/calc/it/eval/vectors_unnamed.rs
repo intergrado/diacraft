@@ -177,7 +177,7 @@ fn the_type_of_a_shape_is_its_code() {
 #[expect(clippy::cast_possible_truncation, reason = "the test's hours are small")]
 fn the_document_dates_are_the_core_properties_in_the_zone_of_the_machine() {
     let hours = |h: f64| (h * 3600.0) as i32;
-    let at = |offset: i32| EvalOptions { clock: Clock { now: None, utc_offset_seconds: offset }, ..EvalOptions::default() };
+    let at = |offset: i32| EvalOptions { clock: Clock { utc_offset_seconds: offset, ..Clock::default() }, ..EvalOptions::default() };
     let set = |p: &mut DocProps| {
         p.created = Some(Arc::from("2031-03-07T20:05:09Z"));
         p.modified = Some(Arc::from("2031-03-07T20:05:09Z"));

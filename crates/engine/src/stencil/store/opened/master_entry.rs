@@ -21,13 +21,15 @@ pub struct MasterEntry {
     /// How many shapes the master holds at its top level (a drop takes one).
     pub(crate) top_shapes: usize,
     pub(crate) icon: IconState,
+    /// Whether one of the first shapes of the master shows a picture: its tile is then drawn as a page draws the master, where the master has no icon.
+    pub pictured: bool,
     /// Whether the master's shape is a part of a structure: typed `Container` or `List` by its `User.msvStructureType`. The AutoConnect strip does
     /// not offer it, and AutoConnect does not join it.
     pub(crate) part: bool,
 }
 
 impl MasterEntry {
-    pub(in crate::stencil) fn to_json(&self) -> Value {
+    pub(crate) fn to_json(&self) -> Value {
         let mut v = json!({
             "id": self.id.to_string(),
             "name": self.name,

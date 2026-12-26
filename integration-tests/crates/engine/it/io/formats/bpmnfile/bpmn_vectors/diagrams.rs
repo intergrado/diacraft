@@ -1,5 +1,9 @@
 //! Places: a model with no diagram is laid out, and one with a diagram is where it says.
 
+use diacraft_doc::SectionKey;
+use std::sync::Arc;
+
+use super::super::settings;
 use super::*;
 use crate::draw::shapes::edit::{geometry, route};
 
@@ -91,7 +95,7 @@ fn v18_a_boundary_event_is_where_the_diagram_puts_it_in_front_of_its_activity() 
     assert_near("its bottom edge", t[1] - t[2] / 2.0, 0.6875);
     assert_all_near("b", &o.nums("b", ["PinX", "PinY"]), &[1.020_833_3, 0.6875]);
     assert!(o.of("b") > o.of("t"), "in front of it");
-    o.assert_noted("bpmn_boundary_unattached", 1, &["b"]);
+    assert_eq!(o.noted("bpmn_boundary_unattached").0, 0);
 }
 
 #[test]
@@ -164,8 +168,9 @@ fn v35_a_shape_with_no_usable_size_has_its_masters() {
     o.assert_noted("bpmn_bounds_invalid", 1, &["t"]);
 }
 
+/// The drawing is the one without the settings, but for the row by which t holds them.
 #[test]
-fn v38_another_programs_settings_are_left_out_and_counted() {
+fn v38_another_programs_settings_are_kept_and_counted_and_change_nothing_that_is_drawn() {
     let plain = open(&v2(100.0, ""));
     let text = v2(100.0, "")
         .replace("<bpmn:definitions ", r#"<bpmn:definitions xmlns:x="urn:vendor" "#)
@@ -173,8 +178,18 @@ fn v38_another_programs_settings_are_left_out_and_counted() {
         .replace(r#"name="Check"/>"#, r#"name="Check"><bpmn:extensionElements><x:prop/></bpmn:extensionElements></bpmn:userTask>"#);
     let o = open(&text);
     assert!(text.contains("x:prop") && text.contains("x:colour"));
-    o.assert_noted("bpmn_extension_ignored", 1, &["urn:vendor"]);
-    assert_eq!(plain.doc().pages.get(0).unwrap(), o.doc().pages.get(0).unwrap(), "the drawing is the one without them");
+    o.assert_noted("bpmn_settings_kept", 1, &["urn:vendor"]);
+    o.assert_noted("bpmn_extension_ignored", 0, &[]);
+    let kept = settings::text(o.doc());
+    assert!(kept.contains("prop") && kept.contains("colour"), "{kept}");
+    let mut page = o.doc().pages.get(0).unwrap().clone();
+    let t = page.shapes.iter().position(|shape| shape.id == o.of("t")).unwrap();
+    let key = settings::row_of(&page.shapes.get(t).unwrap().sheet, settings::ROW);
+    assert!(key.is_some_and(|key| settings::keys(o.doc()) == [key]), "both settings are held by t");
+    let sheet = Arc::make_mut(&mut Arc::make_mut(Arc::make_mut(&mut page).shapes.get_mut(t).unwrap()).sheet);
+    sheet.section_mut(&SectionKey::new("User", None)).unwrap().retain_rows(|row| row.name.as_deref() != Some(settings::ROW));
+    sheet.remove_sections(|section| section.name.as_str() == "User" && section.rows.is_empty());
+    assert_eq!(plain.doc().pages.get(0).unwrap(), &page, "the drawing is the one without them");
 }
 
 /// And the same file with no diagram but the one that is left out: what is left has no positions, so it is laid out.
@@ -225,8 +240,8 @@ fn the_end_of_a_line_on_another_line_is_at_the_middle_of_it() {
         length > 0.0 && ((a.0 - end[0]).hypot(a.1 - end[1]) + (b.0 - end[0]).hypot(b.1 - end[1]) - length).abs() < 1.0e-6
     });
     assert!(on_path, "{end:?} is not on {path:?}");
-    assert_eq!(o.ends("g"), [("BeginX".to_owned(), o.of("n"), 3)]);
-    o.assert_noted("bpmn_end_unglued", 1, &["g"]);
+    assert_eq!(o.ends("g"), [("BeginX".to_owned(), o.of("n"), 3), ("EndX".to_owned(), o.of("f"), 100)]);
+    assert_eq!(o.noted("bpmn_end_unglued").0, 0);
 }
 
 /// For a model with no diagram: half an inch of white space stands round what is drawn, on every side, as it does for one that has a diagram. Fitting the page to the drawing, which

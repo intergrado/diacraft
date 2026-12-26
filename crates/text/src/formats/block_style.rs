@@ -15,6 +15,8 @@ pub(crate) struct BlockStyle {
     pub default_tab: f64,
     pub height: Option<f64>,
     pub background: Option<(Rgba, f64)>,
+    /// No line breaks inside a word.
+    pub whole_words: bool,
 }
 
 impl BlockStyle {
@@ -33,6 +35,7 @@ impl BlockStyle {
             default_tab: san.len(b.default_tab_stop, 0.0),
             height: b.height.map(|h| san.len(h, 0.0)),
             background: b.background.map(|(c, t)| (c, san.share(t, 0.0).clamp(0.0, 1.0))),
+            whole_words: b.whole_words,
         }
     }
 }

@@ -88,7 +88,7 @@ fn run_scaled(shape: ShapeBuilder, formula: &str, fonts: Fonts, scale: (&str, &s
     (v, ctx.stats)
 }
 
-fn width(shape: ShapeBuilder, formula: &str) -> f64 {
+pub fn width(shape: ShapeBuilder, formula: &str) -> f64 {
     match run(shape, formula, em()) {
         Value::Number(q) => q.stored,
         other => panic!("`{formula}`: {other:?}"),
@@ -541,21 +541,15 @@ fn in_font(font: &str, text: &str) -> ShapeBuilder {
 /// flag is the cell's: the oracle leaves a flagged cell out of the score and says so.
 #[test]
 fn a_stand_in_that_is_not_the_twin_flags_the_cell() {
-    let width = |font: &str, fonts: Fonts| {
-        flagged(
-            in_font(
-                font, "abc
-",
-            ),
-            "TEXTWIDTH(TheText)",
-            fonts,
-        )
-    };
+    let width = |font: &str, fonts: Fonts| flagged(in_font(font, "abc\n"), "TEXTWIDTH(TheText)", fonts);
     assert!(!width("Em", faces(&["Em"])), "the named face");
     assert!(!width("Calibri", faces(&["Carlito"])), "its open twin");
     assert!(!width("Arial", faces(&["Liberation Sans"])), "its open twin");
     assert!(width("Calibri", faces(&["Mystery"])), "another face stands in");
     assert!(width("Calibri Light", faces(&["Carlito"])), "the nearest face, with no claim that the widths match");
+    for hand in ["Virgil", "Excalifont", "Comic Shanns"] {
+        assert!(width(hand, faces(&["Caveat"])), "the handwriting face draws {hand}, whose widths it does not have");
+    }
     assert!(width("Nothing", faces(&["Em"])), "a name with no twin");
     // A repeat is the same cell: the flag is a fact of the cell and not a count of evaluations, so a second evaluation says the same.
     let (doc, at) = document(in_font("Calibri", "abc\n"), "TEXTWIDTH(TheText)", ("1", "1"));

@@ -64,7 +64,7 @@ fn size_edits_scale_geometry() {
 
 #[test]
 fn degenerate_closed_shape_warns_and_has_finite_geometry() {
-    let r = read(&encoded(&[rect("r", 0.0, 0.0, 0.0, 0.0)]), &Limits::default()).unwrap();
+    let r = read(&encoded(&[rect("r", 0.0, 0.0, 0.0, 48.0)]), &Limits::default()).unwrap();
     assert_eq!(r.report.notes.get("scenejson_degenerate_shape").unwrap().count, 1);
     assert!((number(&r.doc, 1, "Width") - 1.0 / 96.0).abs() < 1e-9);
 }

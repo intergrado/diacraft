@@ -144,7 +144,7 @@ pub(in crate::stencil) static MASTERS: [MasterSpec; 26] = [
         height: 0.1968503937007874,
         identity: (942, 14),
         outline: FIGURE,
-        points: &[pt(0.0, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0)],
+        points: &[pt(0.0, 0.5, 0.0, 0.0), pt(1.0, 0.5, 0.0, 0.0), pt(0.0, 0.71, 0.0, 0.0), pt(0.0, 0.29, 0.0, 0.0)],
         more: &AL_OPERATIONAL_AMPLIFIER_MORE,
     },
     MasterSpec {

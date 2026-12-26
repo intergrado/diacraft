@@ -4,7 +4,10 @@
 //! * a layout carries them whole ([`followers`]);
 //! * a move that a person or a program asks for carries a member of a container only on the axes its own `LockMoveX` and `LockMoveY` leave free, and never farther than the container went
 //!   ([`followers_held`]; `docs/commands/shapes.md`).
+//!
+//! **A phase carries nothing**: what stands in it goes with its lane, or by its place when the phases are laid out (`container/lists/carried.rs`).
 
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -19,6 +22,9 @@ use crate::draw::read::Reader;
 use crate::draw::route::P;
 use crate::draw::scan::{scan, scan_every};
 use crate::draw::ties::{IN_CONTAINER, IN_LIST, LIST_MEMBERS, MEMBERS, ON_EDGE, Ties};
+
+/// How much larger than the smallest box another may be and still be of one size with it, as a share of it: the sizes are worked out from the pins, to the last bits.
+const SAME_SIZE: f64 = 1.0e-9;
 
 /// The shapes that go along with a move that a person or a program asks for.
 pub(crate) struct Following {
@@ -37,6 +43,23 @@ enum Link {
     Member,
     /// An item, with the list that lays it out.
     Item,
+}
+
+/// The items of a list, tied both ways ([`list_items`]): in the order the list names them, and to be asked about.
+struct Items {
+    order: Vec<u32>,
+    tied: HashSet<u32>,
+}
+
+/// What the choice of the source of a distance reads: the page, what moves and how, and what was read to choose.
+struct Choosing<'a> {
+    doc: &'a Document,
+    page: u32,
+    named: &'a HashMap<u32, P>,
+    places: HashMap<u32, usize>,
+    lists: &'a mut ReadLists,
+    /// Read when a member is held by two containers that move.
+    holders: Option<Holders<'a>>,
 }
 
 /// What led to a shape that goes along.
@@ -60,6 +83,14 @@ enum Source {
     Along(usize),
 }
 
+/// What one call asks about the lists of the page, each read once.
+#[derive(Default)]
+struct ReadLists {
+    items: HashMap<u32, Items>,
+    /// The phases of the page.
+    phases: Option<HashSet<u32>>,
+}
+
 /// A shape that goes along: its `ID`, where it is and what led to it.
 type Found = (u32, ShapeRef, Lead);
 
@@ -72,7 +103,7 @@ type Start = (HashSet<u32>, Vec<(u32, Lead)>);
 /// shape moved that is moved itself is carried by both, and its callouts go by the sum. Empty, with no walk of the page, when none of the shapes holds a tie. Each shape is looked at once,
 /// whatever the nesting. **No lock is read**: this is the move of a layout.
 pub(crate) fn followers(doc: &Document, page: u32, moved: &[(u32, ShapeRef, P)]) -> Result<Vec<(u32, ShapeRef, P)>, Problem> {
-    let found = walk(doc, page, moved, &HashSet::new())?;
+    let found = walk(doc, page, moved, &HashSet::new(), &mut ReadLists::default())?;
     let shapes: Vec<(u32, ShapeRef, P)> = found.into_iter().map(|(id, at, lead)| (id, at, lead.d)).collect();
     refuse_locked_layer(doc, page, &shapes)?;
     Ok(shapes)
@@ -82,35 +113,54 @@ pub(crate) fn followers(doc: &Document, page: u32, moved: &[(u32, ShapeRef, P)])
 /// went. The shapes `left` are passed over (a move leaves them where they are, `shapes::move_shapes_leaving`): none of them is among the followers, and what follows them is not followed through them (it
 /// follows still when another shape that moves leads to it).
 pub(crate) fn followers_held(doc: &Document, page: u32, moved: &[(u32, ShapeRef, P)], left: &HashSet<u32>) -> Result<Following, Problem> {
-    let following = hold(doc, page, &totals(moved), walk(doc, page, moved, left)?)?;
+    let mut lists = ReadLists::default();
+    let found = walk(doc, page, moved, left, &mut lists)?;
+    let following = hold(doc, page, &totals(moved), found, &mut lists)?;
     refuse_locked_layer(doc, page, &following.shapes)?;
     Ok(following)
 }
 
-/// The shapes that go along with `shape`, one of the page's own list, when it is moved, as [`followers`] finds them, for one shape and with no walk of the page. A layout asks it of every shape
-/// it would move, to leave out the ones that move with another (`relayout/scope.rs`).
-pub(crate) fn follow_of(doc: &Document, page: u32, shape: &Shape) -> Result<Vec<u32>, Problem> {
-    match Ties::of_shape(shape) {
-        Some(ties) => Ok(follows(doc, page, shape, &ties, false)?.into_iter().map(|(id, _)| id).collect()),
-        None => Ok(Vec::new()),
+/// The shapes that go along with each of `shapes`, of the page's own list, when it is moved, as [`followers`] finds them: each after the shape it goes along with, and with no walk of the page. A layout
+/// asks it of the shapes it would move, to leave out the ones that move with another (`relayout/scope.rs`).
+pub(crate) fn follows_of<'a>(doc: &Document, page: u32, shapes: impl IntoIterator<Item = &'a Shape>) -> Result<Vec<(u32, u32)>, Problem> {
+    let mut lists = ReadLists::default();
+    let mut out = Vec::new();
+    for shape in shapes {
+        let Some(ties) = Ties::of_shape(shape) else { continue };
+        let rest = is_phase(doc, page, shape, &ties, &mut lists)?;
+        out.extend(follows(doc, page, shape, &ties, rest, &mut lists)?.into_iter().map(|(id, _)| (shape.id, id)));
     }
+    Ok(out)
 }
 
 /// What goes along with a shape that is moved: its callouts and, when it is a container, its members and its list's items (**one walk for both**, so a callout tied to a member follows
 /// the container too and no shape is looked at twice). The members are those of a plain list of ties ([`Ties::lists_members`]: a formula with anything else in it is not read as a container's), at most
 /// what a formula is read as naming ([`MAX_TIE_MARKS`](super::MAX_TIE_MARKS)), and all that follow one edit are bounded by [`MAX_FOLLOWING`]. A list's items are the ones tied both ways, as the
-/// layout reads them: a name the list does not get back is no item and stays where it is. The ties of a container `inside` a group rest: its callouts alone follow.
-fn follows(doc: &Document, page: u32, shape: &Shape, ties: &Ties, inside: bool) -> Result<Vec<(u32, Link)>, Problem> {
+/// layout reads them: a name the list does not get back is no item and stays where it is. The ties of a container inside a group rest, and so do those of a phase (`rest`): its
+/// callouts alone follow.
+fn follows(doc: &Document, page: u32, shape: &Shape, ties: &Ties, rest: bool, lists: &mut ReadLists) -> Result<Vec<(u32, Link)>, Problem> {
     let id = shape.id;
     let mut named: Vec<(u32, Link)> = callouts_named(id, ties)?.into_iter().map(|c| (c, Link::Callout)).collect();
-    if ties.holds_parts() && !inside {
+    if ties.holds_parts() && !rest {
         // A container's members, and a list's (a frame that moves takes its lists, and a list takes its lanes). A list's items are read again only where it names any.
         named.extend(ties.ids(MEMBERS).into_iter().filter(|m| *m != id).map(|m| (m, Link::Member)));
         if ties.has_code(LIST_MEMBERS) {
-            named.extend(list_items(doc, page, id)?.into_iter().map(|item| (item, Link::Item)));
+            named.extend(items_of(doc, page, lists, id)?.order.iter().map(|item| (*item, Link::Item)));
         }
     }
     Ok(named)
+}
+
+/// Whether the shape `shape`, whose ties are `ties`, is a phase, which carries nothing. The page is read only for a shape that holds members and is in a list, as a lane and a phase are.
+fn is_phase(doc: &Document, page: u32, shape: &Shape, ties: &Ties, lists: &mut ReadLists) -> Result<bool, Problem> {
+    if !(ties.has_code(MEMBERS) && ties.has_code(IN_LIST)) {
+        return Ok(false);
+    }
+    let phases = match &mut lists.phases {
+        Some(phases) => phases,
+        unread => unread.insert(Holders::read(doc, page)?.phases()?),
+    };
+    Ok(phases.contains(&shape.id))
 }
 
 /// The shapes of `found` (each with its place), the outermost only, in document order: a shape inside another of them is reached from it. A shape's members follow it directly in document order, so the last
@@ -138,12 +188,12 @@ fn totals(moved: &[(u32, ShapeRef, P)]) -> HashMap<u32, P> {
 }
 
 /// The shapes that go along with the shapes `moved`, each with what led to it, but not the shapes `left`.
-fn walk(doc: &Document, page: u32, moved: &[(u32, ShapeRef, P)], left: &HashSet<u32>) -> Result<Vec<Found>, Problem> {
+fn walk(doc: &Document, page: u32, moved: &[(u32, ShapeRef, P)], left: &HashSet<u32>, lists: &mut ReadLists) -> Result<Vec<Found>, Problem> {
     let named = totals(moved);
     let mut visits = MAX_SHAPES_PER_PAGE;
     // A shape that a container holds, or a callout is tied to, is asked for once, whatever the number of the shapes that name it.
     let mut queued: HashSet<u32> = HashSet::new();
-    let (mut seen, mut wanted) = from_named(doc, page, moved, &named, (&mut visits, &mut queued))?;
+    let (mut seen, mut wanted) = from_named(doc, page, moved, &named, (&mut visits, &mut queued, lists))?;
     if wanted.is_empty() {
         return Ok(Vec::new());
     }
@@ -182,7 +232,10 @@ fn walk(doc: &Document, page: u32, moved: &[(u32, ShapeRef, P)], left: &HashSet<
             out.push((c, at.clone(), lead));
             // What follows a callout or a member follows too: its callouts, and its members if it is a container.
             let (mut more, mut ignore) = (Vec::new(), HashSet::new());
-            subtree_links(shape, &mut visits, &mut ignore, &mut more, |s, t| follows(doc, page, s, t, at.path.len() > 1 || s.id != c))?;
+            subtree_links(shape, &mut visits, &mut ignore, &mut more, |s, t| {
+                let rest = at.path.len() > 1 || s.id != c || is_phase(doc, page, s, t, lists)?;
+                follows(doc, page, s, t, rest, lists)
+            })?;
             next.extend(more.into_iter().filter(|(m, _)| queued.insert(*m)).map(|(m, link)| (m, Lead { by: Some(c), link, ..lead })));
         }
         wanted = next;
@@ -196,7 +249,7 @@ fn from_named(
     page: u32,
     moved: &[(u32, ShapeRef, P)],
     named: &HashMap<u32, P>,
-    (visits, queued): (&mut usize, &mut HashSet<u32>),
+    (visits, queued, lists): (&mut usize, &mut HashSet<u32>, &mut ReadLists),
 ) -> Result<Start, Problem> {
     let mut first: HashSet<u32> = HashSet::with_capacity(moved.len());
     let roots = outermost_of(moved.iter().filter(|(id, _, _)| first.insert(*id)).map(|(id, at, _)| (*id, at.clone())).collect());
@@ -220,10 +273,10 @@ fn from_named(
             if let Some(ties) = Ties::of_shape(shape) {
                 let top = std::ptr::eq(shape, Arc::as_ptr(root));
                 if top {
-                    whole = ties.has_code(IN_LIST);
+                    whole = names_its_list(doc, page, lists, shape.id, &ties)?;
                 }
-                let nested = at.path.len() > 1 || !top;
-                let found = follows(doc, page, shape, &ties, nested)?;
+                let rest = at.path.len() > 1 || !top || is_phase(doc, page, shape, &ties, lists)?;
+                let found = follows(doc, page, shape, &ties, rest, lists)?;
                 wanted.extend(found.into_iter().filter(|(c, _)| queued.insert(*c)).map(|(c, link)| (c, Lead { d: gone, by: None, link, whole })));
             }
             stack.extend(shape.children.iter().rev().map(|c| (&**c, gone)));
@@ -233,15 +286,22 @@ fn from_named(
 }
 
 /// A shape on a locked layer is not moved by what it follows either: the move is refused in words that name the layer.
+///
+/// A connector glued at both ends refuses nothing: a move writes no cell of it, and its ends go with the shapes they are glued to, on whatever layer it is.
 fn refuse_locked_layer(doc: &Document, page: u32, shapes: &[(u32, ShapeRef, P)]) -> Result<(), Problem> {
-    let moving = shapes.iter().filter(|(_, _, d)| *d != (0.0, 0.0)).filter_map(|(id, at, _)| doc.shape(at).map(|s| (*id, at.clone(), &**s)));
-    crate::draw::layers::refuse_locked_followers(doc, page, moving, "moved")
+    let refuse = |glued: &HashSet<u32>| {
+        let moving = shapes.iter().filter(|(id, _, d)| *d != (0.0, 0.0) && !glued.contains(id));
+        let moving = moving.filter_map(|(id, at, _)| doc.shape(at).map(|s| (*id, at.clone(), &**s)));
+        crate::draw::layers::refuse_locked_followers(doc, page, moving, "moved")
+    };
+    // The rows of the page are read only where a shape on a locked layer is met.
+    refuse(&HashSet::new()).or_else(|_| refuse(&crate::draw::container::glued_at_both_ends(doc, page)))
 }
 
 // ---- how far each goes under the locks ----------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 /// How far the shapes `found` go when a person or a program moves the shapes `named` (each with its distance), and the locks that hold them.
-fn hold(doc: &Document, page: u32, named: &HashMap<u32, P>, found: Vec<Found>) -> Result<Following, Problem> {
+fn hold(doc: &Document, page: u32, named: &HashMap<u32, P>, found: Vec<Found>, lists: &mut ReadLists) -> Result<Following, Problem> {
     let reader = Reader::new(doc);
     let mut locks = own_locks(doc, page, &reader, &found)?;
     let mut ways = named.values();
@@ -250,9 +310,10 @@ fn hold(doc: &Document, page: u32, named: &HashMap<u32, P>, found: Vec<Found>) -
         return Ok(Following { shapes: found.into_iter().map(|(id, at, lead)| (id, at, lead.d)).collect(), locks });
     }
     let places: HashMap<u32, usize> = found.iter().enumerate().map(|(n, (id, ..))| (*id, n)).collect();
+    let mut choosing = Choosing { doc, page, named, places, lists, holders: None };
     let mut sources: Vec<Source> = Vec::with_capacity(found.len());
-    for ((_, at, lead), lock) in found.iter().zip(&mut locks) {
-        let (source, item) = source_of(doc, named, &places, at, lead);
+    for ((id, at, lead), lock) in found.iter().zip(&mut locks) {
+        let (source, item) = source_of(&mut choosing, *id, at, lead)?;
         if item {
             *lock = MoveLock::NONE;
         }
@@ -282,24 +343,88 @@ fn own_locks(doc: &Document, page: u32, reader: &Reader<'_>, found: &[Found]) ->
     Ok(locks)
 }
 
-/// Which shape takes the one at `at` along, and whether it is an item of a list that moves. An item goes with its list, not with the container round it, and a member of a container in a
-/// container goes with the inner one, which the walk finds later.
-fn source_of(doc: &Document, named: &HashMap<u32, P>, places: &HashMap<u32, usize>, at: &ShapeRef, lead: &Lead) -> (Source, bool) {
-    let by = lead.by.and_then(|id| places.get(&id)).copied();
-    let found = by.map_or(Source::Named(lead.d), Source::Along);
-    let ties = if lead.link == Link::Member { doc.shape(at).and_then(|shape| Ties::of_shape(shape)) } else { None };
-    let Some(ties) = ties else { return (found, false) };
+/// Which shape takes the one at `at` along, and whether it is an item of a list that moves. An item goes with its list, not with the container round it; a list that does not name the
+/// shape back holds no item. A member that several containers hold goes with the innermost one that moves ([`innermost`]).
+fn source_of(choosing: &mut Choosing<'_>, id: u32, at: &ShapeRef, lead: &Lead) -> Result<(Source, bool), Problem> {
+    let by = lead.by.and_then(|by| choosing.places.get(&by).map(|n| (by, Source::Along(*n))));
+    let found = by.map_or(Source::Named(lead.d), |(_, source)| source);
+    let ties = if lead.link == Link::Member { choosing.doc.shape(at).and_then(|shape| Ties::of_shape(shape)) } else { None };
+    let Some(ties) = ties else { return Ok((found, false)) };
     for list in ties.ids(IN_LIST) {
-        if let Some(n) = places.get(&list) {
-            return (Source::Along(*n), true);
-        }
-        if let Some(d) = named.get(&list) {
-            return (Source::Named(*d), true);
+        let Some(source) = moving(choosing, list) else { continue };
+        if is_item_of(choosing.doc, choosing.page, choosing.lists, list, id)? {
+            return Ok((source, true));
         }
     }
-    let holders = std::iter::once(IN_CONTAINER).chain(ON_EDGE).flat_map(|code| ties.ids(code));
-    let inner = holders.filter_map(|id| places.get(&id).copied()).chain(by).max();
-    (inner.map_or(found, Source::Along), false)
+    let codes = std::iter::once(IN_CONTAINER).chain(ON_EDGE);
+    let containers = codes.flat_map(|code| ties.ids(code)).filter(|c| *c != id);
+    let mut holders: Vec<(u32, Source)> = containers.filter_map(|c| moving(choosing, c).map(|source| (c, source))).collect();
+    holders.extend(by);
+    Ok((innermost(choosing, holders)?.unwrap_or(found), false))
+}
+
+/// Where the distance of the shape `id` comes from, when it moves: the walk found it, or it is named.
+fn moving(choosing: &Choosing<'_>, id: u32) -> Option<Source> {
+    choosing.places.get(&id).map(|n| Source::Along(*n)).or_else(|| choosing.named.get(&id).map(|d| Source::Named(*d)))
+}
+
+/// The source of the innermost of the containers `holders`, chosen as a shape that joins chooses its container: the smallest box, and of boxes of one size the one drawn later. A phase
+/// is none of them. `None` when there is none with a box. The boxes are read only when there is a choice.
+fn innermost(choosing: &mut Choosing<'_>, mut holders: Vec<(u32, Source)>) -> Result<Option<Source>, Problem> {
+    holders.shared_sort_by(|a, b| a.0.cmp(&b.0));
+    holders.dedup_by_key(|holder| holder.0);
+    if holders.len() < 2 {
+        return Ok(holders.first().map(|(_, source)| *source));
+    }
+    let read = match &mut choosing.holders {
+        Some(read) => read,
+        unread => unread.insert(Holders::read(choosing.doc, choosing.page)?),
+    };
+    let mut sized: Vec<(usize, f64, Source)> = Vec::with_capacity(holders.len());
+    for (id, source) in holders {
+        if !read.is_phase(id)?
+            && let Some((area, place)) = read.size_and_place(id)?
+        {
+            sized.push((place, area, source));
+        }
+    }
+    // Back to front: a box no larger than the smallest so far takes over.
+    sized.shared_sort_by(|a, b| a.0.cmp(&b.0));
+    let mut best: Option<(f64, Source)> = None;
+    for (_, area, source) in sized {
+        if best.is_none_or(|(least, _)| area <= least * (1.0 + SAME_SIZE)) {
+            best = Some((best.map_or(area, |(least, _)| least.min(area)), source));
+        }
+    }
+    Ok(best.map(|(_, source)| source))
+}
+
+/// Whether `shape` is an item of `list`: the list names it and it names the list ([`list_items`]).
+fn is_item_of(doc: &Document, page: u32, lists: &mut ReadLists, list: u32, shape: u32) -> Result<bool, Problem> {
+    Ok(items_of(doc, page, lists, list)?.tied.contains(&shape))
+}
+
+/// Whether the shape `id`, whose ties are `ties`, is an item of a list it names.
+fn names_its_list(doc: &Document, page: u32, lists: &mut ReadLists, id: u32, ties: &Ties) -> Result<bool, Problem> {
+    for list in ties.ids(IN_LIST) {
+        if is_item_of(doc, page, lists, list, id)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// The items of the list `list`, read once for a call.
+fn items_of<'a>(doc: &Document, page: u32, lists: &'a mut ReadLists, list: u32) -> Result<&'a Items, Problem> {
+    Ok(match lists.items.entry(list) {
+        Entry::Occupied(known) => known.into_mut(),
+        Entry::Vacant(unread) => {
+            crate::tally::draw::item_list_read();
+            let order = list_items(doc, page, list)?;
+            let tied = order.iter().copied().collect();
+            unread.insert(Items { order, tied })
+        }
+    })
 }
 
 /// The distance each of `found` goes: that of its source, held by its own locks. A shape that a file has go along with itself, by way of others, goes as far as the walk found.

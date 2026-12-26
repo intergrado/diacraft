@@ -17,10 +17,11 @@ use diacraft_doc::{Cell, CellName, Digest, FormulaSlot, RawNode, Reading, Row, S
 
 use diacraft_fonts::script::FontSlot;
 
+use crate::ext::hidden_runs;
 use crate::ext::line_breaks::LineBreaks;
 use crate::read::values::units::LenUnit;
 use crate::write::markup::lengths::length_text;
-use crate::write::paragraphs::runs::{Props, row_holds_unsaid, row_props, row_props_in, slot_number};
+use crate::write::paragraphs::runs::{Above, Props, row_holds_unsaid, row_props, row_props_in, slot_number};
 use crate::write::styling::stylemap::Val;
 use builder::Builder;
 pub(crate) use slot_cursor::SlotCursor;
@@ -102,6 +103,8 @@ pub(crate) struct ModelRows<'a> {
     /// The cells of each row that a file can say, made once for a row however many script types it is asked for.
     kept: HashMap<u32, (Row, bool)>,
     stamps: HashMap<u32, Stamp>,
+    /// What stands above the words, where the rows are a text's: what a run says of its share besides what its row says.
+    above: Option<Above>,
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ the rows
@@ -130,7 +133,7 @@ impl<'a> ModelRows<'a> {
                 }
             }
         }
-        ModelRows { rows, paragraph, palette, fonts, done: HashMap::new(), kept: HashMap::new(), stamps: HashMap::new() }
+        ModelRows { rows, paragraph, palette, fonts, done: HashMap::new(), kept: HashMap::new(), stamps: HashMap::new(), above: None }
     }
 
     /// The stamp of row `ix` as [`diacraft_doc::stamp_text_row`] makes it (a row the sheet lacks stamps as one with no cell), **made once for each row**.
@@ -138,17 +141,18 @@ impl<'a> ModelRows<'a> {
         if let Some(stamp) = self.stamps.get(&ix) {
             return *stamp;
         }
-        let stamp = match self.rows.get(&ix) {
+        let stamp = match self.row(ix) {
             Some(row) => diacraft_doc::stamp_text_row(row),
             None => diacraft_doc::stamp_text_row(&Row::default()),
         };
+        let stamp = if hidden_runs::is_hidden(ix) { hidden_runs::stamp(stamp) } else { stamp };
         self.stamps.insert(ix, stamp);
         stamp
     }
 
     /// The row `ix` of the section, when the sheet has it.
     pub(crate) fn row(&self, ix: u32) -> Option<&'a Row> {
-        self.rows.get(&ix).copied()
+        self.rows.get(&hidden_runs::row_of(ix)).copied()
     }
 
     /// The `IX` of every row that holds a cell, in no order: the rows a text could be using.
@@ -156,9 +160,15 @@ impl<'a> ModelRows<'a> {
         self.rows.iter().filter(|(_, row)| !row.cells.is_empty()).map(|(ix, _)| *ix)
     }
 
+    /// Makes every row asked from here on say what its share needs under `above` ([`Above::say`]).
+    pub(crate) fn say_under(&mut self, above: Above) {
+        self.above = Some(above);
+    }
+
     /// Give a fitted block's text span its resolved size when its row has no explicit size. Only the display row an ODF style is made from changes.
     /// The original row and its formula remain on the model and in tier 2.
     pub(crate) fn supply_run_size(&mut self, ix: u32, resolve: impl FnOnce() -> Option<Cell>) -> Result<(), diacraft_doc::DocError> {
+        let ix = hidden_runs::row_of(ix);
         if self.kept.contains_key(&ix) {
             return Ok(());
         }
@@ -186,16 +196,25 @@ impl<'a> ModelRows<'a> {
         if let Some(done) = self.done.get(&at) {
             return done.clone();
         }
-        if !self.kept.contains_key(&ix)
-            && let Some(row) = self.rows.get(&ix)
+        let held = hidden_runs::row_of(ix);
+        if !self.kept.contains_key(&held)
+            && let Some(row) = self.rows.get(&held)
         {
-            self.kept.insert(ix, lenient(row, self.paragraph, self.palette, self.fonts));
+            self.kept.insert(held, lenient(row, self.paragraph, self.palette, self.fonts));
         }
-        let made = self.kept.get(&ix).and_then(|(kept, lossy)| {
+        let made = self.kept.get(&held).and_then(|(kept, lossy)| {
             let props = row_props_in(kept, self.paragraph, self.palette, Some(slot)).ok().flatten();
             // A row whose every cell was left out still says so: the text it formats is carried whole in DiaCraft's data.
+            let props = props.map(|props| self.above.as_ref().map_or_else(|| Arc::clone(&props), |above| above.say(&props)));
             props.or_else(|| lossy.then(|| Arc::new(Props::nothing()))).map(|props| (props, *lossy))
         });
+        // The words another program hid are said to be hidden beside what their row says, when it says something and when it says nothing.
+        let made = match hidden_runs::is_hidden(ix) {
+            true => {
+                hidden_runs::said(ix, made.as_ref().map(|(props, _)| Arc::clone(props))).map(|props| (props, made.is_some_and(|(_, lossy)| lossy)))
+            }
+            false => made,
+        };
         self.done.insert(at, made.clone());
         made
     }
@@ -223,7 +242,7 @@ pub(crate) fn model_paragraphs<'t>(text: &'t Text, steps: &mut u64) -> Result<Mo
         .parts
         .iter()
         .map(|p| match p {
-            TextPart::Chars(c) => c.len(),
+            TextPart::Chars(c) | TextPart::Hidden(c) => c.len(),
             TextPart::Fld { text, .. } => text.len(),
             _ => 0,
         })
@@ -250,12 +269,12 @@ pub(crate) fn model_paragraphs<'t>(text: &'t Text, steps: &mut u64) -> Result<Mo
                 }
                 b.chars(chars)?;
             }
-            TextPart::Cp(ix) => {
-                if b.current.count > b.run_start {
-                    b.closed.push(Stretch { start: b.run_start, end: b.current.count, row: b.cp });
+            TextPart::Cp(ix) => b.switch_to(hidden_runs::row_of(*ix)),
+            TextPart::Hidden(words) => {
+                if super::super::splice::has_bad_char(words) {
+                    return Err(super::super::splice::WORDS_XML_CHAR);
                 }
-                b.run_start = b.current.count;
-                b.cp = *ix;
+                b.hidden(words)?;
             }
             TextPart::Pp(ix) => b.pp = *ix,
             TextPart::Tp(_) | TextPart::Raw(_) | TextPart::NativeRaw(_) => b.out.unsaid_parts = true,
@@ -349,7 +368,7 @@ fn lenient(row: &Row, paragraph: bool, palette: &dyn Fn(i64) -> Option<String>, 
             lossy = true;
             candidate.formula = FormulaSlot::Absent;
         }
-        if candidate.extra.is_some() || !candidate.raw.is_empty() || candidate.error.is_some() {
+        if candidate.extra.is_some() || candidate.carries_attributes() || candidate.error.is_some() {
             lossy = true;
         }
         // The word that stands for the theme's face is no name of a face: the text says the face it is drawn in beside its rows (`unnamed_run_face`), and the row is carried.

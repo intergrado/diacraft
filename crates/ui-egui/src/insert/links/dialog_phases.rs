@@ -1,5 +1,6 @@
 //! The phases of the Hyperlinks dialog: its sections, keys, notes of what it showed and apply.
 
+use diacraft_i18n::{tc, tl, tn};
 use egui::{Context, Key, Modifiers, RichText, Ui, vec2};
 
 use super::{LinksDialog, Pressed, Row, address_menu, edit_row, edit_with_browse, list_row, relative_path_box};
@@ -37,7 +38,13 @@ impl DiacraftApp {
         if pressed.browse_place
             && let Some(row) = dialog.rows.get(dialog.selected)
         {
-            dialog.target = Some(TargetPicker::open(row, &dialog.pages));
+            match row.browse_refusal(self.session().path()) {
+                Some(words) => dialog.error = Some(diacraft_i18n::text(words).to_owned()),
+                None => {
+                    dialog.error = None;
+                    dialog.target = Some(TargetPicker::open(row, &dialog.pages));
+                }
+            }
         }
         if pressed.local_file && local_file_live {
             dialog.awaiting_file = Some(dialog.selected);
@@ -60,9 +67,13 @@ impl DiacraftApp {
 pub(super) fn links_heading(ui: &mut Ui, t: &Tokens, dialog: &LinksDialog, seen: &mut Vec<(String, egui::Rect, bool)>) {
     // What the list is for: the one shape's links, or the links to add to several, which keep their own.
     let words = if dialog.adding() {
-        format!("Hyperlinks to add to the {} shapes selected (the links they have are kept)", dialog.ids.len())
+        tn!(
+            dialog.ids.len() as u64,
+            "Hyperlinks to add to the {n} shape selected (the links they have are kept)",
+            "Hyperlinks to add to the {n} shapes selected (the links they have are kept)"
+        )
     } else {
-        "Hyperlinks of this shape".to_owned()
+        tl!("Hyperlinks of this shape").to_owned()
     };
     let head = ui.label(RichText::new(words).font(theme::font(size::LABEL)).color(t.text_dim));
     seen.push(("links.heading".to_owned(), head.rect, true));
@@ -71,7 +82,7 @@ pub(super) fn links_heading(ui: &mut Ui, t: &Tokens, dialog: &LinksDialog, seen:
 
 /// The list of links and its New, Delete and Default buttons.
 pub(super) fn links_list(ui: &mut Ui, t: &Tokens, dialog: &mut LinksDialog, seen: &mut Vec<(String, egui::Rect, bool)>, pressed: &mut Pressed) {
-    egui::ScrollArea::vertical().id_salt("hyperlinks_list").max_height(112.0).auto_shrink([false, true]).show(ui, |ui| {
+    crate::card_scroll(112.0).id_salt("hyperlinks_list").auto_shrink([false, true]).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 2.0;
         for (at, row) in dialog.rows.iter().enumerate() {
             if list_row(ui, t, &row.caption(at), at == dialog.selected, format!("links.row.{at}"), seen) {
@@ -81,7 +92,9 @@ pub(super) fn links_list(ui: &mut Ui, t: &Tokens, dialog: &mut LinksDialog, seen
     });
     ui.add_space(6.0);
     ui.horizontal(|ui| {
-        for (label, key, set) in [("New", "links.new", 0), ("Delete", "links.delete", 1), ("Default", "links.default", 2)] {
+        // i18n: The buttons under the list of links. Default makes the link chosen the one that a follow takes, or takes that mark off again.
+        let buttons = [(tl!("New"), "links.new", 0), (tl!("Delete"), "links.delete", 1), (tc!("dialog.hyperlink", "Default"), "links.default", 2)];
+        for (label, key, set) in buttons {
             let b = ui.add(egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(72.0, 24.0)));
             seen.push((key.to_owned(), b.rect, true));
             if b.clicked() {
@@ -107,12 +120,12 @@ pub(super) fn links_fields(
 ) {
     let selected = dialog.selected;
     if let Some(row) = dialog.rows.get_mut(selected) {
-        let browse = edit_with_browse(ui, t, "Address", &mut row.address, "links.address", seen);
+        let browse = edit_with_browse(ui, t, tl!("Address"), &mut row.address, "links.address", seen);
         address_menu(t, &browse, local_file_live, pressed, seen);
         relative_path_box(ui, t, relative_live, seen);
-        let browse = edit_with_browse(ui, t, "Sub-address", &mut row.sub_address, "links.sub_address", seen);
+        let browse = edit_with_browse(ui, t, tl!("Sub-address"), &mut row.sub_address, "links.sub_address", seen);
         pressed.browse_place = browse.clicked();
-        edit_row(ui, t, "Description", &mut row.description, "links.description", seen);
+        edit_row(ui, t, tl!("Description"), &mut row.description, "links.description", seen);
     }
 }
 
@@ -132,7 +145,7 @@ pub(super) fn links_error_and_buttons(
     ui.add_space(8.0);
     ui.horizontal(|ui| {
         crate::window::widgets::dialog_help(ui, "hyperlinks", None);
-        for (label, key, ok) in [("OK", "links.ok", true), ("Cancel", "links.cancel", false)] {
+        for (label, key, ok) in [(tl!("OK"), "links.ok", true), (tl!("Cancel"), "links.cancel", false)] {
             let enabled = !ok || !waiting;
             let b = ui.add_enabled(enabled, egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
             seen.push((key.to_owned(), b.rect, enabled));

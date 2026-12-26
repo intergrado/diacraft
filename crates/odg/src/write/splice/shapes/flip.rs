@@ -14,7 +14,7 @@ use diacraft_doc::{Cell, CellName, Cells, SectionKey, Sheet};
 use super::super::super::WriteError;
 use super::super::super::changes::compare::{Flip, ShapeDiff};
 use super::super::super::elements::frame::Editor;
-use super::super::super::elements::geometry::{NewOutline, PageWindow, glue_point_attributes, outline_on};
+use super::super::super::elements::geometry::{NewOutline, PageWindow, outline_on};
 use super::super::super::elements::own::{OutlineWrite, PageTurn, Tier2Delta, Tier2Edit, carry, cell_number, wrap_turn};
 use super::super::super::elements::transform::{flips_the_frame, parse_terms};
 use super::super::super::markup::emit::Pfx;
@@ -22,13 +22,12 @@ use super::super::super::markup::scan::{ChildKind, Kid, Kind, ScanShape};
 use super::super::super::styling::stylemap::{GRAPHIC, Op, Val};
 use super::glue::element_text;
 use crate::ext::fingerprint::new_custom_outline_fp;
-use crate::read::Placed;
 use crate::read::values::names::Ns;
+use crate::read::{Placed, quarter_turns, says_a_turn, transform_map};
 use crate::write::elements;
 
 /// The words of a refusal of a flip of a shape that no program draws mirrored (the bullet on flips, item 6).
-pub(crate) const WORDS_KEPT_FLIP: &str =
-    "a flip of an embedded object, a table or a form control (LibreOffice cannot draw its mirror image: undo the flip, or save as .diacraft)";
+pub(crate) const WORDS_KEPT_FLIP: &str = "a flip of a form control (LibreOffice cannot draw its mirror image: undo the flip, or save as .diacraft)";
 
 /// The words of a refusal of a flip of a shape whose outline no path can say.
 const WORDS_NO_PATH: &str = "a flip of a shape whose outline cannot be written as a path";
@@ -63,8 +62,8 @@ pub(crate) enum Form {
     Rewrite { rename: bool },
     /// A picture frame's own style takes `style:mirror` (item 3).
     Picture,
-    /// A frame that shows more than a custom shape can take (a text box beside an image, an image map or a contour, or nothing the reader shows): the element stays, and its flips are DiaCraft's data
-    /// alone (item 6).
+    /// A frame that shows more than a custom shape can take (an embedded object, a table, a text box beside an image, an image map or a contour, or nothing the reader shows): the element stays, and its
+    /// flips are DiaCraft's data alone (item 6).
     Kept,
     /// A caption: its own point is mirrored in its frame, and the flips are DiaCraft's data (item 6).
     Caption,
@@ -115,8 +114,7 @@ impl Editor<'_, '_> {
                         Form::Frame
                     }
                 }
-                Some(ChildKind::TextBox) | None => self.data_form(shape, flip, Form::Kept, false)?,
-                Some(ChildKind::Object) if changed => return Err(WriteError::Unsupported(WORDS_KEPT_FLIP)),
+                Some(ChildKind::TextBox | ChildKind::Object) | None => self.data_form(shape, flip, Form::Kept, false)?,
                 _ => Form::Frame,
             },
             Kind::Caption => self.data_form(shape, flip, Form::Caption, true)?,
@@ -134,20 +132,24 @@ impl Editor<'_, '_> {
         Ok(if data { form } else { Form::Frame })
     }
 
-    /// **How the standard points of a shape of the file are named when its element says no flips of its own** (the bullet on flips, item 6; R38 under it), `flips` being its flips on the page: a
-    /// caption, a 3-D scene, and a frame that shows no picture and holds more than a text box a custom shape takes the place of. `None` for a shape whose points are named by its markup.
-    pub(crate) fn placed_glue(&mut self, shape: &ScanShape, flips: (bool, bool)) -> Result<Option<Placed>, WriteError> {
+    /// **How the standard points of a shape of the file are named when its element says no flips or no turn of its own** (the bullet on flips, item 6, and its bullet on objects written again, item
+    /// 7; R38 under them), `pose` being its pose on the page: a caption, a 3-D scene, and a frame of an object or one that shows no picture and holds more than a text box a custom shape takes the place of. `None` for
+    /// a shape whose points are named by its markup. `upright` says that the save writes the frame of a turned caption or scene, upright; one it leaves as it is may say its turn itself.
+    pub(crate) fn placed_glue(&mut self, shape: &ScanShape, pose: PageTurn, upright: bool) -> Result<Option<Placed>, WriteError> {
         let frame = match shape.kind {
             Kind::Caption | Kind::Scene => false,
             Kind::Frame => match self.frame_shows(shape) {
-                None => true,
+                None | Some(ChildKind::Object) => true,
                 Some(ChildKind::TextBox) if self.holds_more_than_text(shape) => true,
                 _ => return Ok(None),
             },
             _ => return Ok(None),
         };
-        let turned = self.transform_flips(shape)?;
-        Ok(Some(Placed { beside: frame && turned, across: (flips.0, flips.1 != turned) }))
+        let mirrored = self.transform_flips(shape)?;
+        let (x, y) = pose.mirrors();
+        let says_its_turn = frame || (!upright && self.transform_turns(shape)?);
+        let quarters = if says_its_turn { 0 } else { quarter_turns(pose.angle) };
+        Ok(Some(Placed { beside: frame && mirrored, across: (x, y != mirrored), quarters }))
     }
 
     /// Whether a text frame holds more than a custom shape can take the place of: anything of ODF's but one text box, the listeners, the title, the description and the glue points.
@@ -189,6 +191,13 @@ impl Editor<'_, '_> {
         Ok(tag
             .find(&mut self.scopes, Ns::Draw, "transform", self.work)
             .is_some_and(|at| parse_terms(&tag.text(at)).is_some_and(|terms| flips_the_frame(&tag.text(at), &terms))))
+    }
+
+    /// Whether the shape's `draw:transform` turns the frame, as the reader reads it.
+    fn transform_turns(&mut self, shape: &ScanShape) -> Result<bool, WriteError> {
+        let tag = super::super::attrs::TagEdit::untracked(self.bytes, shape.open, shape.scope, self.work)?;
+        let at = tag.find(&mut self.scopes, Ns::Draw, "transform", self.work);
+        Ok(at.and_then(|at| transform_map(Some(&*tag.text(at)))).is_some_and(says_a_turn))
     }
 
     /// Item 1: the mirrors, and the turn of the text, on the geometry of the custom shape `shape`; gives the attributes written, for the check of the bytes made.
@@ -326,12 +335,10 @@ impl Editor<'_, '_> {
         let Some(frame) = points.frame else { return Ok(String::new()) };
         let pfx = Pfx::of(&mut self.scopes, shape.scope, self.work);
         let mut made = String::new();
-        for (row, point) in points.now.iter().enumerate().skip(4) {
-            let unwritten = WriteError::Unsupported(super::super::super::changes::compare::WORDS_TURNED_GLUE);
-            if glue_point_attributes(row, point, &frame).is_none() {
-                return Err(unwritten);
-            }
-            let Some(element) = element_text(&pfx, true, row, point, &frame) else { return Err(unwritten) };
+        for row in points.now.iter().filter(|r| r.row >= 4) {
+            let Some(element) = element_text(&pfx, true, row.row, &row.point, &frame) else {
+                return Err(WriteError::Unsupported(super::super::super::changes::compare::WORDS_TURNED_GLUE));
+            };
             self.work.charge_attribute(self.limits)?;
             made.push_str(&element);
         }
@@ -434,10 +441,10 @@ pub(crate) fn is_empty_element(shape: &ScanShape) -> bool {
     shape.end == shape.open.1
 }
 
-/// **What DiaCraft's data says of the turn of a callout or a 3-D scene**: the cells `names` as the model has them (`Angle`; for a scene `Width` and `Height` too, since its box is the
-/// box of the turned frame), a cell the model lacks said gone. The element says none of them: its frame is upright.
-pub(crate) fn turn_data(t: &mut Tier2Edit, sheet: &Sheet, names: &[&str]) {
-    for &name in names {
+/// **What DiaCraft's data says of the frame of a turned 3-D scene** beside its turn ([`kept_data`]): its size and its pin as the model has them, a cell the model lacks said gone. The element says none
+/// of them: its box is the one of the turned frame.
+pub(crate) fn scene_frame_data(t: &mut Tier2Edit, sheet: &Sheet) {
+    for name in ["Width", "Height", "PinX", "PinY", "LocPinX", "LocPinY"] {
         let key = CellName::new(name);
         t.delta.removed_cells.retain(|gone| gone != name);
         match sheet.cells.get(&key) {
@@ -447,15 +454,17 @@ pub(crate) fn turn_data(t: &mut Tier2Edit, sheet: &Sheet, names: &[&str]) {
     }
 }
 
-/// **What DiaCraft's data says of a shape whose element says no flips of its own** (the bullet on flips, item 6): its `FlipX` and `FlipY`, which nothing else of the file says.
-pub(crate) fn kept_data(t: &mut Tier2Edit, sheet: &Sheet, flip: &Flip) {
+/// **What DiaCraft's data says of a shape whose element says no flips of its own** (the bullet on flips, item 6): its `FlipX` and `FlipY`, which nothing else of the file says, and with `turn` its
+/// `Angle`, for a callout or a 3-D scene, whose element is upright (the bullet on objects written again, items 5 and 6).
+pub(crate) fn kept_data(t: &mut Tier2Edit, sheet: &Sheet, flip: &Flip, turn: bool) {
+    let said: &[&str] = if turn { &["Angle", "FlipX", "FlipY"] } else { &["FlipX", "FlipY"] };
     let mut carried = Cells::new();
     // A member of a turned or flipped group: a cell the model lacks is carried at 0, where "gone" would say the page's 0.
     if flip.outer != PageTurn::NONE {
-        carried
-            .extend(elements::picture::unsaid_by_the_model(sheet, (0.0, (true, true))).into_iter().map(|(name, zero)| (CellName::new(name), zero)));
+        let unsaid = elements::picture::unsaid_by_the_model(sheet, (f64::from(u8::from(turn)), (true, true)));
+        carried.extend(unsaid.into_iter().map(|(name, zero)| (CellName::new(name), zero)));
     }
-    for name in ["FlipX", "FlipY"] {
+    for &name in said {
         let key = CellName::new(name);
         t.delta.removed_cells.retain(|gone| gone != name);
         match sheet.cells.get(&key) {
@@ -466,9 +475,9 @@ pub(crate) fn kept_data(t: &mut Tier2Edit, sheet: &Sheet, flip: &Flip) {
             None => t.delta.removed_cells.push(name.to_owned()),
         }
     }
-    // A member's data says its flips as the page shows them; a read gives them in the group's frame, as they are here.
+    // A member's data says its turn and flips as the page shows them; a read gives them in the group's frame, as they are here.
     if flip.outer != PageTurn::NONE {
-        t.delta.read_as = carried.clone();
+        t.delta.read_as.extend(carried.clone());
     }
     crate::ext::native::turn_cells_on_page(&mut carried, flip.outer);
     for (name, cell) in &carried {
@@ -514,6 +523,9 @@ pub(crate) fn rewritten_data(t: &mut Tier2Edit, sheet: &Sheet, rewritten: &Rewri
     let rounding = CellName::new("Rounding");
     if let Some(cell) = sheet.cells.get(&rounding) {
         carry(&mut t.delta, &rounding, Some(cell));
+    }
+    if let Some((given, _)) = t.block.as_custom.clone() {
+        t.settle_block(given.as_ref(), sheet);
     }
     t.outline = OutlineWrite::Whole(new_custom_outline_fp(&rewritten.outline.path));
 }

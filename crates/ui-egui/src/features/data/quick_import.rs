@@ -13,7 +13,8 @@ use stage::Stage;
 
 use diacraft_engine::FilesRead;
 use diacraft_engine::file_access::ScopeHandle;
-use egui::{Context, Id, Key, Modifiers, RichText, Ui, vec2};
+use diacraft_i18n::{filled, n_, reason, text, tl, tn};
+use egui::{Context, Id, RichText, Ui, vec2};
 use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
@@ -23,7 +24,7 @@ use crate::features::data::selector::{self as data_selector, Selector};
 use crate::window::theme::{self, Tokens, size};
 
 /// The phases of the progress box, in order.
-const PHASES: [&str; 4] = ["Identify source data", "Import rows", "Link data to diagram shapes", "Apply data graphics"];
+const PHASES: [&str; 4] = [n_!("Identify source data"), n_!("Import rows"), n_!("Link data to diagram shapes"), n_!("Apply data graphics")];
 
 enum Act {
     Close,
@@ -86,7 +87,7 @@ impl Quick {
     /// Done on the box: the phases start.
     fn start(&mut self) {
         if self.path().is_empty() {
-            self.message = Some("Choose the file to import.".to_owned());
+            self.message = Some(tl!("Choose the file to import.").to_owned());
             return;
         }
         self.message = None;
@@ -131,7 +132,7 @@ impl Quick {
         if self.reading.is_none() {
             match app.read_for_command("data.import", &self.params()) {
                 Ok(read) => self.reading = read,
-                Err(error) => return Some(Err(data_file::words(&error))),
+                Err(error) => return Some(Err(crate::commands::refusal::refusal_reason(&error))),
             }
             if let Some(first) = self.phases.first_mut() {
                 first.words = data_file::reading_words(self.file.path.trim());
@@ -144,7 +145,7 @@ impl Quick {
             self.read = Some(read);
             Ok(size)
         });
-        Some(size.map(|(columns, rows)| Phase::done(format!("{columns} columns, {rows} rows"))).map_err(|error| data_file::words(&error)))
+        Some(size.map(|(columns, rows)| Phase::done(size_words(columns, rows))).map_err(|error| crate::commands::refusal::refusal_reason(&error)))
     }
 
     fn import_rows(&mut self, app: &mut DiacraftApp) -> Result<Phase, String> {
@@ -154,50 +155,51 @@ impl Quick {
             params["quick_link"] = json!(true);
             params["page"] = json!(page);
         }
-        let read = self.read.take().ok_or("The file was not read.")?;
-        let answer = app.execute_read("data.import", &params, read).map_err(|e| data_file::words(&e))?;
+        let read = self.read.take().ok_or(tl!("The file was not read."))?;
+        let answer = app.execute_read("data.import", &params, read).map_err(|e| crate::commands::refusal::refusal_reason(&e))?;
         self.set = answer["set"].as_u64().and_then(|n| u32::try_from(n).ok());
         self.linked = answer.get("quick").cloned();
         app.imported_data_file(&self.file);
         app.set_notice(&data_selector::said_of_import(&answer, self.path()));
         app.show_external_data();
-        Ok(Phase::done(format!("{} rows", answer["sets"][0]["rows"].as_u64().unwrap_or(0))))
+        Ok(Phase::done(tn!(answer["sets"][0]["rows"].as_u64().unwrap_or(0), "{n} row", "{n} rows")))
     }
 
     /// What the link of the import did: the shapes of the page on view whose text is a value of the data were linked. The import stands whatever comes of it.
     fn link_rows(&self) -> Phase {
-        let Some(quick) = &self.linked else { return Phase::skipped("There is no page to link on.") };
+        let Some(quick) = &self.linked else { return Phase::skipped(tl!("There is no page to link on.")) };
         if let Some(words) = quick["refused"].as_str() {
-            return Phase { outcome: Outcome::Failed, words: words.to_owned() };
+            return Phase { outcome: Outcome::Failed, words: reason(words).into_owned() };
         }
-        let Some(column) = quick["column"].as_str() else { return Phase::skipped("No shape on this page has a value of the data as its text.") };
+        let Some(column) = quick["column"].as_str() else { return Phase::skipped(tl!("No shape on this page has a value of the data as its text.")) };
         match quick["linked"].as_array().map_or(0, Vec::len) {
-            0 => Phase::skipped("No shape was linked."),
-            linked => Phase::done(format!("{linked} {} linked by the column {column}", if linked == 1 { "shape" } else { "shapes" })),
+            0 => Phase::skipped(tl!("No shape was linked.")),
+            linked => {
+                let count = u64::try_from(linked).unwrap_or(u64::MAX);
+                Phase::done(
+                    tn!(count, "{n} shape linked by the column {column}", "{n} shapes linked by the column {column}").replace("{column}", column),
+                )
+            }
         }
     }
 
     /// The link gave the shapes it linked their data graphic: this phase says how many got one.
     fn graphics_applied(&self) -> Phase {
         match self.linked.as_ref().and_then(|quick| quick["graphics"].as_array()).map_or(0, Vec::len) {
-            0 => Phase::skipped("No shape got a data graphic."),
-            1 => Phase::done("1 shape shows its data"),
-            n => Phase::done(format!("{n} shapes show their data")),
+            0 => Phase::skipped(tl!("No shape got a data graphic.")),
+            n => Phase::done(tn!(u64::try_from(n).unwrap_or(u64::MAX), "{n} shape shows its data", "{n} shapes show their data")),
         }
     }
 
     // ---------------------------------------------------------------------------------------------------------- what a frame asked
 
     /// Escape closes it. Enter is Done on the box and closes the finished progress. A list that is open takes the keys itself.
-    fn keys(&self, ctx: &Context) -> Vec<Act> {
+    fn keys(&self, ctx: &Context, list_was_open: bool) -> Vec<Act> {
         let mut acts = Vec::new();
-        if egui::Popup::is_any_open(ctx) {
-            return acts;
-        }
-        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        if crate::window::widgets::take_escape(ctx, list_was_open) {
             acts.push(Act::Close);
         }
-        if crate::window::widgets::take_default_enter(ctx) {
+        if crate::window::widgets::take_default_enter(ctx, list_was_open) {
             match self.stage {
                 Stage::Box => acts.push(Act::Done),
                 Stage::Done => acts.push(Act::Close),
@@ -230,12 +232,12 @@ impl Quick {
     // ---------------------------------------------------------------------------------------------------------- drawing
 
     fn draw(&mut self, ui: &mut Ui, t: &Tokens, recent: &[String], seen: &mut Seen, acts: &mut Vec<Act>) {
-        let title = if self.stage == Stage::Box { "Quick Import" } else { "Quick Import Data" };
+        let title = if self.stage == Stage::Box { tl!("Quick Import") } else { tl!("Quick Import Data") };
         ui.label(RichText::new(title).font(theme::font(size::TAB + 1.0)).color(t.text));
         ui.add_space(6.0);
         match self.stage {
             Stage::Box => {
-                let asked = self.file.show(ui, t, "Workbook", "data.quick", recent, seen);
+                let asked = self.file.show(ui, t, tl!("Workbook"), "data.quick", recent, seen);
                 if asked.changed {
                     acts.push(Act::PathChanged);
                 }
@@ -247,7 +249,7 @@ impl Quick {
             Stage::Running | Stage::Done => self.progress(ui, t, seen),
             Stage::Failed => {
                 self.message_line(ui, t, seen);
-                let words = "Nothing was imported. Custom Import can import the file with more choices.";
+                let words = tl!("Nothing was imported. Custom Import can import the file with more choices.");
                 ui.add(egui::Label::new(RichText::new(words).font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
             }
         }
@@ -267,9 +269,9 @@ impl Quick {
         for (n, (name, phase)) in PHASES.iter().zip(&self.phases).enumerate() {
             let row = ui
                 .horizontal(|ui| {
-                    let mark = RichText::new(phase.outcome.shown()).font(theme::font(size::LABEL)).color(t.text_dim);
+                    let mark = RichText::new(text(phase.outcome.shown())).font(theme::font(size::LABEL)).color(t.text_dim);
                     ui.add_sized(vec2(56.0, 18.0), egui::Label::new(mark));
-                    ui.label(RichText::new(*name).font(theme::font(size::LABEL)).color(t.text));
+                    ui.label(RichText::new(text(name)).font(theme::font(size::LABEL)).color(t.text));
                 })
                 .response;
             seen.push((format!("data.quick.phase.{n}"), row.rect, true));
@@ -292,30 +294,30 @@ impl Quick {
             };
             match self.stage {
                 Stage::Box => {
-                    if button(ui, "Done", "data.quick.done", true) {
+                    if button(ui, tl!("Done"), "data.quick.done", true) {
                         acts.push(Act::Done);
                     }
-                    if button(ui, "Cancel", "data.quick.cancel", true) {
+                    if button(ui, tl!("Cancel"), "data.quick.cancel", true) {
                         acts.push(Act::Close);
                     }
                 }
                 Stage::Running | Stage::Done => {
                     // Once the rows are imported there is nothing to stop: each phase after that is over within a frame.
-                    if button(ui, "Cancel", "data.quick.cancel", self.can_stop()) {
+                    if button(ui, tl!("Cancel"), "data.quick.cancel", self.can_stop()) {
                         acts.push(Act::Close);
                     }
-                    if button(ui, "Close", "data.quick.close", true) {
+                    if button(ui, tl!("Close"), "data.quick.close", true) {
                         acts.push(Act::Close);
                     }
-                    if button(ui, "Done", "data.quick.done", self.stage == Stage::Done) {
+                    if button(ui, tl!("Done"), "data.quick.done", self.stage == Stage::Done) {
                         acts.push(Act::Close);
                     }
                 }
                 Stage::Failed => {
-                    if button(ui, "Custom Import", "data.quick.custom", true) {
+                    if button(ui, tl!("Custom Import"), "data.quick.custom", true) {
                         acts.push(Act::CustomImport);
                     }
-                    if button(ui, "Close", "data.quick.close", true) {
+                    if button(ui, tl!("Close"), "data.quick.close", true) {
                         acts.push(Act::Close);
                     }
                 }
@@ -363,12 +365,12 @@ impl DiacraftApp {
             Err(words) => quick.message = Some(words),
         }
         let recent = self.ui.data.recent.offered(Wanted::Any);
-        let width = (ctx.content_rect().width() - 60.0).clamp(300.0, 460.0);
+        let width = (crate::dialog_room(ctx).width() - 60.0).clamp(300.0, 460.0);
         // The phases run only once the box that shows them has been drawn.
         let was_running = quick.stage == Stage::Running;
         let mut seen: Seen = Vec::new();
         let mut acts = Vec::new();
-        let modal = egui::Modal::new(Id::unique("quick_import_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("quick_import_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
             quick.draw(ui, &t, &recent, &mut seen, &mut acts);
         });
@@ -377,7 +379,7 @@ impl DiacraftApp {
         for (name, rect, enabled) in seen {
             self.note(name, rect, enabled);
         }
-        acts.extend(quick.keys(ctx));
+        acts.extend(quick.keys(ctx, self.ui.menu_was_open));
         for act in acts {
             if quick.act(self, ctx, act) {
                 return;
@@ -392,6 +394,15 @@ impl DiacraftApp {
         }
         self.ui.data.quick = Some(quick);
     }
+}
+
+/// What the first phase says of the file: its columns and its rows, each counted.
+fn size_words(columns: usize, rows: usize) -> String {
+    let counted = |n: usize| u64::try_from(n).unwrap_or(u64::MAX);
+    let columns = tn!(counted(columns), "{n} column", "{n} columns");
+    let rows = tn!(counted(rows), "{n} row", "{n} rows");
+    // i18n: the first two counts of Quick Import's first phase, "3 columns, 12 rows"
+    filled(tl!("{columns}, {rows}"), &[("columns", &columns), ("rows", &rows)])
 }
 
 /// `words` with the file's name in front, when they do not name it.

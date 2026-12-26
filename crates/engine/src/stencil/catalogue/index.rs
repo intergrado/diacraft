@@ -6,6 +6,9 @@
 //! `cargo xtask stencils --check` holds the files to what the generator writes. The lookups of a master by id, name, alias or `BaseID`, of a stencil
 //! by id or former title, and the search words answer from it; nothing falls back to the tables for a key it does not hold.
 //!
+//! The browser's program holds the first line of each stencil and the rows of the basic set, and is handed the rest by its page after the first frame (`held.rs`; what waits
+//! for it is `store/rows.rs`).
+//!
 //! A pack that is missing or cannot be read is built only with `stencil-tables` (`build.rs` refuses any other program one), so that the generator can
 //! be built to write the index again after a merge conflict: the catalogue then reads its tables, and `the_shipped_catalogue_reads_the_index` fails.
 
@@ -13,20 +16,18 @@
 pub mod write;
 
 mod format;
-#[cfg_attr(not(test), expect(dead_code, reason = "the order and the pack are the build's: the program compiles them for its tests alone"))]
+mod held;
+#[cfg_attr(not(test), expect(dead_code, reason = "the order and the packs are the build's: the program compiles them for its tests alone"))]
 mod packing;
 
 use std::collections::HashMap;
-use std::io::Read as _;
-use std::sync::LazyLock;
 
 use crate::stencil::meta::guid_text;
-use crate::stencil::{MasterSpec, StencilSpec, line_ends};
+use crate::stencil::{MasterSpec, StencilSpec, line_ends, packed};
 
 pub(in crate::stencil) use format::{Alias, Coordinate, Does, Field, FileMaster, Local, Master, Opens, Says, Size, Stencil, Top, Written};
+pub(in crate::stencil) use held::{Made, is_whole, records, take};
 
-/// The index files, checked and deflated by `build.rs`.
-static PACK: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/stencil-index.bin"));
 /// The most bytes the pack is read to: the files are about 1.5 MB.
 const MAX_INFLATED_BYTES: u64 = 32 * 1024 * 1024;
 
@@ -88,15 +89,8 @@ impl Indexed {
     }
 }
 
-/// The records of the index, read once; `None` for a pack that holds none.
-pub(in crate::stencil) fn records() -> Option<&'static [Stencil]> {
-    static RECORDS: LazyLock<Option<Vec<Stencil>>> = LazyLock::new(|| decode(PACK));
-    RECORDS.as_deref()
-}
-
 fn decode(pack: &[u8]) -> Option<Vec<Stencil>> {
-    let mut text = String::new();
-    flate2::read::DeflateDecoder::new(pack).take(MAX_INFLATED_BYTES).read_to_string(&mut text).ok()?;
+    let text = packed::text(pack, MAX_INFLATED_BYTES)?;
     format::unpack(&text).ok().filter(|found| !found.is_empty())
 }
 

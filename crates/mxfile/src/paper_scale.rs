@@ -12,9 +12,6 @@ use crate::limits::{MAX_PAGE_SCALE, MIN_PAGE_SCALE};
 use crate::read::geom::PX_PER_IN;
 use crate::write::selection::{fine, number, share};
 
-/// The `User` row of a page's sheet that holds a `.drawio` file's print scale: nothing on the page is measured by it while the page's scale is that number.
-pub static PRINT_SCALE_ROW: &str = "drawio_print_scale";
-
 /// The smallest and the largest letters, in inches on paper: 1 and 500 px on a page with no scale, draw.io's own range.
 const LETTERS: (f64, f64) = (0.01, 5.0);
 

@@ -20,6 +20,7 @@ use crate::draw::{self, Clipboard};
 use crate::error::{Result, failed, internal, shown_panic};
 use crate::external::External;
 use crate::guard;
+use crate::stencil::store::rows;
 
 /// What the system clipboard holds, as a window found it.
 #[derive(Clone, Copy, Debug)]
@@ -50,6 +51,8 @@ pub struct CopiedShapes {
     pub fragment: Vec<u8>,
     /// Why the shapes did not go into the format, when they did not, in words.
     pub not_carried: Option<String>,
+    /// Why the objects among the shapes are pictures in the format, when their documents did not go into it, in words.
+    pub pictures_alone: Option<String>,
 }
 
 /// What the session did with an offer.
@@ -99,9 +102,12 @@ impl Session {
     /// still says which copy it was given and the session pastes it as before.
     pub fn clipboard_fragment(&self) -> Result<Option<CopiedShapes>> {
         let Some(clipboard) = self.clipboard().filter(|c| !c.is_empty()) else { return Ok(None) };
-        match guard::catch_panic(|| clipboard.to_fragment()) {
-            Ok(Ok(fragment)) => Ok(Some(CopiedShapes { fragment, not_carried: None })),
-            Ok(Err(problem)) => Ok(Some(CopiedShapes { fragment: diacraft_native::fragment::marker(fresh()), not_carried: Some(problem.message) })),
+        match guard::catch_panic(|| clipboard.to_fragment_with_objects()) {
+            Ok(Ok((fragment, pictures_alone))) => Ok(Some(CopiedShapes { fragment, not_carried: None, pictures_alone })),
+            Ok(Err(problem)) => {
+                let fragment = diacraft_native::fragment::marker(fresh());
+                Ok(Some(CopiedShapes { fragment, not_carried: Some(problem.message), pictures_alone: None }))
+            }
             Err(panic) => {
                 self.note_panic();
                 Err(internal("edit.copy", shown_panic(&panic)))
@@ -228,6 +234,8 @@ impl Session {
                     self.done_with_incoming();
                     return Ok(Received::Local);
                 }
+                // Shapes of another drawing: their masters are known by the rows of the stencils' masters.
+                rows::needed_by("edit.paste")?;
                 let reservation = self.budget.reserve_read_brief();
                 let limits = diacraft_native::Limits {
                     max_memory: reservation.bytes().min(crate::nativefile::open::READ_BUDGET),
@@ -237,6 +245,7 @@ impl Session {
                 if let Some(state) = self.state.as_mut() {
                     state.incoming = None;
                     state.clipboard = Some(clipboard);
+                    state.copied = next_copy();
                     self.mark = Some(Mark { digest, current: true, published: true });
                 }
                 Ok(Received::Replaced)
@@ -294,6 +303,7 @@ impl Session {
     pub(crate) fn set_clipboard(&mut self, clipboard: Option<Clipboard>) {
         if let Some(state) = self.state.as_mut() {
             state.clipboard = clipboard;
+            state.copied = next_copy();
             self.copies = self.copies.wrapping_add(1);
             if let Some(mark) = self.mark.as_mut() {
                 mark.current = false;
@@ -316,6 +326,29 @@ impl Session {
     pub(crate) fn set_pasted_clipboard(&mut self, clipboard: Clipboard) {
         if let Some(state) = self.state.as_mut() {
             state.clipboard = Some(clipboard);
+        }
+    }
+
+    /// The number of the session's copy, higher than that of every copy that any session made or read before it. `None` with nothing copied.
+    pub(super) fn copy_number(&self) -> Option<u64> {
+        self.state.as_ref().filter(|state| state.clipboard.as_ref().is_some_and(|c| !c.is_empty())).map(|state| state.copied)
+    }
+
+    /// The session's copy is the one with `number`, taken from the session that made it.
+    pub(super) fn number_copy(&mut self, number: u64) {
+        if let Some(state) = self.state.as_mut() {
+            state.copied = number;
+        }
+    }
+
+    /// Takes what `from`, the session that was in front, knows of the system clipboard: for the copy both have, whether it is there. Any other copy of this session's may have been
+    /// replaced there since, so the next paste reads what is there and looks whether it is this copy.
+    pub(super) fn mark_as_known_to(&mut self, from: &Session) {
+        let same = self.copy_number().is_some_and(|own| from.copy_number() == Some(own));
+        if same && from.mark.is_some_and(|mark| mark.current) {
+            self.mark = from.mark;
+        } else if let Some(mark) = self.mark.as_mut() {
+            mark.published = false;
         }
     }
 
@@ -343,6 +376,12 @@ fn digest(fragment: &[u8]) -> (usize, u64) {
 fn fresh() -> u64 {
     static MADE: AtomicU64 = AtomicU64::new(0);
     key().hash_one(MADE.fetch_add(1, Ordering::Relaxed))
+}
+
+/// The number of the next copy of the process, whichever session makes it or reads it from the system clipboard: the numbers say which of two sessions' copies is the newer.
+fn next_copy() -> u64 {
+    static MADE: AtomicU64 = AtomicU64::new(0);
+    MADE.fetch_add(1, Ordering::Relaxed).wrapping_add(1)
 }
 
 /// The fragment of `bytes` without what follows it, or why they are not shapes.

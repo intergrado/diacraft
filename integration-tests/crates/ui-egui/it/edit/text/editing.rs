@@ -506,6 +506,8 @@ fn keys_in_the_text_box_do_not_reach_the_drawing() {
     let ids = three_shapes(&mut w);
     click_at(&mut w, 3.0, 6.0);
     key(&mut w, Key::F2, Modifiers::NONE);
+    // Something typed, so that Ctrl+Z is the box's own: in a box with nothing typed it takes back the drawing's last step.
+    type_text(&mut w, "x");
     key(&mut w, Key::Delete, Modifiers::NONE);
     key(&mut w, Key::Z, Modifiers::COMMAND);
     assert_eq!(shape_ids(&w), ids, "the shape is still there, and so is the drop that Ctrl+Z would have undone");

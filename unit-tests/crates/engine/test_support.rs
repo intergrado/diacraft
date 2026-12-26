@@ -8,12 +8,28 @@ pub mod actions;
 pub mod catalogue_shipped;
 #[path = "test_support/catalogue_work.rs"]
 pub mod catalogue_work;
+#[path = "test_support/disk_write.rs"]
+pub mod disk_write;
+#[path = "test_support/edit_caps.rs"]
+pub mod edit_caps;
+#[path = "test_support/first_rows.rs"]
+pub mod first_rows;
 #[path = "test_support/follow.rs"]
 pub mod follow;
+#[path = "test_support/former_identities.rs"]
+pub mod former_identities;
+#[path = "test_support/free_names.rs"]
+pub mod free_names;
+#[path = "test_support/odg_saves.rs"]
+pub mod odg_saves;
+#[path = "test_support/saves.rs"]
+pub mod saves;
 #[path = "test_support/scale.rs"]
 pub mod scale;
 #[path = "test_support/synthetic.rs"]
 pub mod synthetic;
+#[path = "test_support/zone.rs"]
+pub mod zone;
 
 use crate::Session;
 use crate::error::{Result, bad, failed};
@@ -22,6 +38,21 @@ use diacraft_doc::Document;
 use diacraft_sheetxml::model::{CodecError, SaveCaps, save_check_within};
 
 const CMD: &str = "test_support";
+
+/// A cap of what the routing scene of a page reads, which [`Session::lower_route_cap`] lowers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RouteCap {
+    /// Two-dimensional top-level shapes and group members.
+    Shapes,
+    /// One-dimensional top-level shapes.
+    Lines,
+    /// Rows of routes, counted over all connectors.
+    RouteRows,
+    /// Rows of one connector's route.
+    RowsEach,
+    /// `Connect` rows.
+    ConnectRows,
+}
 
 /// The id a text names, refused in words when it names none.
 fn parsed(id: &str) -> Result<DocId> {

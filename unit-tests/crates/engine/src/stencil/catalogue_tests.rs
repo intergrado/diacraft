@@ -15,7 +15,7 @@ use diacraft_render::{Rendered, Renderer, View};
 use diacraft_sheetxml::model::{MemBlobs, encode_master_by_name, stamp_of_bytes};
 use serde_json::json;
 
-use super::fixtures::{build_master, registered};
+use super::fixtures::{build_master, registered, take_tips};
 use super::*;
 use super::{container::Side, kit};
 use crate::Session;
@@ -28,7 +28,7 @@ const TABLE: &str = include_str!("catalogue_tests.tsv");
 /// makes any of them build another cell, formula, value, unit or GUID changes its stamp: the drawings that hold these masters (and match them by their GUIDs)
 /// would find them changed. **One cell is set on purpose** (item 2): `ObjType` 1 on the masters people join and 4 on the Swimlane and the
 /// Separator; the test takes it out before it stamps, and asks for it on exactly those masters. **The six positions of the Organization Chart Shapes build other
-/// cells on purpose**: a text a cell holds says `STR`, so the label, the prompt, the format and the sort key of each Shape Data row say it, and the `Format` of
+/// cells on purpose**: a text a cell holds says `STR`, but the label, the prompt, the format and the sort key of a Shape Data row say no unit, and the `Format` of
 /// a field row is `@`, the picture of a text (an empty one shows nothing); and the title's `Character` row, past the first, is whole: it
 /// holds the 12 cells of the root's table, `FontScale` 1 among them, which a reader of the file reads as 0 where the row lacks them. **The Decision holds the
 /// catalogue's data on purpose**: a US size of 1 by 0.75 inch, seven Shape Data rows and three menu rows, under the identity of a US master.
@@ -61,10 +61,10 @@ static REBUILT_BY_B01: LazyLock<Vec<(&'static str, &'static str)>> =
 static RESIZED_SINCE: LazyLock<Vec<(&'static str, &'static str)>> =
     LazyLock::new(|| rows("resized", 1).iter().map(|row| (leak(row.get("master")), leak(row.get("stamp")))).collect());
 
-/// The 12 of the 58 that Basic Shapes holds, which hold no `ObjType` (item 1) and so write new identities (`meta/renewed.rs`), with the stamp each builds now: their cells
-/// are the ones they built, and the `BaseID` the test puts back for a renewed master has no group of the units, which these masters' pins had.
+/// The 47 of the 58 that write new identities since (`meta/renewed.rs`), with the stamp each builds now: the 12 of Basic Shapes hold no `ObjType` (item 1), and the points of
+/// 43 face into the shape. Their other cells are the ones they built, and the `BaseID` the test puts back for a renewed master has no group of the units, which some of the pins had.
 static RENEWED_SINCE: LazyLock<Vec<(&'static str, &'static str)>> =
-    LazyLock::new(|| rows("renewed", 12).iter().map(|row| (leak(row.get("master")), leak(row.get("stamp")))).collect());
+    LazyLock::new(|| rows("renewed", 47).iter().map(|row| (leak(row.get("master")), leak(row.get("stamp")))).collect());
 
 /// The series (the first number of a master's identity, and the first group of its GUID) each stencil's masters hold. A family task fills its stub with
 /// masters of its own series, and the hidden line ends are series 22. The stencils the families register say their own (`family::Family::series`): [`all_series`].
@@ -298,7 +298,7 @@ fn the_58_masters_of_629feee1_build_to_the_cells_they_built_before_and_hold_objt
     assert_eq!(PINNED.len(), 58);
     assert_eq!(CHANGED.len(), 24);
     assert_eq!(RESIZED_SINCE.len(), 1);
-    assert_eq!(RENEWED_SINCE.len(), 12);
+    assert_eq!(RENEWED_SINCE.len(), 47);
     assert_eq!(REBUILT_BY_B01.len(), 12);
     // Each of the 58 ids is a master still, whatever stencil lists it now and wherever it stands.
     let first: Vec<(&MasterSpec, &str)> =
@@ -319,7 +319,7 @@ fn the_58_masters_of_629feee1_build_to_the_cells_they_built_before_and_hold_objt
             .unwrap_or(was);
         let mut master = build_master(m, 1);
         assert_eq!(take_split_cells(&mut master), split_cells_of(m), "{}: the master's ShapeSplit and ShapeSplittable", m.id);
-        let object_type = take_object_type(&mut master);
+        let object_type = take_object_type(take_tips(&mut master));
         assert_eq!(object_type, object_type_of(m), "{}: the master's ObjType", m.id);
         joined += usize::from(object_type.is_some());
         // **The `UniqueID` is a GUID of its own** whose first three groups no other master shares (`unique.rs`), not the `BaseID`'s text. The pinned
@@ -1166,13 +1166,13 @@ pub(super) fn assert_points_on_the_outline(m: &MasterSpec) {
             .map(|segment| kurbo::ParamCurveNearest::nearest(&segment, kurbo::Point::new(p.x, p.y), 1e-6).distance_sq.sqrt())
             .fold(f64::INFINITY, f64::min);
         assert!(nearest < 0.001, "{}: point {} is {nearest:.4} inch from the outline", m.id, p.index);
-        assert_eq!(p.dir_x.abs() + p.dir_y.abs(), 1.0, "{}: point {} leaves along an axis", m.id, p.index);
-        assert!((p.x - centre.0) * p.dir_x + (p.y - centre.1) * p.dir_y >= -1e-9, "{}: point {} faces into the shape", m.id, p.index);
+        assert_eq!(p.dir_x.abs() + p.dir_y.abs(), 1.0, "{}: point {} faces along an axis", m.id, p.index);
+        assert!((p.x - centre.0) * p.dir_x + (p.y - centre.1) * p.dir_y <= 1e-9, "{}: point {} faces into the shape", m.id, p.index);
     }
 }
 
 #[test]
-fn every_connection_point_lies_on_the_drawn_outline_and_faces_outward() {
+fn every_connection_point_lies_on_the_drawn_outline_and_faces_into_the_shape() {
     for (_, m) in shipped_masters().into_iter().filter(|(_, m)| !m.is_connector() && !m.points.is_empty() && sourced_points(m).is_none()) {
         assert_points_on_the_outline(m);
     }
@@ -1289,7 +1289,7 @@ fn a_master_made_in_code_reads_back_a_row_for_each_segment_and_the_kit_figures_s
         ("code", three_sections, 1.0, 1.0),
     ];
     // The stick figure's points are the head's top, the hands and a foot: its sides' middles are not on it. The generic figure of three sections is a diagonal.
-    static STICK: [Point; 4] = [pt(0.5, 1.0, 0.0, 1.0), pt(0.0, 0.62, -1.0, 0.0), pt(1.0, 0.62, 1.0, 0.0), pt(0.0, 0.0, 0.0, -1.0)];
+    static STICK: [Point; 4] = [pt(0.5, 1.0, 0.0, -1.0), pt(0.0, 0.62, 1.0, 0.0), pt(1.0, 0.62, -1.0, 0.0), pt(0.0, 0.0, 0.0, 1.0)];
     for (name, build, w, h) in figures {
         let master = MasterSpec {
             id: "t.figure",

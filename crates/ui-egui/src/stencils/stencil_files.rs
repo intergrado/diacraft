@@ -2,11 +2,11 @@
 //!
 //! More Shapes, Open Stencil shows the desktop app's native chooser on a thread of its own ([`DiacraftApp::with_stencil_picker`]: the
 //! crate depends on no dialog library); in the browser the page's host chooses the file and the engine's memory keeps it while the
-//! stencil is open (`file_host.rs`). The stencil then has a title row in the Shapes window and is the one shown, Close on the row's menu
-//! sends `stencil.close`, and a tile dropped or inserted with Ctrl+Enter sends `shape.drop` with the stencil's id. The file is read on
-//! the window's thread (gap U22 of `docs/gaps.md`), and a drawing read from a file opens the stencils again in its own
-//! session (`reopen`). The window commands `shapes.openStencil` and `shapes.closeStencil`, and what becomes of a master the engine
-//! refuses (gap F7), are in `docs/commands/stencils.md`.
+//! stencil is open (`file_host.rs`). **A file a person chooses is read beside the window's thread** (`stencil_reads.rs`),
+//! while a program's `stencil.open` and the browser's file are read where they are asked for. The stencil then has a title row in the Shapes
+//! window and is the one shown, Close on the row's menu sends `stencil.close`, and a tile dropped or inserted with Ctrl+Enter sends
+//! `shape.drop` with the stencil's id. A drawing read from a file opens the stencils again in its own session (`reopen`). The window
+//! commands and what becomes of a master the engine refuses (gap F7) are in `docs/commands/stencils.md`.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -17,10 +17,13 @@ use std::time::Duration;
 use diacraft_engine::file_access::ScopeHandle;
 use diacraft_engine::stencil::OpenedStencil;
 use diacraft_engine::{EngineError, Result, Session, guard};
+use diacraft_i18n::{filled, tl, tn};
 use egui::Context;
 use serde_json::{Value, json};
 
+use super::stencil_reads::{Choice, MOST_WAITING, Read, reading_id};
 use crate::app::DiacraftApp;
+use crate::commands::refusal::{english_reason, refusal_reason};
 use crate::features::data::file::chooser_closed;
 use crate::files::file_open::FilePicker;
 
@@ -51,8 +54,8 @@ impl DiacraftApp {
     }
 
     /// Whether the chooser of a stencil file is asked for or on the screen: a command has asked for it and the next frame has not started it yet, or its
-    /// thread has not answered yet (the answer is taken, and the file opened, in a frame after that). **A caller that waits for a chosen file waits on this**:
-    /// until it is false the stencil is not open yet, and no frame is owed that would show it.
+    /// thread has not answered yet (the answer is taken in a frame after that, and the file is then read beside the window's thread). **A caller that waits for a chosen
+    /// file waits on this, then on [`DiacraftApp::reading_stencils`]**: until both are false the stencil is not open yet, and no frame is owed that would show it.
     pub fn stencil_dialog_open(&self) -> bool {
         self.ui.stencils.want_dialog || self.ui.stencils.pick.is_some()
     }
@@ -67,7 +70,7 @@ impl DiacraftApp {
             return;
         }
         let Some(picker) = self.ui.stencils.picker.clone() else {
-            self.set_notice("Opening a stencil needs a file dialog, which this build does not have.");
+            self.set_notice(tl!("Opening a stencil needs a file dialog, which this build does not have."));
             return;
         };
         if !self.can_pick_stencil() {
@@ -84,25 +87,28 @@ impl DiacraftApp {
         });
         match spawned {
             Ok(_) => self.ui.stencils.pick = Some(rx),
-            Err(e) => self.set_notice(&format!("The file dialog could not be started: {e}")),
+            Err(e) => self.set_notice(&tl!("The file dialog could not be started: {why}").replace("{why}", &e.to_string())),
         }
     }
 
-    /// Starts the chooser a command asked for, takes its answer when it has come, and opens the file. Runs before every frame.
+    /// Starts the chooser a command asked for, takes its answer when it has come, and moves the reads of stencils along. Runs before every frame.
     pub(crate) fn advance_stencil_dialog(&mut self, ctx: &Context) {
         if std::mem::take(&mut self.ui.stencils.want_dialog) {
             self.pick_stencil(ctx);
         }
+        self.advance_stencil_reads(ctx);
+        self.advance_tile_reads(ctx);
+        // After the reads: the row of a file chosen now is drawn before its read starts.
+        self.take_chosen_stencil(ctx);
+    }
+
+    fn take_chosen_stencil(&mut self, ctx: &Context) {
         let Some(rx) = &self.ui.stencils.pick else { return };
         match rx.try_recv() {
             Ok(chosen) => {
                 self.ui.stencils.pick = None;
-                if let Some(path) = chosen
-                    && let Err(e) = self.open_stencil_file(&path)
-                {
-                    self.set_notice(&format!("The stencil could not be opened: {e}"));
-                    // A stencil that did not open is not kept.
-                    self.release_file(&path);
+                if let Some(path) = chosen {
+                    self.choose_stencil(path);
                 }
                 ctx.request_repaint();
             }
@@ -124,7 +130,65 @@ impl DiacraftApp {
         self.execute("stencil.open", &json!({ "path": text }))
     }
 
-    /// `stencil.open` succeeded (from the window or from a program): the file it was opened from is kept, and the stencil is the one the Shapes window shows.
+    /// A file a person chose: it is read beside the window's thread ([`DiacraftApp::reading_stencils`]) and shown when it has been. It is opened at once where the window reads nothing for it
+    /// (it is open already, no more stencils fit, or there is no such file), and in the browser, which has no thread.
+    fn choose_stencil(&mut self, path: PathBuf) {
+        if !self.reads_beside(&path) {
+            if let Err(e) = self.open_stencil_file(&path) {
+                self.stencil_not_opened(&path, &e);
+            }
+            return;
+        }
+        match self.ui.stencils.reads.choose(path, ScopeHandle::capture()) {
+            Some(row) => self.ui.stencils.pane.reveal_title = Some(reading_id(row)),
+            None => self.set_notice(&tn!(
+                u64::try_from(MOST_WAITING).unwrap_or(u64::MAX),
+                "The stencil could not be opened: {n} stencil file already waits to be read.",
+                "The stencil could not be opened: {n} stencil files already wait to be read."
+            )),
+        }
+    }
+
+    /// Whether the file at `path` is read beside the window's thread: not where nothing would be read, and not in the browser.
+    fn reads_beside(&self, path: &Path) -> bool {
+        let stencils = self.session.stencils();
+        !self.has_file_host()
+            && path.to_str().is_some()
+            && stencils.room_for_one().is_ok()
+            && std::fs::canonicalize(path).is_ok_and(|file| stencils.of_file(&file).is_none())
+    }
+
+    /// Takes into the window's session the stencil that was read beside it for `choice`, and shows it. **A file that changed since it was read is read again here**
+    /// (`Session::reopen_stencil_file`), and a refusal is told as a refusal of the file that was chosen.
+    pub(crate) fn take_read_stencil(&mut self, choice: &Choice, read: Read) {
+        let Some(text) = choice.path.to_str() else { return };
+        let params = json!({ "path": text });
+        let taken = read.and_then(|held| {
+            // In the scope the file was chosen in, as the command that opened it would run.
+            choice.scope.clone().run_replay(|| -> Result<()> {
+                let answer = self.session.reopen_stencil_file(text, &held)?;
+                self.noted_stencil_open(&params, &answer);
+                Ok(())
+            })
+        });
+        if let Err(e) = taken {
+            self.stencil_not_opened(&choice.path, &e);
+        }
+    }
+
+    /// The stencil file at `path` did not open: the status bar says why, unless the command waits for the list of shapes and opens it when that has come (the browser).
+    pub(crate) fn stencil_not_opened(&mut self, path: &Path, error: &EngineError) {
+        if matches!(error, EngineError::NotLoaded { .. }) && self.ui.stencil_files.waiting.is_some() {
+            self.say_failure(error);
+            return;
+        }
+        self.set_notice(&tl!("The stencil could not be opened: {why}").replace("{why}", &refusal_reason(error)));
+        // A stencil that did not open is not kept.
+        self.release_file(path);
+    }
+
+    /// `stencil.open` succeeded (from the window or from a program): the file it was opened from is kept, and the stencil is the one the Shapes window shows, unless a heading of
+    /// the search results opened it ([`crate::state::StencilState::keep_view`]).
     pub(crate) fn noted_stencil_open(&mut self, params: &Value, answer: &Value) {
         let Some(id) = answer.get("id").and_then(Value::as_str) else { return };
         if let Some(path) = params.get("path").and_then(Value::as_str)
@@ -133,7 +197,9 @@ impl DiacraftApp {
             // The scope this runs in is the one the command ran in: a request's roots, or none for the window's own.
             self.ui.stencils.files.push((id.to_owned(), PathBuf::from(path), ScopeHandle::capture()));
         }
-        self.ui.stencils.current = Some(id.to_owned());
+        if !self.ui.stencils.keep_view {
+            self.ui.stencils.current = Some(id.to_owned());
+        }
         self.ui.stencils.forget_opened();
         // Read the list now, so that what answers the next question about the window has the stencil in it.
         let _ = self.stencil_list();
@@ -142,13 +208,14 @@ impl DiacraftApp {
     /// `stencil.close` succeeded: what was kept of the stencil goes, and the Shapes window shows the first stencil if it was showing this one.
     pub(crate) fn noted_stencil_close(&mut self, params: &Value) {
         let Some(id) = params.get("id").and_then(Value::as_str) else { return };
-        // A stencil that is closed no longer needs what the host kept of its file.
-        if let Some((_, path, _)) = self.ui.stencils.files.iter().find(|(known, ..)| known == id) {
-            self.release_file(path);
-        }
+        let file = self.ui.stencils.files.iter().find(|(known, ..)| known == id).map(|(_, path, _)| path.clone());
         // A stencil closed while it was on its way is not opened when its file comes.
         self.forget_waiting_open(id);
         self.ui.stencils.files.retain(|(known, ..)| known != id);
+        // A stencil that no open drawing has open no longer needs what the host kept of its file.
+        if let Some(path) = file.filter(|path| !self.stencil_file_is_used(path)) {
+            self.release_file(&path);
+        }
         self.ui.stencils.order.retain(|known| known != id);
         if self.ui.stencils.current.as_deref() == Some(id) {
             self.ui.stencils.current = None;
@@ -162,13 +229,16 @@ impl DiacraftApp {
         self.execute("stencil.close", &json!({ "id": id })).map(|_| ())
     }
 
-    /// The paths the window opened its stencils from, in the order opened: what a thread that reads a drawing opens again in the session it makes.
-    /// The stencil files the window has open, for the session a drawing is read into. One that is open for editing is not among them: that session takes it over as it is, with its
-    /// changes (`Session::carry_editable_stencils`).
-    pub(crate) fn stencil_paths(&self) -> Vec<OpenFile> {
-        let held = |id: &str| self.session.stencils().get(id).cloned();
-        let read_only = self.ui.stencils.files.iter().filter(|(id, ..)| !self.is_editable_stencil(id));
-        read_only.map(|(id, path, scope)| OpenFile { path: path.clone(), scope: scope.clone(), held: held(id) }).collect()
+    /// The stencil files the window has open, in the order opened, for the session a drawing is read into. **One that is open for editing** stays with its drawing: with `beside`, when that drawing
+    /// stays open, the new one opens the stencil's file read-only, as it is on the disk. Without, the new session takes the stencil over as it is, with its changes
+    /// (`Session::carry_editable_stencils`), and it is not among them.
+    pub(crate) fn stencil_paths(&self, beside: bool) -> Vec<OpenFile> {
+        let file = |(id, path, scope): &(String, PathBuf, ScopeHandle)| {
+            let edited = self.is_editable_stencil(id);
+            let held = if edited { None } else { self.session.stencils().get(id).cloned() };
+            (beside || !edited).then(|| OpenFile { path: path.clone(), scope: scope.clone(), held })
+        };
+        self.ui.stencils.files.iter().filter_map(file).collect()
     }
 
     fn is_editable_stencil(&self, id: &str) -> bool {
@@ -245,7 +315,8 @@ pub(crate) fn reopen(session: &mut Session, files: &[OpenFile]) -> Vec<String> {
     for OpenFile { path, scope, held } in files {
         let name = crate::files::file_open::name_of(path);
         let Some(text) = path.to_str() else {
-            notes.push(format!("{name} was not opened again in the new drawing: its name is not text DiaCraft can use."));
+            let words = diacraft_engine::said!("{name} was not opened again in the new drawing: its name is not text DiaCraft can use.");
+            notes.push(filled(words, &[("name", &name)]));
             continue;
         };
         // **A file is parsed once for as long as the window holds it**: where it still looks as it did, the new session takes the model the window's session holds, and a file that
@@ -264,10 +335,14 @@ pub(crate) fn reopen(session: &mut Session, files: &[OpenFile]) -> Vec<String> {
 /// The words for a stencil that did not open again: why, by the kind of trouble, and that it is not in the new drawing's stencils.
 fn not_opened_again(name: &str, error: &EngineError) -> String {
     match error {
-        EngineError::CannotOpen { problem, msg, .. } => {
-            format!("{} It was not opened again in the new drawing.", crate::files::file_open::refusal_words(name, *problem, msg))
+        EngineError::CannotOpen { problem, msg, refusal, .. } => {
+            let why = crate::files::file_open::refusal_words(name, *problem, msg, *refusal);
+            filled(diacraft_engine::said!("{why} It was not opened again in the new drawing."), &[("why", &why)])
         }
-        other => format!("The stencil {name} was not opened again in the new drawing: {other}"),
+        other => {
+            let words = diacraft_engine::said!("The stencil {name} was not opened again in the new drawing: {why}");
+            filled(words, &[("name", name), ("why", &english_reason(other))])
+        }
     }
 }
 
@@ -275,11 +350,9 @@ fn not_opened_again(name: &str, error: &EngineError) -> String {
 pub(crate) fn notes_message(notes: &[String]) -> String {
     let mut text = notes.iter().take(MOST_NAMED).cloned().collect::<Vec<_>>().join(" ");
     if let Some(more) = notes.len().checked_sub(MOST_NAMED).filter(|more| *more > 0) {
-        text.push_str(&format!(
-            " {more} more stencil{} {} not opened again.",
-            if more == 1 { "" } else { "s" },
-            if more == 1 { "was" } else { "were" }
-        ));
+        let more = u64::try_from(more).unwrap_or(u64::MAX);
+        text.push(' ');
+        text.push_str(&tn!(more, "{n} more stencil was not opened again.", "{n} more stencils were not opened again."));
     }
     text
 }

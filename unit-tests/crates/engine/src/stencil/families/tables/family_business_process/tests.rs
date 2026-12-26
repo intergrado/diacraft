@@ -140,10 +140,10 @@ fn sv1_each_stencil_lists_its_specs_masters_in_order_and_hides_the_hidden_ones()
                     let dropped = u32::try_from(answer["id"].as_u64().unwrap()).unwrap();
                     let doc = s.document().unwrap();
                     let at = doc.find_shape(Owner::Page(1), dropped).unwrap();
-                    let master =
-                        doc.shape(&at).and_then(|shape| shape.master).and_then(|m| doc.master(m)).and_then(|m| m.name.as_deref().map(str::to_owned));
-                    if master.as_deref() != Some(name) {
-                        wrong.push(format!("{stencil}: the name {name:?} dropped {master:?}"));
+                    let master = doc.shape(&at).and_then(|shape| shape.master);
+                    if !master.is_some_and(|master| crate::test_support::free_names::called(doc, master, name)) {
+                        let held = master.and_then(|m| doc.master(m)).and_then(|m| m.name.as_deref().map(str::to_owned));
+                        wrong.push(format!("{stencil}: the name {name:?} dropped {held:?}"));
                     }
                 }
                 Err(why) => wrong.push(format!("{stencil}: {name:?} not dropped: {why}")),

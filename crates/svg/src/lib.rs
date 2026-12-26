@@ -2,20 +2,16 @@
 //!
 //! [`export_page`] draws a page through the same walk the window uses (`diacraft_render`) onto the renderer's `Target`, so the file shows what the window shows,
 //! with the window's list of what was left out ([`Exported::skipped`]). Fills and outlines are `<path>`s in CSS pixels, gradients, clips and blurs are SVG's own,
-//! pictures PNG data URIs and the paper a white rectangle; the grid, rulers, guides, selection and a hidden layer's shapes are left out. [`export_html`] writes
+//! pictures PNG data URIs and the paper a white rectangle; the grid, rulers, guides and selection are left out, and so are a hidden layer's shapes unless
+//! [`SvgOptions::hidden`] asks for them, which writes each in a group that is not drawn. [`export_html`] writes
 //! pages as inline SVG in one `.html` file. **Text is text where the font allows it** (`text.rs`), else outlines ([`TextMode::AsOutlines`] for all).
 //! **Alt text**: a drawn shape is a `<g>` whose `<title>` and `<desc>` hold its alt text, or its name alone, and the root's hold the page's title
 //! and description; text of white space alone is never written, and a shape with neither alt text nor a name writes no group.
+//! [`sheet_svg`] writes one sheet of a picture, a part of a page with the shapes' links, for a report.
 //! **Hostile input.** The walk bounds shapes, rows, glyphs and time; every path is checked against the coordinates a file may hold, and cut or left out far past
 //! the page; and the file is held to [`diacraft_render::export::MAX_EXPORT_BYTES`].
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
-#![allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::cast_precision_loss,
-    reason = "the reader casts bounded colour channels and font weights"
-)]
 
 pub mod read;
 pub mod shapes;
@@ -27,13 +23,14 @@ mod text;
 
 pub use diacraft_render::export::{ExportError, Exported, TextMode};
 pub use html::{
-    CONTENT_POLICY, DataRow, DataValue, HtmlExported, HtmlLinks, HtmlOptions, HtmlPage, MAX_CELL_CHARS, PageLink, allowed_href, export_html,
+    CONTENT_POLICY, DataRow, DataValue, HtmlExported, HtmlLinks, HtmlOptions, HtmlPage, MAX_CELL_CHARS, PageLink, SheetSvg, allowed_href,
+    export_html, sheet_svg,
 };
 
 use diacraft_color::Rgba;
 use diacraft_doc::{Document, SheetRef};
 use diacraft_render::export::{MAX_EXPORT_BYTES, PageLayout, draw_page_within, export_limits};
-use diacraft_render::{Limits, Renderer};
+use diacraft_render::{Limits, Renderer, SkipKind, Skipped};
 
 use crate::target::SvgTarget;
 
@@ -50,11 +47,15 @@ pub struct SvgOptions {
     /// The most bytes of the file: past it the export fails ([`ExportError::TooLarge`]) and stops growing. At most
     /// [`diacraft_render::export::MAX_EXPORT_BYTES`], which is the default.
     pub max_bytes: usize,
+    /// Whether the shapes that only a layer hides are in the file, each in a group that is not drawn (`display="none"`); the default is that they
+    /// are not. When the file would pass `max_bytes` they are the first left out, and [`SkipKind::HiddenDropped`](diacraft_render::SkipKind::HiddenDropped)
+    /// says how many.
+    pub hidden: bool,
 }
 
 impl Default for SvgOptions {
     fn default() -> SvgOptions {
-        SvgOptions { px_per_inch: 96.0, paper: Some(Rgba::WHITE), text: TextMode::AsText, title: None, max_bytes: MAX_EXPORT_BYTES }
+        SvgOptions { px_per_inch: 96.0, paper: Some(Rgba::WHITE), text: TextMode::AsText, title: None, max_bytes: MAX_EXPORT_BYTES, hidden: false }
     }
 }
 
@@ -103,13 +104,18 @@ fn write(
 ) -> Result<Exported, ExportError> {
     let cap = options.max_bytes.min(MAX_EXPORT_BYTES);
     let mut target = SvgTarget::new(layout.to_px, (layout.width, layout.height), options.text, cap);
+    target.ask_hidden(options.hidden);
     let (width, height) = layout.whole();
-    let skipped = draw_page_within(renderer, doc, page, options.paper, &mut target, limits)?;
-    let svg = target.finish(said.0, said.1)?;
+    let mut skipped = draw_page_within(renderer, doc, page, options.paper, &mut target, limits)?;
+    let (svg, _, hidden) = target.finish_with(said.0, said.1)?;
     if svg.len() > cap {
         return Err(ExportError::TooLarge(format!("the file would pass {cap} bytes")));
     }
-    Ok(Exported { bytes: svg.into_bytes(), width, height, skipped })
+    if hidden.dropped > 0 {
+        let first = format!("the file would pass {cap} bytes with the hidden shapes in it");
+        skipped.push(Skipped { kind: SkipKind::HiddenDropped, count: hidden.dropped, first });
+    }
+    Ok(Exported { bytes: svg.into_bytes(), width, height, skipped, hidden_shapes: hidden.written })
 }
 
 #[cfg(kani)]

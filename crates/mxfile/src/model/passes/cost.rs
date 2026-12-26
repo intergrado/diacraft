@@ -235,7 +235,7 @@ pub(in crate::model) fn text_parts(parts: &Vec<TextPart>) -> usize {
     let mut bytes = held(ARC + size_of::<Text>()).saturating_add(buffer(parts.capacity(), size_of::<TextPart>()));
     for part in parts {
         match part {
-            TextPart::Chars(s) | TextPart::Fld { text: s, .. } => bytes = bytes.saturating_add(word(s.len())),
+            TextPart::Chars(s) | TextPart::Hidden(s) | TextPart::Fld { text: s, .. } => bytes = bytes.saturating_add(word(s.len())),
             _ => {}
         }
     }

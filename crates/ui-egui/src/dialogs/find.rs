@@ -2,14 +2,15 @@
 //!
 //! A Find dialog is not modal: it floats over the drawing area, which can be clicked, scrolled and edited while it is open, as Find Next needs
 //! the drawing to be seen as it moves from one match to the next; it is not in [`DiacraftApp::is_modal_open`]. The boxes are.
-//! The Replace dialog replaces shape text alone, and leaves the other three places `edit.replace` can search to a program. Match character
-//! width and Match Kana type are left out: they show only with the Regional option for Kana, which the window does not have. The dialog only
-//! asks the engine: Find Next is `edit.find` from the match it is at, Replace is `edit.replace` of that match, and Replace All is one
-//! `edit.replace`, one undo step. `window.find` does what the buttons do for a program. `docs/commands/text.md`, "Find and Replace", gives the
-//! rules, and `docs/commands/window.md` the dialog's elements.
+//! The Replace dialog replaces shape text alone, and leaves the other three places `edit.replace` can search to a program. Options holds Match
+//! case, Match character width, Find whole words only and Match Kana type, all clear at first. The dialog only asks the engine: Find Next is
+//! `edit.find` from the match it is at, Replace is `edit.replace` of that match, and Replace All is one `edit.replace`, one undo step.
+//! `window.find` does what the buttons do for a program. `docs/commands/text.md`, "Find and Replace", gives the rules, and
+//! `docs/commands/window.md` the dialog's elements.
 
 mod action;
 mod command;
+mod found;
 mod mode;
 mod scope;
 mod text_row;
@@ -20,15 +21,21 @@ pub use mode::Mode;
 pub use scope::Scope;
 
 use command::find_params;
+use found::found_sentence;
 use window::{Asked, find_buttons, find_found_in, find_options, find_search, find_what_and_replace, note_find_window};
 
+use diacraft_i18n::{filled, n_, reason, tl, tn};
 use diacraft_sort::SharedSort as _;
 use egui::{Context, Id, RichText, Ui, pos2, vec2};
 use serde_json::{Map, Value, json};
 
 use crate::app::DiacraftApp;
+use crate::commands::refusal::refusal_words;
 use crate::help::push_recent;
 use crate::window::theme::{self, Tokens, size};
+use diacraft_engine::doc::Document;
+use diacraft_engine::draw::find::Why;
+use diacraft_engine::draw::text_edit_refusal;
 use diacraft_engine::{EngineError, Result, shown};
 
 /// How many earlier searches a box keeps.
@@ -39,11 +46,11 @@ const FIELD_CHARS: usize = 1_024;
 
 /// The dialog's width inside its frame, and about how tall it is (the Replace dialog, the taller): for where it will first be drawn.
 const DIALOG_W: f32 = 340.0;
-const DIALOG_H: f32 = 340.0;
+const DIALOG_H: f32 = 364.0;
 
 /// The characters the Special list puts into Find what, with the words it is drawn with (a tab, a manual line break, an optional hyphen and any character).
 pub(crate) const SPECIALS: [(&str, &str); 4] =
-    [("Tab character", "^t"), ("Manual line break", "^l"), ("Optional hyphen", "^-"), ("Any character", "^?")];
+    [(n_!("Tab character"), "^t"), (n_!("Manual line break"), "^l"), (n_!("Optional hyphen"), "^-"), (n_!("Any character"), "^?")];
 
 /// What the line under the options says.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -65,12 +72,16 @@ pub struct FindDialog {
     pub in_name: bool,
     pub in_user: bool,
     pub match_case: bool,
+    pub match_width: bool,
+    pub match_kana: bool,
     pub whole_words: bool,
     /// The match the last Find Next stopped at, as `edit.find` listed it.
     pub current: Option<Value>,
     pub line: Line,
     /// The box that has the keyboard is asked for on the next frame.
     focus: bool,
+    /// The last pass in which a box of the dialog had the keyboard.
+    keys_pass: Option<u64>,
 }
 
 /// The dialog and what it keeps between openings.
@@ -97,10 +108,13 @@ impl FindDialog {
             in_name: false,
             in_user: false,
             match_case: false,
+            match_width: false,
+            match_kana: false,
             whole_words: false,
             current: None,
             line: Line::default(),
             focus: true,
+            keys_pass: None,
         }
     }
 
@@ -127,6 +141,8 @@ impl DiacraftApp {
             "scope": d.scope.name(),
             "in": d.places(),
             "matchCase": d.match_case,
+            "matchWidth": d.match_width,
+            "matchKana": d.match_kana,
             "wholeWords": d.whole_words,
             "current": d.current,
             "line": d.line.text,
@@ -177,6 +193,8 @@ impl DiacraftApp {
         let mut params = Map::new();
         params.insert("what".to_owned(), json!(d.what));
         params.insert("match_case".to_owned(), json!(d.match_case));
+        params.insert("match_width".to_owned(), json!(d.match_width));
+        params.insert("match_kana".to_owned(), json!(d.match_kana));
         params.insert("whole_words".to_owned(), json!(d.whole_words));
         params.insert("in".to_owned(), json!(places));
         params.insert("scope".to_owned(), json!(d.scope.name()));
@@ -208,23 +226,22 @@ impl DiacraftApp {
     /// The words of the Found in line for a match.
     fn found_in(&self, m: &Value, wrapped: bool) -> String {
         let name = m.get("shape_name").and_then(Value::as_str).map(|n| format!("“{}”", shown(n, 40)));
-        let shape = name.unwrap_or_else(|| format!("shape {}", m.get("id").and_then(Value::as_u64).unwrap_or(0)));
+        let id = m.get("id").and_then(Value::as_u64).unwrap_or(0).to_string();
+        // i18n: A shape that has no name, inside the sentence of the Found in line. {id} is its number.
+        let shape = name.unwrap_or_else(|| filled(tl!("shape {id}"), &[("id", &id)]));
         let row = m.get("row").and_then(Value::as_str).map(|r| shown(r, 40)).unwrap_or_default();
         let page = m
             .get("page")
             .and_then(Value::as_u64)
             .and_then(|id| u32::try_from(id).ok())
-            .and_then(|id| self.session().document().and_then(|d| d.page(id).map(|p| shown(&p.name, 40))))
-            .map(|n| format!(" on page “{n}”"))
-            .unwrap_or_default();
-        let place = match m.get("place").and_then(Value::as_str) {
-            Some("shape_name") => format!("shape name of {shape}"),
-            Some("shape_data") => format!("data row “{row}” of {shape}"),
-            Some("user_cell") => format!("user-defined cell “{row}” of {shape}"),
-            _ => format!("text block of {shape}"),
-        };
-        let round = if wrapped { " The search went round to the start." } else { "" };
-        format!("Found in: {place}{page}.{round}")
+            .and_then(|id| self.session().document().and_then(|d| d.page(id).map(|p| shown(&p.name, 40))));
+        let place = m.get("place").and_then(Value::as_str).unwrap_or_default();
+        let mut line = found_sentence(place, &shape, &row, page.as_deref());
+        if wrapped {
+            line.push(' ');
+            line.push_str(tl!("The search went round to the start."));
+        }
+        line
     }
 
     /// Selects the shape of a match and shows its page, moving the view to the shape when it is out of sight.
@@ -314,14 +331,14 @@ impl DiacraftApp {
         remember(&mut self.ui.find.history, &what);
         match self.execute("edit.find", &Value::Object(params)) {
             Err(e) => {
-                self.set_line(e.to_string(), true);
+                self.set_line(refusal_words(&e), true);
                 if let Some(d) = self.ui.find.dialog.as_mut() {
                     d.current = None;
                 }
             }
             Ok(found) => match found.get("matches").and_then(Value::as_array).and_then(|m| m.first()).cloned() {
                 None => {
-                    self.set_line(format!("Can’t find “{}”.", shown(&what, 60)), true);
+                    self.set_line(filled(tl!("Can’t find “{words}”."), &[("words", &shown(&what, 60))]), true);
                     if let Some(d) = self.ui.find.dialog.as_mut() {
                         d.current = None;
                     }
@@ -336,7 +353,7 @@ impl DiacraftApp {
                                 d.current = Some(m);
                             }
                         }
-                        Err(e) => self.set_line(e.to_string(), true),
+                        Err(e) => self.set_line(refusal_words(&e), true),
                     }
                 }
             },
@@ -366,8 +383,10 @@ impl DiacraftApp {
         remember(&mut self.ui.find.with_history, &with);
         match self.execute("edit.replace", &Value::Object(params)) {
             Err(e) => {
-                self.set_line(e.to_string(), true);
-                if let Some(d) = self.ui.find.dialog.as_mut() {
+                self.set_line(refusal_words(&e), true);
+                // A match that a locked text keeps is still where it was, so Find Next goes on from it. After any other refusal the next search starts again.
+                let kept = self.session.document().is_some_and(|doc| in_locked_text(doc, &cur));
+                if !kept && let Some(d) = self.ui.find.dialog.as_mut() {
                     d.current = None;
                 }
             }
@@ -400,32 +419,45 @@ impl DiacraftApp {
         remember(&mut self.ui.find.history, &what);
         remember(&mut self.ui.find.with_history, &with);
         match self.execute("edit.replace", &Value::Object(params)) {
-            Err(e) => self.set_line(e.to_string(), true),
+            Err(e) => self.set_line(refusal_words(&e), true),
             Ok(done) => {
                 let replaced = done.get("replaced").and_then(Value::as_u64).unwrap_or(0);
                 let shapes = done.get("shapes").and_then(Value::as_u64).unwrap_or(0);
                 let left = done.get("skipped_total").and_then(Value::as_u64).unwrap_or(0);
-                // The matches on locked layers are said apart from the others left: the engine counts them in `locked`.
+                // The matches that a lock kept are said apart from the others left: the engine counts those on locked layers in `locked` and those in locked texts in `text_locked`.
                 let locked = done.get("locked").and_then(Value::as_u64).unwrap_or(0).min(left);
+                let in_text = done.get("text_locked").and_then(Value::as_u64).unwrap_or(0).min(left - locked);
+                let others = left - locked - in_text;
                 let mut line = match replaced {
-                    0 if left == 0 => format!("Nothing to replace: can’t find “{}”.", shown(&what, 60)),
+                    0 if left == 0 => filled(tl!("Nothing to replace: can’t find “{words}”."), &[("words", &shown(&what, 60))]),
                     0 => String::new(),
-                    1 => "Replaced 1 match.".to_owned(),
-                    n => format!("Replaced {n} matches in {shapes} shape{}.", if shapes == 1 { "" } else { "s" }),
+                    1 => tl!("Replaced 1 match.").to_owned(),
+                    // i18n: {matches} is the number of places replaced, 2 or more, and {n} the number of shapes they stand in.
+                    n => filled(
+                        &tn!(shapes, "Replaced {matches} matches in {n} shape.", "Replaced {matches} matches in {n} shapes."),
+                        &[("matches", &n.to_string())],
+                    ),
                 };
                 let mut add = |words: String| line = if line.is_empty() { words } else { format!("{line} {words}") };
-                if left > locked {
-                    let locked_why = diacraft_engine::draw::find::Why::Locked.words();
+                if others > 0 {
+                    let of_locks = [Why::Locked.words(), Why::TextLocked.words()];
                     let why = done
                         .get("skipped")
                         .and_then(Value::as_array)
-                        .and_then(|list| list.iter().filter_map(|m| m.get("why").and_then(Value::as_str)).find(|why| *why != locked_why))
+                        .and_then(|list| list.iter().filter_map(|m| m.get("why").and_then(Value::as_str)).find(|why| !of_locks.contains(why)))
                         .unwrap_or("");
                     // (The answer lists the first hundred matches left: one past them has its reason there.)
-                    add(if why.is_empty() { format!("{} not replaced.", left - locked) } else { format!("{} not replaced: {why}.", left - locked) });
+                    add(if why.is_empty() {
+                        tn!(others, "{n} not replaced.", "{n} not replaced.")
+                    } else {
+                        filled(&tn!(others, "{n} not replaced: {why}.", "{n} not replaced: {why}."), &[("why", &reason(why))])
+                    });
                 }
                 if locked > 0 {
-                    add(format!("{locked} match{} on locked layers left.", if locked == 1 { "" } else { "es" }));
+                    add(tn!(locked, "{n} match on locked layers left.", "{n} matches on locked layers left."));
+                }
+                if in_text > 0 {
+                    add(tn!(in_text, "{n} match in locked text left.", "{n} matches in locked text left."));
                 }
                 self.set_line(line, replaced == 0);
                 if let Some(d) = self.ui.find.dialog.as_mut() {
@@ -456,7 +488,7 @@ impl DiacraftApp {
             .corner_radius(egui::CornerRadius::same(6))
             .shadow(egui::Shadow { offset: [0, 4], blur: 16, spread: 0, color: t.page_shadow })
             .inner_margin(egui::Margin::same(12));
-        let shown = egui::Window::new(RichText::new(d.mode.title()).font(theme::font(size::TAB + 1.0)).color(t.text))
+        let shown = egui::Window::new(RichText::new(diacraft_i18n::text(d.mode.title())).font(theme::font(size::TAB + 1.0)).color(t.text))
             .id(Id::unique("find_dialog_window"))
             .open(&mut open)
             .collapsible(false)
@@ -480,6 +512,13 @@ impl DiacraftApp {
             self.run_find_action(asked.action);
         }
     }
+}
+
+/// Whether the match `at`, as `edit.find` lists it, is in a text that is locked: Replace leaves it, and it is still there to go on from.
+fn in_locked_text(doc: &Document, at: &Map<String, Value>) -> bool {
+    let number = |key: &str| at.get(key).and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok());
+    let (Some(page), Some(id)) = (number("page"), number("id")) else { return false };
+    at.get("place").and_then(Value::as_str) == Some("text") && text_edit_refusal(doc, page, id).is_some()
 }
 
 /// Puts `text` first of the words recently used, at most [`HISTORY`] of them, unless it is empty.

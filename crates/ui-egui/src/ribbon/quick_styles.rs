@@ -6,7 +6,8 @@
 //! are made once for each revision, page and shape (`DiacraftApp::refresh_quick_view`). The tile the first shape has is marked.
 //!
 //! **The page shows the style while the pointer rests on a tile** (`gallery_preview.rs`), on a copy of the drawing. **A page with
-//! no theme has no styles**: the control is quiet and its tooltip says to apply a theme (`Design`, `Themes`), and the menu says so too.
+//! no theme has no styles**: with a shape selected the menu opens with no tiles and a line that says where to choose a theme, for Allow Themes below
+//! them works there; with nothing selected the control is quiet and its tooltip says to apply a theme (`Design`, `Themes`).
 
 use diacraft_engine::formatting::{GradientLook, QuickTile, Rgb};
 use diacraft_i18n::tc;
@@ -40,17 +41,15 @@ struct TileCall<'a> {
 
 /// The inside of the Quick Styles menu: the Variant Styles and the Theme Styles.
 pub(super) fn gallery_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
+    if app.quick_refusal().is_some() {
+        dim_line(ui, &cx.t, tc!("ribbon", "This page has no theme. Choose one on the Design tab."));
+        return;
+    }
     app.refresh_quick_view();
     let enabled = app.command_enabled("format.quickStyle").is_ok();
     let Some(look) = app.ui.quick.look.clone() else {
-        let words = app
-            .ui
-            .quick
-            .why
-            .clone()
-            .or_else(|| app.quick_refusal())
-            .unwrap_or_else(|| tc!("ribbon", "Select a shape to give it a style.").to_owned());
-        ui.add(egui::Label::new(egui::RichText::new(words).font(theme::font(size::LABEL)).color(cx.t.text_dim)).wrap());
+        let words = app.ui.quick.why.clone().unwrap_or_else(|| tc!("ribbon", "Select a shape to give it a style.").to_owned());
+        dim_line(ui, &cx.t, &words);
         return;
     };
     let current = look.current;
@@ -80,6 +79,11 @@ pub(super) fn gallery_menu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx) {
         });
         ui.add_space(GAP / 2.0);
     }
+}
+
+/// A line of dim words in the place of the tiles.
+fn dim_line(ui: &mut Ui, t: &Tokens, words: &str) {
+    ui.add(egui::Label::new(egui::RichText::new(words).font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
 }
 
 /// Offers the tile's preview, and on a press sends the Quick Style and closes the menu.

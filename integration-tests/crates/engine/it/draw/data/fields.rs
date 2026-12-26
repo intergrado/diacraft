@@ -13,6 +13,7 @@ use serde_json::{Value as Json, json};
 use crate::draw::data::hyperlinks::edit_shape;
 use crate::draw::shapes::edit::{doc, drop_shape};
 use crate::{bad_params_msg, blank_session, check_session, run, snapshot};
+use diacraft_engine::draw::worked::Worked;
 
 /// 2026-01-01T00:00:00Z.
 const NEW_YEAR: i64 = 1_767_225_600;
@@ -375,6 +376,36 @@ fn the_choices_are_the_categories_of_the_dialog_with_the_fields_of_each() {
     assert!(data["fields"].as_array().unwrap().is_empty());
 }
 
+/// The names of the shape's `User` rows.
+fn user_rows(s: &Session, id: u32) -> Vec<String> {
+    let at = doc(s).find_shape(Owner::Page(1), id).unwrap();
+    let section = doc(s).shape(&at).unwrap().sheet.section(&SectionKey::new("User", None)).expect("the shape has `User` rows");
+    section.rows.iter().filter_map(|row| row.name.as_deref().map(str::to_owned)).collect()
+}
+
+/// A data graphic keeps the cells it wrote over in rows of its own, which are no fields of the person's: the list leaves them out, and every other row stays.
+#[test]
+fn the_user_cells_a_field_lists_leave_out_the_rows_diacraft_keeps_for_itself() {
+    let mut s = blank_session();
+    let id = labelled(&mut s, "");
+    run(&mut s, "shapedata.define", json!({"id": id, "fields": [{"label": "Progress", "name": "Progress", "type": "number", "value": "40"}]}));
+    with_rows(&mut s, id, "User", &[("Rate", &[("Value", "3")])]);
+    run(&mut s, "shape.format", json!({"ids": [id], "fill": "#123456"}));
+    let colour = json!({"type": "color_by_value", "field": "{Progress}", "assignments": [{"value": "40", "fill": "#ff0000"}]});
+    run(&mut s, "data_graphic.define", json!({"name": "Heat", "items": [colour]}));
+    run(&mut s, "data_graphic.apply", json!({"graphic": "Heat", "ids": [id]}));
+    let own: Vec<String> = user_rows(&s, id).into_iter().filter(|name| name.starts_with("DiaCraft")).collect();
+    assert!(!own.is_empty(), "Color by Value keeps rows of its own on the shape");
+    let choices = run(&mut s, "text.field_choices", json!({"id": id}));
+    let category = choices["categories"].as_array().unwrap().iter().find(|c| c["id"] == "user_cell").unwrap();
+    let listed: Vec<&str> = category["fields"].as_array().unwrap().iter().map(|f| f["id"].as_str().unwrap()).collect();
+    assert!(listed.contains(&"Rate"), "{listed:?}");
+    assert!(!listed.iter().any(|name| name.starts_with("DiaCraft")), "{listed:?}");
+    // A field on such a row, which a drawing may hold already or a caller may name, goes on working.
+    run(&mut s, "text.insert_field", json!({"id": id, "category": "user_cell", "field": own[0]}));
+    assert_eq!(view(&s, id).1.len(), 1);
+}
+
 #[test]
 fn a_sample_shows_what_a_field_would_show_and_changes_nothing() {
     let mut s = blank_session();
@@ -657,7 +688,7 @@ fn a_refresh_that_stops_at_its_budget_settles_the_rows_it_wrote() {
     };
     let done = refresh(&mut doc, Scope::All, &Env::none(), false).unwrap();
     assert!(done.steps >= 4_000_000, "the second field spent the budget: {done:?}");
-    let shown = diacraft_engine::draw::shown_parts_with(&Resolver::new(&doc), &doc.find_shape(Owner::Page(1), 1).unwrap())
+    let shown = diacraft_engine::draw::shown_parts_with(&Worked::new(&doc), &doc.find_shape(Owner::Page(1), 1).unwrap())
         .iter()
         .filter_map(|p| match p {
             diacraft_doc::TextPart::Chars(c) => Some(c.to_string()),

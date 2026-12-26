@@ -43,6 +43,15 @@ pub enum Block {
         /// Its line in the file.
         line: usize,
     },
+    /// The shapes of a built-in stencil, each a picture with its name (`![alt](stencil:id)`).
+    Shapes {
+        /// The stencil's id.
+        stencil: String,
+        /// Its alt text.
+        alt: String,
+        /// Its line in the file.
+        line: usize,
+    },
 }
 
 /// The language of a code block.
@@ -86,7 +95,7 @@ pub struct List {
 }
 
 impl Block {
-    /// Every run of text of the block, in order: a heading's, a paragraph's, each item's and nested item's, a note's, the cells of a table. Code and pictures have none.
+    /// Every run of text of the block, in order: a heading's, a paragraph's, each item's and nested item's, a note's, the cells of a table. Code, pictures and a stencil's shapes have none.
     pub fn texts(&self) -> Vec<&Text> {
         let mut out = Vec::new();
         match self {
@@ -101,7 +110,7 @@ impl Block {
                 out.extend(header.iter());
                 out.extend(rows.iter().flatten());
             }
-            Block::Code { .. } | Block::Picture { .. } => {}
+            Block::Code { .. } | Block::Picture { .. } | Block::Shapes { .. } => {}
         }
         out
     }

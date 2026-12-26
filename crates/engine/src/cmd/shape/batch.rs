@@ -10,6 +10,7 @@ use crate::Session;
 use crate::cmd::params::units_per_inch;
 use crate::draw::{self, Problem};
 use crate::error::{Result, bad};
+use crate::local_time::Now;
 use crate::stencil::{self, MasterSpec};
 
 /// Where the master is.
@@ -29,7 +30,7 @@ pub(in crate::cmd) struct Batch {
     above: u32,
     follow: bool,
     today: jiff::civil::Date,
-    now: Option<i64>,
+    now: Option<Now>,
 }
 
 /// What a batch dropped: the shapes, in the order of the places, and the highest `ID` given on the page.
@@ -50,6 +51,7 @@ impl Batch {
             }
             Some(id) if stencil::named_stencil(id).is_none() => {
                 let opened = crate::cmd::stencils::stencil_for_use(s, id, cmd)?.ok_or_else(|| {
+                    // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
                     bad(cmd, format!("no stencil `{}` is open (see stencil.list; stencil.open opens a file)", crate::error::shown(id)))
                 })?;
                 let entry = opened.find(key).cloned().ok_or_else(|| missing(&format!("the stencil `{}`", opened.id())))?;
@@ -65,8 +67,9 @@ impl Batch {
         let above = s.id_floor(page);
         let follow = s.apply_theme_to_new_shapes();
         // The day a calendar, a Gantt chart or a timeline a drop builds starts on, and the clock a field of a dropped title block reads.
-        let today = crate::schedule::dates::today(s.now()).unwrap_or(jiff::civil::Date::constant(2000, 1, 1));
-        Ok(Batch { found, page, above, follow, today, now: s.now() })
+        let now = s.local_now();
+        let today = crate::schedule::dates::today(now.as_ref()).unwrap_or(jiff::civil::Date::constant(2000, 1, 1));
+        Ok(Batch { found, page, above, follow, today, now })
     }
 
     /// Drops a shape at each of `places`, in inches from the page's lower left corner as they stand before the drops. → the shapes; or the place (its index) whose shape could not be made, and why.
@@ -97,16 +100,18 @@ impl Batch {
                     read: None,
                     follow: self.follow,
                     today: self.today,
-                    now: self.now,
+                    now: &self.now,
                     into_group: None,
                     fit: false,
+                    zoom: crate::snap::DEFAULT_ZOOM,
                 };
                 return Ok(dropping::place_dropped(doc, k, &place)?.info.id);
             }
             Found::Own(master) => stencil::drop_own(doc, self.page, *master, (x * k, y * k), above, draw::Follow::Page)?,
             Found::Opened(opened, entry) => stencil::drop_opened(doc, self.page, opened, entry, x * k, y * k, above)?,
         };
-        let landing = Landing { page: self.page, at: (x, y), above, ask: None, read: None, follow: self.follow, into_group: None, fit: false };
+        let zoom = crate::snap::DEFAULT_ZOOM;
+        let landing = Landing { page: self.page, at: (x, y), above, ask: None, read: None, follow: self.follow, into_group: None, fit: false, zoom };
         Ok(dropping::land(doc, k, done, &landing)?.done.info.id)
     }
 }

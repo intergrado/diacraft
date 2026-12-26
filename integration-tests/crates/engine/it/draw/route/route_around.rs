@@ -1,9 +1,11 @@
 //! Connectors that go round the shapes in their way: the second try of the routes an edit makes, the lanes a layout keeps (`route_around/layout.rs`), a shape that
-//! stands near a glued end (`route_around/near_end.rs`), how far a route keeps from a shape it goes round (`route_around/clearance.rs`), one that lands on a route (`route_around/landing.rs`) and drawings opened and saved (`route_around/untouched.rs`). What a drag on a large page costs is counted in
+//! stands near a glued end (`route_around/near_end.rs`), how far a route keeps from a shape it goes round (`route_around/clearance.rs`), where its legs turn (`route_around/late.rs`), one that lands on a route (`route_around/landing.rs`) and drawings opened and saved (`route_around/untouched.rs`). What a drag on a large page costs is counted in
 //! `draw/sheet/settle.rs`.
 
+mod caps_notice;
 mod clearance;
 mod landing;
+mod late;
 mod layout;
 mod near_end;
 mod untouched;

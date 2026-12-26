@@ -6,8 +6,9 @@ use diacraft_doc::TextPart;
 use diacraft_engine::Session;
 use serde_json::json;
 
+use crate::draw::connect::conn_points::conn_points_files::with_content;
 use crate::run;
-use crate::support::odg_build::{Dir, Drawing, content_of, id_of, open_bytes_in, rect};
+use crate::support::odg_build::{Dir, Drawing, content_of, id_of, open_bytes_in, part_of, rect};
 
 /// What the two fields of [`add_measured`] show: the width of the one shape and the pin of the other, twice.
 const AS_MADE: [&str; 2] = ["4", "W 2.00 in."];
@@ -118,4 +119,36 @@ fn a_width_typed_in_inches_over_the_same_width_in_centimetres_is_kept_by_a_save(
     let page = back.document().unwrap().pages.iter().find(|p| !p.background).unwrap();
     let width = page.shapes.iter().find(|s| s.name_u.as_deref() == Some("Box")).and_then(|s| s.sheet.cell("Width")).unwrap();
     assert!(width.unit.as_deref().is_some_and(|unit| unit.eq_ignore_ascii_case("IN")), "{width:?}");
+}
+
+/// The first member of a group holds its element in millimetres on a page of inches. Whatever unit its width is typed in, the group's lengths are told against what the file has: the save after
+/// it is no edit, and leaves the file as it is.
+#[test]
+fn a_width_typed_in_another_unit_in_a_group_is_saved_once() {
+    let mut misses = Vec::new();
+    for typed in ["3 cm", "1.4 in", "31 mm"] {
+        let dir = Dir::new();
+        let mut s = Session::isolated();
+        run(&mut s, "file.new", json!({ "units": "us" }));
+        for x in [1.0, 5.0] {
+            run(&mut s, "shape.draw", json!({ "page": 1, "tool": "rectangle", "points": [[x, 1.0], [x + 1.0, 2.0]] }));
+        }
+        run(&mut s, "shape.group", json!({ "page": 1, "ids": [1, 2] }));
+        run(&mut s, "file.save_as", json!({ "path": dir.path("new.odg") }));
+        let made = dir.read("new.odg");
+        let content = content_of(&made);
+        let inches = r#"svg:width="1in" svg:height="1in" svg:x="1in" svg:y="9in""#;
+        let millimetres = r#"svg:width="25.4mm" svg:height="25.4mm" svg:x="25.4mm" svg:y="228.6mm""#;
+        assert!(content.contains(inches), "{content}");
+        let mut s = open_bytes_in(&dir, "a.odg", &with_content(&made, &content.replacen(inches, millimetres, 1)));
+        run(&mut s, "sheet.set_cell", json!({ "page": 1, "id": 1, "cell": "Width", "formula": typed }));
+        run(&mut s, "file.save", json!({}));
+        let first = dir.read("a.odg");
+        let said = run(&mut s, "file.save", json!({}));
+        if said["edited"] != false || dir.read("a.odg") != first {
+            let entries = |bytes: &[u8]| part_of(bytes, "DiaCraft/document.xml");
+            misses.push(format!("{typed}: {said}\n{}\n{}", entries(&first), entries(&dir.read("a.odg"))));
+        }
+    }
+    assert!(misses.is_empty(), "{} misses:\n{}", misses.len(), misses.join("\n"));
 }

@@ -55,8 +55,6 @@ fn a_fault_in_the_file_is_refused_naming_its_line() {
         ("template t\nname a 0\n", "line 2: `0` is not the ID of a shape"),
         ("template t\nname a x\n", "line 2: `x` is not the ID of a shape"),
         ("template t\ndrop a/b process 1 1\n", "line 2: `a/b` is not a name"),
-        ("template t\n", "the recipe for `t` has no step"),
-        ("template t\ndrop a process 1 1\ntemplate u\n", "the recipe for `u` has no step"),
     ] {
         let why = parse(text).unwrap_err();
         assert!(why.contains(said), "{text:?}: {why}");
@@ -64,6 +62,14 @@ fn a_fault_in_the_file_is_refused_naming_its_line() {
     let long: String = std::iter::once("template t\n".to_owned()).chain((0..=MAX_STEPS).map(|n| format!("drop s{n} process 1 1\n"))).collect();
     assert!(parse(&long).unwrap_err().contains("more than 64 steps"));
     assert!(parse(&"#".repeat(MAX_BYTES + 1)).unwrap_err().contains("at most"));
+}
+
+/// A template whose new drawing is a finished one is its own picture: its recipe is its name alone.
+#[test]
+fn a_recipe_with_no_step_is_taken_wherever_it_stands() {
+    let read = parse("template t\n\ntemplate u\ndrop a process 1 1\ntemplate v\n# a note\n").unwrap();
+    let told: Vec<(&str, usize)> = read.iter().map(|r| (r.template.as_str(), r.steps.len())).collect();
+    assert_eq!(told, [("t", 0), ("u", 1), ("v", 0)]);
 }
 
 #[test]

@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use diacraft_doc::Document;
 use diacraft_doc::{Cell, CellName, Shape, Text, TextPart, Value};
-use diacraft_odg::WriteError;
+use diacraft_odg::{SaveNote, WriteError};
 
 use crate::support::build::{DRAWING, package};
 use crate::support::drawing::{Drawing, close};
@@ -171,10 +171,10 @@ fn text_of(s: &str) -> Option<Arc<Text>> {
     Some(Arc::new(Text { parts: vec![TextPart::Chars(Arc::from(s))], ..Default::default() }))
 }
 
-/// V5 (F3): a text set on a picture frame is written in its `draw:image`, whether that holds an empty paragraph or none, and a text frame's in its `draw:text-box`. One set on an object frame is
-/// refused in words: the reader reads none from there.
+/// V5 (F3): a text set on a picture frame is written in its `draw:image`, whether that holds an empty paragraph or none, and a text frame's in its `draw:text-box`. One set on an object frame, which has
+/// no place for one, rides in DiaCraft's data, and the save says that other programs do not show it.
 #[test]
-fn a_text_set_on_a_picture_or_a_text_frame_is_written_and_on_an_object_frame_it_is_refused_in_words() {
+fn a_text_set_on_a_picture_a_text_frame_or_an_object_frame_is_written() {
     let frames = [
         r#"<draw:frame draw:name="P" svg:x="2cm" svg:y="3cm" svg:width="4cm" svg:height="3cm"><draw:image xlink:href="Pictures/p.png"><text:p/></draw:image></draw:frame>"#,
         r#"<draw:frame draw:name="P" svg:x="2cm" svg:y="3cm" svg:width="4cm" svg:height="3cm"><draw:image xlink:href="Pictures/p.png"/></draw:frame>"#,
@@ -187,20 +187,19 @@ fn a_text_set_on_a_picture_or_a_text_frame_is_written_and_on_an_object_frame_it_
         let mut o = open(&d);
         assert_eq!(o.doc.pages.get(0).unwrap().shapes.get(0).unwrap().kind, diacraft_doc::ShapeType::Foreign, "{frame}");
         shape_mut(&mut o.doc, 0, 1).text = text_of("Ab");
-        match real(&o.doc, &o.bytes, &o.index) {
-            Err(WriteError::Unsupported(words)) if frame.contains("draw:object") => assert!(words.contains("a text on an object frame"), "{words}"),
-            Ok(saved) if !frame.contains("draw:object") => {
-                let content = part(&saved.bytes, "content.xml");
-                assert!(content.contains("Ab</text:p></draw:image>"), "{content}");
-                let back = open_bytes(saved.bytes.clone());
-                assert_eq!(
-                    back.doc.pages.get(0).unwrap().shapes.get(0).unwrap().text.as_ref().map(|t| t.parts.clone()),
-                    text_of("Ab").map(|t| t.parts.clone())
-                );
-                saves_again_as_no_edit(&o, &saved);
-            }
-            other => panic!("{frame}: {other:?}"),
-        }
+        let saved = real(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{frame}: {e}"));
+        let content = part(&saved.bytes, "content.xml");
+        let of_an_object = frame.contains("draw:object");
+        assert_eq!(content.contains("Ab</text:p></draw:image>"), !of_an_object, "{content}");
+        assert_eq!(saved.notes.iter().any(|note| matches!(note, SaveNote::ObjectWords { page: 0, shape: 1 })), of_an_object, "{:?}", saved.notes);
+        assert!(!of_an_object || !content.contains("Ab</text:p>"), "the frame of an object shows no words: {content}");
+        let back = open_bytes(saved.bytes.clone());
+        assert_eq!(
+            back.doc.pages.get(0).unwrap().shapes.get(0).unwrap().text.as_ref().map(|t| t.parts.clone()),
+            text_of("Ab").map(|t| t.parts.clone()),
+            "{frame}"
+        );
+        saves_again_as_no_edit(&o, &saved);
         // The frame's text taken back (the undo) saves.
         shape_mut(&mut o.doc, 0, 1).text = None;
         assert!(!real(&o.doc, &o.bytes, &o.index).unwrap().edited);

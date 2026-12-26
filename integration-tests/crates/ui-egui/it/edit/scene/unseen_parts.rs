@@ -1,6 +1,7 @@
 //! What paints nothing gives its group no click: the date of a timeline's mark stands in a box with no line and no fill, wider than the mark, which lies over the bar. A shape of its own
 //! with neither is met as before.
 
+use diacraft_engine::doc::Owner;
 use diacraft_engine::draw::shape_corners;
 use diacraft_ui_egui::edit::scene::Scene;
 use egui::Modifiers;
@@ -24,6 +25,12 @@ fn made(w: &mut Window, id: &str, mut params: serde_json::Value) -> u32 {
     let answer = w.state_mut().execute(id, &params).unwrap();
     w.rest();
     u32::try_from(answer["id"].as_u64().unwrap()).unwrap()
+}
+
+fn members_of(w: &Window, id: u32) -> Vec<u32> {
+    let doc = w.state().session().document().unwrap();
+    let at = doc.find_shape(Owner::Page(page_id(w)), id).unwrap();
+    doc.shape(&at).unwrap().children.iter().map(|member| member.id).collect()
 }
 
 /// The middles of the marks that stand on the bar, away from its ends.
@@ -91,12 +98,24 @@ fn a_drag_on_a_timelines_bar_beside_a_mark_takes_the_timeline() {
     assert_eq!(w.state().ui_panics(), 0);
 }
 
-/// A shape of its own with neither line nor fill is met as before.
+/// A face of a 3-D box that stands below the box's frame and shows nothing is not met there.
 #[test]
-fn a_shape_of_its_own_that_paints_nothing_is_met_as_before() {
+fn a_face_beyond_the_frame_that_shows_nothing_is_not_met() {
+    let mut w = edit_window([1280.0, 900.0]);
+    let boxed = made(&mut w, "shape.drop", json!({"master": "blocks.3d-box", "x": 5.5, "y": 4.25}));
+    let members = members_of(&w, boxed);
+    run_command(&mut w, "shape.format", json!({"ids": members, "line": "none", "fill_transparency": 100}));
+    let scene = Scene::build(w.state().session().document().unwrap(), page_id(&w), 0).unwrap();
+    assert_eq!(scene.hit((5.992, 3.561), 0.01).map(|item| item.id), None);
+}
+
+/// A shape of its own with neither line nor fill keeps its outline: it is met on it, and not inside it, which the page does not fill.
+#[test]
+fn a_shape_of_its_own_that_paints_nothing_is_met_on_its_outline() {
     let mut w = edit_window([1280.0, 900.0]);
     let rectangle = made(&mut w, "shape.draw", json!({"tool": "rectangle", "points": [[3.0, 3.0], [5.0, 4.0]]}));
     run_command(&mut w, "shape.format", json!({"ids": [rectangle], "fill": "none", "line": "none"}));
     let scene = Scene::build(w.state().session().document().unwrap(), page_id(&w), 0).unwrap();
-    assert_eq!(scene.hit((4.0, 3.5), 0.02).map(|item| item.id), Some(rectangle));
+    assert_eq!(scene.hit((3.0, 3.5), 0.02).map(|item| item.id), Some(rectangle), "on its left side");
+    assert_eq!(scene.hit((4.0, 3.5), 0.02).map(|item| item.id), None, "inside it");
 }

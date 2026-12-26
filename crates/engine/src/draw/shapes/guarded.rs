@@ -36,16 +36,24 @@ pub(crate) fn left_words(left: &[(u32, &'static str)]) -> Option<String> {
     match left {
         [] => None,
         [(id, cell)] => Some(format!(
-            "shape {id} was left where it was: a GUARD protects its cell `{cell}`, which the move would write (it follows the shapes moved, as a member of a container or a callout)"
+            crate::said!(
+                "shape {id} was left where it was: a GUARD protects its cell `{cell}`, which the move would write (it follows the shapes moved, as a member of a container or a callout)"
+            ),
+            id = id,
+            cell = cell
         )),
         _ => {
             let named: Vec<String> = left.iter().take(NAMED).map(|(id, cell)| format!("shape {id} (`{cell}`)")).collect();
             let more = left.len().saturating_sub(NAMED);
-            let tail = if more > 0 { format!(", and {more} more") } else { String::new() };
-            Some(format!(
-                "{} shapes were left where they were: a GUARD protects a cell the move of each would write, {}{tail} (they follow the shapes moved, as members of a container or callouts)",
+            let mut list = named.join(", ");
+            if more > 0 {
+                list.push_str(&format!(", and {more} more"));
+            }
+            Some(crate::counted!(
                 left.len(),
-                named.join(", ")
+                "{n} shape was left where it was: a GUARD protects a cell its move would write, {list} (it follows the shapes moved, as a member of a container or a callout)",
+                "{n} shapes were left where they were: a GUARD protects a cell the move of each would write, {list} (they follow the shapes moved, as members of a container or callouts)",
+                list = list
             ))
         }
     }

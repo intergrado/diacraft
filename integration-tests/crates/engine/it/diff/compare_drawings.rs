@@ -7,6 +7,7 @@
 use diacraft_doc::{Document, RawAttrs};
 use diacraft_engine::Session;
 use diacraft_engine::diff::{self, Kind, Request};
+use diacraft_engine::file_access::{self, AutomationRoots};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -207,6 +208,52 @@ fn a_change_of_the_title_is_a_change_of_the_documents_properties() {
     let answer = diff::compare(&b, &a, ("B", "A"), &Request::default());
     assert_eq!(kinds(&answer), vec![("properties", None)], "{:#?}", answer.items);
     assert_eq!(answer.items[0].now.as_deref(), Some("Plant"));
+    assert!(!answer.same);
+}
+
+/// A property is compared as a whole, whatever of it an item can show. Two descriptions that differ only after their first 160 characters are not the same, and two
+/// that differ only in blanks at their ends are.
+#[test]
+fn a_property_that_differs_only_past_what_an_item_shows_is_a_change() {
+    let (mut s, _) = fixture_a();
+    let long = "word ".repeat(40);
+    let describe = |s: &mut Session, text: String| {
+        run(s, "document.set_properties", json!({"comments": text}));
+        doc(s).clone()
+    };
+    let older = describe(&mut s, format!("{long}north"));
+    let newer = describe(&mut s, format!("{long}south"));
+    let answer = diff::compare(&newer, &older, ("B", "A"), &Request::default());
+    assert_eq!(kinds(&answer), vec![("properties", None)], "{:#?}", answer.items);
+    assert!(!answer.same);
+    let item = &answer.items[0];
+    assert_eq!(item.item.as_deref(), Some("Description"));
+    // The item shows the first 160 characters, and its ellipsis says that there is more.
+    for shown in [&item.was, &item.now] {
+        assert!(shown.as_deref().is_some_and(|t| t.chars().count() == 160 && t.ends_with('\u{2026}')), "{item:?}");
+    }
+    let padded = describe(&mut s, format!("  {long}south \n"));
+    let answer = diff::compare(&padded, &newer, ("B", "A"), &Request::default());
+    assert!(answer.same, "blanks at an end are no change: {:#?}", answer.items);
+}
+
+/// A position's name and title are compared as a whole, whatever of them an item can show.
+#[test]
+fn a_positions_name_and_title_that_differ_only_past_what_an_item_shows_are_changes() {
+    let mut s = Session::isolated();
+    run(&mut s, "file.new", json!({"units": "us"}));
+    let ana = id_of(&run(&mut s, "shape.drop", json!({"master": "orgchart.executive", "page": 1, "x": 4.25, "y": 9.5})));
+    let long = "word ".repeat(40);
+    let write = |s: &mut Session, last: &str| {
+        for row in ["Name", "Title"] {
+            run(s, "shapedata.set", json!({"id": ana, "row": row, "value": format!("{long}{last}")}));
+        }
+        doc(s).clone()
+    };
+    let older = write(&mut s, "north");
+    let newer = write(&mut s, "south");
+    let answer = diff::compare(&newer, &older, ("v2", "v1"), &Request { org: true, ..Request::default() });
+    assert_eq!(kinds(&answer), vec![("name", Some(ana)), ("title", Some(ana))], "{:#?}", answer.items);
     assert!(!answer.same);
 }
 
@@ -439,6 +486,7 @@ fn a_missing_file_and_bad_params_are_refused_in_words() {
     let (mut s, dir, _path, _) = with_files();
     let e = s.execute("drawing.compare", &json!({"other": dir.path("nothing.vsdx")})).unwrap_err().to_string();
     assert!(e.contains("did not open"), "{e}");
+    assert!(!e.contains("file.open"), "the reason alone, without the command that read the file: {e}");
     for (params, word) in [
         (json!({}), "other"),
         (json!({"other": "x", "this_is": "sideways"}), "this_is"),
@@ -608,4 +656,41 @@ fn a_link_at_the_results_name_is_refused() {
     let e = s.execute("drawing.compare", &json!({"other": path, "results": link})).unwrap_err().to_string();
     assert!(e.contains("link"), "{e}");
     assert_eq!(std::fs::read(&victim).unwrap(), b"keep");
+}
+
+/// A drawing is read by its contents, so its name may end in `.csv`: the results are written over neither the other drawing nor the one on view.
+#[test]
+fn the_results_are_never_written_over_a_drawing_that_is_compared() {
+    let (mut s, dir, path, _) = with_files();
+    let other = dir.path("other.csv");
+    std::fs::rename(&path, &other).unwrap();
+    let on_view = dir.path("on_view.vsdx");
+    run(&mut s, "file.save_as", json!({"path": on_view}));
+    let this = dir.path("this.csv");
+    std::fs::rename(&on_view, &this).unwrap();
+    let mut s = blank_session();
+    run(&mut s, "file.open", json!({"path": this}));
+    for own in [&other, &this] {
+        let bytes = std::fs::read(own).unwrap();
+        let e = s.execute("drawing.compare", &json!({"other": other, "results": own})).unwrap_err().to_string();
+        assert!(e.contains("one of the two drawings compared"), "{e}");
+        assert_eq!(std::fs::read(own).unwrap(), bytes);
+    }
+}
+
+/// The other drawing's path is judged for reading before it is compared with the results file, so a program learns nothing of a file outside its read roots and no network share is asked.
+#[test]
+fn a_path_that_may_not_be_read_is_refused_before_it_is_compared_with_the_results() {
+    let (mut s, dir, path, _) = with_files();
+    let written = Dir::new();
+    let other = written.path("other.csv");
+    std::fs::copy(&path, &other).unwrap();
+    let bytes = std::fs::read(&other).unwrap();
+    let roots = AutomationRoots::new(&[std::path::Path::new(&dir.path(""))], &[std::path::Path::new(&written.path(""))]).unwrap();
+    for outside in [other.as_str(), "//host.invalid/share/other.csv"] {
+        let asked = json!({"other": outside, "results": other});
+        let e = file_access::confine_automation(roots.as_ref(), || s.execute("drawing.compare", &asked)).unwrap_err().to_string();
+        assert!(e.contains("did not open") && e.contains("--automation-read-root"), "{e}");
+    }
+    assert_eq!(std::fs::read(&other).unwrap(), bytes);
 }

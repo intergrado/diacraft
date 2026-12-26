@@ -9,6 +9,7 @@
 //! `data.rs` write the label and the wrapper. At most [`MAX_COPY_SHAPES`] shapes, members counted, and an XML and its encoding of at most
 //! [`MAX_DRAWIO_BYTES`] each: past either, the copy is refused in words.
 
+mod apart;
 mod arcs;
 mod data;
 mod drawn;
@@ -17,10 +18,13 @@ mod front;
 mod holes;
 mod lane;
 mod layers;
+mod line_path;
+mod on_page;
 mod outline;
 mod pages;
 mod paper;
 mod picture;
+mod printed;
 mod save;
 mod scene;
 mod shape;
@@ -32,6 +36,9 @@ mod unseen;
 pub use save::{DrawingBudgets, DrawioOptions, DrawioSave, save_drawio_within, save_drawio_within_budgets};
 pub use scene::{SceneMade, SceneRequest, make_scene};
 
+pub(crate) use on_page::{
+    block_on_page, drawn_ends, first_char_row, first_section_paints, gradient_first, name_in_summary, path_on_page, rgb_at, turn_on_page, words_shown,
+};
 pub(crate) use save::save_drawio_in_picture;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -41,7 +48,7 @@ use diacraft_mxfile::write::encode_component;
 use diacraft_mxfile::write_file::write_cells_model;
 use diacraft_sort::SharedSort as _;
 
-use self::shape::{Mapper, Node};
+use self::shape::{Mapper, Node, Stems};
 use crate::draw::read::Reader;
 use crate::draw::{MAX_COPY_SHAPES, Problem};
 use crate::drawiofile::Written;
@@ -122,6 +129,8 @@ pub fn copy_diagram(doc: &Document, page: u32, ids: &[u32]) -> Result<DiagramCop
         glue: HashMap::new(),
         glued_to: held.connects.iter().map(|connect| connect.to_sheet).collect(),
         boxes: HashMap::new(),
+        turns: HashMap::new(),
+        stems: Stems::default(),
         page_ids: data::PageIds::default(),
         pictures: picture::Pictures::new(MAX_DRAWIO_BYTES),
         written: Written::default(),
@@ -129,6 +138,7 @@ pub fn copy_diagram(doc: &Document, page: u32, ids: &[u32]) -> Result<DiagramCop
         point_rows: &point_rows,
         data_rows: &data_rows,
         hidden: RefCell::new(HashMap::new()),
+        dashes: RefCell::new(HashMap::new()),
         unseen: HashSet::new(),
     };
     // The `Connect` rows first: a one-dimensional group that is glued is an edge, whose members are not written.
@@ -178,56 +188,61 @@ fn copy_notes(written: &Written) -> Vec<String> {
     let mut notes = Vec::new();
     let outlines = count("drawio_write_outline_as_box");
     if outlines > 0 {
-        notes.push(say(
+        notes.push(crate::counted!(
             outlines,
-            "shape whose outline could not be written was",
-            "shapes whose outlines could not be written were",
-            "written as a rectangle",
+            "{n} shape whose outline could not be written was written as a rectangle",
+            "{n} shapes whose outlines could not be written were written as rectangles",
         ));
     }
     let holes = count("drawio_write_holes_unsettled");
     if holes > 0 {
-        notes.push(if holes == 1 {
-            "1 shape was written part by part, because its holes could not be worked out, so a hole in it may show filled".to_owned()
-        } else {
-            format!("{holes} shapes were written part by part, because their holes could not be worked out, so a hole in them may show filled")
-        });
+        notes.push(crate::counted!(
+            holes,
+            "{n} shape was written part by part, because its holes could not be worked out, so a hole in it may show filled",
+            "{n} shapes were written part by part, because their holes could not be worked out, so a hole in them may show filled",
+        ));
     }
     let routes = count("drawio_write_route_cut");
     if routes > 0 {
-        notes.push(if routes == 1 {
-            "1 connector was written with a straight or shortened route, because its route could not be written whole".to_owned()
-        } else {
-            format!("{routes} connectors were written with a straight or shortened route, because their routes could not be written whole")
-        });
+        notes.push(crate::counted!(
+            routes,
+            "{n} connector was written with a straight or shortened route, because its route could not be written whole",
+            "{n} connectors were written with a straight or shortened route, because their routes could not be written whole",
+        ));
     }
     let points = count("drawio_write_points_dropped");
     if points > 0 {
-        notes.push(if points == 1 {
-            "1 shape was written without its connection points, because it had more than could be written".to_owned()
-        } else {
-            format!("{points} shapes were written without their connection points, because they had more than could be written")
-        });
+        notes.push(crate::counted!(
+            points,
+            "{n} shape was written without its connection points, because it had more than could be written",
+            "{n} shapes were written without their connection points, because they had more than could be written",
+        ));
     }
     let pictures = count("drawio_write_picture_dropped");
     if pictures > 0 {
-        notes.push(say(
+        notes.push(crate::counted!(
             pictures,
-            "picture of a kind the diagram does not hold was",
-            "pictures of a kind the diagram does not hold were",
-            "written as a rectangle",
+            "{n} picture of a kind the diagram does not hold was written as a rectangle",
+            "{n} pictures of a kind the diagram does not hold were written as rectangles",
+        ));
+    }
+    let lines = count("drawio_write_group_as_line");
+    if lines > 0 {
+        notes.push(crate::counted!(
+            lines,
+            "{n} one-dimensional group with a glued end was written as a line, without its members, because a line has no place for them",
+            "{n} one-dimensional groups with a glued end were written as lines, without their members, because a line has no place for them",
         ));
     }
     let links = count("drawio_write_link_dropped");
     if links > 0 {
-        let kept = "a copy keeps only a shape's first link, when it is a web or email address";
-        notes.push(if links == 1 { format!("1 link was not written: {kept}") } else { format!("{links} links were not written: {kept}") });
+        notes.push(crate::counted!(
+            links,
+            "{n} link was not written: a copy keeps only a shape's first link, when it is a web or email address",
+            "{n} links were not written: a copy keeps only a shape's first link, when it is a web or email address",
+        ));
     }
     notes
-}
-
-fn say(n: u64, one: &str, more: &str, what: &str) -> String {
-    if n == 1 { format!("1 {one} {what}") } else { format!("{n} {more} {what}s") }
 }
 
 /// The colour a cell holds, as `#RRGGBB`: `#RRGGBB` text, an index of the drawing's colour table, or what a formula with no saved value works out to.

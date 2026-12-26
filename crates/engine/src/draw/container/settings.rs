@@ -5,8 +5,8 @@
 //! A cross-functional frame and its lanes keep their margin in the reference's cells alone: the frame's
 //! `User.visMargins` and a lane's `User.msvSDContainerMargin` ([`super::lists::margin_cell`]). A file's frame with no margin cell keeps the room it
 //! had round its lists: the refit that expands as needed does not add the quarter inch to it (`fit.rs` `plan_one`). The frame's
-//! title bar is as thick as its `User.visHeadingHeight`; a pool and every other container keep their strip,
-//! `User.DiaCraftContainerBand`, else 0.3 in.
+//! title bar is as thick as its `User.visHeadingHeight`; every other container keeps its strip,
+//! `User.DiaCraftContainerBand`, else 0.3 in. A BPMN pool and its lanes keep theirs, else the strip their cells draw, else 0.5 in.
 
 mod resize;
 
@@ -14,7 +14,7 @@ pub use resize::Resize;
 
 use diacraft_doc::{Cell, CellAddr, Document, RowKey, Value};
 
-use super::lists::{MarginCell, margin_cell, own_role};
+use super::lists::{MarginCell, Role, margin_cell, own_role};
 use super::page::{Page, Rect};
 use crate::draw::{Problem, shape_mut};
 use crate::stencil::container::designs::{self, Design, UNIT_INCHES};
@@ -23,6 +23,9 @@ use crate::stencil::swimlane::{FRAME_HEADING_ROW, FRAME_MARGIN_ROW, LANE_MARGIN_
 
 /// The thickness of the heading strip, in paper inches (ours).
 pub(crate) const BAND_INCHES: f64 = 0.3;
+
+/// The thickness of the name strip of a BPMN pool and of each of its lanes, in paper inches: that of the reference's lane heading.
+pub(crate) const POOL_STRIP_INCHES: f64 = 0.5;
 
 /// The margin a container has when it holds none of its own, in paper inches.
 pub(crate) const DEFAULT_MARGIN_INCHES: f64 = 0.25;
@@ -40,6 +43,8 @@ const NO_RIBBON_ROW: &str = "msvSDContainerNoRibbon";
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Settings {
     pub resize: Resize,
+    /// Whether a cell says how the container follows its members, its own or its master's, and not the default every container has.
+    pub resize_held: bool,
     pub margin: f64,
     /// Whether the margin is the container's own: a cell it holds ([`chosen_margin`]'s), and not the default every container has.
     pub margin_held: bool,
@@ -73,8 +78,11 @@ impl Settings {
         // asked of a shape that holds such a cell, and of one whose own margin row a swimlane's role row stands beside; a file's cells are not searched for any other container's.
         let (frame_cell, lane_cell, heading_cell) = (number(FRAME_MARGIN_ROW), number(LANE_MARGIN_ROW), number(FRAME_HEADING_ROW));
         let own_margin = number(MARGIN_ROW);
-        let part = if frame_cell.is_some() || lane_cell.is_some() || heading_cell.is_some() || (own_margin.is_some() && own_role(page, id)?.is_some())
-        {
+        let swimlane_role = match own_margin {
+            Some(_) => own_role(page, id)?,
+            None => None,
+        };
+        let part = if frame_cell.is_some() || lane_cell.is_some() || heading_cell.is_some() || swimlane_role.is_some() {
             margin_cell(page, id)?
         } else {
             None
@@ -85,19 +93,23 @@ impl Settings {
             None => own_margin,
         };
         let heading_height = if part == Some(MarginCell::Frame) { heading_cell } else { None };
-        let strip = |b: &f64| b.is_finite() && *b > 0.0;
+        // The frame and the lanes of a pool DiaCraft made are those parts of a structure that hold no margin cell of the reference's.
+        let pool_part = swimlane_role.filter(|role| part.is_none() && matches!(role, Role::Frame | Role::Lane));
+        // A cross-functional frame's heading height, else the strip a shape holds of its own. A shape with no strip of ours is asked for neither.
+        let own_strip = || heading_height.filter(is_strip).or_else(|| number(BAND_ROW).filter(is_strip));
+        let band = match older {
+            Some(_) => own_strip().map_or_else(|| usual_strip(page, id, pool_part), Ok)?,
+            None => 0.0,
+        };
+        let resize = number(RESIZE_ROW);
         Ok(Settings {
-            resize: number(RESIZE_ROW).map_or(Resize::Expand, Resize::from_number),
+            resize: resize.map_or(Resize::Expand, Resize::from_number),
+            resize_held: resize.is_some(),
             margin: chosen_margin(held, DEFAULT_MARGIN_INCHES * page.k),
             margin_held: held.is_some(),
             locked: locked_by(number),
             heading: number(HEADING_ROW).map_or(Side::Top, Side::from_number),
-            // A cross-functional frame's heading height, else the strip a shape holds of its own, else the usual one.
-            band: if older.is_some() {
-                heading_height.filter(strip).or_else(|| number(BAND_ROW).filter(strip)).unwrap_or(BAND_INCHES * page.k)
-            } else {
-                0.0
-            },
+            band,
             unit: UNIT_INCHES * page.k,
             style,
             design,
@@ -119,6 +131,44 @@ impl Settings {
         };
         heading_box(content, floor, self.heading, design.band.0, design.band.1 * self.unit)
     }
+}
+
+/// The thickness of the strip of the shape `id`, which holds none of its own, in drawing units: a part of a pool (`pool_part`, its role) has the strip its cells draw, else a pool's, and every other
+/// container the usual one.
+fn usual_strip(page: &Page<'_>, id: u32, pool_part: Option<Role>) -> Result<f64, Problem> {
+    Ok(match pool_part {
+        Some(role) => drawn_strip(page, id, role)?.unwrap_or(POOL_STRIP_INCHES * page.k),
+        None => BAND_INCHES * page.k,
+    })
+}
+
+/// The strip the cells of a pool's part draw, for one that holds no row of it, so that a pool made with another strip keeps it. A lane's heading block is as deep as its strip whatever size the
+/// lane's box is. A frame's block follows a share of its box, which a drag of the box changes, so a frame asks a lane of its list. `None` where no cell draws one.
+fn drawn_strip(page: &Page<'_>, id: u32, role: Role) -> Result<Option<f64>, Problem> {
+    if role == Role::Lane {
+        return lane_strip(page, id);
+    }
+    for list in page.members_of(id)? {
+        if own_role(page, list)? != Some(Role::Lanes) {
+            continue;
+        }
+        if let Some(lane) = page.list_members_of(list)?.first() {
+            return lane_strip(page, *lane);
+        }
+    }
+    Ok(None)
+}
+
+/// The strip of the lane `id`: the one it holds, else the depth of the text block of its heading.
+fn lane_strip(page: &Page<'_>, id: u32) -> Result<Option<f64>, Problem> {
+    page.work.charge(2)?;
+    let held = |addr: CellAddr| page.sheet(id).and_then(|s| page.reader.worked().number_at(page.reader.resolver(), &s, &addr)).filter(is_strip);
+    Ok(held(row(BAND_ROW)).or_else(|| held(CellAddr::direct("TxtHeight"))))
+}
+
+/// Whether a length is the thickness of a strip.
+fn is_strip(length: &f64) -> bool {
+    length.is_finite() && *length > 0.0
 }
 
 /// Whether the shape `id` holds [`NO_RIBBON_ROW`] TRUE (a number but 0), its own or inherited. A spent budget is an error and never "no".

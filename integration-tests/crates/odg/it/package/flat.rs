@@ -13,6 +13,12 @@ use crate::support::drawing::{Drawing, close, cm, only, page, without_package};
 
 pub const MIME: &str = "application/vnd.oasis.opendocument.graphics";
 
+/// What the read says of a flat drawing that names no media type.
+const UNSAID: &str = "the file does not say what kind of document it is";
+
+/// What the read says of a flat drawing that names a media type of no kind of document.
+const UNKNOWN: &str = "the file says it is a kind of document that DiaCraft does not know";
+
 /// A flat drawing being built: each child of `office:document`, as the text of the whole element (empty: left out).
 #[derive(Clone)]
 pub struct Flat {
@@ -146,9 +152,7 @@ fn odg_package_a_flat_drawing_with_no_media_type_or_a_flat_xml_one_reads_with_a_
     let (doc, report) = base.read();
     assert_eq!((report.warned("mimetype_irregular"), report.variant, report.form), (0, Some(Variant::Drawing), Form::Flat));
     assert_eq!(page(&doc, 0).shapes.len(), 1);
-    for (value, word) in
-        [(None, "absent"), (Some("application/vnd.oasis.opendocument.graphics-flat-xml"), "unrecognised"), (Some("text/plain"), "unrecognised")]
-    {
+    for (value, words) in [(None, UNSAID), (Some("application/vnd.oasis.opendocument.graphics-flat-xml"), UNKNOWN), (Some("text/plain"), UNKNOWN)] {
         let mut flat = base.clone();
         flat.root = match value {
             Some(v) => flat.root.replace(MIME, v),
@@ -158,7 +162,7 @@ fn odg_package_a_flat_drawing_with_no_media_type_or_a_flat_xml_one_reads_with_a_
         let (doc, report) = flat.read();
         assert_eq!(page(&doc, 0).shapes.len(), 1, "{value:?}: the page with its rectangle");
         assert_eq!(report.warned("mimetype_irregular"), 1, "{value:?}");
-        assert!(report.warnings.iter().any(|w| w.contains(word)), "{value:?}: {:?}", report.warnings);
+        assert!(report.warnings.iter().any(|w| w.contains(words)), "{value:?}: {:?}", report.warnings);
     }
     // No media type and an empty body: nothing to read.
     let mut empty = base.clone();

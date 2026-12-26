@@ -2,7 +2,7 @@
 //! other faces under its own name; and its place in the search for a face that has a letter the named faces lack, which is the very last.
 
 use diacraft_fonts::synth::SynthFont;
-use diacraft_fonts::{FontDb, HANDWRITING_FAMILY, MatchKind};
+use diacraft_fonts::{AddReport, FontDb, HANDWRITING_FAMILY, MatchKind};
 
 use crate::{BOLD, REGULAR, bundled, only};
 
@@ -34,6 +34,21 @@ fn no_name_that_does_not_ask_for_it_is_drawn_in_it() {
     for name in ["", "0", "Calibri", "Courier New", "Times New Roman", "Zapfino", "Comic Sans MS", "Segoe Script"] {
         assert_ne!(db.resolve(name, REGULAR).face.family(), HANDWRITING_FAMILY, "{name:?}");
     }
+}
+
+/// The three hand faces of an Excalidraw scene keep their names, and where the machine has none of that name the handwriting face draws them.
+#[test]
+fn the_hand_faces_of_a_scene_are_drawn_in_the_handwriting_face() {
+    let db = bundled();
+    for name in ["Virgil", "Excalifont", "Comic Shanns", "comic  shanns"] {
+        let found = db.resolve(name, REGULAR);
+        assert_eq!((found.kind, found.face.family()), (MatchKind::StandIn, HANDWRITING_FAMILY), "{name:?}");
+        assert!(!db.has_family(name), "a stand-in is no face of that name: {name:?}");
+    }
+    // A machine that has the face draws in it.
+    let mut db = bundled();
+    db.add_font_data(SynthFont::new("Virgil").ascii(600).build());
+    assert_eq!(db.resolve("Virgil", REGULAR).face.family(), "Virgil");
 }
 
 #[test]
@@ -84,4 +99,50 @@ fn a_handwriting_face_handed_in_at_run_time_is_looked_at_last_too() {
     let mut web = FontDb::empty();
     web.add_font_data(SynthFont::new(HANDWRITING_FAMILY).chars("a", 500).build());
     assert!(web.has_family(HANDWRITING_FAMILY));
+}
+
+#[test]
+fn the_carried_face_is_the_programs_own_whatever_else_has_its_name() {
+    // A caller's face of the name goes first for the name, and a handwritten page still takes the one DiaCraft carries.
+    let mut db = bundled();
+    db.add_font_data(SynthFont::new(HANDWRITING_FAMILY).chars("a", 900).build());
+    assert_ne!(db.pick(HANDWRITING_FAMILY, REGULAR).data(), UPSTREAM);
+    assert_eq!(db.handwriting().expect("the carried face").data(), UPSTREAM);
+    // One a caller hands in is not the carried one, and a database without faces carries none.
+    assert!(only(&[SynthFont::new(HANDWRITING_FAMILY).chars("a", 500)]).handwriting().is_none());
+    assert!(FontDb::empty().handwriting().is_none());
+}
+
+#[test]
+fn a_face_whose_codes_are_signs_says_so() {
+    let db = only(&[SynthFont::new("Signs").chars("\u{F0FC}", 1000).symbols(), SynthFont::new("Letters").chars("\u{FC}\u{F0FC}", 1000)]);
+    let signs = db.pick("Signs", REGULAR);
+    assert!(signs.is_symbol());
+    assert_ne!(signs.glyph_for('\u{FC}'), 0, "the letter of a text stands for the sign");
+    assert!(!db.pick("Letters", REGULAR).is_symbol(), "a sign among letters makes no symbol face");
+    assert!(!bundled().handwriting().expect("the carried face").is_symbol());
+    assert!(!diacraft_fonts::Face::null().is_symbol());
+}
+
+/// The web module holds no handwriting face: the window that fetches it hands it in, and it stands where the carried one stands.
+#[test]
+fn a_database_without_the_face_takes_the_fetched_file_as_the_carried_one() {
+    let mut db = FontDb::bundled_without_handwriting();
+    assert_eq!(db.face_count(), bundled().face_count() - 1, "every built-in face but the one");
+    assert!(!db.has_family(HANDWRITING_FAMILY) && db.handwriting().is_none());
+    assert_eq!(db.add_handwriting(UPSTREAM.to_vec()), AddReport { added: 1, rejected: 0 });
+    assert_eq!(db.handwriting().expect("the fetched face").data(), UPSTREAM);
+    assert_eq!(db.resolve("Virgil", REGULAR).face.family(), HANDWRITING_FAMILY);
+    assert_eq!(db.explain_cover(&[SHHA]).steps.last().map(|s| s.family.as_str()), Some(HANDWRITING_FAMILY), "looked at after every other face");
+}
+
+#[test]
+fn a_file_that_is_not_the_handwriting_face_is_not_taken_for_it() {
+    for data in [b"<!DOCTYPE html>".to_vec(), SynthFont::new("Another Hand").ascii(500).build()] {
+        let mut db = FontDb::bundled_without_handwriting();
+        let before = db.face_count();
+        assert_eq!(db.add_handwriting(data), AddReport { added: 0, rejected: 1 });
+        assert_eq!(db.face_count(), before);
+        assert!(db.handwriting().is_none() && !db.has_family("Another Hand"));
+    }
 }

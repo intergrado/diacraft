@@ -3,7 +3,11 @@
 //! summary is out of date, when the file does not exist, and when anything under `## Rows` that holds a `|` is
 //! neither a row it can read nor a header with its separator, and when it holds no rows at all: a row dropped
 //! without a word would lower the feature count and move every percentage. Only a heading of the first or second
-//! level ends the rows; `###` and below are inside them.
+//! level ends the rows; `###` and below are inside them. `--check` then holds docs/parity-evidence.md to the rows.
+
+mod evidence;
+
+pub use evidence::EVIDENCE;
 
 use std::path::Path;
 
@@ -19,11 +23,18 @@ const MOST_LISTED: usize = 20;
 /// (area, feature, priority 0–2, value 0 / 0.5 / 1) of a table row.
 pub type Row = (String, String, u8, f64);
 
+/// The rows of a checklist, each with the number of its line.
+type NumberedRows = Vec<(usize, Row)>;
+
 /// The rows of `text`, which is the rows section of the checklist: `| Area | Feature | P0/P1/P2 | D/P/M |`. Anything in it that
 /// holds a `|` and is neither a row that reads nor a header with its separator is an error that names it, and no rows are
 /// returned: see [`rows_from`].
 pub fn rows(text: &str) -> Result<Vec<Row>, String> {
-    rows_from(text, 1)
+    rows_from(text, 1).map(without_numbers)
+}
+
+fn without_numbers(rows: NumberedRows) -> Vec<Row> {
+    rows.into_iter().map(|(_, row)| row).collect()
 }
 
 /// What a table line's cells are, outside its outer pipes (which a row may leave out).
@@ -111,7 +122,7 @@ fn rows_section(tail: &str) -> &str {
 /// status is something else, a row of three or five cells in any area, a sentence with a pipe in it, a separator that is not
 /// under a header) makes the whole reading fail with its line number: nothing is dropped, because a dropped row lowers the
 /// count and moves every percentage with the gate still green. Lines with no `|` are free.
-fn rows_from(text: &str, first_line: usize) -> Result<Vec<Row>, String> {
+fn rows_from(text: &str, first_line: usize) -> Result<NumberedRows, String> {
     let lines: Vec<&str> = text.lines().collect();
     let mut out = Vec::new();
     let mut bad = Vec::new();
@@ -134,7 +145,7 @@ fn rows_from(text: &str, first_line: usize) -> Result<Vec<Row>, String> {
             continue;
         }
         match read_row(&cells) {
-            Some(row) => out.push(row),
+            Some(row) => out.push((number, row)),
             None => bad.push((number, line.trim())),
         }
     }
@@ -195,7 +206,7 @@ pub fn summary(rows: &[Row]) -> String {
 }
 
 /// Where the summary starts (the marker) and where the rows start (`## Rows`) in `text`, and the rows.
-fn read(text: &str) -> Result<(usize, usize, Vec<Row>), String> {
+fn read(text: &str) -> Result<(usize, usize, NumberedRows), String> {
     let marker_error = || format!("{CHECKLIST} needs a `{START}` marker before `## Rows`");
     let a = text.find(START).ok_or_else(marker_error)?;
     let b = text.find(ROWS).filter(|&b| a < b).ok_or_else(marker_error)?;
@@ -216,7 +227,7 @@ fn read(text: &str) -> Result<(usize, usize, Vec<Row>), String> {
 /// The rows of a whole checklist file (`docs/parity-checklist.md`), read as `check` reads them: the file needs its `<!-- SUMMARY -->` marker before `## Rows`, a line under `## Rows` that looks
 /// like a row and does not read is an error, and no rows is an error. The feature comparison page (`cargo xtask site`) scores its DiaCraft column from them.
 pub fn checklist_rows(text: &str) -> Result<Vec<Row>, String> {
-    read(text).map(|(_, _, rows)| rows)
+    read(text).map(|(_, _, rows)| without_numbers(rows))
 }
 
 /// `text` with the summary between `<!-- SUMMARY -->` and `## Rows` recomputed from the rows below. Fails when a line that
@@ -226,7 +237,7 @@ pub fn render(text: &str) -> Result<String, String> {
     let marker_error = || format!("{CHECKLIST} needs a `{START}` marker before `## Rows`");
     let head = text.get(..a).ok_or_else(marker_error)?;
     let tail = text.get(b..).ok_or_else(marker_error)?;
-    Ok(format!("{head}{START}\n{}{tail}", summary(&rows)))
+    Ok(format!("{head}{START}\n{}{tail}", summary(&without_numbers(rows))))
 }
 
 /// Rewrites the summary in `docs/parity-checklist.md`.
@@ -239,21 +250,23 @@ pub fn run(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Fails when the file's summary differs from the recomputed one, when it holds a row that cannot be read, and when
-/// there is no file: the checklist has been committed, so a missing one is a deletion, and a gate that passes on
-/// nothing would pass on it. Never writes.
+/// Fails when the file's summary differs from the recomputed one, when it holds a row that cannot be read, when the evidence
+/// page does not agree with its rows, and when either file is missing: both have been committed, so a missing
+/// one is a deletion, and a gate that passes on nothing would pass on it. Never writes.
 pub fn check(root: &Path) -> Result<Outcome, String> {
-    let path = root.join(CHECKLIST);
-    let text = match std::fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return Err(format!("{CHECKLIST} does not exist: `parity --check` needs the checklist, which is committed; restore it"));
-        }
-        Err(e) => return Err(format!("{}: {e}", path.display())),
-    };
-    if render(&text)? == text {
-        Ok(Outcome::Ok)
-    } else {
-        Err(format!("{CHECKLIST} is out of date: its summary does not match its rows; run `cargo xtask parity` and commit the result"))
+    let text = committed(root, CHECKLIST)?;
+    if render(&text)? != text {
+        return Err(format!("{CHECKLIST} is out of date: its summary does not match its rows; run `cargo xtask parity` and commit the result"));
     }
+    evidence::check(&read(&text)?.2, &committed(root, EVIDENCE)?)?;
+    Ok(Outcome::Ok)
+}
+
+/// The text of `file`, which `parity --check` needs.
+fn committed(root: &Path, file: &str) -> Result<String, String> {
+    let path = root.join(file);
+    std::fs::read_to_string(&path).map_err(|e| match e.kind() {
+        std::io::ErrorKind::NotFound => format!("{file} does not exist: `parity --check` needs it, which is committed; restore it"),
+        _ => format!("{}: {e}", path.display()),
+    })
 }

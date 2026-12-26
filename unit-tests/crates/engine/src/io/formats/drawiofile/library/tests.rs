@@ -73,7 +73,13 @@ fn dlib_v19_every_row_of_the_key_table_resolves_to_a_master_of_one_shape_or_an_o
                 let line = shape.sheet.cell("BeginX").is_some();
                 assert_eq!(line, ["arrows.notched", "arrows.striped"].contains(&row.target), "{}: whether {} is a line", row.key, row.target);
             }
-            library::Kind::Figure => assert!(["ellipse"].contains(&row.target), "{}: {} is no outline of the reader's", row.key, row.target),
+            // An outline the reader draws, which a save can build again to tell whether a shape is still that figure.
+            library::Kind::Figure => assert!(
+                library::Figure { shape: row.key, ..library::Figure::default() }.built(1.0, 1.0).is_some_and(|built| !built.sections.is_empty()),
+                "{}: {} is no outline of the reader's",
+                row.key,
+                row.target
+            ),
         }
     }
 }
@@ -329,6 +335,21 @@ fn the_members_of_alike_instances_share_their_outlines() {
     assert!(distinct * 2 < all, "{all} sections on 50 tasks, held as {distinct}: at least half are shared");
 }
 
+/// The finish works values out again, which writes a copy of a section into each member it writes: the pass after it holds the equal ones once again, halving the allocations at
+/// the least, for a hundredth of the finish's steps or less.
+#[test]
+fn the_pass_after_the_finish_holds_the_equal_sections_once_again() {
+    let mut made = tasks(50);
+    crate::draw::links::write_page_refs(&mut made.doc);
+    swap_library_shapes(&mut made.doc, &mut made.report, u64::MAX);
+    let finished = super::super::finish::finish(&mut made.doc, &made.report);
+    let (before, all) = member_sections(&made.doc);
+    let looked = alike::share_after_finish(&mut made.doc);
+    let (after, _) = member_sections(&made.doc);
+    assert!(after * 2 <= before, "{all} sections on 50 tasks, {before} allocations after the finish and {after} after the pass");
+    assert!(looked * 100 <= finished.steps, "{looked} sections looked at, {} steps of the finish", finished.steps);
+}
+
 /// A connector from a library shape to itself whose two ends move rows: a move never rewrites what the move before it wrote.
 #[test]
 fn dlib_v7_a_loop_whose_two_ends_move_rows_keeps_them_apart() {
@@ -376,7 +397,7 @@ fn marks_are_counted_by_each_name_once() {
 
 #[test]
 fn a_file_with_no_mark_is_left_alone() {
-    let mut made = read(page(&vertex("a", "shape=cloud;", 0.0, 0.0)).as_bytes(), &Limits::default()).expect("reads");
+    let mut made = read(page(&vertex("a", "shape=tape;", 0.0, 0.0)).as_bytes(), &Limits::default()).expect("reads");
     let before = made.doc.clone();
     swap_library_shapes(&mut made.doc, &mut made.report, u64::MAX);
     assert_eq!(made.doc, before);

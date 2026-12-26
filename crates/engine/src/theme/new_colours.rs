@@ -4,24 +4,29 @@
 //! an instance linked to the `Theme` style ([`super::apply::follow_page_theme`]) would show the default until something recalculated it. So once the
 //! links are made, [`settle`] works out the cells of the shape's masters that ask the theme, for the instance and the members it lists, and writes
 //! each result that differs as the result of an evaluation (`Inh`). A shape made while Apply Theme to New Shapes is off finds
-//! no theme and reads the formula's default; a cell that is no colour is the recalculation's.
+//! no theme and reads the formula's default; a cell that is no colour is the recalculation's. A result that the
+//! shape saved while a theme answered it, and that no theme answers now, is taken off it: the shape reads its master's again.
 //!
 //! **Bounded.** At most [`MAX_SHAPES`] shapes and [`MAX_CELLS`] cells of each master shape, one evaluator with the default budget; a budget that runs
 //! out refuses the drop in words.
 
-use diacraft_calc::{Budget, CellAddress, EvalCtx, Evaluator, Value as Calc};
+use diacraft_calc::{Budget, CellAddress, CellError, EvalCtx, Evaluator, Value as Calc};
 use diacraft_doc::{
-    CachedUnit, Cell, CellAddr, CellEdit, CellWrite, Document, FormulaSlot, MAX_SHAPE_DEPTH, Resolver, RowKey, Shape, ShapeRef, Sheet, SheetRef,
-    Value, WriteOrigin,
+    CachedUnit, Cell, CellAddr, CellEdit, CellWrite, Document, FormulaSlot, Lookup, MAX_SHAPE_DEPTH, Resolver, RowKey, Shape, ShapeRef, Sheet,
+    SheetRef, Value, WriteOrigin,
 };
 
-use crate::draw::Problem;
+use crate::draw::{Problem, shape_mut};
+use crate::stencil::theme_call;
 
 /// The most shapes (an instance and the members it lists) whose masters' colours are worked out for one new shape.
 const MAX_SHAPES: usize = 256;
 
 /// The most cells of one master shape that ask the theme and are worked out.
 const MAX_CELLS: usize = 64;
+
+/// The most new shapes whose cells are recalculated together.
+const MAX_TOGETHER: usize = 1_000;
 
 /// The cells of a sheet whose formula asks the theme (`THEMEVAL`, `THEMEPROP`): the sheet's own, and those of the rows of its sections, at most [`MAX_CELLS`].
 fn cells_that_read_the_theme(sheet: &Sheet) -> Vec<CellAddr> {
@@ -48,6 +53,43 @@ fn cells_that_read_the_theme(sheet: &Sheet) -> Vec<CellAddr> {
     found
 }
 
+/// The cells that the shape at `at` asks the theme in by formulas of its own, with a value to work out: those of a part of a structure, which stands for no master. A cell that holds the
+/// theme's marker is worked out by whatever draws it.
+fn own_calls(doc: &Document, at: &ShapeRef) -> Vec<(SheetRef, CellAddr)> {
+    let Some(shape) = doc.shape(at).filter(|shape| shape.master.is_none() && shape.master_shape.is_none()) else { return Vec::new() };
+    let is_marker = |addr: &CellAddr| matches!(shape.sheet.lookup(addr), Lookup::Found(cell) if cell.value.as_ref().is_some_and(Value::is_themed));
+    let cells = cells_that_read_the_theme(&shape.sheet).into_iter().filter(|addr| !is_marker(addr));
+    cells.map(|addr| (SheetRef::Shape(at.clone()), addr)).collect()
+}
+
+/// Works out again what the shapes `ids` of `page` ask the theme by formulas of their own: a command that put a look on parts of a structure wrote the colours they have with no theme.
+pub(crate) fn work_out(doc: &mut Document, page: u32, ids: &[u32]) -> Result<(), Problem> {
+    let mut cells = Vec::new();
+    for id in ids {
+        if let Some(at) = crate::draw::page_index::find_shape(doc, page, *id) {
+            cells.extend(own_calls(doc, &at));
+        }
+    }
+    crate::draw::drop_scale::recalculate(doc, page, cells)
+}
+
+/// Works out again the calls of [`theme_call`] that the pasted shapes `ids` of `page` and their members hold, which carry the values of the page they were copied from. A call of another program is left as it
+/// was copied.
+pub(crate) fn work_out_pasted(doc: &mut Document, page: u32, ids: &[u32]) -> Result<(), Problem> {
+    let mut cells = Vec::new();
+    for id in ids {
+        let Some(top) = crate::draw::page_index::find_shape(doc, page, *id) else { continue };
+        let Some(shape) = doc.shape(&top) else { continue };
+        for at in places(&top, shape) {
+            let Some(shape) = doc.shape(&at) else { continue };
+            let ours = |addr: &CellAddr| matches!(shape.sheet.lookup(addr), Lookup::Found(cell) if theme_call::own_colour(cell).is_some());
+            let found = cells_that_read_the_theme(&shape.sheet).into_iter().filter(ours);
+            cells.extend(found.map(|addr| (SheetRef::Shape(at.clone()), addr)));
+        }
+    }
+    crate::draw::drop_scale::recalculate(doc, page, cells)
+}
+
 /// The places of a shape and of the shapes inside it, the shape first, at most [`MAX_SHAPES`] and no deeper than the model allows.
 fn places(at: &ShapeRef, shape: &Shape) -> Vec<ShapeRef> {
     let mut out = vec![at.clone()];
@@ -69,10 +111,36 @@ fn places(at: &ShapeRef, shape: &Shape) -> Vec<ShapeRef> {
     out
 }
 
-/// Works out for the new shape `id` of `page`, and the members it lists, what its masters give by a formula that asks the theme, now that what the shape reads of the page's theme is set.
-pub(super) fn settle(doc: &mut Document, page: u32, id: u32) -> Result<(), Problem> {
-    let Some(top) = crate::draw::page_index::find_shape(doc, page, id) else { return Ok(()) };
-    let Some(shape) = doc.shape(&top) else { return Ok(()) };
+/// Whether the shape at `at` holds `addr` only as the saved result of a formula it inherits.
+fn holds_a_result(doc: &Document, at: &ShapeRef, addr: &CellAddr) -> bool {
+    doc.shape(at).is_some_and(|shape| matches!(shape.sheet.lookup(addr), Lookup::Found(cell) if matches!(cell.formula, FormulaSlot::Inherit)))
+}
+
+/// Whether `result` says that nothing answered a formula that asks the theme: a value this program does not work out, or the `#N/A` that `THEMEVAL` gives on a sheet with no theme for a cell
+/// that the root style does not hold.
+const fn finds_no_answer(result: &Calc) -> bool {
+    matches!(result, Calc::Unsupported(_) | Calc::Error(CellError::Na))
+}
+
+/// Works out for the new shapes `ids` of `page`, and the members they list, what their masters give by a formula that asks the theme, now that what the shapes read of the page's theme is
+/// set. **One recalculation serves all of them** (the cards of an organization chart each ask the theme for their typeface), [`MAX_TOGETHER`] at a time.
+pub(super) fn settle(doc: &mut Document, page: u32, ids: &[u32]) -> Result<(), Problem> {
+    for together in ids.chunks(MAX_TOGETHER) {
+        let mut others = Vec::new();
+        for id in together {
+            others.extend(settle_colours(doc, page, *id)?);
+        }
+        crate::draw::drop_scale::recalculate(doc, page, others)?;
+    }
+    Ok(())
+}
+
+/// Writes the colours that the masters of the new shape `id` give by a formula that asks the theme. → the other cells of such a formula, whose result is no colour and which the recalculation
+/// works out.
+fn settle_colours(doc: &mut Document, page: u32, id: u32) -> Result<Vec<(SheetRef, CellAddr)>, Problem> {
+    let Some(top) = crate::draw::page_index::find_shape(doc, page, id) else { return Ok(Vec::new()) };
+    let Some(shape) = doc.shape(&top) else { return Ok(Vec::new()) };
+    let mut others: Vec<(SheetRef, CellAddr)> = own_calls(doc, &top);
     // First the cells that read the theme, by the masters alone: a shape whose masters have none (nearly every shape) costs no evaluator.
     let reading: Vec<(ShapeRef, Vec<CellAddr>)> = {
         let res = Resolver::new(doc);
@@ -86,11 +154,11 @@ pub(super) fn settle(doc: &mut Document, page: u32, id: u32) -> Result<(), Probl
             .collect()
     };
     if reading.is_empty() {
-        return Ok(());
+        return Ok(others);
     }
     let mut writes: Vec<(SheetRef, CellWrite)> = Vec::new();
-    // The cells whose result is no colour, which the recalculation works out.
-    let mut others: Vec<(SheetRef, CellAddr)> = Vec::new();
+    // The results that the shape saved while a theme answered it, where none answers now: they are no values of its own.
+    let mut stale: Vec<(ShapeRef, CellAddr)> = Vec::new();
     let mut ctx = EvalCtx::new(crate::measure::eval_options(), Budget::default());
     {
         let res = Resolver::new(doc);
@@ -98,9 +166,13 @@ pub(super) fn settle(doc: &mut Document, page: u32, id: u32) -> Result<(), Probl
         for (at, cells) in reading {
             for addr in cells {
                 let held = res.resolve(&SheetRef::Shape(at.clone()), &addr).and_then(|found| found.value.cell?.value.clone());
-                let Calc::Color(rgb) = ev.evaluate(&CellAddress::new(SheetRef::Shape(at.clone()), addr.clone())) else {
+                let result = ev.evaluate(&CellAddress::new(SheetRef::Shape(at.clone()), addr.clone()));
+                let Calc::Color(rgb) = result else {
                     // A number saved as the theme's marker stays the file's: whatever draws the cell works it out.
                     if !held.is_some_and(|held| held.is_themed()) {
+                        if finds_no_answer(&result) && holds_a_result(doc, &at, &addr) {
+                            stale.push((at.clone(), addr.clone()));
+                        }
                         others.push((SheetRef::Shape(at.clone()), addr));
                     }
                     continue;
@@ -115,12 +187,17 @@ pub(super) fn settle(doc: &mut Document, page: u32, id: u32) -> Result<(), Probl
         }
     }
     if ctx.stats.budget_exhausted || ctx.stats.memory_exhausted {
-        return Err(Problem::failed("the page is too large to work out the new shape's theme colours"));
+        return Err(Problem::failed("the page is too large to work out the new shape's theme colors"));
     }
     if !writes.is_empty() {
         doc.write_batch(writes).map(|_| ()).map_err(|e| Problem::failed(e.to_string()))?;
     }
-    crate::draw::drop_scale::recalculate(doc, page, others)
+    for (at, addr) in stale {
+        if let Some(shape) = shape_mut(doc, page, &at.path) {
+            shape.counted_sheet().remove_cell(&addr);
+        }
+    }
+    Ok(others)
 }
 
 #[cfg(test)]

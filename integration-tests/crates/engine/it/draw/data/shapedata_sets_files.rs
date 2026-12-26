@@ -6,6 +6,7 @@ use diacraft_testkit::package::{PageSpec, VsdxBuilder};
 use serde_json::{Value as Json, json};
 
 use crate::support::native_common::Dir;
+use crate::support::odg_build::{Drawing, rect};
 use crate::{blank_session, run};
 
 /// A sets part whose root alone declares the prefixes its element uses: `t` for a cell, `u` for an attribute and `v` for an element the model has no field for. `w` is used by nothing.
@@ -196,4 +197,46 @@ fn the_declarations_of_a_sets_part_root_go_with_its_element_into_a_diacraft_file
     for file in ["b.diacraft", "c.odg", "d.vsdx", "e.vsdx"] {
         assert_eq!(sets(&mut open(&dir.path(file))), made, "{file}: opened again, the set and its cell");
     }
+}
+
+/// A flat drawing of one rectangle, as bytes, saved as `name` in `dir` and opened.
+fn flat_drawing(dir: &Dir, name: &str) -> (Session, Vec<u8>) {
+    let bytes = Drawing::new().page(&rect("A", (1.0, 1.0, 4.0, 2.0), "")).flat_bytes();
+    (open(&dir.write(name, &bytes)), bytes)
+}
+
+/// A flat drawing keeps its sets in its own file: saved with no word, opened again with the set, and saved with no edit as the same bytes. Taken back, the file is what it was but for its generator.
+#[test]
+fn a_flat_drawing_keeps_its_sets_in_its_own_file() {
+    let dir = Dir::new();
+    let (mut s, bytes) = flat_drawing(&dir, "sets.fodg");
+    run(&mut s, "shapedata.set_add", json!({"name": "Asset"}));
+    run(&mut s, "shapedata.set_define", json!({"name": "Asset", "fields": [{"label": "Owner", "name": "Owner", "type": "string"}]}));
+    let made = sets(&mut s);
+    let answer = run(&mut s, "file.save", json!({}));
+    assert_eq!((&answer["warnings"], &answer["dirty"], &answer["edited"]), (&json!([]), &json!(false), &json!(true)), "{answer}");
+    assert!(!s.is_dirty());
+    let written = dir.read("sets.fodg");
+    // Opened from a copy: a drawing whose own file another session wrote again is not saved over it.
+    let mut again = open(&dir.write("again.fodg", &written));
+    assert_eq!(sets(&mut again), made);
+    assert_eq!(run(&mut again, "file.save", json!({}))["edited"], false);
+    assert_eq!(dir.read("again.fodg"), written, "the same bytes");
+    run(&mut s, "edit.undo", json!({}));
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(run(&mut s, "file.save", json!({}))["edited"], true);
+    let text = |bytes: Vec<u8>| String::from_utf8(bytes).unwrap().split_once("</office:meta>").unwrap().1.to_owned();
+    assert_eq!(text(dir.read("sets.fodg")), text(bytes));
+}
+
+/// A flat drawing that holds no such data is saved with no word and as saved, the file its own bytes.
+#[test]
+fn a_flat_drawing_with_no_such_data_is_saved_with_no_note() {
+    let dir = Dir::new();
+    let (mut s, bytes) = flat_drawing(&dir, "plain.fodg");
+    let answer = run(&mut s, "file.save", json!({}));
+    assert_eq!(answer["warnings"], json!([]), "{answer}");
+    assert_eq!(answer["dirty"], false);
+    assert!(!s.is_dirty());
+    assert_eq!(dir.read("plain.fodg"), bytes);
 }

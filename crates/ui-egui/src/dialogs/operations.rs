@@ -8,12 +8,14 @@
 //! {tolerance, flags}` on the shapes selected. A refusal stays in the dialog in the engine's words, and the dialog stays open; Cancel and
 //! Escape change nothing, and Enter is OK while no box has the keyboard. `docs/commands/window.md` gives the commands.
 
+use diacraft_i18n::tl;
 use diacraft_units::Unit;
-use egui::{Context, Id, Key, Modifiers, RichText, vec2};
+use egui::{Context, Id, RichText, vec2};
 use serde_json::json;
 
 use crate::app::DiacraftApp;
 use crate::canvas::page_drawing::PageSettings;
+use crate::commands::refusal::refusal_words;
 use crate::panes::measure::{length_text, parse_length};
 use crate::window::theme::{self, Tokens, size};
 
@@ -109,7 +111,7 @@ impl DiacraftApp {
     fn apply_offset_dialog(&mut self) {
         let Some((text, settings)) = self.ui.offset_dialog.as_ref().map(|d| (d.text.clone(), d.settings)) else { return };
         let result = cells_of(&text, &settings)
-            .and_then(|distance| self.execute("operations.offset", &json!({ "distance": distance })).map(|_| ()).map_err(|e| e.to_string()));
+            .and_then(|distance| self.execute("operations.offset", &json!({ "distance": distance })).map(|_| ()).map_err(|e| refusal_words(&e)));
         match result {
             Ok(()) => self.close_offset_dialog(),
             Err(words) => {
@@ -124,7 +126,7 @@ impl DiacraftApp {
     fn apply_fit_curve_dialog(&mut self) {
         let Some((text, settings, flags)) = self.ui.fit_dialog.as_ref().map(|d| (d.text.clone(), d.settings, d.flags())) else { return };
         let result = cells_of(&text, &settings).and_then(|tolerance| {
-            self.execute("operations.fitCurve", &json!({ "tolerance": tolerance, "flags": flags })).map(|_| ()).map_err(|e| e.to_string())
+            self.execute("operations.fitCurve", &json!({ "tolerance": tolerance, "flags": flags })).map(|_| ()).map_err(|e| refusal_words(&e))
         });
         match result {
             Ok(()) => self.close_fit_curve_dialog(),
@@ -138,17 +140,17 @@ impl DiacraftApp {
 
     /// The Offset dialog over the window: a number box with the page's unit, OK and Cancel.
     pub(crate) fn offset_dialog(&mut self, ctx: &Context, t: Tokens) {
-        let width = (ctx.content_rect().width() - 60.0).clamp(240.0, 340.0);
+        let width = (crate::dialog_room(ctx).width() - 60.0).clamp(240.0, 340.0);
         let typing = ctx.text_edit_focused();
         let Some(mut dialog) = self.ui.offset_dialog.take() else { return };
         let (mut ok, mut cancel) = (false, false);
         let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("offset_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("offset_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
-            ui.label(RichText::new("Offset").font(theme::font(size::TAB + 1.0)).color(t.text));
+            ui.label(RichText::new(tl!("Offset")).font(theme::font(size::TAB + 1.0)).color(t.text));
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Distance:").font(theme::font(size::LABEL)).color(t.text));
+                ui.label(RichText::new(tl!("Distance:")).font(theme::font(size::LABEL)).color(t.text));
                 let edit =
                     ui.add(egui::TextEdit::singleline(&mut dialog.text).desired_width(120.0).char_limit(FIELD_CHARS).font(theme::font(size::LABEL)));
                 edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "offset.distance"));
@@ -171,17 +173,17 @@ impl DiacraftApp {
 
     /// The Fit Curve dialog over the window: a tolerance box with the page's unit, the three boxes of the flags, OK and Cancel.
     pub(crate) fn fit_curve_dialog(&mut self, ctx: &Context, t: Tokens) {
-        let width = (ctx.content_rect().width() - 60.0).clamp(260.0, 360.0);
+        let width = (crate::dialog_room(ctx).width() - 60.0).clamp(260.0, 360.0);
         let typing = ctx.text_edit_focused();
         let Some(mut dialog) = self.ui.fit_dialog.take() else { return };
         let (mut ok, mut cancel) = (false, false);
         let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("fit_curve_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("fit_curve_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
-            ui.label(RichText::new("Fit Curve").font(theme::font(size::TAB + 1.0)).color(t.text));
+            ui.label(RichText::new(tl!("Fit Curve")).font(theme::font(size::TAB + 1.0)).color(t.text));
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Tolerance:").font(theme::font(size::LABEL)).color(t.text));
+                ui.label(RichText::new(tl!("Tolerance:")).font(theme::font(size::LABEL)).color(t.text));
                 let edit =
                     ui.add(egui::TextEdit::singleline(&mut dialog.text).desired_width(120.0).char_limit(FIELD_CHARS).font(theme::font(size::LABEL)));
                 edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "fit.tolerance"));
@@ -192,9 +194,9 @@ impl DiacraftApp {
             });
             ui.add_space(4.0);
             for (name, caption, flag) in [
-                ("fit.periodic", "Periodic splines", &mut dialog.periodic),
-                ("fit.circles", "Circular arcs", &mut dialog.circles),
-                ("fit.abrupt", "Break at abrupt changes", &mut dialog.abrupt),
+                ("fit.periodic", tl!("Periodic splines"), &mut dialog.periodic),
+                ("fit.circles", tl!("Circular arcs"), &mut dialog.circles),
+                ("fit.abrupt", tl!("Break at abrupt changes"), &mut dialog.abrupt),
             ] {
                 let r = ui.checkbox(flag, RichText::new(caption).font(theme::font(size::LABEL)).color(t.text));
                 seen.push((name.to_owned(), r.rect, true));
@@ -225,13 +227,11 @@ impl DiacraftApp {
         for (name, rect, enabled) in seen {
             self.note(name, rect, enabled);
         }
-        if !egui::Popup::is_any_open(ctx) {
-            if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-                *cancel = true;
-            }
-            if !typing && crate::window::widgets::take_default_enter(ctx) {
-                *ok = true;
-            }
+        if crate::window::widgets::take_escape(ctx, self.ui.menu_was_open) {
+            *cancel = true;
+        }
+        if !typing && crate::window::widgets::take_default_enter(ctx, self.ui.menu_was_open) {
+            *ok = true;
         }
     }
 }
@@ -271,7 +271,7 @@ fn buttons_and_error(
     }
     ui.horizontal(|ui| {
         crate::window::widgets::dialog_help(ui, help, None);
-        for (label, key, primary) in [("OK", "ok", true), ("Cancel", "cancel", false)] {
+        for (label, key, primary) in [(tl!("OK"), "ok", true), (tl!("Cancel"), "cancel", false)] {
             let b = ui.add(egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
             seen.push((format!("{prefix}.{key}"), b.rect, true));
             if b.clicked() {

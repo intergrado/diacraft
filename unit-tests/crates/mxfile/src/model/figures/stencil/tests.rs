@@ -32,6 +32,7 @@ fn shape_cell() -> Cell {
         geometry: None,
         frame: Pt { x: 0.0, y: 0.0 },
         rect: None,
+        made: false,
     }
 }
 
@@ -127,7 +128,7 @@ fn a_drawing_past_what_is_kept_is_not_kept_and_a_page_begins_empty() {
         h: 1.0,
         fixed: false,
         figures: Vec::new(),
-        connections: vec![Cp { x: 0.0, y: 0.0, dx: 0.0, dy: 0.0 }; MOST_KEPT + 1],
+        connections: vec![Cp { x: 0.0, y: 0.0, dx: 0.0, dy: 0.0, perimeter: false }; MOST_KEPT + 1],
         dropped: false,
         overlap: false,
         compared: 0,

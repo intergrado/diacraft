@@ -45,6 +45,7 @@ impl DocId {
     /// The document `text` names, or the words that say why it names none.
     pub(crate) fn parse(text: &str) -> Result<DocId, String> {
         if text.len() > MAX_ID_BYTES {
+            // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
             return Err(format!("A document id is at most {MAX_ID_BYTES} bytes: use drawing, stencil:ID or master:N, as document.list gives them."));
         }
         if text == "drawing" {
@@ -53,6 +54,7 @@ impl DocId {
         if let Some(rest) = text.strip_prefix(STENCIL_PREFIX) {
             return stencil_id(rest).map(|id| DocId::Stencil(id.to_owned())).ok_or_else(|| {
                 format!(
+                    // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
                     "`{}` names no stencil: a stencil's document id is stencil: and the id stencil.list gives it, such as stencil:file-1.",
                     shown(text)
                 )
@@ -63,6 +65,7 @@ impl DocId {
                 .map(DocId::Master)
                 .ok_or_else(|| format!("`{}` names no master window: it is master: and a whole number from 1, such as master:1.", shown(text)));
         }
+        // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
         Err(format!("`{}` is no document id: use drawing, stencil:ID or master:N, as document.list gives them.", shown(text)))
     }
 

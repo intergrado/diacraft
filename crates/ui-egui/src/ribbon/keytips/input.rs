@@ -11,6 +11,7 @@ use crate::app::DiacraftApp;
 pub(super) fn begin_input(app: &mut DiacraftApp, ctx: &Context, events: &mut Vec<Event>) -> Option<(Reach, bool, OperatingSystem)> {
     // A press a frame before that no control took (a control that stopped being drawn) is forgotten.
     app.ui.keytips.press = None;
+    app.ui.step_selection.by_keytips = false;
     let os = ctx.os();
     if app.in_browser() {
         drop_chord_text(os, events);
@@ -113,6 +114,8 @@ pub(super) fn read_key_events(
 
 /// Adds the action a key asked for and clears the frame's remembered rows.
 pub(super) fn finish_input(app: &mut DiacraftApp, ctx: &Context, kept: &mut Vec<Event>) {
+    // A command that runs in this frame is the keys' own: the Alt that starts them ends a text edit (`edit/typing/kept_open.rs`).
+    app.ui.step_selection.by_keytips = app.ui.keytips.open.is_some() || app.ui.keytips.press.is_some() || app.ui.keytips.asked.is_some();
     // A key asked for a row of an open menu or a control of a page: egui takes it as a click on it, or as the keyboard moved to it.
     if let Some((id, action)) = app.ui.keytips.asked.take() {
         let request = ActionRequest { action, target_tree: TreeId::ROOT, target_node: id.accesskit_id(), data: None };

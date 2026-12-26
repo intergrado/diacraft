@@ -11,7 +11,7 @@ mod replace;
 mod source;
 mod walk;
 
-pub use pattern::{MAX_PATTERN_CHARS, Pattern, Refused, Work};
+pub use pattern::{MAX_PATTERN_CHARS, Options, Pattern, Refused, Work};
 pub use replace::{Replaced, Skipped, replace};
 pub use source::{Kind, MAX_ROWS_PER_SHAPE, ROW_STEPS, Why, Within};
 pub use walk::Scope;

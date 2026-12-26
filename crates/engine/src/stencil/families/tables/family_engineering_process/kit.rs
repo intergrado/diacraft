@@ -113,8 +113,14 @@ fn y(v: f64) -> E {
 /// One path.
 fn read(text: &str) -> Result<Path, String> {
     let (text, hidden, stroke_only, invisible) = read_flags(text.trim())?;
+    // `!`: a closed path that is filled only.
+    let (text, fill_only) = text.strip_prefix('!').map_or((text, false), |rest| (rest.trim(), true));
     let words: Vec<&str> = text.split_whitespace().take(MAX_WORDS).collect();
-    read_words(&words, hidden, stroke_only, invisible)
+    let path = read_words(&words, hidden, stroke_only, invisible)?;
+    match (fill_only, path.fill) {
+        (true, false) => Err("only a closed path is filled".to_owned()),
+        _ => Ok(Path { stroke: path.stroke && !fill_only, ..path }),
+    }
 }
 
 /// The path's leading condition and flags, and the text of its words.
@@ -145,7 +151,7 @@ fn read_flags(text: &str) -> Result<(&str, Option<String>, bool, bool), String> 
 /// rectangle, `G x y x y ..` a closed polygon, `C cx cy r` a circle whose radius is `r` of the width, `O cx cy rx ry` an ellipse (half axes in
 /// shares of the width and the height) and `E cx cy r` a circle whose radius is `r` of the height. A closed path is filled and stroked, an open
 /// one stroked only. Before the words ([`read_flags`]), `{formula}` hides the path while the formula is true (`NoShow`, which is how a menu item
-/// that writes a cell changes the figure), `~` strokes a closed path only, and `^R ..` is a box that draws nothing (a text-only figure's box).
+/// that writes a cell changes the figure), `~` strokes a closed path only, `!` fills one only, and `^R ..` is a box that draws nothing (a text-only figure's box).
 fn read_words(words: &[&str], hidden: Option<String>, stroke_only: bool, invisible: bool) -> Result<Path, String> {
     let mut at = 0;
     let mut segs: Vec<Seg> = Vec::new();

@@ -8,6 +8,7 @@ use diacraft_doc::{Document, Shape};
 use super::elements::Elements;
 use super::{Steps, WORDS_STEPS, charge, group_name_counts};
 use crate::ShapeIndex;
+use crate::write::elements::own;
 use crate::write::{GroupGlue, GroupGlues, GroupPoint, GroupPoints, GroupSides, WriteError, WriteWork};
 
 /// What the connectors name the points of the groups by, of what the document file can keep: that of a group that is **named, with a name no other group of its page has**, which is the group a `group`
@@ -36,7 +37,7 @@ pub(crate) fn keyed_group_glue(
             if !steps.take(1) {
                 break;
             }
-            if shape.children.is_empty() {
+            if !own::is_drawn_group(shape) {
                 continue;
             }
             stack.extend(shape.children.iter());

@@ -2,6 +2,7 @@
 
 pub(super) mod layer;
 pub(super) mod page_setup;
+mod picture;
 pub(super) mod ruler_grid;
 pub(super) mod snap_params;
 pub(super) mod snapping;
@@ -16,7 +17,7 @@ use crate::undo_label;
 use crate::{Result, Session};
 
 pub(super) fn specs() -> Vec<CommandSpec> {
-    vec![
+    let mut specs = vec![
         cmd!(
             "page.add",
             "Add Page",
@@ -24,7 +25,8 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             None,
             "name: text, the name of the page added (optional, at most 31 characters, not \"page\" and digits in any case, and not the name of another page, compared without regard to case). Without it the page is called \"Page-N\" for its id N, or for the next N no page is called \
              by, and a background page \"VBackground-N\" for the first N no page is called by); like: whole number, optional. The id of a page whose setup (size, orientation, scale, units, shadow, ruler and grid) the page added copies. When that page is a foreground page, the page \
-             added also takes its background page; after: whole number, optional. The id of a page that is not a background, which the page added is put right after (default: after the last page that is not a background). A background page has no place among them, so `after` with \
+             added also takes its background page. Without it the page added takes the units, size, orientation, drawing scale and family of the scale of the first page that is not a background, and its printer paper with the way the paper is held. The size is fixed and Auto Size is off: the page added neither fits its size to its shapes nor grows by itself. Nothing else of that page is taken. A drawing with no such page gets a US Letter \
+             page held in landscape; after: whole number, optional. The id of a page that is not a background, which the page added is put right after (default: after the last page that is not a background). A background page has no place among them, so `after` with \
              `background` is refused; background: true or false, optional (default false). With true the page added is a background page, kept with the background pages before the pages that are not backgrounds, and the pages that are not backgrounds name it in Page Setup",
             super::documents::can_edit_pages,
             add
@@ -47,10 +49,12 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             super::documents::can_edit_pages,
             duplicate
         ),
-    ]
+    ];
+    specs.extend(picture::specs());
+    specs
 }
 
-/// Adds a page after the others → `{id, name}` of the new page. With `like` the page has the page setup of that page,
+/// Adds a page after the others → `{id, name}` of the new page. Without `like` it takes the measure of the first page that is not a background. With `like` the page has the page setup of that page,
 /// "Add a page from the page tabs" has it (the new page copies size, orientation, scale, units, shadow offset, ruler and grid from the page on view), and,
 /// when that page is a foreground page, its background page. With `after` it is put right after that page, a page that is not a background
 /// (a page tab's Insert), and not after the last one. With `background` it is a background page (`draw/page/pages.rs`), put
@@ -69,8 +73,7 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
     if after.is_some() && background {
         return Err(bad(ID, "`after` names a place among the pages that are not backgrounds, and a background page has none"));
     }
-    s.edit(if background { "Add background page" } else { undo_label::NEW_PAGE }, |doc| {
-        let before = doc.clone();
+    s.edit(if background { crate::step!("Add background page") } else { undo_label::NEW_PAGE }, |doc| {
         if let Some(like) = like
             && doc.page(like).is_none()
         {
@@ -89,28 +92,7 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
         if let Some(name) = name {
             doc.check_free_page_name(name, None).map_err(|e| from_doc(ID, e))?;
         }
-        let id = if background {
-            crate::draw::add_background_page(doc, name).map_err(|e| e.into_engine(ID))?
-        } else {
-            // Without a name the page is called as `Document::add_page` calls it: `Page-N` for its `ID` N, or for the next number no page has the name of. A drawing read from an `.odg`
-            // numbers its pages from 0, so the second page's `ID` 1 would name it `Page-1` beside the first, and two pages of one name cannot be saved in an `.odg` (`draw:name` is unique among pages).
-            doc.add_page(name).map_err(|e| from_doc(ID, e))?
-        };
-        if let Some(after) = after {
-            crate::draw::put_page_after(doc, id, after).map_err(|e| e.into_engine(ID))?;
-        }
-        if let Some(like) = like {
-            crate::draw::copy_setup(doc, like, id).map_err(|e| e.into_engine(ID))?;
-            // A new foreground page takes the background page of the foreground page it is made like: a page on view with none gives none, and
-            // a background page takes none of its own.
-            if !background && let Some(back) = doc.page(like).filter(|page| !page.background).and_then(|page| page.back_page) {
-                crate::draw::set_background(doc, id, Some(back)).map_err(|e| e.into_engine(ID))?;
-            }
-        }
-        // The cells that name the new page, or read the list of pages, are worked out, and a field that shows a page's name, its number or the count of pages is
-        // worked out again.
-        crate::draw::settle_pages(doc, &before).map_err(|e| e.into_engine(ID))?;
-        crate::draw::fields::refresh_all_after_edit(doc, &crate::draw::fields::Env::none());
+        let id = crate::draw::add_page_like(doc, name, like, after, background).map_err(|e| e.into_engine(ID))?;
         let page = doc.page(id).ok_or_else(|| internal(ID, "the page just added is missing"))?;
         Ok(json!({ "id": page.id, "name": page.name }))
     })

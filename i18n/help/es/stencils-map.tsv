@@ -1,0 +1,26 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English page, by the Spanish style note of docs/translating.md and the glossary
+# of the window's Spanish catalog. No other program's translation was consulted.
+title	Map stencils	Catálogos de Mapa
+summary	Shapes for maps and directions: roads, junctions, roundabouts, metro lines, railways, road signs, landmarks, buildings, trees, rivers and leisure symbols.	Formas para mapas e indicaciones: carreteras, cruces, rotondas, líneas de metro, ferrocarriles, señales de tráfico, puntos de referencia, edificios, árboles, ríos y símbolos de recreo.
+keywords	map, directions, road, street, highway, motorway, junction, intersection, roundabout, bridge, metro, subway, railway, station, road sign, traffic sign, stop sign, landmark, building, city, airport, park, river, campground, hiking, 3-d map	mapa, plano de ciudad, indicaciones, cómo llegar, croquis de ubicación, carretera, calle, autopista, cruce, intersección, rotonda, glorieta, puente, metro, ferrocarril, tren, estación, señal de tráfico, señal de tránsito, punto de referencia, edificio, ciudad, aeropuerto, parque, río, camping, senderismo, mapa 3d
+description	Every shape in DiaCraft's Map stencils, for maps of roads, transport and places: a picture of each stencil and the names of all of its shapes.	Todas las formas de los catálogos de Mapa de DiaCraft, para mapas de carreteras, transportes y lugares: una imagen de cada catálogo y los nombres de sus formas.
+para	Draw the way to a place, a town or a metro network. Start with [Road Shapes](stencil:road-shapes) or with the template **Directional Map** in File, New, and add landmarks and signs. The template **Directional Map 3D** opens the 3-D roads and buildings. [Draw a floor plan, a site plan or a map](topic:floor-plans#roads) explains roads and metro lines.	Dibuje cómo se llega a un sitio, una ciudad o una red de metro. Empiece con [Road Shapes](stencil:road-shapes) o con la plantilla **Mapa de indicaciones** en Archivo, Nuevo, y agregue puntos de referencia y señales. La plantilla **Mapa de indicaciones 3D** abre las carreteras y los edificios 3D. [Dibujar un plano de planta, del terreno o un mapa](topic:floor-plans#roads) explica las carreteras y las líneas de metro.
+heading	Directional Map Shapes 3D	Directional Map Shapes 3D
+para	39 shapes. [Open this stencil](stencil:directional-map-3d)	39 formas. [Abrir este catálogo](stencil:directional-map-3d)
+alt	Shapes of Directional Map Shapes 3D	Formas de Directional Map Shapes 3D
+heading	Landmark Shapes	Landmark Shapes
+para	32 shapes. [Open this stencil](stencil:landmark-shapes)	32 formas. [Abrir este catálogo](stencil:landmark-shapes)
+alt	Shapes of Landmark Shapes	Formas de Landmark Shapes
+heading	Metro Shapes	Metro Shapes
+para	8 shapes. [Open this stencil](stencil:metro-shapes)	8 formas. [Abrir este catálogo](stencil:metro-shapes)
+alt	Shapes of Metro Shapes	Formas de Metro Shapes
+heading	Recreation Shapes	Recreation Shapes
+para	28 shapes. [Open this stencil](stencil:recreation-shapes)	28 formas. [Abrir este catálogo](stencil:recreation-shapes)
+alt	Shapes of Recreation Shapes	Formas de Recreation Shapes
+heading	Road Shapes	Road Shapes
+para	14 shapes. [Open this stencil](stencil:road-shapes)	14 formas. [Abrir este catálogo](stencil:road-shapes)
+alt	Shapes of Road Shapes	Formas de Road Shapes
+heading	Transportation Shapes	Transportation Shapes
+para	28 shapes. [Open this stencil](stencil:transportation-shapes)	28 formas. [Abrir este catálogo](stencil:transportation-shapes)
+alt	Shapes of Transportation Shapes	Formas de Transportation Shapes

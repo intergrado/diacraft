@@ -8,6 +8,8 @@
 //! are handed out, when the cells they change are decided by a rule that depends on neither; and the document after a commit (the same cells written
 //! with the same values, and the same report).
 
+mod instances;
+mod kept_index;
 mod oracle;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -19,14 +21,13 @@ use diacraft_doc::{
 };
 use diacraft_formula::parse;
 use diacraft_testkit::build::{DocBuilder, MasterBuilder, PageBuilder, ShapeBuilder};
-use proptest::prelude::*;
 
 use super::{Affected, Reader};
 use crate::eval::{Budget, EvalCtx, EvalOptions, Evaluator, OperandMode};
 use crate::propagate::changes::{Changes, changes_between, changes_between_with, each_cell};
 use crate::propagate::commit::{Pending, apply, work_inherited, work_real};
 use crate::propagate::index::ReaderIndex;
-use crate::rules::{COMMIT_ADDS_DIFFERING_INHERITED_CELLS, READING_BYTES};
+use crate::rules::{COMMIT_ADDS_DIFFERING_INHERITED_CELLS, READER_SHEET_BYTES, READING_BYTES};
 use crate::{CommitReport, commit_changed, commit_changed_with};
 
 thread_local! {
@@ -492,13 +493,13 @@ fn graph_matches_the_walk(index: &mut ReaderIndex, doc: &Document) -> Result<(),
     let mut ev2 = Evaluator::new(doc, &mut ctx2);
     oracle::list_cross_readers(&mut ev2, doc, 1, &mut walked);
     let as_readers = |entries: &[crate::propagate::index::Entry]| -> Vec<Reader> { entries.iter().map(|e| e.reader.clone()).collect() };
-    if kept.cross.len() != walked.cross.len() {
-        return Err(format!("{} keys kept, {} walked", kept.cross.len(), walked.cross.len()));
+    let cross = kept.every_reader();
+    if cross.len() != walked.cross.len() {
+        return Err(format!("{} keys kept, {} walked", cross.len(), walked.cross.len()));
     }
     for (key, readers) in &walked.cross {
-        match kept.cross.get(key) {
-            Some(entries) if &as_readers(entries) == readers => {}
-            other => return Err(format!("readers of {key:?}: kept {:?}, walked {readers:?}", other.map(|e| as_readers(e)))),
+        if cross.get(key) != Some(readers) || kept.readers_of(key) != *readers {
+            return Err(format!("readers of {key:?}: kept {:?}, asked {:?}, walked {readers:?}", cross.get(key), kept.readers_of(key)));
         }
     }
     if as_readers(&kept.dynamic) != walked.dynamic {
@@ -509,18 +510,17 @@ fn graph_matches_the_walk(index: &mut ReaderIndex, doc: &Document) -> Result<(),
     if named(&kept.dangling) != walked.dangling {
         return Err(format!("dangling: kept {:?}, walked {:?}", named(&kept.dangling), walked.dangling));
     }
-    // Each entry is charged for, once: a cell read through another sheet or a frame, and a reference that finds no sheet.
-    let entries: usize = kept.cross.values().map(Vec::len).sum::<usize>() + kept.dangling.len();
     SEEN.with(|s| {
         let mut s = s.borrow_mut();
-        s.0 += kept.cross.values().map(Vec::len).sum::<usize>();
+        s.0 += cross.values().map(Vec::len).sum::<usize>();
         s.1 += kept.dynamic.len();
         s.2 += kept.dangling.len();
         s.3 += 1;
     });
-    let held = kept.bytes;
-    if held != READING_BYTES * u64::try_from(entries).unwrap_or(u64::MAX) {
-        return Err(format!("{entries} entries are charged {held}"));
+    // Each reading the graph holds is charged for, once, and what the instances of a master have alike once for all of them.
+    let (held, counted) = (kept.bytes, kept.charge_counted());
+    if held != counted {
+        return Err(format!("the graph is charged {held}, and holds what is charged {counted}"));
     }
     Ok(())
 }
@@ -562,7 +562,7 @@ fn commit_by_walk(doc: &mut Document, changes: &Changes) -> CommitReport {
 }
 
 /// One generated drawing, edited `steps` times, the index kept through all of it. `Err` says what differed.
-fn run(seed: u64, shapes: u32, steps: usize) -> Result<(), String> {
+fn run(seed: u64, shapes: u32, steps: usize, generate: fn(&mut Rng, u32) -> Document) -> Result<(), String> {
     let mut rng = Rng(seed | 1);
     let mut doc = generate(&mut rng, shapes);
     let mut index = ReaderIndex::new();
@@ -633,27 +633,14 @@ fn run(seed: u64, shapes: u32, steps: usize) -> Result<(), String> {
     Ok(())
 }
 
-proptest! {
-    #![proptest_config(ProptestConfig { cases: 1_000, max_shrink_iters: 0, failure_persistence: Some(Box::new(proptest::test_runner::FileFailurePersistence::WithSource("proptest-regressions"))), ..ProptestConfig::default() })]
-
-    /// The index of a drawing, kept through generated edits, is the walk of the page each edit made before it: the graph, the cells an edit reaches and the
-    /// document after the commit (see the module documentation).
-    #[test]
-    fn the_index_kept_through_edits_is_the_walk_of_the_whole_page(seed in any::<u64>(), shapes in 2u32..28, steps in 1usize..14) {
-        if let Err(why) = run(seed, shapes, steps) {
-            prop_assert!(false, "seed {seed}, {shapes} shapes, {steps} steps: {why}");
-        }
-    }
-}
-
-/// The property above is not empty: over generated drawings and edits the index goes down every path it has (it is made, kept as it was, put right from what
+/// The property of `kept_index.rs` is not empty: over generated drawings and edits the index goes down every path it has (it is made, kept as it was, put right from what
 /// the edits replaced, given up for a change it does not follow, a sheet's formulas classified again, a sheet whose values alone were replaced, the sheets that
 /// read a sheet whose rows changed put right), and the graphs hold entries of every kind.
 #[test]
 fn the_generated_edits_go_down_every_path_of_the_index() {
     use crate::tally;
     for seed in 0..400_u64 {
-        run(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1, 2 + (seed % 24) as u32, 12).unwrap();
+        run(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1, 2 + (seed % 24) as u32, 12, generate).unwrap();
     }
     let counts = [
         ("made", tally::get(&tally::MADE)),
@@ -786,8 +773,8 @@ fn a_graph_that_is_kept_is_charged_to_the_commit_that_uses_it_and_a_budget_too_s
     let made = commit_changed_with(&mut index, &mut first, &Budget::default(), EvalOptions::default(), 1, &changes);
     assert!(!made.budget_exhausted);
     let held = index.held_bytes();
-    // Thirty shapes, each reading the one before: 29 readers, each charged as one reading.
-    assert_eq!(held, READING_BYTES * 29);
+    // Thirty shapes, each reading the one before: 29 readers, each charged as one reading and as a sheet with readings.
+    assert_eq!(held, (READING_BYTES + READER_SHEET_BYTES) * 29);
     // The memory of the commit cannot hold the graph that is kept (nor the cells it queues): it ends as out of memory, and no graph is kept.
     let mut tight = after.clone();
     let small = Budget { bytes: held - 1, ..Budget::default() };
@@ -1043,7 +1030,7 @@ fn a_connect_row_that_named_no_shape_reads_the_one_added_at_the_end_with_its_id(
     assert_eq!(crate::tally::get(&crate::tally::MADE), made + 1, "the shape the row names makes the graph again");
     // The row's end reads the frame of the shape it names, listed under the name the seven pose cells share (`POSE_GROUP`).
     let pose = (SheetRef::Shape(ShapeRef { owner: Owner::Page(1), path: vec![3] }), (None, None, diacraft_doc::CellName::new(super::POSE_GROUP)));
-    assert!(index.graph_of(1).unwrap().cross.contains_key(&pose), "the row's end reads the pose of the shape added");
+    assert!(!index.graph_of(1).unwrap().readers_of(&pose).is_empty(), "the row's end reads the pose of the shape added");
 }
 
 /// A connector end glued to point 1 of a box reads that box's pose once, not once for each coordinate of the point.
@@ -1055,5 +1042,5 @@ fn a_point_glued_connector_end_reads_the_shape_pose_once() {
     let mut index = ReaderIndex::new();
     graph_matches_the_walk(&mut index, &doc).unwrap();
     let pose = (SheetRef::Shape(ShapeRef { owner: Owner::Page(1), path: vec![0] }), (None, None, diacraft_doc::CellName::new(super::POSE_GROUP)));
-    assert_eq!(index.graph_of(1).unwrap().cross.get(&pose).unwrap().len(), 1, "the end reads the box's pose once");
+    assert_eq!(index.graph_of(1).unwrap().readers_of(&pose).len(), 1, "the end reads the box's pose once");
 }

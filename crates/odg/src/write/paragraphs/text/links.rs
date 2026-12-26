@@ -1,6 +1,6 @@
 //! The links of a paragraph's text (`text:a`): what an edit in place leaves alone, and what the tags of a link written again are.
 //!
-//! A link stays on its words. Where it stands in the new text is the rule of [`zero::links::place_links`]; here are the tags of the file. The start tag is copied byte for byte, and so it is put only
+//! A link stays on its words. Where it stands in the new text the drawing says (`super::followed_links`), or else the rule of [`zero::links::place_links`]; here are the tags of the file. The start tag is copied byte for byte, and so it is put only
 //! where the prefixes of its attributes are bound as they were ([`Bound`]).
 
 use std::collections::{HashMap, HashSet};
@@ -128,7 +128,7 @@ pub(super) fn stays_in_place(tokens: &[Token], token: usize, span: &Span, (old, 
 }
 
 /// The characters from which and before which the link round the text at `token` stands, when one does. Each text of the paragraph reads one character for each it holds.
-fn link_round(tokens: &[Token], token: usize) -> Option<(usize, usize)> {
+pub(super) fn link_round(tokens: &[Token], token: usize) -> Option<(usize, usize)> {
     let (mut at, mut open) = (0usize, None);
     for (place, t) in tokens.iter().enumerate() {
         match t {

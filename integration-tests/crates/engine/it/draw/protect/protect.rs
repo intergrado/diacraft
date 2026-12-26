@@ -12,6 +12,7 @@ use diacraft_testkit::package::{MasterSpec, PageSpec, VsdxBuilder};
 use serde_json::{Value, json};
 
 use crate::draw::container::container::{add_container, assert_box, boxed, info, members, ties};
+use crate::draw::container::lanes::swimlane;
 use crate::draw::shapes::edit::{doc, drop_shape, num};
 use crate::support::native_common::Dir;
 use crate::{blank_session, run, snapshot};
@@ -466,8 +467,8 @@ fn the_owner_ruling_on_deleting_and_cutting_locked_shapes() {
     let before = steps(&s);
     let answer = run(&mut s, "edit.cut", json!({"ids": [f, c], "page": 1}));
     assert!(!on_page(&s, f) && on_page(&s, c));
-    assert_eq!((answer["cut"].as_u64(), answer["copied"].as_u64()), (Some(1), Some(2)), "{answer}");
-    assert_eq!(s.clipboard().map(diacraft_engine::draw::Clipboard::len), Some(2), "all of it is copied");
+    assert_eq!((answer["cut"].as_u64(), answer["copied"].as_u64()), (Some(1), Some(1)), "{answer}");
+    assert_eq!(s.clipboard().map(diacraft_engine::draw::Clipboard::len), Some(1), "what goes is copied, and what stays is not");
     assert_eq!(steps(&s), before + 1);
     // (5)
     let words = says(&answer);
@@ -549,16 +550,16 @@ fn a_list_locked_against_deletion_stays_and_its_free_items_are_deleted_in_one_un
 }
 
 /// The same for Cut ("Cut behaves the same way"): a list whose own `LockDelete` is 1, cut alone, stays and its free items are removed in one undo step; the cut copies
-/// everything named, the list with what it holds (the ruling: "Cut on a locked shape removes nothing, but still copies to the clipboard").
+/// what goes, and the list that stays is not on the clipboard.
 #[test]
-fn a_list_locked_against_deletion_cut_alone_stays_its_free_items_go_and_all_is_copied() {
+fn a_list_locked_against_deletion_cut_alone_stays_and_its_free_items_go_and_are_copied() {
     let (mut s, list, items) = a_list();
     lock(&mut s, list, "LockDelete", "1");
     let (was, before) = (snapshot(&s).document, steps(&s));
     let answer = run(&mut s, "edit.cut", json!({"ids": [list], "page": 1}));
     assert!(on_page(&s, list) && items.iter().all(|i| !on_page(&s, *i)), "{answer}");
-    assert_eq!((answer["cut"].as_u64(), answer["copied"].as_u64(), locked(&answer)), (Some(3), Some(4), vec![u64::from(list)]), "{answer}");
-    assert_eq!(s.clipboard().map(diacraft_engine::draw::Clipboard::len), Some(4), "the list and its items are copied");
+    assert_eq!((answer["cut"].as_u64(), answer["copied"].as_u64(), locked(&answer)), (Some(3), Some(3), vec![u64::from(list)]), "{answer}");
+    assert_eq!(s.clipboard().map(diacraft_engine::draw::Clipboard::len), Some(3), "the items are copied, not the list");
     assert!(says(&answer).contains(&format!("{} is locked against deletion, so it was not removed", shown(&s, list))), "{answer}");
     assert_eq!(steps(&s), before + 1);
     run(&mut s, "edit.undo", json!({}));
@@ -661,7 +662,7 @@ fn a_container_whose_only_member_is_locked_goes_and_the_member_stays() {
             assert!(!on_page(s, c) && on_page(s, b), "{cmd}: {answer}");
             assert_eq!((count(cmd, answer), locked(answer)), (Some(1), vec![u64::from(b)]), "{cmd}: {answer}");
             if cmd == "edit.cut" {
-                assert_eq!(answer["copied"].as_u64(), Some(2), "{answer}");
+                assert_eq!(answer["copied"].as_u64(), Some(1), "{answer}");
             }
         });
         let answer = kept(&mut s, cmd, json!({"ids": [b], "page": 1}));
@@ -692,7 +693,7 @@ fn an_unlocked_container_with_a_locked_member_deleted_whole_goes_and_the_locked_
             assert!(none_on_page(s, &[c, a]) && on_page(s, b), "{cmd}: {answer}");
             assert_eq!((count(cmd, answer), locked(answer)), (Some(2), vec![u64::from(b)]), "{cmd}: {answer}");
             if cmd == "edit.cut" {
-                assert_eq!(answer["copied"].as_u64(), Some(3), "{answer}");
+                assert_eq!(answer["copied"].as_u64(), Some(2), "{answer}");
             }
             let words = says(answer);
             assert_eq!(words, format!("{name_b} is locked against deletion, so it was not {}", done_word(cmd)));
@@ -716,7 +717,7 @@ fn a_container_with_two_free_and_two_locked_members_loses_the_free_ones_and_name
             assert!(none_on_page(s, &[c, a1, a2]) && all_on_page(s, &[b1, b2]), "{cmd}: {answer}");
             assert_eq!((count(cmd, answer), locked(answer)), (Some(3), vec![u64::from(b1), u64::from(b2)]), "{cmd}: {answer}");
             if cmd == "edit.cut" {
-                assert_eq!(answer["copied"].as_u64(), Some(5), "{answer}");
+                assert_eq!(answer["copied"].as_u64(), Some(3), "{answer}");
             }
             let words = says(answer);
             assert!(named(&words, &names[2]) && named(&words, &names[3]), "{words}");
@@ -781,27 +782,25 @@ fn nested_containers_lose_every_free_shape_and_the_locked_member_joins_no_other(
     }
 }
 
-/// D: an inner frame with its own lock stays and gives up its free members, but not when Lock Container is on for it.
+/// D: an inner frame with its own lock stays with all it holds, with Lock Container on it or not.
 #[test]
-fn an_inner_frame_with_its_own_lock_stays_and_gives_up_its_free_members_unless_it_is_a_locked_container() {
+fn an_inner_frame_with_its_own_lock_stays_with_all_it_holds() {
     let mut s = blank_session();
     let a = box_at(&mut s, 3.0, 4.0);
     let c = contain(&mut s, &[a]);
     let d = contain(&mut s, &[c]);
     lock(&mut s, c, "LockDelete", "1");
-    for cmd in BOTH {
-        trial(&mut s, cmd, &[d], |s, answer| {
-            assert!(none_on_page(s, &[d, a]) && on_page(s, c), "{cmd}: {answer}");
-            assert_eq!((count(cmd, answer), locked(answer)), (Some(2), vec![u64::from(c)]), "{cmd}: {answer}");
-        });
-    }
-    run(&mut s, "container.lock", json!({"ids": [c], "locked": true}));
-    for cmd in BOTH {
-        trial(&mut s, cmd, &[d], |s, answer| {
-            assert!(!on_page(s, d) && all_on_page(s, &[c, a]), "Lock Container {cmd}: {answer}");
-            assert_eq!((count(cmd, answer), locked(answer)), (Some(1), vec![u64::from(c)]), "Lock Container {cmd}: {answer}");
-            assert_eq!(members(s, c), [a], "Lock Container {cmd}: A is still C's");
-        });
+    for held in [false, true] {
+        if held {
+            run(&mut s, "container.lock", json!({"ids": [c], "locked": true}));
+        }
+        for cmd in BOTH {
+            trial(&mut s, cmd, &[d], |s, answer| {
+                assert!(!on_page(s, d) && all_on_page(s, &[c, a]), "{held} {cmd}: {answer}");
+                assert_eq!((count(cmd, answer), locked(answer)), (Some(1), vec![u64::from(c)]), "{held} {cmd}: {answer}");
+                assert_eq!(members(s, c), [a], "{held} {cmd}: A is still C's");
+            });
+        }
     }
 }
 
@@ -854,25 +853,24 @@ fn a_mixed_selection_with_a_container_loses_the_free_shapes_and_keeps_the_locked
     }
 }
 
-/// `unknown`, project rule: a cut of C copies C, A and B, and a paste makes a container that holds a copy of each, B's copy locked; B on the page is not
-/// changed by the paste. A delete leaves the clipboard as it was.
+/// Project rule: a cut of C copies what goes, C and A, and a paste makes a container that holds a copy of A alone; B stays on the page, which the paste
+/// does not change. A delete leaves the clipboard as it was.
 #[test]
-fn a_cut_of_a_container_copies_the_locked_member_too_and_a_delete_leaves_the_clipboard() {
+fn a_cut_of_a_container_copies_what_goes_and_a_delete_leaves_the_clipboard() {
     let mut s = blank_session();
     let (a, b) = (box_at(&mut s, 2.0, 4.0), box_at(&mut s, 5.0, 4.0));
     let c = contain(&mut s, &[a, b]);
     lock(&mut s, b, "LockDelete", "1");
     run(&mut s, "edit.cut", json!({"ids": [c], "page": 1}));
-    assert_eq!(s.clipboard().map(diacraft_engine::draw::Clipboard::len), Some(3), "C, A and B");
+    assert_eq!(s.clipboard().map(diacraft_engine::draw::Clipboard::len), Some(2), "C and A, not B");
     let b_after_the_cut = doc(&s).shape(&doc(&s).find_shape(Owner::Page(1), b).unwrap()).unwrap().clone();
     let pasted = run(&mut s, "edit.paste", json!({"page": 1}));
     let ids: Vec<u32> = pasted["ids"].as_array().unwrap().iter().map(|i| u32::try_from(i.as_u64().unwrap()).unwrap()).collect();
     let copy = *ids.iter().find(|i| !members(&mut s, **i).is_empty()).unwrap_or_else(|| panic!("no container among {pasted}"));
     let held = members(&mut s, copy);
-    assert_eq!(held.len(), 2, "{pasted}");
+    assert_eq!(held.len(), 1, "{pasted}");
     let d = doc(&s);
-    let locks = held.iter().filter(|m| d.shape(&d.find_shape(Owner::Page(1), **m).unwrap()).unwrap().sheet.cell("LockDelete").is_some()).count();
-    assert_eq!(locks, 1, "one copy holds the lock: {pasted}");
+    assert!(d.shape(&d.find_shape(Owner::Page(1), held[0]).unwrap()).unwrap().sheet.cell("LockDelete").is_none(), "the copy holds no lock: {pasted}");
     assert_eq!(*doc(&s).shape(&doc(&s).find_shape(Owner::Page(1), b).unwrap()).unwrap(), b_after_the_cut, "the paste leaves B");
     run(&mut s, "edit.undo", json!({}));
     run(&mut s, "edit.undo", json!({}));
@@ -952,8 +950,8 @@ pub(crate) fn one(v: &Value, key: &str) -> u32 {
 
 /// A cross-functional flowchart of two empty lanes: → (session, the frame, the list of lanes, the lanes, the first at the top).
 fn a_flowchart() -> (Session, u32, u32, Vec<u32>) {
-    let (s, made) = crate::draw::container::swimlane::made("horizontal");
-    let lanes = crate::draw::container::swimlane::ids(&made["lanes"]);
+    let (s, made) = swimlane::made("horizontal");
+    let lanes = swimlane::ids(&made["lanes"]);
     (s, one(&made, "frame"), one(&made, "lane_list"), lanes)
 }
 
@@ -996,7 +994,7 @@ fn a_list_with_a_locked_item_gives_up_its_free_items_and_stays() {
             assert!(none_on_page(s, &[items[0], items[2]]) && all_on_page(s, &[list, items[1]]), "{cmd}: {answer}");
             assert_eq!((count(cmd, answer), locked(answer)), (Some(2), vec![u64::from(list), u64::from(items[1])]), "{cmd}: {answer}");
             if cmd == "edit.cut" {
-                assert_eq!(answer["copied"].as_u64(), Some(4), "{answer}");
+                assert_eq!(answer["copied"].as_u64(), Some(2), "{answer}");
             }
             assert_eq!(says(answer), list_words(&name_l, &name_b, done_word(cmd)));
             assert!(names(s, list, items[1]) && !names(s, list, items[0]) && !names(s, list, items[2]), "{cmd}: the ties of the items that went go");
@@ -1029,7 +1027,7 @@ fn a_list_of_lanes_with_a_locked_lane_loses_the_free_lane() {
             assert!(!on_page(s, a) && all_on_page(s, &[frame, list, b]), "{cmd}: {answer}");
             assert_eq!((count(cmd, answer), locked(answer)), (Some(1), vec![u64::from(list), u64::from(b)]), "{cmd}: {answer}");
             if cmd == "edit.cut" {
-                assert_eq!(answer["copied"].as_u64(), Some(3), "{answer}");
+                assert_eq!(answer["copied"].as_u64(), Some(1), "{answer}");
             }
             assert!(names(s, list, b) && !names(s, list, a) && names(s, b, list), "{cmd}: {answer}");
         });
@@ -1048,13 +1046,13 @@ fn a_free_lane_takes_what_it_holds_and_a_locked_lane_keeps_all_it_holds() {
             assert!(none_on_page(s, &[a, x]) && all_on_page(s, &[list, b, y]), "{cmd}: {answer}");
             assert_eq!((count(cmd, answer), locked(answer)), (Some(2), vec![u64::from(list), u64::from(b)]), "{cmd}: {answer}");
             if cmd == "edit.cut" {
-                assert_eq!(answer["copied"].as_u64(), Some(5), "{answer}");
+                assert_eq!(answer["copied"].as_u64(), Some(2), "{answer}");
             }
         });
     }
     // A rectangle that is a member of both lanes (as a file may hold one) stays, a member of the locked lane alone.
     let z = drop_in(&mut s, a, 0.75);
-    let (mut of_z, mut of_b) = (crate::draw::container::swimlane::codes(doc(&s), z), crate::draw::container::swimlane::codes(doc(&s), b));
+    let (mut of_z, mut of_b) = (swimlane::codes(doc(&s), z), swimlane::codes(doc(&s), b));
     of_z.entry(4).or_default().push(b);
     of_b.entry(1).or_default().push(z);
     put_ties(&mut s, z, &of_z);
@@ -1177,21 +1175,21 @@ fn a_locked_list_with_one_free_item_loses_it_and_stays() {
     }
 }
 
-/// A lane of a cross-functional flowchart that holds a free rectangle A and a locked one B: the lane selected alone goes with A, and B stays, a member of nothing (observed,
-/// F864). The frame selected goes with everything but B, A included (observed, F890; A beside B is a
+/// A lane of a cross-functional flowchart that holds a free rectangle A and a locked one B: the lane selected alone goes with A, and B stays in no lane, named by the list of lanes and by its phase still
+/// (observed, F864). The frame selected goes with everything but B, A included (observed, F890; A beside B is a
 /// project rule).
 #[test]
 fn a_lane_with_a_locked_shape_goes_with_the_free_one_and_so_does_the_flowcharts_frame() {
-    let (mut s, made) = crate::draw::container::swimlane::made("horizontal");
+    let (mut s, made) = swimlane::made("horizontal");
     let frame = u32::try_from(made["frame"].as_u64().unwrap()).unwrap();
-    let lane = crate::draw::container::swimlane::ids(&made["lanes"])[0];
+    let lane = swimlane::ids(&made["lanes"])[0];
     let (x0, y0, x1, y1) = boxed(doc(&s), lane);
     let (a, b) = (
         drop_shape(&mut s, "rectangle", x0 + (x1 - x0) * 0.35, (y0 + y1) / 2.0),
         drop_shape(&mut s, "rectangle", x0 + (x1 - x0) * 0.75, (y0 + y1) / 2.0),
     );
-    let held = members(&mut s, lane);
-    assert!(held.contains(&a) && held.contains(&b), "the fixture: {held:?}");
+    assert!(names(&s, lane, a) && names(&s, lane, b), "the fixture");
+    let beside = [u32::try_from(made["lane_list"].as_u64().unwrap()).unwrap(), swimlane::ids(&made["phases"])[1]];
     lock(&mut s, b, "LockDelete", "1");
     for cmd in BOTH {
         trial(&mut s, cmd, &[frame], |s, answer| {
@@ -1202,7 +1200,7 @@ fn a_lane_with_a_locked_shape_goes_with_the_free_one_and_so_does_the_flowcharts_
         trial(&mut s, cmd, &[lane], |s, answer| {
             assert!(none_on_page(s, &[lane, a]) && on_page(s, b), "{cmd}: {answer}");
             assert_eq!(locked(answer), [u64::from(b)], "{cmd}: {answer}");
-            assert_eq!(ties(doc(s), b), "", "{cmd}: B is in no container");
+            assert_eq!(swimlane::codes(doc(s), b), std::collections::BTreeMap::from([(4, beside.to_vec())]), "{cmd}: B is in no lane");
         });
     }
 }
@@ -1218,6 +1216,19 @@ fn lock_part(s: &mut Session, c: &Chart, which: u32) {
     assert_eq!(info(s, &[which])[0]["locked"], true, "the fixture: {which} has Lock Container on");
 }
 
+/// The shapes of `c` but those of `stay`.
+fn all_but(c: &Chart, stay: &[u32]) -> Vec<u32> {
+    c.all().into_iter().filter(|i| !stay.contains(i)).collect()
+}
+
+/// A delete and a cut of `named` are refused in the words of the layer that the shape `id` is on.
+fn refused_for_the_layer(s: &mut Session, named: u32, id: u32) {
+    for cmd in BOTH {
+        let words = refused(s, cmd, json!({"ids": [named], "page": 1}));
+        assert!(words.contains(&format!("shape {id} is on layer")) && words.contains("which is locked"), "{cmd}: {words}");
+    }
+}
+
 /// A flowchart of `lanes` empty lanes and two phases.
 pub(crate) fn a_chart(lanes: u32) -> (Session, Chart) {
     let mut s = blank_session();
@@ -1225,24 +1236,24 @@ pub(crate) fn a_chart(lanes: u32) -> (Session, Chart) {
     let chart = Chart {
         d: one(&made, "frame"),
         l: one(&made, "lane_list"),
-        lanes: crate::draw::container::swimlane::ids(&made["lanes"]),
+        lanes: swimlane::ids(&made["lanes"]),
         s: one(&made, "phase_list"),
-        phases: crate::draw::container::swimlane::ids(&made["phases"]),
+        phases: swimlane::ids(&made["phases"]),
     };
     (s, chart)
 }
 
 /// A delete and then a cut of `named`: `gone` goes, `stay` stays and `listed` is what the locks kept, in order. Each is one undo step that one Undo takes back whole, and a cut
-/// puts `copied` shapes on the clipboard (its answer says `copied` only when the locks kept something).
-pub(crate) fn goes(s: &mut Session, named: &[u32], gone: &[u32], stay: &[u32], listed: &[u32], copied: usize) {
+/// puts what goes, and nothing that stays, on the clipboard (its answer says `copied` only when the locks kept something).
+pub(crate) fn goes(s: &mut Session, named: &[u32], gone: &[u32], stay: &[u32], listed: &[u32]) {
     for cmd in BOTH {
         trial(s, cmd, named, |s, answer| {
             assert!(none_on_page(s, gone) && all_on_page(s, stay), "{cmd}: {answer}");
             assert_eq!(count(cmd, answer), Some(gone.len() as u64), "{cmd}: {answer}");
             assert_eq!(locked(answer), listed.iter().map(|i| u64::from(*i)).collect::<Vec<_>>(), "{cmd}: {answer}");
             if cmd == "edit.cut" {
-                assert_eq!(copies(s), Some(copied), "{answer}");
-                assert_eq!(answer["copied"].as_u64(), (!listed.is_empty()).then_some(copied as u64), "{answer}");
+                assert_eq!(copies(s), Some(gone.len()), "{answer}");
+                assert_eq!(answer["copied"].as_u64(), (!listed.is_empty()).then_some(gone.len() as u64), "{answer}");
             }
         });
     }
@@ -1285,7 +1296,7 @@ fn a_flowcharts_frame_goes_with_its_list_and_free_lane_and_the_locked_lane_stays
             assert!(none_on_page(s, &gone) && on_page(s, b), "{cmd}: {answer}");
             assert_eq!((count(cmd, answer), locked(answer)), (Some(6), vec![u64::from(b)]), "{cmd}: {answer}");
             if cmd == "edit.cut" {
-                assert_eq!(answer["copied"].as_u64(), Some(7), "{answer}");
+                assert_eq!(answer["copied"].as_u64(), Some(6), "{answer}");
             }
             assert_eq!(says(answer), format!("{name_b} is locked against deletion, so it was not {}", done_word(cmd)));
             assert_eq!(ties(doc(s), b), "", "{cmd}: B is in no list and no frame");
@@ -1295,8 +1306,7 @@ fn a_flowcharts_frame_goes_with_its_list_and_free_lane_and_the_locked_lane_stays
 }
 
 /// Project rule: the order of the lanes does not matter, and the locked lane keeps its place. A locked lane on a locked layer refuses nothing, since no list is
-/// left to lay out, and a free lane or a phase on one refuses both commands. Lock Container on the list, or the list on a locked layer, keeps the frame whole; on the frame it
-/// changes nothing.
+/// left to lay out, and a free lane, a phase or the list on one refuses both commands. Lock Container on the list or the frame changes nothing.
 #[test]
 fn the_order_of_the_lanes_and_the_layers_beside_a_frame_that_holds_a_list() {
     for locked_at in [0, 1] {
@@ -1306,10 +1316,10 @@ fn the_order_of_the_lanes_and_the_layers_beside_a_frame_that_holds_a_list() {
         let gone: Vec<u32> = c.all().into_iter().filter(|i| *i != b).collect();
         let place = |s: &Session| ["PinX", "PinY", "Width", "Height"].map(|cell| num(doc(s), b, cell));
         let was = place(&s);
-        goes(&mut s, &[c.d], &gone, &[b], &[b], 7);
+        goes(&mut s, &[c.d], &gone, &[b], &[b]);
         trial(&mut s, "shape.delete", &[c.d], |s, _| assert_eq!(place(s), was, "lane {locked_at}: B keeps its place and size"));
         freeze(&mut s, b);
-        goes(&mut s, &[c.d], &gone, &[b], &[b], 7);
+        goes(&mut s, &[c.d], &gone, &[b], &[b]);
         assert!(on_page(&s, a));
     }
     for frozen in ["A", "S1"] {
@@ -1322,22 +1332,21 @@ fn the_order_of_the_lanes_and_the_layers_beside_a_frame_that_holds_a_list() {
             assert!(words.contains(&format!("shape {id} is on layer")) && words.contains("which is locked"), "{cmd}: {words}");
         }
     }
-    // Lock Container on the list: the list is not the measured one, so the frame stays whole.
+    // Lock Container on the list keeps nothing of the frame's delete, and the list on a locked layer refuses it in the layer's words.
     let (mut s, c) = a_chart(2);
     lock_delete(&mut s, &[c.lanes[1]]);
     run(&mut s, "container.lock", json!({"ids": [c.l], "locked": true}));
-    stays_whole(&mut s, c.d, c.lanes[1]);
-    // The list on a locked layer: the same.
+    goes(&mut s, &[c.d], &all_but(&c, &[c.lanes[1]]), &[c.lanes[1]], &[c.lanes[1]]);
     let (mut s, c) = a_chart(2);
     lock_delete(&mut s, &[c.lanes[1]]);
     freeze(&mut s, c.l);
-    stays_whole(&mut s, c.d, c.lanes[1]);
+    refused_for_the_layer(&mut s, c.d, c.l);
     // Lock Container on the frame changes nothing.
     let (mut s, c) = a_chart(2);
     lock_delete(&mut s, &[c.lanes[1]]);
     lock_part(&mut s, &c, c.d);
     let gone: Vec<u32> = c.all().into_iter().filter(|i| *i != c.lanes[1]).collect();
-    goes(&mut s, &[c.d], &gone, &[c.lanes[1]], &[c.lanes[1]], 7);
+    goes(&mut s, &[c.d], &gone, &[c.lanes[1]], &[c.lanes[1]]);
 }
 
 /// Observed: F884 for locked lanes beside a free one, F885 and F886 for every lane locked and the only lane: several locked lanes
@@ -1350,15 +1359,15 @@ fn a_frame_with_several_locked_lanes_or_no_free_one() {
     let gone: Vec<u32> = c.all().into_iter().filter(|i| *i != b1 && *i != b2).collect();
     assert_eq!(gone.len(), 6, "the fixture: D, L, A, S, S1 and S2 of {a}");
     let (was1, was2) = (boxed(doc(&s), b1), boxed(doc(&s), b2));
-    goes(&mut s, &[c.d], &gone, &[b1, b2], &[b1, b2], 8);
+    goes(&mut s, &[c.d], &gone, &[b1, b2], &[b1, b2]);
     trial(&mut s, "shape.delete", &[c.d], |s, _| assert_eq!((boxed(doc(s), b1), boxed(doc(s), b2)), (was1, was2), "B1 and B2 stay where they were"));
     // Every lane locked, and the only lane.
-    for (lanes, copied) in [(2, 7), (1, 6)] {
+    for lanes in [2, 1] {
         let (mut s, c) = a_chart(lanes);
         lock_delete(&mut s, &c.lanes);
         let gone: Vec<u32> = c.all().into_iter().filter(|i| !c.lanes.contains(i)).collect();
         assert_eq!(gone.len(), 5, "the fixture: D, L, S, S1 and S2");
-        goes(&mut s, &[c.d], &gone, &c.lanes, &c.lanes, copied);
+        goes(&mut s, &[c.d], &gone, &c.lanes, &c.lanes);
     }
 }
 
@@ -1376,7 +1385,7 @@ fn a_shape_in_a_lane_beside_a_frame_that_holds_a_list() {
         }
         let gone: Vec<u32> = c.all().into_iter().filter(|i| *i != b).collect();
         assert_eq!(gone.len(), 6, "the fixture: D, L, A, S, S1 and S2");
-        goes(&mut s, &[c.d], &gone, &[b, inside], &[b], 8);
+        goes(&mut s, &[c.d], &gone, &[b, inside], &[b]);
         trial(&mut s, "shape.delete", &[c.d], |s, _| assert!(names(s, b, inside), "the shape is B's member still"));
     }
     let (mut s, c) = a_chart(2);
@@ -1385,30 +1394,30 @@ fn a_shape_in_a_lane_beside_a_frame_that_holds_a_list() {
     lock_delete(&mut s, &[b]);
     let gone: Vec<u32> = c.all().into_iter().filter(|i| *i != b).chain([x]).collect();
     assert_eq!(gone.len(), 7, "the fixture");
-    goes(&mut s, &[c.d], &gone, &[b], &[b], 8);
+    goes(&mut s, &[c.d], &gone, &[b], &[b]);
 }
 
 /// Observed, F887: a locked phase beside a free one stays alone and everything goes; both phases locked both stay (the
-/// second case, replaced). A locked lane and a locked phase together, which no row reads, keep what was built: both stay while
-/// a lane is free, and with both phases locked too the frame stays whole.
+/// second case, replaced). A locked lane and a locked phase together both stay while the rest goes, both phases locked too.
 #[test]
 fn a_frame_with_a_locked_phase() {
     let (mut s, c) = a_chart(2);
     lock_delete(&mut s, &[c.phases[0]]);
     let gone: Vec<u32> = c.all().into_iter().filter(|i| *i != c.phases[0]).collect();
     assert_eq!(gone.len(), 6, "the fixture");
-    goes(&mut s, &[c.d], &gone, &[c.phases[0]], &[c.phases[0]], 7);
+    goes(&mut s, &[c.d], &gone, &[c.phases[0]], &[c.phases[0]]);
     lock_delete(&mut s, &[c.phases[1]]);
     let gone: Vec<u32> = c.all().into_iter().filter(|i| !c.phases.contains(i)).collect();
-    goes(&mut s, &[c.d], &gone, &c.phases, &c.phases, 7);
+    goes(&mut s, &[c.d], &gone, &c.phases, &c.phases);
 
     let (mut s, c) = a_chart(2);
     let (b, s1) = (c.lanes[1], c.phases[0]);
     lock_delete(&mut s, &[b, s1]);
     let gone: Vec<u32> = c.all().into_iter().filter(|i| *i != b && *i != s1).collect();
-    goes(&mut s, &[c.d], &gone, &[b, s1], &[b, s1], 7);
+    goes(&mut s, &[c.d], &gone, &[b, s1], &[b, s1]);
     lock_delete(&mut s, &[c.phases[1]]);
-    stays_whole(&mut s, c.d, b);
+    let stay = [b, c.phases[0], c.phases[1]];
+    goes(&mut s, &[c.d], &all_but(&c, &stay), &stay, &stay);
 }
 
 /// Project rule: the container does not have to be a flowchart's frame: a container made by `container.add` round a list that is no list of
@@ -1420,65 +1429,58 @@ fn a_container_round_a_list_and_a_bpmn_pool_go_and_the_locked_item_stays() {
     lock_delete(&mut s, &[b]);
     let c = contain(&mut s, &[list]);
     assert_eq!(members(&mut s, c), [list], "the fixture");
-    goes(&mut s, &[c], &[c, list, a], &[b], &[b], 4);
+    goes(&mut s, &[c], &[c, list, a], &[b], &[b]);
 
     let mut s = blank_session();
     let pool = one(&run(&mut s, "shape.drop", json!({"master": "bpmn.pool", "page": 1, "x": 4.0, "y": 5.0})), "id");
-    let first = one(&crate::draw::container::swimlane::structure(&mut s)["lanes"][0], "id");
+    let first = one(&swimlane::structure(&mut s)["lanes"][0], "id");
     let second = one(&run(&mut s, "swimlane.insert", json!({"lane": first, "where": "after"})), "id");
     lock_delete(&mut s, &[second]);
-    let list = crate::draw::container::swimlane::codes(doc(&s), second).get(&5).and_then(|l| l.first().copied()).unwrap();
+    let list = swimlane::codes(doc(&s), second).get(&5).and_then(|l| l.first().copied()).unwrap();
     let every: Vec<u32> = doc(&s).pages.iter().find(|p| !p.background).unwrap().shapes.iter().map(|sh| sh.id).collect();
     let gone: Vec<u32> = every.iter().copied().filter(|i| *i != second).collect();
     assert!(gone.contains(&pool) && gone.contains(&list) && gone.contains(&first), "the fixture: {every:?}");
-    goes(&mut s, &[pool], &gone, &[second], &[second], every.len());
+    goes(&mut s, &[pool], &gone, &[second], &[second]);
 }
 
-/// The cases of "A frame that holds a list" that stay as built and that no vector draws on a flowchart: a list that stands in a container inside the selected one (no row
-/// asks it alone), and a flowchart's frame kept by its own lock, whose list still keeps its locked lane.
+/// The cases of "A frame that holds a list" that no vector draws on a flowchart: a list that stands in a container inside the selected one goes with it, and a flowchart's
+/// frame kept by its own lock, whose list still keeps its locked lane.
 #[test]
-fn a_list_deeper_than_the_container_and_a_frame_kept_by_its_own_lock_stay_as_built() {
+fn a_list_deeper_than_the_container_goes_with_it_and_a_frame_kept_by_its_own_lock_stays() {
     let (mut s, list, items) = a_list_of(&[6.5, 5.5]);
     lock_delete(&mut s, &[items[1]]);
     let inner = contain(&mut s, &[list]);
     let outer = contain(&mut s, &[inner]);
-    stays_whole(&mut s, outer, items[1]);
+    goes(&mut s, &[outer], &[outer, inner, list, items[0]], &[items[1]], &[items[1]]);
 
     let (mut s, c) = a_chart(2);
     lock_delete(&mut s, &[c.d, c.lanes[1]]);
     let gone: Vec<u32> = std::iter::once(c.s).chain(c.phases.iter().copied()).collect();
-    goes(&mut s, &[c.d], &gone, &[c.d, c.l, c.lanes[0], c.lanes[1]], &[c.d, c.l], 7);
+    goes(&mut s, &[c.d], &gone, &[c.d, c.l, c.lanes[0], c.lanes[1]], &[c.d, c.l]);
 }
 
-/// Project rule, as built: a list with its own `LockDelete` stays with its locked lane, gives up its free lane, and the rest of the
-/// frame goes.
+/// Project rule: a list with its own `LockDelete` stays with all its lanes, and the rest of the frame goes.
 #[test]
-fn a_frame_whose_list_is_locked_goes_and_the_list_keeps_its_locked_lane() {
+fn a_frame_whose_list_is_locked_goes_and_the_list_keeps_all_it_holds() {
     let (mut s, c) = a_chart(2);
     let (a, b) = (c.lanes[0], c.lanes[1]);
     lock_delete(&mut s, &[c.l, b]);
-    let gone = [c.d, c.s, c.phases[0], c.phases[1], a];
-    for cmd in BOTH {
-        trial(&mut s, cmd, &[c.d], |s, answer| {
-            assert!(none_on_page(s, &gone) && all_on_page(s, &[c.l, b]), "{cmd}: {answer}");
-            assert_eq!((count(cmd, answer), locked(answer)), (Some(5), vec![u64::from(c.l), u64::from(b)]), "{cmd}: {answer}");
-            assert!(names(s, c.l, b) && names(s, b, c.l), "{cmd}: B is still the list's item");
-        });
-    }
+    let stay = [c.l, a, b];
+    goes(&mut s, &[c.d], &all_but(&c, &stay), &stay, &[c.l]);
+    trial(&mut s, "shape.delete", &[c.d], |s, answer| assert!(names(s, c.l, a) && names(s, c.l, b) && names(s, b, c.l), "{answer}"));
 }
 
 /// (observed for Select All of an empty flowchart, F881, one with a free shape in each lane, F926, and the frame with its list of lanes
-/// alone, F882; the rest is a project rule, as built): Select All of a flowchart alone on its page whose lanes hold only free shapes,
-/// or its frame and list of lanes selected with empty lanes, takes everything but the locked lane. A frame selected together with a list that it holds otherwise stays, and so
-/// does that list.
+/// alone, F882; the rest is a project rule): Select All of a flowchart alone on its page, or its frame selected with a list that it holds, takes everything but what is
+/// locked. A list selected without the frame keeps its own rule.
 #[test]
-fn a_frame_selected_with_a_list_it_holds_stays() {
+fn a_frame_selected_with_a_list_it_holds_takes_it_along() {
     let (mut s, c) = a_chart(2);
     let b = c.lanes[1];
     lock_delete(&mut s, &[b]);
     let all = c.all();
     let gone: Vec<u32> = all.iter().copied().filter(|i| *i != b).collect();
-    goes(&mut s, &all, &gone, &[b], &[b], 7);
+    goes(&mut s, &all, &gone, &[b], &[b]);
     // Select All with a free rectangle in each lane: they are selected too, and go.
     let (mut s, c) = a_chart(2);
     let (a, b) = (c.lanes[0], c.lanes[1]);
@@ -1487,22 +1489,21 @@ fn a_frame_selected_with_a_list_it_holds_stays() {
     let all: Vec<u32> = c.all().into_iter().chain([x, y]).collect();
     let gone: Vec<u32> = all.iter().copied().filter(|i| *i != b).collect();
     assert_eq!((a, gone.len()), (c.lanes[0], 8), "the fixture");
-    goes(&mut s, &all, &gone, &[b], &[b], 9);
+    goes(&mut s, &all, &gone, &[b], &[b]);
     // D and L, and nothing else (drawn below too).
     let (mut s, c) = a_chart(2);
     let (a, b) = (c.lanes[0], c.lanes[1]);
     lock_delete(&mut s, &[b]);
     let gone: Vec<u32> = c.all().into_iter().filter(|i| *i != b).collect();
-    goes(&mut s, &[c.d, c.l], &gone, &[b], &[b], 7);
+    goes(&mut s, &[c.d, c.l], &gone, &[b], &[b]);
     // L, A and B without D.
     for cmd in BOTH {
         trial(&mut s, cmd, &[c.l, a, b], |s, answer| {
             assert!(!on_page(s, a) && all_on_page(s, &[c.d, c.l, b, c.s, c.phases[0], c.phases[1]]), "{cmd}: {answer}");
         });
     }
-    // D with its list of phases, which holds no locked shape: any list it holds, selected with it, keeps the frame.
-    let gone = [c.s, c.phases[0], c.phases[1]];
-    goes(&mut s, &[c.d, c.s], &gone, &[c.d, c.l, a, b], &[c.d], 7);
+    // D with its list of phases.
+    goes(&mut s, &[c.d, c.s], &all_but(&c, &[b]), &[b], &[b]);
 }
 
 // ---- The frame and its list of lanes selected together --------------------------
@@ -1519,7 +1520,7 @@ fn the_frame_and_its_list_of_lanes_selected_take_everything_but_the_locked_lane(
     let gone: Vec<u32> = c.all().into_iter().filter(|i| *i != b).collect();
     assert_eq!(gone.len(), 6, "the fixture: D, L, A, S, S1 and S2");
     let (was, was_box) = (crate::draw::container::container_files::all_but_ties(&s, b), boxed(doc(&s), b));
-    goes(&mut s, &[c.d, c.l], &gone, &[b], &[b], 7);
+    goes(&mut s, &[c.d, c.l], &gone, &[b], &[b]);
     for cmd in BOTH {
         trial(&mut s, cmd, &[c.d, c.l], |s, answer| {
             let words = says(answer);
@@ -1540,7 +1541,7 @@ fn the_frame_and_the_list_of_a_files_flowchart_selected_take_everything_but_the_
     lock_delete(&mut s, &[b]);
     let gone: Vec<u32> = c.all().into_iter().filter(|i| *i != b).collect();
     assert_eq!(gone.len(), 7, "the fixture");
-    goes(&mut s, &[c.d, c.l], &gone, &[b], &[b], 8);
+    goes(&mut s, &[c.d, c.l], &gone, &[b], &[b]);
 }
 
 /// The cases that the rule does not ask (project rule): how many free lanes stand beside the locked one, how many phases there are, and the order of the two IDs.
@@ -1550,62 +1551,48 @@ fn the_frame_and_the_list_selected_do_not_ask_how_many_free_lanes_or_phases_ther
     let b = c.lanes[2];
     lock_delete(&mut s, &[b]);
     let gone: Vec<u32> = c.all().into_iter().filter(|i| *i != b).collect();
-    goes(&mut s, &[c.l, c.d], &gone, &[b], &[b], 8);
+    goes(&mut s, &[c.l, c.d], &gone, &[b], &[b]);
     let (mut s, d, l, lanes) = a_chart_with_no_phases(2);
     lock_delete(&mut s, &[lanes[1]]);
-    goes(&mut s, &[d, l], &[d, l, lanes[0]], &[lanes[1]], &[lanes[1]], 4);
+    goes(&mut s, &[d, l], &[d, l, lanes[0]], &[lanes[1]], &[lanes[1]]);
 }
 
-/// Project rule: the frame and its list of lanes selected with anything more, with two locked lanes, a locked phase, a shape
-/// in a lane or every lane locked, is not the measured case. The list keeps the frame, and its own rule gives up its free lanes. (D and the list of phases: above. A locked
-/// shape in the free lane.)
+/// The frame and list selected with anything more, with two locked lanes, a locked phase, a shape in a lane or every lane locked (project rule): everything
+/// goes but what is locked, as when the two are selected alone.
 #[test]
-fn the_frame_and_the_list_selected_beyond_the_measured_case_keep_what_was_built() {
-    // A lane selected as well.
+fn the_frame_and_the_list_selected_with_anything_more_take_everything_but_what_is_locked() {
+    // A lane selected as well, free or locked, and a free rectangle outside the flowchart.
     for locked_too in [false, true] {
         let (mut s, c) = a_chart(2);
         let (a, b) = (c.lanes[0], c.lanes[1]);
         lock_delete(&mut s, &[b]);
-        keeps_the_frame_and_the_list(&mut s, &[c.d, c.l, if locked_too { b } else { a }], &[a], &[c.d, c.l, b, c.s, c.phases[0], c.phases[1]]);
+        goes(&mut s, &[c.d, c.l, if locked_too { b } else { a }], &all_but(&c, &[b]), &[b], &[b]);
     }
-    // A phase selected as well: it is free, so it goes as a phase selected does.
     let (mut s, c) = a_chart(2);
-    let (a, b) = (c.lanes[0], c.lanes[1]);
-    lock_delete(&mut s, &[b]);
-    keeps_the_frame_and_the_list(&mut s, &[c.d, c.l, c.phases[0]], &[a, c.phases[0]], &[c.d, c.l, b, c.s, c.phases[1]]);
-    // A free rectangle outside the flowchart.
-    let (mut s, c) = a_chart(2);
-    let (a, b) = (c.lanes[0], c.lanes[1]);
+    let b = c.lanes[1];
     lock_delete(&mut s, &[b]);
     let z = box_at(&mut s, 9.0, 2.0);
-    keeps_the_frame_and_the_list(&mut s, &[c.d, c.l, z], &[a, z], &[c.d, c.l, b, c.s, c.phases[0], c.phases[1]]);
-    // A free rectangle in each lane, and in the locked lane alone.
-    for in_a in [true, false] {
-        let (mut s, c) = a_chart(2);
-        let (a, b) = (c.lanes[0], c.lanes[1]);
-        let x = in_a.then(|| drop_in(&mut s, a, 0.4));
-        let y = drop_in(&mut s, b, 0.4);
-        lock_delete(&mut s, &[b]);
-        let gone: Vec<u32> = std::iter::once(a).chain(x).collect();
-        keeps_the_frame_and_the_list(&mut s, &[c.d, c.l], &gone, &[c.d, c.l, b, y, c.s, c.phases[0], c.phases[1]]);
-    }
-    // Two locked lanes beside a free one.
-    let (mut s, c) = a_chart(3);
-    let (a, b1, b2) = (c.lanes[0], c.lanes[1], c.lanes[2]);
-    lock_delete(&mut s, &[b1, b2]);
-    keeps_the_frame_and_the_list(&mut s, &[c.d, c.l], &[a], &[c.d, c.l, b1, b2, c.s, c.phases[0], c.phases[1]]);
-    // A locked phase.
+    let gone: Vec<u32> = all_but(&c, &[b]).into_iter().chain([z]).collect();
+    goes(&mut s, &[c.d, c.l, z], &gone, &[b], &[b]);
+    // A free rectangle in each lane: the locked lane keeps its own.
     let (mut s, c) = a_chart(2);
-    let (a, b) = (c.lanes[0], c.lanes[1]);
-    lock_delete(&mut s, &[b, c.phases[0]]);
-    keeps_the_frame_and_the_list(&mut s, &[c.d, c.l], &[a], &[c.d, c.l, b, c.s, c.phases[0], c.phases[1]]);
-    // Every lane locked: nothing goes, and there is no undo step.
+    let (x, y) = (drop_in(&mut s, c.lanes[0], 0.4), drop_in(&mut s, c.lanes[1], 0.4));
+    let b = c.lanes[1];
+    lock_delete(&mut s, &[b]);
+    let gone: Vec<u32> = all_but(&c, &[b]).into_iter().chain([x]).collect();
+    goes(&mut s, &[c.d, c.l], &gone, &[b, y], &[b]);
+    // Two locked lanes beside a free one, a locked phase, and every lane locked.
+    let (mut s, c) = a_chart(3);
+    let stay = [c.lanes[1], c.lanes[2]];
+    lock_delete(&mut s, &stay);
+    goes(&mut s, &[c.d, c.l], &all_but(&c, &stay), &stay, &stay);
+    let (mut s, c) = a_chart(2);
+    let stay = [c.lanes[1], c.phases[0]];
+    lock_delete(&mut s, &stay);
+    goes(&mut s, &[c.d, c.l], &all_but(&c, &stay), &stay, &stay);
     let (mut s, c) = a_chart(2);
     lock_delete(&mut s, &c.lanes);
-    for cmd in BOTH {
-        let answer = kept(&mut s, cmd, json!({"ids": [c.d, c.l], "page": 1}));
-        assert_eq!(count(cmd, &answer), Some(0), "{cmd}: {answer}");
-    }
+    goes(&mut s, &[c.d, c.l], &all_but(&c, &c.lanes), &c.lanes, &c.lanes);
 }
 
 // ---- A list of lanes with no locked shape takes its flowchart along ----------------------
@@ -1616,7 +1603,7 @@ fn the_frame_and_the_list_selected_beyond_the_measured_case_keep_what_was_built(
 pub(crate) fn a_chart_with_no_phases(lanes: u32) -> (Session, u32, u32, Vec<u32>) {
     let mut s = blank_session();
     let made = run(&mut s, "swimlane.create", json!({"x": 1.0, "y": 8.0, "length": 6.0, "thickness": 1.5, "lanes": lanes, "phases": 0}));
-    (s, one(&made, "frame"), one(&made, "lane_list"), crate::draw::container::swimlane::ids(&made["lanes"]))
+    (s, one(&made, "frame"), one(&made, "lane_list"), swimlane::ids(&made["lanes"]))
 }
 
 fn top_shapes(s: &Session) -> usize {
@@ -1635,7 +1622,7 @@ fn a_cut_of_a_flowcharts_list_of_lanes_copies_the_whole_flowchart_and_a_paste_ma
     assert!(answer.get("locked").is_none() && answer.get("says").is_none(), "{answer}");
     let pasted = run(&mut s, "edit.paste", json!({"page": 1}));
     assert_eq!(pasted["ids"].as_array().map(Vec::len), Some(7), "{pasted}");
-    let found = crate::draw::container::swimlane::structure(&mut s);
+    let found = swimlane::structure(&mut s);
     assert!(found["frame"].is_u64() && found["lane_list"].is_u64() && found["phase_list"].is_u64(), "{found}");
     assert_eq!((found["lanes"].as_array().map(Vec::len), found["phases"].as_array().map(Vec::len)), (Some(2), Some(2)), "{found}");
 }
@@ -1646,7 +1633,7 @@ fn a_cut_of_a_flowcharts_list_of_lanes_copies_the_whole_flowchart_and_a_paste_ma
 #[test]
 fn a_list_of_lanes_with_no_locked_shape_takes_its_flowchart_with_it() {
     let (mut s, c) = a_chart(2);
-    goes(&mut s, &[c.l], &c.all(), &[], &[], 7);
+    goes(&mut s, &[c.l], &c.all(), &[], &[]);
     for cmd in BOTH {
         trial(&mut s, cmd, &[c.l], |_, answer| assert!(answer.get("says").is_none(), "{cmd}: {answer}"));
     }
@@ -1654,28 +1641,28 @@ fn a_list_of_lanes_with_no_locked_shape_takes_its_flowchart_with_it() {
     let (mut s, c) = a_chart(2);
     let r = drop_in(&mut s, c.lanes[0], 0.4);
     let gone: Vec<u32> = c.all().into_iter().chain([r]).collect();
-    goes(&mut s, &[c.l], &gone, &[], &[], 8);
+    goes(&mut s, &[c.l], &gone, &[], &[]);
 
     let (mut s, d, l, lanes) = a_chart_with_no_phases(2);
     let gone: Vec<u32> = [d, l].into_iter().chain(lanes).collect();
-    goes(&mut s, &[l], &gone, &[], &[], 4);
+    goes(&mut s, &[l], &gone, &[], &[]);
 
     // What else is selected with the list is not asked (project rule): a free rectangle goes beside the flowchart, and the frame selected with the list goes once.
     let (mut s, c) = a_chart(2);
     let r = drop_shape(&mut s, "rectangle", 9.0, 2.0);
     let gone: Vec<u32> = c.all().into_iter().chain([r]).collect();
-    goes(&mut s, &[c.l, r], &gone, &[], &[], 8);
+    goes(&mut s, &[c.l, r], &gone, &[], &[]);
     let (mut s, c) = a_chart(2);
-    goes(&mut s, &[c.l, c.d], &c.all(), &[], &[], 7);
+    goes(&mut s, &[c.l, c.d], &c.all(), &[], &[]);
     let (mut s, c) = a_chart(2);
-    goes(&mut s, &[c.l, c.s], &c.all(), &[], &[], 7);
+    goes(&mut s, &[c.l, c.s], &c.all(), &[], &[]);
 }
 
 /// A delete and a cut of the list of lanes of `c`, where the list goes with its lanes and the frame and the phases stay.
 fn list_goes_and_frame_stays(s: &mut Session, c: &Chart) {
     let gone: Vec<u32> = std::iter::once(c.l).chain(c.lanes.iter().copied()).collect();
     let stay: Vec<u32> = [c.d, c.s].into_iter().chain(c.phases.iter().copied()).collect();
-    goes(s, &[c.l], &gone, &stay, &[], gone.len());
+    goes(s, &[c.l], &gone, &stay, &[]);
 }
 
 /// Project rule, as built: a frame with its own `LockDelete`, a locked list of phases or phase, a frame that holds a shape of its own, a
@@ -1700,7 +1687,7 @@ fn a_frame_stays_when_its_list_of_lanes_goes_for_a_lock_a_layer_or_a_shape_of_it
     // A free rectangle that the frame holds itself, as a file may hold one.
     let (mut s, c) = a_chart(2);
     let r = drop_shape(&mut s, "rectangle", 9.0, 2.0);
-    let mut of_d = crate::draw::container::swimlane::codes(doc(&s), c.d);
+    let mut of_d = swimlane::codes(doc(&s), c.d);
     of_d.entry(1).or_default().push(r);
     put_ties(&mut s, c.d, &of_d);
     put_ties(&mut s, r, &std::collections::BTreeMap::from([(4, vec![c.d])]));
@@ -1720,7 +1707,7 @@ fn a_frame_stays_when_its_list_of_lanes_goes_for_a_lock_a_layer_or_a_shape_of_it
 fn lock_container_on_the_frame_asks_nothing_of_its_list_of_lanes_and_a_lane_on_a_locked_layer_refuses() {
     let (mut s, c) = a_chart(2);
     lock_part(&mut s, &c, c.d);
-    goes(&mut s, &[c.l], &c.all(), &[], &[], 7);
+    goes(&mut s, &[c.l], &c.all(), &[], &[]);
 
     let (mut s, c) = a_chart(2);
     freeze(&mut s, c.lanes[0]);
@@ -1781,15 +1768,15 @@ fn a_selection_without_the_list_of_lanes_leaves_the_flowchart_frame() {
     let (mut s, c) = a_chart(2);
     let phases: Vec<u32> = std::iter::once(c.s).chain(c.phases.iter().copied()).collect();
     let stay: Vec<u32> = [c.d, c.l].into_iter().chain(c.lanes.iter().copied()).collect();
-    goes(&mut s, &[c.s], &phases, &stay, &[], 3);
+    goes(&mut s, &[c.s], &phases, &stay, &[]);
 
     let (mut s, c) = a_chart(2);
     let stay: Vec<u32> = [c.d, c.l, c.s].into_iter().chain(c.phases.iter().copied()).collect();
-    goes(&mut s, &c.lanes.clone(), &c.lanes, &stay, &[], 2);
+    goes(&mut s, &c.lanes.clone(), &c.lanes, &stay, &[]);
 
     let (mut s, c) = a_chart(1);
     let stay: Vec<u32> = [c.d, c.l, c.s].into_iter().chain(c.phases.iter().copied()).collect();
-    goes(&mut s, &c.lanes.clone(), &c.lanes, &stay, &[], 1);
+    goes(&mut s, &c.lanes.clone(), &c.lanes, &stay, &[]);
 }
 
 /// A project rule that no row reads: a list of lanes that holds no lane any more, as after both lanes were deleted, takes no frame along, with or without a
@@ -1800,17 +1787,17 @@ fn an_empty_list_of_lanes_takes_no_frame_along() {
     run(&mut s, "shape.delete", json!({"ids": c.lanes, "page": 1}));
     assert!(on_page(&s, c.l) && members(&mut s, c.l).is_empty() && c.lanes.iter().all(|i| !on_page(&s, *i)), "the fixture");
     let stay: Vec<u32> = [c.d, c.s].into_iter().chain(c.phases.iter().copied()).collect();
-    goes(&mut s, &[c.l], &[c.l], &stay, &[], 1);
+    goes(&mut s, &[c.l], &[c.l], &stay, &[]);
     let other = box_at(&mut s, 9.0, 2.0);
     let holder = contain(&mut s, &[other]);
-    goes(&mut s, &[c.l, holder], &[c.l, holder, other], &stay, &[], 3);
+    goes(&mut s, &[c.l, holder], &[c.l, holder, other], &stay, &[]);
 }
 
 /// A flowchart that another program writes (`swimlane_cells::sample`, written to a `.vsdx` and opened): its frame 1, its list of lanes 2 of three lanes, and its list of phases 3
 /// of two phases, each part typed by its master, with no row of DiaCraft's. The categories `words` are written on the frame when there are some. → (session, the folder that holds
 /// the file, the flowchart)
 pub(crate) fn a_flowchart_of_a_file(words: Option<&str>) -> (Session, crate::support::odg_build::Dir, Chart) {
-    let (mut s, dir, _) = crate::draw::container::swimlane_cells::opened(&crate::draw::container::swimlane_cells::sample(true));
+    let (mut s, dir, _) = crate::draw::container::lanes::swimlane_cells::opened(&crate::draw::container::lanes::swimlane_cells::sample(true));
     if let Some(words) = words.map(str::to_owned) {
         s.edit("test: the frame's categories", move |d| {
             let at = SheetRef::Shape(d.find_shape(Owner::Page(1), 1).unwrap());
@@ -1830,23 +1817,23 @@ pub(crate) fn a_flowchart_of_a_file(words: Option<&str>) -> (Session, crate::sup
 fn a_pools_frame_and_a_container_round_another_list_stay_when_their_list_goes() {
     let mut s = blank_session();
     let pool = one(&run(&mut s, "shape.drop", json!({"master": "bpmn.pool", "page": 1, "x": 4.0, "y": 5.0})), "id");
-    let first = one(&crate::draw::container::swimlane::structure(&mut s)["lanes"][0], "id");
+    let first = one(&swimlane::structure(&mut s)["lanes"][0], "id");
     let second = one(&run(&mut s, "swimlane.insert", json!({"lane": first, "where": "after"})), "id");
-    let list = one(&crate::draw::container::swimlane::structure(&mut s), "lane_list");
-    goes(&mut s, &[list], &[list, first, second], &[pool], &[], 3);
+    let list = one(&swimlane::structure(&mut s), "lane_list");
+    goes(&mut s, &[list], &[list, first, second], &[pool], &[]);
 
     let (mut s, _dir, c) = a_flowchart_of_a_file(Some("CFF Container;Pool"));
     list_goes_and_frame_stays(&mut s, &c);
 
     for words in [None, Some("CFF Container")] {
         let (mut s, _dir, c) = a_flowchart_of_a_file(words);
-        goes(&mut s, &[c.l], &c.all(), &[], &[], 8);
+        goes(&mut s, &[c.l], &c.all(), &[], &[]);
     }
 
     let (mut s, list, items) = a_list_of(&[6.5, 5.5]);
     let outer = contain(&mut s, &[list]);
     let gone: Vec<u32> = std::iter::once(list).chain(items.iter().copied()).collect();
-    goes(&mut s, &[list], &gone, &[outer], &[], 3);
+    goes(&mut s, &[list], &gone, &[outer], &[]);
 }
 
 // ---- A locked shape inside a free lane, the list of lanes or the frame selected -------
@@ -1870,18 +1857,18 @@ fn all_but_the_lanes(c: &Chart, more: &[u32]) -> Vec<u32> {
 
 /// (observed, F859: what goes, what stays, one undo step and the list still selected; the words and the ties are
 /// ours): the list of free lanes selected alone, with a locked rectangle in one lane: both lanes go, and the frame, the list, the phases and the rectangle stay. The list names no
-/// lane. The rectangle was tied to the lane alone, so it is tied to nothing, and no other cell of it is written. A Cut copies the list with all it holds.
+/// lane. The rectangle keeps its ties to the list and to its phase, and no other cell of it is written. A Cut copies the list with all it holds.
 #[test]
 fn a_list_of_free_lanes_with_a_locked_shape_in_one_loses_the_lanes_and_stays() {
     let (mut s, c, r) = a_chart_with_a_locked_shape_in_a_lane(2, 0);
     let (name_l, name_r) = (shown(&s, c.l), shown(&s, r));
     let was = crate::draw::container::container_files::all_but_ties(&s, r);
-    goes(&mut s, &[c.l], &c.lanes, &all_but_the_lanes(&c, &[r]), &[c.l, r], 4);
+    goes(&mut s, &[c.l], &c.lanes, &all_but_the_lanes(&c, &[r]), &[c.l, r]);
     for cmd in BOTH {
         trial(&mut s, cmd, &[c.l], |s, answer| {
             assert_eq!(says(answer), list_words(&name_l, &name_r, done_word(cmd)), "{cmd}");
             assert_eq!(crate::draw::container::container_files::all_but_ties(s, r), was, "{cmd}: every cell of R but Relationships");
-            assert_eq!(ties(doc(s), r), "", "{cmd}: R is in no container");
+            assert_eq!(swimlane::codes(doc(s), r), std::collections::BTreeMap::from([(4, vec![c.l, c.phases[0]])]), "{cmd}: R is in no lane");
             assert!(!c.lanes.iter().any(|lane| names(s, c.l, *lane)), "{cmd}: the list names no lane");
         });
     }
@@ -1893,31 +1880,31 @@ fn a_list_of_free_lanes_with_a_locked_shape_in_one_loses_the_lanes_and_stays() {
 fn a_list_of_free_lanes_loses_them_whatever_they_hold_beside_the_locked_shape() {
     // The locked rectangle in the second lane.
     let (mut s, c, r) = a_chart_with_a_locked_shape_in_a_lane(2, 1);
-    goes(&mut s, &[c.l], &c.lanes, &all_but_the_lanes(&c, &[r]), &[c.l, r], 4);
+    goes(&mut s, &[c.l], &c.lanes, &all_but_the_lanes(&c, &[r]), &[c.l, r]);
     // A third free lane goes too.
     let (mut s, c, r) = a_chart_with_a_locked_shape_in_a_lane(3, 0);
-    goes(&mut s, &[c.l], &c.lanes, &all_but_the_lanes(&c, &[r]), &[c.l, r], 5);
+    goes(&mut s, &[c.l], &c.lanes, &all_but_the_lanes(&c, &[r]), &[c.l, r]);
     // Two locked rectangles in one lane both stay.
     let (mut s, c) = a_chart(2);
     let (r1, r2) = (drop_in(&mut s, c.lanes[0], 0.3), drop_in(&mut s, c.lanes[0], 0.7));
     lock_delete(&mut s, &[r1, r2]);
-    goes(&mut s, &[c.l], &c.lanes, &all_but_the_lanes(&c, &[r1, r2]), &[c.l, r1, r2], 5);
+    goes(&mut s, &[c.l], &c.lanes, &all_but_the_lanes(&c, &[r1, r2]), &[c.l, r1, r2]);
     // A free rectangle in each lane goes with its lane.
     let (mut s, c, r) = a_chart_with_a_locked_shape_in_a_lane(2, 0);
     let (x, y) = (drop_in(&mut s, c.lanes[0], 0.75), drop_in(&mut s, c.lanes[1], 0.4));
     let gone: Vec<u32> = c.lanes.iter().copied().chain([x, y]).collect();
-    goes(&mut s, &[c.l], &gone, &all_but_the_lanes(&c, &[r]), &[c.l, r], 6);
+    goes(&mut s, &[c.l], &gone, &all_but_the_lanes(&c, &[r]), &[c.l, r]);
     // A shape outside the flowchart, selected with the list, goes too.
     let (mut s, c, r) = a_chart_with_a_locked_shape_in_a_lane(2, 0);
     let other = box_at(&mut s, 9.0, 2.0);
     let gone: Vec<u32> = c.lanes.iter().copied().chain([other]).collect();
-    goes(&mut s, &[c.l, other], &gone, &all_but_the_lanes(&c, &[r]), &[c.l, r], 5);
+    goes(&mut s, &[c.l, other], &gone, &all_but_the_lanes(&c, &[r]), &[c.l, r]);
     // The frame's own lock, and a locked phase: the list does not hold them, and the frame and the phases stay.
     for phase in [false, true] {
         let (mut s, c, r) = a_chart_with_a_locked_shape_in_a_lane(2, 0);
         let other_lock = if phase { c.phases[0] } else { c.d };
         lock_delete(&mut s, &[other_lock]);
-        goes(&mut s, &[c.l], &c.lanes, &all_but_the_lanes(&c, &[r]), &[c.l, r], 4);
+        goes(&mut s, &[c.l], &c.lanes, &all_but_the_lanes(&c, &[r]), &[c.l, r]);
     }
 }
 
@@ -1926,7 +1913,7 @@ fn a_list_of_free_lanes_loses_them_whatever_they_hold_beside_the_locked_shape() 
 fn a_locked_shape_on_a_locked_layer_changes_nothing_for_the_list_and_a_lane_on_one_refuses() {
     let (mut s, c, r) = a_chart_with_a_locked_shape_in_a_lane(2, 0);
     freeze(&mut s, r);
-    goes(&mut s, &[c.l], &c.lanes, &all_but_the_lanes(&c, &[r]), &[c.l, r], 4);
+    goes(&mut s, &[c.l], &c.lanes, &all_but_the_lanes(&c, &[r]), &[c.l, r]);
 
     let (mut s, c, _) = a_chart_with_a_locked_shape_in_a_lane(2, 0);
     freeze(&mut s, c.lanes[0]);
@@ -1946,7 +1933,7 @@ fn a_frame_with_a_locked_shape_in_a_free_lane_goes_and_the_shape_alone_stays() {
     let was = crate::draw::container::container_files::all_but_ties(&s, r);
     let gone = c.all();
     assert_eq!(gone.len(), 7, "the fixture: D, L, A1, A2, S, S1 and S2");
-    goes(&mut s, &[c.d], &gone, &[r], &[r], 8);
+    goes(&mut s, &[c.d], &gone, &[r], &[r]);
     for cmd in BOTH {
         trial(&mut s, cmd, &[c.d], |s, answer| {
             assert_eq!(says(answer), format!("{name_r} is locked against deletion, so it was not {}", done_word(cmd)), "{cmd}");
@@ -1962,20 +1949,20 @@ fn a_frame_goes_whatever_its_free_lanes_hold_beside_the_locked_shape() {
     let (mut s, c) = a_chart(2);
     let (r1, r2) = (drop_in(&mut s, c.lanes[0], 0.3), drop_in(&mut s, c.lanes[0], 0.7));
     lock_delete(&mut s, &[r1, r2]);
-    goes(&mut s, &[c.d], &c.all(), &[r1, r2], &[r1, r2], 9);
+    goes(&mut s, &[c.d], &c.all(), &[r1, r2], &[r1, r2]);
 
     let (mut s, c, r) = a_chart_with_a_locked_shape_in_a_lane(2, 0);
     let (x, y) = (drop_in(&mut s, c.lanes[0], 0.75), drop_in(&mut s, c.lanes[1], 0.4));
     let gone: Vec<u32> = c.all().into_iter().chain([x, y]).collect();
-    goes(&mut s, &[c.d], &gone, &[r], &[r], 10);
+    goes(&mut s, &[c.d], &gone, &[r], &[r]);
 
     let (mut s, c, r) = a_chart_with_a_locked_shape_in_a_lane(3, 0);
-    goes(&mut s, &[c.d], &c.all(), &[r], &[r], 9);
+    goes(&mut s, &[c.d], &c.all(), &[r], &[r]);
 
     let (mut s, c, r) = a_chart_with_a_locked_shape_in_a_lane(2, 0);
     let other = box_at(&mut s, 9.0, 2.0);
     let gone: Vec<u32> = c.all().into_iter().chain([other]).collect();
-    goes(&mut s, &[c.d, other], &gone, &[r], &[r], 9);
+    goes(&mut s, &[c.d, other], &gone, &[r], &[r]);
 }
 
 /// A flowchart of two lanes with a group in the first, as a file holds a group in a lane (the rows of the tie on both sides): → (session, the flowchart, a member of the group,
@@ -1993,8 +1980,8 @@ fn a_chart_with_a_group_in_a_lane() -> (Session, Chart, u32, u32) {
 fn a_locked_group_in_a_free_lane_stays_as_a_shape_does() {
     let (mut s, c, _, g) = a_chart_with_a_group_in_a_lane();
     lock_delete(&mut s, &[g]);
-    goes(&mut s, &[c.l], &c.lanes, &all_but_the_lanes(&c, &[g]), &[c.l, g], 4);
-    goes(&mut s, &[c.d], &c.all(), &[g], &[g], 8);
+    goes(&mut s, &[c.l], &c.lanes, &all_but_the_lanes(&c, &[g]), &[c.l, g]);
+    goes(&mut s, &[c.d], &c.all(), &[g], &[g]);
 }
 
 /// Project rule, as built: a group that is not locked and holds a locked member goes whole, so the list and the
@@ -2006,56 +1993,60 @@ fn a_locked_member_of_a_free_group_in_a_lane_goes_with_the_flowchart() {
     let gone: Vec<u32> = c.all().into_iter().chain([g]).collect();
     assert_eq!(gone.len(), 8, "the fixture");
     for named in [c.l, c.d] {
-        goes(&mut s, &[named], &gone, &[], &[], 8);
+        goes(&mut s, &[named], &gone, &[], &[]);
         trial(&mut s, "shape.delete", &[named], |_, answer| assert!(answer.get("says").is_none(), "{answer}"));
     }
 }
 
-/// The list and the frame stay whole, both: the answer of each names `held`, the first locked shape that it holds.
-fn both_stay_whole(s: &mut Session, c: &Chart, held: u32) {
-    stays_whole(s, c.l, held);
-    stays_whole(s, c.d, held);
+/// The list selected itself loses `gone` and keeps `stay`, listing `listed`; the frame selected goes with everything but `kept`, which it lists.
+fn list_keeps_and_frame_goes(s: &mut Session, c: &Chart, gone: &[u32], listed: &[u32], kept: &[u32]) {
+    let stay: Vec<u32> = c.all().into_iter().filter(|i| !gone.contains(i)).chain(kept.iter().copied()).collect();
+    goes(s, &[c.l], gone, &stay, listed);
+    let frame_takes: Vec<u32> = all_but(c, kept);
+    goes(s, &[c.d], &frame_takes, kept, kept);
 }
 
-/// Project rule, as built: a locked lane beside the free one with the locked rectangle keeps the list selected itself whole, and so do a locked
-/// rectangle in each lane and a flowchart of one lane, which keeps its frame whole too. The note names the locked lane where there is one, as it is the first
-/// locked shape a walk finds. The frame of the others is asked as one (`lockrules_b`).
+/// Project rule: a locked lane beside the free one with the locked rectangle, a locked rectangle in each lane, and a flowchart of one lane: the list
+/// selected itself loses its free lanes and stays with what is locked, and the frame goes round it.
 #[test]
-fn a_locked_lane_or_a_locked_shape_in_every_lane_keeps_the_list_selected_alone_whole() {
-    let (mut s, c, _) = a_chart_with_a_locked_shape_in_a_lane(2, 0);
-    lock_delete(&mut s, &[c.lanes[1]]);
-    stays_whole(&mut s, c.l, c.lanes[1]);
-
-    let (mut s, c, _) = a_chart_with_a_locked_shape_in_a_lane(3, 0);
-    lock_delete(&mut s, &[c.lanes[2]]);
-    stays_whole(&mut s, c.l, c.lanes[2]);
+fn a_locked_lane_or_a_locked_shape_in_every_lane_keeps_what_is_locked_and_loses_the_free_lanes() {
+    let (mut s, c, r) = a_chart_with_a_locked_shape_in_a_lane(2, 0);
+    let b = c.lanes[1];
+    lock_delete(&mut s, &[b]);
+    goes(&mut s, &[c.l], &c.lanes[..1], &all_but(&c, &c.lanes[..1]).into_iter().chain([r]).collect::<Vec<_>>(), &[c.l, b, r]);
+    goes(&mut s, &[c.d], &all_but(&c, &[b]), &[b, r], &[b, r]);
 
     let (mut s, c) = a_chart(2);
     let (r1, r2) = (drop_in(&mut s, c.lanes[0], 0.4), drop_in(&mut s, c.lanes[1], 0.4));
     lock_delete(&mut s, &[r1, r2]);
-    stays_whole(&mut s, c.l, r1);
+    goes(&mut s, &[c.l], &c.lanes, &all_but_the_lanes(&c, &[r1, r2]), &[c.l, r1, r2]);
+    goes(&mut s, &[c.d], &c.all(), &[r1, r2], &[r1, r2]);
 
     let (mut s, c, r) = a_chart_with_a_locked_shape_in_a_lane(1, 0);
-    both_stay_whole(&mut s, &c, r);
+    list_keeps_and_frame_goes(&mut s, &c, &c.lanes.clone(), &[c.l, r], &[r]);
 }
 
-/// Project rule, as built: a locked shape deeper than the lane, one that holds shapes, and a connector of the lane (as a file holds one) keep the
-/// list and the frame whole.
+/// Project rule: a locked shape deeper than the lane, one that holds shapes, and a connector of the lane (as a file holds one) stay while the free lanes
+/// and the frame go.
 #[test]
-fn a_locked_shape_deeper_than_the_lane_or_one_that_holds_shapes_or_a_line_keeps_the_list_and_the_frame_whole() {
-    // A rectangle in a container that stands in the lane.
+fn a_locked_shape_deeper_than_the_lane_or_one_that_holds_shapes_or_a_line_stays_alone() {
+    // A rectangle in a container that stands in the lane: the container goes with its lane.
     let (mut s, c, r) = a_chart_with_a_locked_shape_in_a_lane(2, 0);
     let holder = contain(&mut s, &[r]);
     assert!(members(&mut s, c.lanes[0]).contains(&holder) && members(&mut s, holder).contains(&r), "the fixture");
-    both_stay_whole(&mut s, &c, r);
+    let lanes_go: Vec<u32> = c.lanes.iter().copied().chain([holder]).collect();
+    goes(&mut s, &[c.l], &lanes_go, &all_but_the_lanes(&c, &[r]), &[c.l, r]);
+    let gone: Vec<u32> = c.all().into_iter().chain([holder]).collect();
+    goes(&mut s, &[c.d], &gone, &[r], &[r]);
 
-    // A locked container in the lane that holds a free rectangle.
+    // A locked container in the lane that holds a free rectangle keeps it.
     let (mut s, c) = a_chart(2);
     let x = drop_in(&mut s, c.lanes[0], 0.4);
     let holder = contain(&mut s, &[x]);
     assert!(members(&mut s, c.lanes[0]).contains(&holder), "the fixture");
     lock_delete(&mut s, &[holder]);
-    both_stay_whole(&mut s, &c, holder);
+    goes(&mut s, &[c.l], &c.lanes, &all_but_the_lanes(&c, &[holder, x]), &[c.l, holder]);
+    goes(&mut s, &[c.d], &c.all(), &[holder, x], &[holder]);
 
     // A connector that is a member of the lane, as a file holds one.
     let (mut s, c) = a_chart(2);
@@ -2063,17 +2054,18 @@ fn a_locked_shape_deeper_than_the_lane_or_one_that_holds_shapes_or_a_line_keeps_
     let k = line(&mut s, (x0 + (x1 - x0) * 0.3, (y0 + y1) / 2.0), (x0 + (x1 - x0) * 0.6, (y0 + y1) / 2.0));
     member_by_ties(&mut s, c.lanes[0], k);
     lock_delete(&mut s, &[k]);
-    both_stay_whole(&mut s, &c, k);
+    goes(&mut s, &[c.l], &c.lanes, &all_but_the_lanes(&c, &[k]), &[c.l, k]);
+    goes(&mut s, &[c.d], &c.all(), &[k], &[k]);
 }
 
 /// Makes `member` a member of the container `holder` on both sides of the tie, as a file holds it, and checks that it is one.
 pub(crate) fn member_by_ties(s: &mut Session, holder: u32, member: u32) {
-    let mut of_holder = crate::draw::container::swimlane::codes(doc(s), holder);
+    let mut of_holder = swimlane::codes(doc(s), holder);
     let list = of_holder.entry(1).or_default();
     if !list.contains(&member) {
         list.push(member);
     }
-    let mut of_member = crate::draw::container::swimlane::codes(doc(s), member);
+    let mut of_member = swimlane::codes(doc(s), member);
     let inside = of_member.entry(4).or_default();
     if !inside.contains(&holder) {
         inside.push(holder);
@@ -2083,14 +2075,14 @@ pub(crate) fn member_by_ties(s: &mut Session, holder: u32, member: u32) {
     assert!(members(s, holder).contains(&member), "the fixture: {member} is a member of {holder}");
 }
 
-/// Project rule, as built: a locked connector that is no member of anything does not count. The list and the frame go with the whole
-/// flowchart, and the connector stays with two free ends, listed by Delete and by Delete alone.
+/// Project rule, as built: a locked connector that a file holds as no member of anything does not count. The list and the frame go with the
+/// whole flowchart, and the connector stays with two free ends, listed by Delete and by Delete alone.
 #[test]
 fn a_locked_connector_that_is_no_member_does_not_keep_the_flowchart() {
     let (mut s, c) = a_chart(2);
     let (x, y) = (drop_in(&mut s, c.lanes[0], 0.4), drop_in(&mut s, c.lanes[1], 0.6));
     let k = one(&run(&mut s, "connector.add", json!({"from": {"id": x}, "to": {"id": y}})), "id");
-    assert_eq!(ties(doc(&s), k), "", "the fixture: the connector is no member");
+    let (mut s, _dir, _path) = crate::draw::container::flow_ties::reopened_in_none(&s, k);
     lock_delete(&mut s, &[k]);
     let gone: Vec<u32> = c.all().into_iter().chain([x, y]).collect();
     assert_eq!(gone.len(), 9, "the fixture");
@@ -2107,52 +2099,58 @@ fn a_locked_connector_that_is_no_member_does_not_keep_the_flowchart() {
     }
 }
 
-/// Project rule, as built: the list of lanes of a BPMN pool, made here or told by the category `Pool` of a file, and a container
-/// round a list that is no list of lanes keep their list whole, and the container keeps itself. A pool's frame goes (`a_pools_free_lane_goes_and_the_locked_shape_in_it_stays_alone_and_a_locked_lane_stays_with_all_it_holds`).
+/// Project rule: the list of lanes of a BPMN pool, made here or told by the category `Pool` of a file, and a container round a list that is no list of
+/// lanes, with a locked shape in an item: the list selected itself loses its free items and stays, and the container goes with the list. A pool's frame goes
+/// (`a_pools_free_lane_goes_and_the_locked_shape_in_it_stays_alone_and_a_locked_lane_stays_with_all_it_holds`).
 #[test]
-fn a_pools_list_and_a_container_round_another_list_stay_whole_for_a_locked_shape_in_an_item() {
+fn a_pools_list_loses_its_lanes_round_a_locked_shape_and_a_container_round_another_list_goes() {
     let mut s = blank_session();
-    run(&mut s, "shape.drop", json!({"master": "bpmn.pool", "page": 1, "x": 4.0, "y": 5.0}));
-    let first = one(&crate::draw::container::swimlane::structure(&mut s)["lanes"][0], "id");
-    run(&mut s, "swimlane.insert", json!({"lane": first, "where": "after"}));
+    let pool = one(&run(&mut s, "shape.drop", json!({"master": "bpmn.pool", "page": 1, "x": 4.0, "y": 5.0})), "id");
+    let first = one(&swimlane::structure(&mut s)["lanes"][0], "id");
+    let second = one(&run(&mut s, "swimlane.insert", json!({"lane": first, "where": "after"})), "id");
     let r = drop_in(&mut s, first, 0.4);
     lock_delete(&mut s, &[r]);
-    let list = one(&crate::draw::container::swimlane::structure(&mut s), "lane_list");
-    stays_whole(&mut s, list, r);
+    let list = one(&swimlane::structure(&mut s), "lane_list");
+    goes(&mut s, &[list], &[first, second], &[pool, list, r], &[list, r]);
 
     let (mut s, _dir, c) = a_flowchart_of_a_file(Some("CFF Container;Pool"));
     let r = drop_shape(&mut s, "rectangle", 2.5, 7.5);
     member_by_ties(&mut s, c.lanes[0], r);
     lock_delete(&mut s, &[r]);
-    stays_whole(&mut s, c.l, r);
+    goes(&mut s, &[c.l], &c.lanes, &all_but_the_lanes(&c, &[r]), &[c.l, r]);
 
     let (mut s, list, items) = a_list_of(&[6.5, 5.5]);
     let r = box_at(&mut s, 9.0, 2.0);
     member_by_ties(&mut s, items[0], r);
     lock_delete(&mut s, &[r]);
     let outer = contain(&mut s, &[list]);
-    stays_whole(&mut s, list, r);
-    stays_whole(&mut s, outer, r);
+    goes(&mut s, &[list], &items, &[outer, list, r], &[list, r]);
+    goes(&mut s, &[outer], &[outer, list, items[0], items[1]], &[r], &[r]);
 }
 
-/// Project rule, as built: Lock Container on the list, or the list or the frame on a locked layer,
-/// keeps the list and the frame whole for a locked shape in a free lane. **Lock Container on the frame keeps nothing**: the list selected loses its lanes and stays with the shape
-/// (F859), and the frame selected goes round the shape (observed).
+/// Project rule: Lock Container on the list keeps the list selected itself whole and not the frame, which goes round the shape; a locked layer on the list
+/// or the frame keeps the list whole and refuses the frame's delete. **Lock Container on the frame keeps nothing**: the list selected loses its lanes and stays with the
+/// shape (F859), and the frame selected goes round the shape (observed).
 #[test]
-fn lock_container_on_the_list_or_a_locked_layer_on_it_or_the_frame_keeps_the_list_and_the_frame_whole() {
+fn lock_container_on_the_list_or_a_locked_layer_on_it_or_the_frame_keeps_the_list_whole() {
     let (mut s, c, r) = a_chart_with_a_locked_shape_in_a_lane(2, 0);
     run(&mut s, "container.lock", json!({"ids": [c.l], "locked": true}));
-    both_stay_whole(&mut s, &c, r);
+    stays_whole(&mut s, c.l, r);
+    goes(&mut s, &[c.d], &c.all(), &[r], &[r]);
     let (mut s, c, r) = a_chart_with_a_locked_shape_in_a_lane(2, 0);
     lock_part(&mut s, &c, c.d);
-    goes(&mut s, &[c.l], &c.lanes, &all_but_the_lanes(&c, &[r]), &[c.l, r], 4);
-    goes(&mut s, &[c.d], &c.all(), &[r], &[r], 8);
+    goes(&mut s, &[c.l], &c.lanes, &all_but_the_lanes(&c, &[r]), &[c.l, r]);
+    goes(&mut s, &[c.d], &c.all(), &[r], &[r]);
     // On a locked layer, the shape that is on it is refused when it is named, as any shape is.
     for frame in [false, true] {
         let (mut s, c, r) = a_chart_with_a_locked_shape_in_a_lane(2, 0);
         let (frozen, other) = if frame { (c.d, c.l) } else { (c.l, c.d) };
         freeze(&mut s, frozen);
-        stays_whole(&mut s, other, r);
+        if frame {
+            stays_whole(&mut s, other, r);
+        } else {
+            refused_for_the_layer(&mut s, other, c.l);
+        }
         for cmd in BOTH {
             let words = refused(&mut s, cmd, json!({"ids": [frozen], "page": 1}));
             assert!(words.contains("which is locked"), "{cmd}: {words}");
@@ -2165,35 +2163,24 @@ fn lock_container_on_the_list_or_a_locked_layer_on_it_or_the_frame_keeps_the_lis
 fn a_locked_list_of_free_lanes_loses_them_and_stays_with_the_locked_shape() {
     let (mut s, c, r) = a_chart_with_a_locked_shape_in_a_lane(2, 0);
     lock_delete(&mut s, &[c.l]);
-    goes(&mut s, &[c.l], &c.lanes, &all_but_the_lanes(&c, &[r]), &[c.l, r], 4);
+    goes(&mut s, &[c.l], &c.lanes, &all_but_the_lanes(&c, &[r]), &[c.l, r]);
 }
 
-/// Project rule, as built: some shapes of the flowchart selected, and not all, are not the measured case. The frame and
-/// the list, and the frame and the locked rectangle, change nothing. The list and a lane lose that lane alone. (Select All is a flowchart asked as one,
-/// `lockrules_b`.)
+/// Project rule: some shapes of the flowchart selected, and not all, ask each shape by its own lock. The frame with the list, or with the locked rectangle,
+/// takes everything but the rectangle, and the list and a lane lose their free lanes. (Select All is a flowchart asked as one, `lockrules_b`.)
 #[test]
-fn more_than_one_shape_of_the_flowchart_selected_keeps_the_list_and_the_frame() {
+fn more_than_one_shape_of_the_flowchart_selected_asks_each_by_its_own_lock() {
     let (mut s, c, r) = a_chart_with_a_locked_shape_in_a_lane(2, 0);
     for ids in [[c.d, c.l], [c.d, r]] {
-        for cmd in BOTH {
-            let answer = kept(&mut s, cmd, json!({"ids": ids, "page": 1}));
-            assert_eq!(count(cmd, &answer), Some(0), "{cmd} {ids:?}: {answer}");
-        }
+        goes(&mut s, &ids, &c.all(), &[r], &[r]);
     }
-    let stay: Vec<u32> = all_but_the_lanes(&c, &[r]).into_iter().chain([c.lanes[1]]).collect();
-    for cmd in BOTH {
-        trial(&mut s, cmd, &[c.l, c.lanes[0]], |s, answer| {
-            assert!(!on_page(s, c.lanes[0]) && all_on_page(s, &stay), "{cmd}: {answer}");
-            assert_eq!(count(cmd, answer), Some(1), "{cmd}: {answer}");
-        });
-    }
+    goes(&mut s, &[c.l, c.lanes[0]], &c.lanes, &all_but_the_lanes(&c, &[r]), &[c.l, r]);
 }
 
-/// Project rule, as built: another locked shape that the frame holds keeps the frame whole, a phase, the list of phases or a rectangle of the
-/// frame's own; the note names the rectangle in the lane, the first that the walk of the frame's lists finds. The list does not hold any of the others, so the list takes the
-/// measured case.
+/// Project rule: another locked shape that the frame holds, a phase, the list of phases or a rectangle of the frame's own, stays beside the rectangle in
+/// the lane while the frame goes. The list does not hold any of the others, so the list takes its own rule.
 #[test]
-fn another_locked_shape_of_the_frame_keeps_the_frame_and_not_the_list() {
+fn another_locked_shape_of_the_frame_stays_while_the_frame_goes() {
     for which in ["S1", "S", "X"] {
         let (mut s, c, r) = a_chart_with_a_locked_shape_in_a_lane(2, 0);
         let extra = match which {
@@ -2206,8 +2193,9 @@ fn another_locked_shape_of_the_frame_keeps_the_frame_and_not_the_list() {
             }
         };
         lock_delete(&mut s, &[extra]);
-        stays_whole(&mut s, c.d, r);
-        goes(&mut s, &[c.l], &c.lanes, &all_but_the_lanes(&c, &[r]), &[c.l, r], 4);
+        let stay = [extra, r];
+        goes(&mut s, &[c.d], &all_but(&c, &stay), &stay, &[extra, r]);
+        goes(&mut s, &[c.l], &c.lanes, &all_but_the_lanes(&c, &[r]), &[c.l, r]);
     }
 }
 
@@ -2216,7 +2204,7 @@ fn another_locked_shape_of_the_frame_keeps_the_frame_and_not_the_list() {
 pub(crate) fn tie_in_a_file(s: &mut Session, c: &Chart, r: u32, lane: u32) {
     let holders = [c.l, lane, c.phases[0]];
     for part in c.all() {
-        let mut ties_of = crate::draw::container::swimlane::codes(doc(s), part);
+        let mut ties_of = swimlane::codes(doc(s), part);
         let had = ties_of.clone();
         if let Some(members) = ties_of.get_mut(&1) {
             members.retain(|m| *m != r);
@@ -2229,9 +2217,8 @@ pub(crate) fn tie_in_a_file(s: &mut Session, c: &Chart, r: u32, lane: u32) {
         }
     }
     put_ties(s, r, &std::collections::BTreeMap::from([(4, holders.to_vec())]));
-    assert_eq!(crate::draw::container::swimlane::codes(doc(s), r), std::collections::BTreeMap::from([(4, holders.to_vec())]), "the fixture");
-    let named: Vec<u32> =
-        c.all().into_iter().filter(|part| crate::draw::container::swimlane::codes(doc(s), *part).get(&1).is_some_and(|m| m.contains(&r))).collect();
+    assert_eq!(swimlane::codes(doc(s), r), std::collections::BTreeMap::from([(4, holders.to_vec())]), "the fixture");
+    let named: Vec<u32> = c.all().into_iter().filter(|part| swimlane::codes(doc(s), *part).get(&1).is_some_and(|m| m.contains(&r))).collect();
     let want: Vec<u32> = c.all().into_iter().filter(|part| holders.contains(part)).collect();
     assert_eq!(named, want, "the fixture: the three parts name R");
 }
@@ -2252,10 +2239,10 @@ fn a_file_with_a_locked_shape_tied_three_times() -> (Session, crate::support::od
 fn the_list_of_a_files_flowchart_loses_its_lanes_round_a_locked_shape() {
     let (mut s, _dir, c, r) = a_file_with_a_locked_shape_tied_three_times();
     let stay = all_but_the_lanes(&c, &[r]);
-    goes(&mut s, &[c.l], &c.lanes, &stay, &[c.l, r], 5);
+    goes(&mut s, &[c.l], &c.lanes, &stay, &[c.l, r]);
     for cmd in BOTH {
         trial(&mut s, cmd, &[c.l], |s, answer| {
-            let of = |s: &Session, id: u32| crate::draw::container::swimlane::codes(doc(s), id);
+            let of = |s: &Session, id: u32| swimlane::codes(doc(s), id);
             assert_eq!(of(s, r), std::collections::BTreeMap::from([(4, vec![c.l, c.phases[0]])]), "{cmd}: {answer}");
             let of_l = of(s, c.l);
             assert_eq!((of_l.get(&4), of_l.get(&1)), (Some(&vec![c.d]), Some(&vec![r])), "{cmd}: {of_l:?}");
@@ -2295,22 +2282,22 @@ fn the_frame_of_a_files_flowchart_goes_round_a_locked_shape_and_so_does_a_lane()
     let (mut s, _dir, c, r) = a_file_with_a_locked_shape_tied_three_times();
     let gone = c.all();
     assert_eq!(gone.len(), 8, "the fixture");
-    goes(&mut s, &[c.d], &gone, &[r], &[r], 9);
+    goes(&mut s, &[c.d], &gone, &[r], &[r]);
     trial(&mut s, "shape.delete", &[c.d], |s, _| assert_eq!(ties(doc(s), r), "", "R is in no container"));
     let stay: Vec<u32> = [c.d, c.l, c.s, c.lanes[1], c.lanes[2], r].into_iter().chain(c.phases.iter().copied()).collect();
-    goes(&mut s, &[c.lanes[0]], &[c.lanes[0]], &stay, &[r], 2);
+    goes(&mut s, &[c.lanes[0]], &[c.lanes[0]], &stay, &[r]);
     trial(&mut s, "shape.delete", &[c.lanes[0]], |s, _| {
-        assert_eq!(crate::draw::container::swimlane::codes(doc(s), r), std::collections::BTreeMap::from([(4, vec![c.l, c.phases[0]])]));
+        assert_eq!(swimlane::codes(doc(s), r), std::collections::BTreeMap::from([(4, vec![c.l, c.phases[0]])]));
     });
 }
 
-/// The last case (project rule): a second locked rectangle that stands in a phase and in no lane keeps the frame whole.
+/// The last case (project rule): a second locked rectangle that stands in a phase and in no lane stays too, while the frame goes.
 #[test]
-fn a_locked_shape_of_a_phase_alone_keeps_a_files_frame_whole() {
+fn a_locked_shape_of_a_phase_alone_stays_while_a_files_frame_goes() {
     let (mut s, _dir, c, r) = a_file_with_a_locked_shape_tied_three_times();
     let other = drop_shape(&mut s, "rectangle", 5.5, 8.25);
     for part in c.all() {
-        let mut ties_of = crate::draw::container::swimlane::codes(doc(&s), part);
+        let mut ties_of = swimlane::codes(doc(&s), part);
         if let Some(members) = ties_of.get_mut(&1)
             && members.contains(&other)
         {
@@ -2321,7 +2308,7 @@ fn a_locked_shape_of_a_phase_alone_keeps_a_files_frame_whole() {
     put_ties(&mut s, other, &std::collections::BTreeMap::new());
     member_by_ties(&mut s, c.phases[0], other);
     lock_delete(&mut s, &[other]);
-    stays_whole(&mut s, c.d, r);
+    goes(&mut s, &[c.d], &c.all(), &[r, other], &[r, other]);
 }
 
 // ---- A flowchart's list of lanes with its own `LockDelete` keeps what its locked lanes hold --------------------------
@@ -2337,14 +2324,14 @@ fn a_locked_list_of_lanes_keeps_what_its_locked_lane_holds() {
     lock_delete(&mut s, &[b, c.l]);
     let was = ties(doc(&s), y);
     let stay = all_but_the_lanes(&c, &[b, y]);
-    goes(&mut s, &[c.l], &[a, x], &stay, &[c.l, b], 5);
+    goes(&mut s, &[c.l], &[a, x], &stay, &[c.l, b]);
     for cmd in BOTH {
         trial(&mut s, cmd, &[c.l], |s, answer| assert_eq!(ties(doc(s), y), was, "{cmd}: {answer}"));
     }
     let z = drop_in(&mut s, b, 0.75);
     lock_delete(&mut s, &[z]);
     let stay = all_but_the_lanes(&c, &[b, y, z]);
-    goes(&mut s, &[c.l], &[a, x], &stay, &[c.l, b], 6);
+    goes(&mut s, &[c.l], &[a, x], &stay, &[c.l, b]);
 }
 
 /// On the flowchart of a file, whose rectangles are tied to the list, their lane and the first phase: the free lanes and the rectangle of the first go, and the
@@ -2358,16 +2345,16 @@ fn a_locked_list_of_a_files_flowchart_keeps_what_its_locked_lane_holds() {
     tie_in_a_file(&mut s, &c, y, b);
     lock_delete(&mut s, &[b, c.l]);
     let was = std::collections::BTreeMap::from([(4, vec![c.l, b, c.phases[0]])]);
-    assert_eq!(crate::draw::container::swimlane::codes(doc(&s), y), was, "the fixture");
+    assert_eq!(swimlane::codes(doc(&s), y), was, "the fixture");
     let stay = [c.d, c.l, b, c.s, y].into_iter().chain(c.phases.iter().copied()).collect::<Vec<u32>>();
-    goes(&mut s, &[c.l], &[a, c.lanes[2], x], &stay, &[c.l, b], 6);
+    goes(&mut s, &[c.l], &[a, c.lanes[2], x], &stay, &[c.l, b]);
     for cmd in BOTH {
-        trial(&mut s, cmd, &[c.l], |s, answer| assert_eq!(crate::draw::container::swimlane::codes(doc(s), y), was, "{cmd}: {answer}"));
+        trial(&mut s, cmd, &[c.l], |s, answer| assert_eq!(swimlane::codes(doc(s), y), was, "{cmd}: {answer}"));
     }
 }
 
 /// The project rules, as built and not changed: an ordinary container with its own `LockDelete` that holds a locked container with a free shape in it loses the shape,
-/// a frame selected whose list has its own lock loses what its locked lane holds, and so does the list selected with a lane.
+/// a frame selected whose list has its own lock keeps the list with all it holds, and the list selected with a lane loses what its locked lane holds.
 #[test]
 fn what_a_kept_list_does_not_reach_still_loses_the_free_shape_in_a_locked_holder() {
     let mut s = blank_session();
@@ -2375,17 +2362,17 @@ fn what_a_kept_list_does_not_reach_still_loses_the_free_shape_in_a_locked_holder
     let inner = contain(&mut s, &[x]);
     let outer = contain(&mut s, &[inner]);
     lock_delete(&mut s, &[inner, outer]);
-    goes(&mut s, &[outer], &[x], &[outer, inner], &[outer, inner], 3);
+    goes(&mut s, &[outer], &[x], &[outer, inner], &[outer, inner]);
 
     let (mut s, c) = a_chart(2);
     let (a, b) = (c.lanes[0], c.lanes[1]);
     let y = drop_in(&mut s, b, 0.4);
     lock_delete(&mut s, &[b, c.l]);
-    let gone: Vec<u32> = [c.d, c.s, a, y].into_iter().chain(c.phases.iter().copied()).collect();
-    goes(&mut s, &[c.d], &gone, &[c.l, b], &[c.l, b], 8);
+    let stay = [c.l, a, b, y];
+    goes(&mut s, &[c.d], &all_but(&c, &stay), &stay, &[c.l]);
 
     let gone = [a, y];
-    goes(&mut s, &[c.l, a], &gone, &all_but_the_lanes(&c, &[b]), &[c.l, b], 4);
+    goes(&mut s, &[c.l, a], &gone, &all_but_the_lanes(&c, &[b]), &[c.l, b]);
 }
 
 /// Project rule: the frame on a locked layer keeps a list with its own lock whole: both commands are refused
@@ -2402,7 +2389,7 @@ fn a_locked_layer_on_the_frame_keeps_a_locked_list_as_before_and_its_lock_contai
     };
     let (mut s, c, [a, x, y]) = build();
     lock_part(&mut s, &c, c.d);
-    goes(&mut s, &[c.l], &[a, x], &all_but_the_lanes(&c, &[c.lanes[1], y]), &[c.l, c.lanes[1]], 5);
+    goes(&mut s, &[c.l], &[a, x], &all_but_the_lanes(&c, &[c.lanes[1], y]), &[c.l, c.lanes[1]]);
 
     let (mut s, c, _) = build();
     freeze(&mut s, c.d);
@@ -2427,7 +2414,7 @@ fn a_locked_lane_of_a_files_flowchart_keeps_its_rectangle_with_its_three_ties() 
         trial(&mut s, cmd, &[c.l], |s, answer| {
             assert!(none_on_page(s, &[a, over, c.lanes[2]]) && all_on_page(s, &[c.l, b, y]), "{cmd}: {answer}");
             let ties_of_y = std::collections::BTreeMap::from([(4, vec![c.l, b, c.phases[0]])]);
-            assert_eq!(crate::draw::container::swimlane::codes(doc(s), y), ties_of_y, "{cmd}");
+            assert_eq!(swimlane::codes(doc(s), y), ties_of_y, "{cmd}");
         });
     }
 }
@@ -2445,7 +2432,7 @@ fn a_chart_with_a_locked_lane_of_shapes() -> (Session, Chart, u32, u32, u32) {
 
 /// The shape `lane` names `held` as its members, and no list and no frame.
 fn holds_only(s: &Session, lane: u32, held: &[u32]) {
-    let of_lane = crate::draw::container::swimlane::codes(doc(s), lane);
+    let of_lane = swimlane::codes(doc(s), lane);
     assert_eq!(of_lane.get(&1).map(Vec::as_slice), Some(held), "{of_lane:?}");
     assert!([4, 5].iter().all(|code| of_lane.get(code).is_none_or(Vec::is_empty)), "in no list and no frame: {of_lane:?}");
 }
@@ -2461,7 +2448,7 @@ fn a_frame_goes_round_a_locked_lane_which_keeps_the_shapes_it_holds() {
     let was = [b, y, k].map(|id| crate::draw::container::container_files::all_but_ties(&s, id));
     let gone: Vec<u32> = c.all().into_iter().filter(|i| *i != b).chain([x]).collect();
     assert_eq!(gone.len(), 7, "the fixture: D, L, A, X, S, S1 and S2");
-    goes(&mut s, &[c.d], &gone, &[b, y, k], &[b], 10);
+    goes(&mut s, &[c.d], &gone, &[b, y, k], &[b]);
     for cmd in BOTH {
         trial(&mut s, cmd, &[c.d], |s, answer| {
             assert_eq!(says(answer), format!("{name_b} is locked against deletion, so it was not {}", done_word(cmd)), "{cmd}");
@@ -2471,7 +2458,7 @@ fn a_frame_goes_round_a_locked_lane_which_keeps_the_shapes_it_holds() {
                 "{cmd}: no other cell of what stays is written"
             );
             for shape in [y, k] {
-                assert_eq!(crate::draw::container::swimlane::codes(doc(s), shape), std::collections::BTreeMap::from([(4, vec![b])]), "{cmd}");
+                assert_eq!(swimlane::codes(doc(s), shape), std::collections::BTreeMap::from([(4, vec![b])]), "{cmd}");
             }
             holds_only(s, b, &[y, k]);
         });
@@ -2492,11 +2479,11 @@ fn a_files_frame_goes_round_a_locked_lane_which_keeps_the_shapes_it_holds() {
     lock_delete(&mut s, &[b, k]);
     let gone: Vec<u32> = c.all().into_iter().filter(|i| *i != b).chain([x]).collect();
     assert_eq!(gone.len(), 8, "the fixture");
-    goes(&mut s, &[c.d], &gone, &[b, y, k], &[b], 11);
+    goes(&mut s, &[c.d], &gone, &[b, y, k], &[b]);
     for cmd in BOTH {
         trial(&mut s, cmd, &[c.d], |s, _| {
             for shape in [y, k] {
-                assert_eq!(crate::draw::container::swimlane::codes(doc(s), shape), std::collections::BTreeMap::from([(4, vec![b])]), "{cmd}");
+                assert_eq!(swimlane::codes(doc(s), shape), std::collections::BTreeMap::from([(4, vec![b])]), "{cmd}");
             }
             holds_only(s, b, &[y, k]);
         });
@@ -2512,27 +2499,27 @@ fn a_frame_goes_round_each_locked_lane_and_what_it_holds() {
     let (y1, y2) = (drop_in(&mut s, b, 0.4), drop_in(&mut s, b, 0.75));
     lock_delete(&mut s, &[b]);
     let gone: Vec<u32> = c.all().into_iter().filter(|i| *i != b).collect();
-    goes(&mut s, &[c.d], &gone, &[b, y1, y2], &[b], 9);
+    goes(&mut s, &[c.d], &gone, &[b, y1, y2], &[b]);
 
     let (mut s, c) = a_chart(3);
     let (b1, b2) = (c.lanes[1], c.lanes[2]);
     let (y1, y2) = (drop_in(&mut s, b1, 0.4), drop_in(&mut s, b2, 0.4));
     lock_delete(&mut s, &[b1, b2]);
     let gone: Vec<u32> = c.all().into_iter().filter(|i| *i != b1 && *i != b2).collect();
-    goes(&mut s, &[c.d], &gone, &[b1, y1, b2, y2], &[b1, b2], 10);
+    goes(&mut s, &[c.d], &gone, &[b1, y1, b2, y2], &[b1, b2]);
 
     let (mut s, c) = a_chart(3);
     let (b1, b2) = (c.lanes[1], c.lanes[2]);
     let y = drop_in(&mut s, b2, 0.4);
     lock_delete(&mut s, &[b1, b2]);
     let gone: Vec<u32> = c.all().into_iter().filter(|i| *i != b1 && *i != b2).collect();
-    goes(&mut s, &[c.d], &gone, &[b1, b2, y], &[b1, b2], 9);
+    goes(&mut s, &[c.d], &gone, &[b1, b2, y], &[b1, b2]);
 
     let (mut s, c, x, y, k) = a_chart_with_a_locked_lane_of_shapes();
     let (b, s1) = (c.lanes[1], c.phases[0]);
     lock_delete(&mut s, &[s1]);
     let gone: Vec<u32> = c.all().into_iter().filter(|i| *i != b && *i != s1).chain([x]).collect();
-    goes(&mut s, &[c.d], &gone, &[b, y, k, s1], &[b, s1], 10);
+    goes(&mut s, &[c.d], &gone, &[b, y, k, s1], &[b, s1]);
 }
 
 /// A locked lane keeps whatever it holds when the frame alone is asked (observed for a free container and Lock Container on the frame): a locked
@@ -2546,25 +2533,25 @@ fn a_locked_lane_keeps_a_locked_container_and_a_locked_rectangle_of_the_free_lan
     let holder = contain(&mut s, &[x]);
     lock_delete(&mut s, &[b, holder]);
     let gone: Vec<u32> = c.all().into_iter().filter(|i| *i != b).collect();
-    goes(&mut s, &[c.d], &gone, &[b, holder, x], &[b], 9);
+    goes(&mut s, &[c.d], &gone, &[b, holder, x], &[b]);
     // Lock Container on the frame, with the locked lane's free and locked rectangles.
     let (mut s, c, x, y, k) = a_chart_with_a_locked_lane_of_shapes();
     lock_part(&mut s, &c, c.d);
     let b = c.lanes[1];
     let gone: Vec<u32> = c.all().into_iter().filter(|i| *i != b).chain([x]).collect();
-    goes(&mut s, &[c.d], &gone, &[b, y, k], &[b], 10);
+    goes(&mut s, &[c.d], &gone, &[b, y, k], &[b]);
     // A locked rectangle in the free lane as well.
     let (mut s, c, x, y, k) = a_chart_with_a_locked_lane_of_shapes();
     lock_delete(&mut s, &[x]);
     let b = c.lanes[1];
     let gone: Vec<u32> = c.all().into_iter().filter(|i| *i != b).collect();
-    goes(&mut s, &[c.d], &gone, &[b, x, y, k], &[b, x], 10);
+    goes(&mut s, &[c.d], &gone, &[b, x, y, k], &[b, x]);
 }
 
-/// The frame stays whole in the case of a locked lane that no row reads: a line that is the lane's member. A BPMN pool goes
+/// A locked lane that no row reads keeps a line that is its member (project rule), while the frame goes. A BPMN pool goes so too
 /// (`a_pools_frame_goes_and_its_locked_lane_stays_with_the_rectangle_in_it`).
 #[test]
-fn a_locked_lane_that_holds_a_line_keeps_the_frame_whole() {
+fn a_locked_lane_that_holds_a_line_stays_with_it_while_the_frame_goes() {
     // A line that is a member of B, as a file holds one.
     let (mut s, c) = a_chart(2);
     let b = c.lanes[1];
@@ -2572,7 +2559,7 @@ fn a_locked_lane_that_holds_a_line_keeps_the_frame_whole() {
     let wire = line(&mut s, (x0 + (x1 - x0) * 0.3, (y0 + y1) / 2.0), (x0 + (x1 - x0) * 0.6, (y0 + y1) / 2.0));
     member_by_ties(&mut s, b, wire);
     lock_delete(&mut s, &[b]);
-    stays_whole(&mut s, c.d, b);
+    goes(&mut s, &[c.d], &all_but(&c, &[b]), &[b, wire], &[b]);
 }
 
 /// Project rule: the frame on a locked layer is refused in the words of the layer.
@@ -2586,22 +2573,22 @@ fn a_frame_on_a_locked_layer_round_a_locked_lane_with_shapes_is_refused_as_befor
     }
 }
 
-/// Project rule; F823: a list with its own `LockDelete` under the frame loses the free shape of the locked lane, the
-/// frame and the list selected keep the list's rule, and the list selected and not the frame keeps the locked lane with all it holds. (Select All is
-/// the first case.)
+/// The other cases (project rule; F823): a list with its own `LockDelete` under the frame keeps all it holds, the frame and the list selected are asked as
+/// Select All asks, and the list selected and not the frame keeps the locked lane with all it holds. (Select All is the first case.)
 #[test]
-fn the_frame_with_a_locked_list_or_with_other_shapes_selected_keeps_what_was_built() {
+fn the_frame_with_a_locked_list_or_with_other_shapes_selected_keeps_what_is_locked() {
     let (mut s, c, x, y, k) = a_chart_with_a_locked_lane_of_shapes();
     let (a, b) = (c.lanes[0], c.lanes[1]);
     lock_delete(&mut s, &[c.l]);
-    let gone: Vec<u32> = [c.d, c.s, a, x, y].into_iter().chain(c.phases.iter().copied()).collect();
-    goes(&mut s, &[c.d], &gone, &[c.l, b, k], &[c.l, b, k], 10);
+    let stay = [c.l, a, x, b, y, k];
+    goes(&mut s, &[c.d], &all_but(&c, &stay), &stay, &[c.l]);
 
     let (mut s, c, x, y, k) = a_chart_with_a_locked_lane_of_shapes();
     let (a, b) = (c.lanes[0], c.lanes[1]);
+    let gone: Vec<u32> = all_but(&c, &[b]).into_iter().chain([x]).collect();
+    goes(&mut s, &[c.d, c.l], &gone, &[b, y, k], &[b]);
     let kept: Vec<u32> = [c.d, c.l, b, y, k, c.s].into_iter().chain(c.phases.iter().copied()).collect();
-    goes(&mut s, &[c.d, c.l], &[a, x], &kept, &[c.d, c.l, b], 10);
-    goes(&mut s, &[c.l], &[a, x], &kept, &[c.l, b], 6);
+    goes(&mut s, &[c.l], &[a, x], &kept, &[c.l, b]);
 }
 
 // ---- Select All of a flowchart with a locked lane takes everything but the lane --------------------
@@ -2616,7 +2603,7 @@ fn select_all_of_a_flowchart_takes_everything_but_its_locked_lane() {
     let (all, name_b) = (c.all(), shown(&s, b));
     let gone: Vec<u32> = all.iter().copied().filter(|i| *i != b).collect();
     assert_eq!(gone.len(), 6, "the fixture: D, L, A, S, S1 and S2");
-    goes(&mut s, &all, &gone, &[b], &[b], 7);
+    goes(&mut s, &all, &gone, &[b], &[b]);
     for cmd in BOTH {
         trial(&mut s, cmd, &all, |s, answer| {
             assert_eq!(says(answer), format!("{name_b} is locked against deletion, so it was not {}", done_word(cmd)), "{cmd}");
@@ -2634,7 +2621,7 @@ fn select_all_of_a_files_flowchart_takes_everything_but_its_locked_lane() {
     let all = c.all();
     let gone: Vec<u32> = all.iter().copied().filter(|i| *i != b).collect();
     assert_eq!(gone.len(), 7, "the fixture");
-    goes(&mut s, &all, &gone, &[b], &[b], 8);
+    goes(&mut s, &all, &gone, &[b], &[b]);
 }
 
 /// A delete and then a cut of `named`: `gone` goes, `stay` stays, each in one undo step.
@@ -2647,18 +2634,15 @@ pub(crate) fn keeps_the_frame_and_the_list(s: &mut Session, named: &[u32], gone:
     }
 }
 
-/// The measured case asks that neither list of the flowchart is locked, that the list of lanes keeps nothing of what it holds, that a lane is free, and that nothing of the flowchart
-/// is left out of the selection: what was built stays. Lock Container on the frame changes nothing
-/// (`lockrules_b`).
+/// Project rule: Lock Container on the list, the list's own lock and no free lane: Select All takes everything but what is locked.
 #[test]
-fn select_all_of_a_flowchart_with_a_lock_on_the_list_or_no_free_lane_keeps_what_was_built() {
-    // Lock Container on the list refuses neither the Delete nor the Cut, and both keep the frame, the list and the locked lane.
+fn select_all_of_a_flowchart_with_a_lock_on_the_list_or_no_free_lane_takes_everything_but_what_is_locked() {
+    // Lock Container on the list refuses neither the Delete nor the Cut.
     let (mut s, c) = a_chart(2);
-    let (a, b) = (c.lanes[0], c.lanes[1]);
+    let b = c.lanes[1];
     lock_delete(&mut s, &[b]);
     run(&mut s, "container.lock", json!({"ids": [c.l], "locked": true}));
-    let gone: Vec<u32> = [c.s, a].into_iter().chain(c.phases.iter().copied()).collect();
-    keeps_the_frame_and_the_list(&mut s, &c.all(), &gone, &[c.d, c.l, b]);
+    goes(&mut s, &c.all(), &all_but(&c, &[b]), &[b], &[b]);
     // The list with its own lock: the frame goes, the list stays with its locked lane.
     let (mut s, c) = a_chart(2);
     let (a, b) = (c.lanes[0], c.lanes[1]);
@@ -2668,8 +2652,7 @@ fn select_all_of_a_flowchart_with_a_lock_on_the_list_or_no_free_lane_keeps_what_
     // Every lane locked.
     let (mut s, c) = a_chart(2);
     lock_delete(&mut s, &c.lanes);
-    let gone: Vec<u32> = [c.s].into_iter().chain(c.phases.iter().copied()).collect();
-    keeps_the_frame_and_the_list(&mut s, &c.all(), &gone, &[c.d, c.l, c.lanes[0], c.lanes[1]]);
+    goes(&mut s, &c.all(), &all_but(&c, &c.lanes), &c.lanes, &c.lanes);
 }
 
 // ---- Select All of a flowchart with a locked lane and free shapes in its lanes takes them all but the lane (point 4 of "Select All of the
@@ -2694,7 +2677,7 @@ fn select_all_takes_the_free_shapes_of_the_lanes_and_leaves_the_locked_lane() {
     let was = crate::draw::container::container_files::all_but_ties(&s, b);
     let gone: Vec<u32> = all.iter().copied().filter(|i| *i != b).collect();
     assert!(gone.len() == 8 && gone.contains(&y), "the fixture");
-    goes(&mut s, &all, &gone, &[b], &[b], 9);
+    goes(&mut s, &all, &gone, &[b], &[b]);
     for cmd in BOTH {
         trial(&mut s, cmd, &all, |s, answer| {
             assert_eq!(says(answer), format!("{name_b} is locked against deletion, so it was not {}", done_word(cmd)), "{cmd}");
@@ -2717,7 +2700,7 @@ fn select_all_takes_the_free_shapes_of_a_files_lanes_too() {
     let all: Vec<u32> = c.all().into_iter().chain([x, y]).collect();
     let gone: Vec<u32> = all.iter().copied().filter(|i| *i != b).collect();
     assert_eq!(gone.len(), 9, "the fixture");
-    goes(&mut s, &all, &gone, &[b], &[b], 10);
+    goes(&mut s, &all, &gone, &[b], &[b]);
 }
 
 /// The cases that no row reads and the rule does not ask (project rules): two free rectangles in the free lane and none in the locked one, and one in the locked lane
@@ -2730,7 +2713,7 @@ fn select_all_takes_the_free_shapes_of_whichever_lane_holds_them() {
     lock_delete(&mut s, &[b]);
     let all: Vec<u32> = c.all().into_iter().chain([x1, x2]).collect();
     let gone: Vec<u32> = all.iter().copied().filter(|i| *i != b).collect();
-    goes(&mut s, &all, &gone, &[b], &[b], 9);
+    goes(&mut s, &all, &gone, &[b], &[b]);
 
     let (mut s, c) = a_chart(2);
     let b = c.lanes[1];
@@ -2738,13 +2721,12 @@ fn select_all_takes_the_free_shapes_of_whichever_lane_holds_them() {
     lock_delete(&mut s, &[b]);
     let all: Vec<u32> = c.all().into_iter().chain([y]).collect();
     let gone: Vec<u32> = all.iter().copied().filter(|i| *i != b).collect();
-    goes(&mut s, &all, &gone, &[b], &[b], 8);
+    goes(&mut s, &all, &gone, &[b], &[b]);
 }
 
-/// Project rule: a container in the free lane that holds a rectangle, and a connector that is a member of a lane (as a file holds one),
-/// keep the frame, the list and the locked lane.
+/// Project rule: a container in the free lane that holds a rectangle, and a connector that is a member of a lane (as a file holds one), go with the rest.
 #[test]
-fn select_all_with_a_container_or_a_line_in_a_lane_keeps_the_frame_and_the_list() {
+fn select_all_with_a_container_or_a_line_in_a_lane_takes_them_too() {
     let (mut s, c) = a_chart(2);
     let (a, b) = (c.lanes[0], c.lanes[1]);
     let w = drop_in(&mut s, a, 0.4);
@@ -2752,8 +2734,8 @@ fn select_all_with_a_container_or_a_line_in_a_lane_keeps_the_frame_and_the_list(
     assert!(members(&mut s, a).contains(&holder), "the fixture");
     lock_delete(&mut s, &[b]);
     let all: Vec<u32> = c.all().into_iter().chain([holder, w]).collect();
-    let gone: Vec<u32> = [a, holder, w, c.s].into_iter().chain(c.phases.iter().copied()).collect();
-    keeps_the_frame_and_the_list(&mut s, &all, &gone, &[c.d, c.l, b]);
+    let gone: Vec<u32> = all.iter().copied().filter(|i| *i != b).collect();
+    goes(&mut s, &all, &gone, &[b], &[b]);
 
     let (mut s, c) = a_chart(2);
     let (a, b) = (c.lanes[0], c.lanes[1]);
@@ -2762,8 +2744,8 @@ fn select_all_with_a_container_or_a_line_in_a_lane_keeps_the_frame_and_the_list(
     member_by_ties(&mut s, a, wire);
     lock_delete(&mut s, &[b]);
     let all: Vec<u32> = c.all().into_iter().chain([wire]).collect();
-    let gone: Vec<u32> = [a, wire, c.s].into_iter().chain(c.phases.iter().copied()).collect();
-    keeps_the_frame_and_the_list(&mut s, &all, &gone, &[c.d, c.l, b]);
+    let gone: Vec<u32> = all.iter().copied().filter(|i| *i != b).collect();
+    goes(&mut s, &all, &gone, &[b], &[b]);
 }
 
 // ---- A flowchart's frame goes when every lane is locked and empty, and the lanes stay ---------------
@@ -2776,7 +2758,7 @@ fn a_files_frame_with_every_lane_locked_goes_and_the_lanes_stay() {
     lock_delete(&mut s, &c.lanes);
     let gone: Vec<u32> = c.all().into_iter().filter(|i| !c.lanes.contains(i)).collect();
     assert_eq!(gone.len(), 5, "the fixture");
-    goes(&mut s, &[c.d], &gone, &c.lanes, &c.lanes, 8);
+    goes(&mut s, &[c.d], &gone, &c.lanes, &c.lanes);
     for cmd in BOTH {
         trial(&mut s, cmd, &[c.d], |s, answer| {
             assert!(says(answer).contains("locked against deletion"), "{cmd}: {answer}");
@@ -2787,40 +2769,35 @@ fn a_files_frame_with_every_lane_locked_goes_and_the_lanes_stay() {
     }
 }
 
-/// Project rule: every lane locked and a locked phase keeps the frame whole, and so does Lock Container on the list
-/// of lanes. On the frame it changes nothing, the list selected itself keeps its own rule: nothing goes. (A rectangle in a lane is read,
-/// cases 6 and 7, `lockrules_b`.)
+/// Project rule: every lane locked with a locked phase, or with Lock Container on the list of lanes or on the frame, keeps the lanes and the phase while the
+/// frame goes. The list selected itself keeps its own rule: nothing goes. (A rectangle in a lane is read, cases 6 and 7, `lockrules_b`.)
 #[test]
-fn a_frame_with_every_lane_locked_and_a_locked_phase_or_a_lock_on_the_list_stays_whole() {
+fn a_frame_with_every_lane_locked_and_a_locked_phase_or_a_lock_on_the_list_goes() {
     let (mut s, c) = a_chart(2);
     lock_delete(&mut s, &c.lanes);
     lock_delete(&mut s, &[c.phases[0]]);
-    stays_whole(&mut s, c.d, c.lanes[0]);
+    let stay = [c.lanes[0], c.lanes[1], c.phases[0]];
+    goes(&mut s, &[c.d], &all_but(&c, &stay), &stay, &stay);
     for frame in [true, false] {
         let (mut s, c) = a_chart(2);
         lock_delete(&mut s, &c.lanes);
         let which = if frame { c.d } else { c.l };
         lock_part(&mut s, &c, which);
-        if frame {
-            let gone: Vec<u32> = c.all().into_iter().filter(|i| !c.lanes.contains(i)).collect();
-            goes(&mut s, &[c.d], &gone, &c.lanes, &c.lanes, 7);
-        } else {
-            stays_whole(&mut s, c.d, c.lanes[0]);
-        }
+        goes(&mut s, &[c.d], &all_but(&c, &c.lanes), &c.lanes, &c.lanes);
     }
     let (mut s, c) = a_chart(2);
     lock_delete(&mut s, &c.lanes);
     stays_whole(&mut s, c.l, c.lanes[0]);
 }
 
-/// The rule with every lane locked (project rule, as built): a list with its own `LockDelete` stays with its lanes while the frame goes.
+/// The rule with every lane locked (project rule): a list with its own `LockDelete` stays with its lanes while the frame goes.
 #[test]
-fn a_frame_whose_locked_list_holds_only_locked_lanes_goes_as_before() {
+fn a_frame_whose_locked_list_holds_only_locked_lanes_goes_and_the_list_stays() {
     let (mut s, c) = a_chart(2);
     lock_delete(&mut s, &c.lanes);
     lock_delete(&mut s, &[c.l]);
-    let gone: Vec<u32> = [c.d, c.s].into_iter().chain(c.phases.iter().copied()).collect();
-    goes(&mut s, &[c.d], &gone, &[c.l, c.lanes[0], c.lanes[1]], &[c.l, c.lanes[0], c.lanes[1]], 7);
+    let stay = [c.l, c.lanes[0], c.lanes[1]];
+    goes(&mut s, &[c.d], &all_but(&c, &stay), &stay, &[c.l]);
 }
 
 // ---- Select All of a flowchart with a locked shape in its locked lane keeps the lane and that shape (points 3 and 4 of "Select All of the
@@ -2836,16 +2813,12 @@ fn select_all_keeps_a_locked_lane_and_the_locked_shape_in_it() {
     let gone: Vec<u32> = all.iter().copied().filter(|i| *i != b && *i != k).collect();
     assert_eq!((gone.len(), a), (8, c.lanes[0]), "the fixture");
     let (name_b, name_k) = (shown(&s, b), shown(&s, k));
-    goes(&mut s, &all, &gone, &[b, k], &[b, k], 10);
+    goes(&mut s, &all, &gone, &[b, k], &[b, k]);
     for cmd in BOTH {
         trial(&mut s, cmd, &all, |s, answer| {
             let words = says(answer);
             assert!(named(&words, &name_b) && named(&words, &name_k) && !words.contains("holds"), "{cmd}: {words}");
-            assert_eq!(
-                crate::draw::container::swimlane::codes(doc(s), k),
-                std::collections::BTreeMap::from([(4, vec![b])]),
-                "{cmd}: K names the lane alone"
-            );
+            assert_eq!(swimlane::codes(doc(s), k), std::collections::BTreeMap::from([(4, vec![b])]), "{cmd}: K names the lane alone");
             holds_only(s, b, &[k]);
         });
     }
@@ -2865,45 +2838,45 @@ fn select_all_keeps_a_files_locked_lane_and_the_locked_shape_in_it() {
     let all: Vec<u32> = c.all().into_iter().chain([x, y, k]).collect();
     let gone: Vec<u32> = all.iter().copied().filter(|i| *i != b && *i != k).collect();
     assert_eq!(gone.len(), 9, "the fixture");
-    goes(&mut s, &all, &gone, &[b, k], &[b, k], 11);
+    goes(&mut s, &all, &gone, &[b, k], &[b, k]);
     for cmd in BOTH {
         trial(&mut s, cmd, &all, |s, answer| {
-            assert_eq!(crate::draw::container::swimlane::codes(doc(s), k), std::collections::BTreeMap::from([(4, vec![b])]), "{cmd}: {answer}");
+            assert_eq!(swimlane::codes(doc(s), k), std::collections::BTreeMap::from([(4, vec![b])]), "{cmd}: {answer}");
         });
     }
 }
 
-/// "As built" (project rule): a locked shape in the locked lane that holds shapes, stands deeper or is a line keeps the frame, the list and what is locked.
+/// Project rule: a locked shape in the locked lane that holds shapes, stands deeper or is a line stays with the lane, and everything else selected goes.
 #[test]
-fn select_all_with_a_locked_container_or_line_in_the_locked_lane_keeps_the_frame_and_the_list() {
-    // A locked container in B that holds a free rectangle.
+fn select_all_with_a_locked_container_or_line_in_the_locked_lane_keeps_what_is_locked() {
+    // A locked container in B that holds a free rectangle, which Select All selects.
     let (mut s, c) = a_chart(2);
-    let (a, b) = (c.lanes[0], c.lanes[1]);
+    let b = c.lanes[1];
     let w = drop_in(&mut s, b, 0.4);
     let holder = contain(&mut s, &[w]);
     lock_delete(&mut s, &[b, holder]);
     let all: Vec<u32> = c.all().into_iter().chain([holder, w]).collect();
-    let gone: Vec<u32> = [a, w, c.s].into_iter().chain(c.phases.iter().copied()).collect();
-    keeps_the_frame_and_the_list(&mut s, &all, &gone, &[c.d, c.l, b, holder]);
+    let gone: Vec<u32> = all.iter().copied().filter(|i| *i != b && *i != holder).collect();
+    goes(&mut s, &all, &gone, &[b, holder], &[b, holder]);
     // A locked rectangle in a free container that stands in B.
     let (mut s, c) = a_chart(2);
-    let (a, b) = (c.lanes[0], c.lanes[1]);
+    let b = c.lanes[1];
     let deep = drop_in(&mut s, b, 0.4);
     let holder = contain(&mut s, &[deep]);
     lock_delete(&mut s, &[b, deep]);
     let all: Vec<u32> = c.all().into_iter().chain([holder, deep]).collect();
-    let gone: Vec<u32> = [a, holder, c.s].into_iter().chain(c.phases.iter().copied()).collect();
-    keeps_the_frame_and_the_list(&mut s, &all, &gone, &[c.d, c.l, b, deep]);
+    let gone: Vec<u32> = all.iter().copied().filter(|i| *i != b && *i != deep).collect();
+    goes(&mut s, &all, &gone, &[b, deep], &[b, deep]);
     // A locked connector that is a member of B, as a file holds one.
     let (mut s, c) = a_chart(2);
-    let (a, b) = (c.lanes[0], c.lanes[1]);
+    let b = c.lanes[1];
     let (x0, y0, x1, y1) = boxed(doc(&s), b);
     let wire = line(&mut s, (x0 + (x1 - x0) * 0.3, (y0 + y1) / 2.0), (x0 + (x1 - x0) * 0.6, (y0 + y1) / 2.0));
     member_by_ties(&mut s, b, wire);
     lock_delete(&mut s, &[b, wire]);
     let all: Vec<u32> = c.all().into_iter().chain([wire]).collect();
-    let gone: Vec<u32> = [a, c.s].into_iter().chain(c.phases.iter().copied()).collect();
-    keeps_the_frame_and_the_list(&mut s, &all, &gone, &[c.d, c.l, b, wire]);
+    let gone: Vec<u32> = all.iter().copied().filter(|i| *i != b && *i != wire).collect();
+    goes(&mut s, &all, &gone, &[b, wire], &[b, wire]);
 }
 
 /// Beside: a locked member on a locked layer does not refuse the delete or the cut; a free member on a locked layer does; Lock Container on
@@ -2946,8 +2919,8 @@ fn a_locked_member_on_a_locked_layer_does_not_refuse_a_container_delete_and_a_fr
     }
 }
 
-/// What follows a member follows the one that goes: A's callout and the connector glued to A and B go with A, B keeps its callout and the connector glued to it
-/// alone; a locked connector stays, its end at A a plain point. A cut leaves the connectors.
+/// What follows a member follows the one that goes: A's callout goes with A, and B keeps its callout and the connector glued to it alone. The connector glued to A and B is
+/// a member of C, and goes by a delete and by a cut; a locked one stays, its end at A a plain point.
 #[test]
 fn what_follows_a_member_goes_with_the_free_one_and_stays_with_the_locked_one() {
     let build = |lock_the_connector: bool| {
@@ -2955,10 +2928,10 @@ fn what_follows_a_member_goes_with_the_free_one_and_stays_with_the_locked_one() 
         let (a, b, r) = (box_at(&mut s, 2.0, 4.0), box_at(&mut s, 5.5, 4.0), box_at(&mut s, 9.5, 4.0));
         let c = contain(&mut s, &[a, b]);
         let callouts = run(&mut s, "callout.insert", json!({"ids": [a, b], "page": 1}));
-        let tied = crate::draw::container::swimlane::ids(&callouts["ids"]);
+        let tied = swimlane::ids(&callouts["ids"]);
         let both = u32::try_from(run(&mut s, "connector.add", json!({"from": {"id": a}, "to": {"id": b}}))["id"].as_u64().unwrap()).unwrap();
         let alone = u32::try_from(run(&mut s, "connector.add", json!({"from": {"id": b}, "to": {"id": r}}))["id"].as_u64().unwrap()).unwrap();
-        assert_eq!(members(&mut s, c), [a, b], "the fixture: no callout and no connector is a member");
+        assert_eq!(members(&mut s, c), [a, b, both], "the fixture: no callout is a member");
         lock(&mut s, b, "LockDelete", "1");
         if lock_the_connector {
             lock(&mut s, both, "LockDelete", "1");
@@ -2968,10 +2941,10 @@ fn what_follows_a_member_goes_with_the_free_one_and_stays_with_the_locked_one() 
     let (mut s, [a, b, c, callout_a, callout_b, both, alone]) = build(false);
     trial(&mut s, "shape.delete", &[c], |s, answer| {
         assert!(none_on_page(s, &[c, a, callout_a, both]) && all_on_page(s, &[b, callout_b, alone]), "{answer}");
-        assert_eq!((answer["connectors_deleted"].clone(), locked(answer)), (json!([both]), vec![u64::from(b)]), "{answer}");
+        assert_eq!((answer["connectors_deleted"].clone(), locked(answer)), (json!([]), vec![u64::from(b)]), "{answer}");
     });
     trial(&mut s, "edit.cut", &[c], |s, answer| {
-        assert!(none_on_page(s, &[c, a, callout_a]) && all_on_page(s, &[b, callout_b, both, alone]), "{answer}");
+        assert!(none_on_page(s, &[c, a, callout_a, both]) && all_on_page(s, &[b, callout_b, alone]), "{answer}");
         assert_eq!(locked(answer), [u64::from(b)], "{answer}");
     });
     let (mut s, [a, b, c, _, _, both, _]) = build(true);
@@ -3214,7 +3187,7 @@ fn the_one_locked_item_of_a_class_in_a_container_is_selected_after() {
     for (mut s, _dir, c, class, items) in [ours, file] {
         let member = items[0];
         lock_delete(&mut s, &[member]);
-        goes(&mut s, &[c], &[c, class, items[1], items[2]], &[member], &[member], 5);
+        goes(&mut s, &[c], &[c, class, items[1], items[2]], &[member], &[member]);
         goes_and_selects(&mut s, &[c], &[member], Some(&[member]));
     }
 }
@@ -3283,7 +3256,7 @@ fn nothing_is_selected_after_beyond_the_measured_case_of_a_class_in_a_container(
 fn a_pool(lanes: u32) -> (Session, u32, Vec<u32>) {
     let mut s = blank_session();
     let pool = one(&run(&mut s, "shape.drop", json!({"master": "bpmn.pool", "page": 1, "x": 4.0, "y": 5.0})), "id");
-    let mut made = vec![one(&crate::draw::container::swimlane::structure(&mut s)["lanes"][0], "id")];
+    let mut made = vec![one(&swimlane::structure(&mut s)["lanes"][0], "id")];
     for _ in 1..lanes {
         let after = *made.last().unwrap();
         made.push(one(&run(&mut s, "swimlane.insert", json!({"lane": after, "where": "after"})), "id"));
@@ -3328,7 +3301,7 @@ fn places(s: &Session, ids: &[u32]) -> Vec<(f64, f64, f64, f64)> {
 }
 
 /// A delete and then a cut of a pool's frame `pool` (each one undo step, with its usual name, that one Undo takes back whole): the shapes `stay` stay where they are, every
-/// other shape of the page goes, the locks name `listed`, nothing is selected after, and a cut copies the pool with all it holds.
+/// other shape of the page goes, the locks name `listed`, nothing is selected after, and a cut copies what goes.
 fn the_pool_goes(s: &mut Session, pool: u32, stay: &[u32], listed: &[u32]) {
     let all = every_shape(s);
     let gone = all.iter().filter(|id| !stay.contains(id)).count();
@@ -3346,7 +3319,7 @@ fn the_pool_goes(s: &mut Session, pool: u32, stay: &[u32], listed: &[u32]) {
             assert_eq!(locked(answer), listed.iter().map(|i| u64::from(*i)).collect::<Vec<_>>(), "{cmd}: {answer}");
             assert_eq!(selected(answer), None, "{cmd}: {answer}");
             if cmd == "edit.cut" {
-                assert_eq!(answer["copied"].as_u64(), Some(all.len() as u64), "{answer}");
+                assert_eq!(answer["copied"].as_u64(), Some(gone as u64), "{answer}");
             }
         });
     }
@@ -3374,7 +3347,7 @@ fn the_pool_goes_leaving_alone(s: &mut Session, pool: u32, stay: &[u32], listed:
 fn a_pools_frame_goes_and_the_locked_rectangle_in_its_one_lane_stays_alone() {
     let (mut s, pool, lanes) = a_pool(1);
     let lane = lanes[0];
-    let list = one(&crate::draw::container::swimlane::structure(&mut s), "lane_list");
+    let list = one(&swimlane::structure(&mut s), "lane_list");
     let r = drop_in(&mut s, lane, 0.5);
     lock_delete(&mut s, &[r]);
     assert!(names(&s, lane, pool) || names(&s, lane, list), "the fixture: the lane is tied to the pool");
@@ -3445,8 +3418,8 @@ fn a_pools_free_lane_goes_and_the_locked_shape_in_it_stays_alone_and_a_locked_la
     the_pool_goes_leaving_alone(&mut s, c.d, &[r], &[r], r);
 }
 
-/// What a pool with a locked shape in its lane still refuses, as before: the locked shape selected itself, the list of lanes selected, the frame with Lock Container on, and the
-/// frame with its own `LockDelete`.
+/// What a pool with a locked shape in its lane refuses: the locked shape selected itself, and the frame with its own `LockDelete`. The list of lanes selected loses its
+/// lanes round the shape, and the frame goes with Lock Container on.
 #[test]
 fn a_pool_with_a_locked_shape_in_its_lane_keeps_the_other_refusals() {
     let (mut s, pool, lanes) = a_pool(1);
@@ -3456,10 +3429,10 @@ fn a_pool_with_a_locked_shape_in_its_lane_keeps_the_other_refusals() {
         let answer = kept(&mut s, cmd, json!({"ids": [r], "page": 1}));
         assert_eq!((count(cmd, &answer), locked(&answer)), (Some(0), vec![u64::from(r)]), "{cmd}: {answer}");
     }
-    let list = one(&crate::draw::container::swimlane::structure(&mut s), "lane_list");
-    stays_whole(&mut s, list, r);
+    let list = one(&swimlane::structure(&mut s), "lane_list");
+    goes(&mut s, &[list], &lanes, &[pool, list, r], &[list, r]);
     run(&mut s, "container.lock", json!({"ids": [pool], "locked": true}));
-    stays_whole(&mut s, pool, r);
+    the_pool_goes_leaving_alone(&mut s, pool, &[r], &[r], r);
 
     let (mut s, pool, lanes) = a_pool(1);
     let r = drop_in(&mut s, lanes[0], 0.5);

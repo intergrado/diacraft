@@ -5,7 +5,7 @@ use diacraft_vdx::{Error, Limits, read, sniff};
 
 use crate::support::{document, open, refused, row, shape, shapes, value, with_shapes};
 
-fn nested(levels: usize, inside: &str) -> String {
+pub(crate) fn nested(levels: usize, inside: &str) -> String {
     let mut body = inside.to_owned();
     for level in (1..=levels).rev() {
         body = format!("<Shape ID='{level}' Type='Group'>{body}</Shape>");
@@ -96,6 +96,15 @@ fn every_limit_is_held() {
     assert!(words(at(Limits { cells: 1, ..default() }, &cells)).contains("more than 1 cells"));
     assert!(words(at(Limits { xml_items: 5, ..default() }, &cells)).contains("more than 5 XML items"));
     assert!(words(at(Limits { input_bytes: 10, ..default() }, &cells)).contains("more than 10 bytes"));
+}
+
+/// The sides put in for a page whose sheet leaves them out are cells of the drawing, which the limit of cells counts.
+#[test]
+fn the_sides_put_in_for_a_page_are_counted_as_cells() {
+    let xml = document("<Pages><Page ID='0'><PageSheet><PageProps><PageScale>1</PageScale></PageProps></PageSheet></Page></Pages>");
+    let at = |cells| read(xml.as_bytes(), &Limits { cells, ..Limits::default() }).map(|_| ()).map_err(|error| error.to_string());
+    assert_eq!(at(3), Ok(()), "the scale and the two sides");
+    assert_eq!(at(2), Err("the file holds more than 2 cells".to_owned()));
 }
 
 /// A read holds no more than it is given, and says so where it cannot.

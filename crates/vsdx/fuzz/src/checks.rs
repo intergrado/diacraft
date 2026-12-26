@@ -4,10 +4,10 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use diacraft_doc::package::{Rel, is_lead};
-use diacraft_doc::{Document, Format, Part, PartRole, Passthrough, RawNode};
+use diacraft_doc::{Document, Format, Part, PartRole, Passthrough, RawNode, ShapeDataSets};
 use diacraft_opc::Package;
 use diacraft_opc::name::{fold, resolve};
-use diacraft_vsdx::{Limits, OriginalBytes, ReadReport, VsdxError, WriteOptions, read_partial, write_with};
+use diacraft_vsdx::{LazyStencil, LimitKind, Limits, OriginalBytes, ReadReport, VsdxError, WriteOptions, Written, read_partial, write_with};
 
 /// Whether a message is words: not empty, and no control character (a name or a value from a file never makes one).
 pub fn in_words(text: &str) -> bool {
@@ -25,7 +25,8 @@ pub fn refusal_in_words(e: &VsdxError) {
 }
 
 /// What a read gives of the shape data sets a save keeps: a save into the file that changes nothing keeps the part's bytes, and a drawing written from the model alone reads
-/// back with the sets it had. A writer may refuse a drawing in words (a cap), never panic.
+/// back with the sets it had, but for the prefixes that nothing declares, which a save leaves out and says ([`settled_sets_survive`]). A writer may refuse a drawing in words (a cap),
+/// never panic.
 pub fn shape_data_sets_survive(input: &[u8], part: &str, doc: &Document) {
     doc.check_limits().expect("a document that read passes the model's own caps");
     let options = WriteOptions { now: Some(1_700_000_000), content_unchanged: true, ..WriteOptions::default() };
@@ -36,14 +37,101 @@ pub fn shape_data_sets_survive(input: &[u8], part: &str, doc: &Document) {
     if let Ok(made) = write_with(doc, None, &options) {
         let (back, _) = read_partial(&made.bytes, &Limits::default());
         let back = back.expect("what the model writer made reads");
-        assert!(back.shape_data_sets == doc.shape_data_sets, "the sets did not come back from the model writer's file");
+        if settled(&made) {
+            settled_sets_survive(doc, &back, &options);
+        } else {
+            assert!(
+                back.shape_data_sets == doc.shape_data_sets || same_xml(&back.shape_data_sets, &doc.shape_data_sets),
+                "the sets did not come back from the model writer's file"
+            );
+        }
     }
+}
+
+/// Whether two drawings' sets are written as the same XML. A reader gives text beside a CDATA section, or two such sections side by side, as texts apart, and an empty section as an empty
+/// text; a file says them as one text, or as none, so sets that differ only there say the same.
+fn same_xml(a: &ShapeDataSets, b: &ShapeDataSets) -> bool {
+    let xml = |sets: &ShapeDataSets| {
+        let mut out = Vec::new();
+        diacraft_container::xml::write_element(&mut out, &diacraft_sheetxml::passthrough::to_tree(&sets.to_element())).map(|()| out)
+    };
+    matches!((xml(a), xml(b)), (Ok(a), Ok(b)) if a == b)
+}
+
+/// Whether a save says that it left out a prefix of the sets that nothing declares.
+fn settled(made: &Written) -> bool {
+    made.warnings.iter().any(|w| w.contains("a prefix that nothing declares"))
+}
+
+/// What a save of `doc` that left such prefixes out keeps, `back` being the drawing its file gives: every set, field and cell with its value and the change log, by their local names. The file
+/// has nothing more to leave out: saved again, it gives the same sets, and the save does not say it again.
+fn settled_sets_survive(doc: &Document, back: &Document, options: &WriteOptions) {
+    assert!(
+        said(&back.shape_data_sets) == said(&doc.shape_data_sets),
+        "a save that left prefixes out lost a set, a field, a cell or an entry of the log"
+    );
+    let again = write_with(back, None, options).expect("a drawing the model writer's file gave is written again");
+    assert!(!settled(&again), "a second save leaves prefixes out again");
+    let (last, _) = read_partial(&again.bytes, &Limits::default());
+    assert!(
+        last.expect("what the model writer made reads").shape_data_sets == back.shape_data_sets,
+        "the sets did not come back from the second save"
+    );
+}
+
+/// What the sets say with no prefix: an entry for the version, each set, each of its fields, each cell with its value, each list of the change log and each of its items, in order.
+fn said(sets: &ShapeDataSets) -> Vec<(&str, &str, Option<&str>)> {
+    let mut entries = vec![("version", "", sets.version.as_deref())];
+    for set in &sets.sets {
+        entries.push(("set", &set.name, None));
+        for field in &set.fields {
+            entries.push(("field", &field.row, None));
+            entries.extend(field.cells.iter().map(|cell| ("cell", &*cell.name, cell.result.as_deref())));
+        }
+    }
+    for list in sets.log.iter().flat_map(|log| &log.lists) {
+        entries.push(("list", list.name.rsplit(':').next().unwrap_or_default(), None));
+        entries.extend(list.items.iter().map(|item| ("item", &*item.name, None)));
+    }
+    entries
 }
 
 /// What a report says is in words: no warning holds a control character.
 pub fn warnings_in_words(report: &ReadReport) {
     for warning in &report.warnings {
         assert!(in_words(warning), "a warning that is not in words: {warning:?}");
+    }
+}
+
+/// The masters read one at a time are those of the whole read `whole` of the same bytes, and a check of all of them says what it says or refuses with its words. A read that had no memory for the whole
+/// may have it for one master, and an open that reads no master does not find what is wrong with one.
+pub fn one_master_at_a_time(bytes: &[u8], limits: &Limits, whole: &Result<Document, VsdxError>, report: &ReadReport) {
+    if matches!(whole, Err(VsdxError::Limit { kind: LimitKind::Memory, .. })) {
+        return;
+    }
+    match LazyStencil::open(bytes.to_vec(), limits) {
+        // Each master in order, then the first again, from the cache, and one past the list.
+        Ok(stencil) => (0..stencil.master_count()).chain([0, stencil.master_count()]).for_each(|at| match (stencil.master(at), whole) {
+            (Ok(master), Ok(doc)) => assert!(doc.masters.get(at) == Some(&master), "the master at {at} read alone is the whole read's"),
+            (Ok(_), Err(_)) => {}
+            (Err(error), _) => {
+                refusal_in_words(&error);
+                assert!(whole.as_ref().ok().is_none_or(|doc| doc.masters.get(at).is_none()), "a master of a file that reads is read alone: {error}");
+            }
+        }),
+        Err(error) => assert!(whole.is_err(), "a file that reads opens: {error}"),
+    }
+    let mut seen = Vec::new();
+    match (LazyStencil::open_checked(bytes.to_vec(), limits, &mut |_, _, master| seen.push(Arc::clone(master))), whole) {
+        (Ok(stencil), Ok(doc)) => {
+            assert!(seen.iter().eq(doc.masters.iter()), "a check gives the masters of the whole read");
+            let (mut stats, mut wanted) = (stencil.notes().stats.clone(), report.stats.clone());
+            // A check holds one master at a time: what the two held is all that differs.
+            (stats.memory_bytes, stats.memory_peak, wanted.memory_bytes, wanted.memory_peak) = (0, 0, 0, 0);
+            assert_eq!(stats, wanted, "a check counts what the whole read counts");
+        }
+        (Err(found), Err(refusal)) => assert_eq!(&found, refusal, "a check refuses what the whole read refuses"),
+        (found, _) => panic!("the whole read gave {} and the check {}", whole.is_ok(), found.is_ok()),
     }
 }
 
@@ -160,6 +248,26 @@ pub fn held_is_the_packages(bytes: &[u8], doc: &Document, report: &ReadReport) {
             assert!(&*row.source == "/" || package.part(&row.source).is_some(), "a held row comes from a part of the package: {:?}", row.source);
             assert!(!names.contains(&row.source.to_ascii_lowercase()), "the rows of a held part are its own: {:?}", row.source);
         }
+    }
+}
+
+/// **A page or master part that is read shape by shape comes to what its tree comes to** (`read/content_stream.rs`): the file is read once more with every such part taken so, and gives the document and
+/// the report that `result` and `report` are, but for the figures of what was in hand. A file that is refused is refused: for the same fault, or for another that stands before it in a page, whose
+/// tree finds a fault of its XML first.
+pub fn shape_by_shape_is_the_same(bytes: &[u8], limits: &Limits, result: &Result<Document, VsdxError>, report: &ReadReport) {
+    let (stream, stream_report) = diacraft_vsdx::work::streaming_from(0, || read_partial(bytes, limits));
+    match (stream, result) {
+        (Ok(stream), Ok(tree)) => {
+            let without_the_trees = |report: &ReadReport| {
+                let mut report = report.clone();
+                (report.stats.max_tree_bytes, report.stats.memory_peak) = (0, 0);
+                report
+            };
+            assert!(stream == *tree, "a page read shape by shape is another");
+            assert!(without_the_trees(&stream_report) == without_the_trees(report), "a page read shape by shape has another report");
+        }
+        (Err(stream), Err(_)) => refusal_in_words(&stream),
+        (stream, tree) => panic!("read shape by shape: {}, and from its trees: {}", stream.is_ok(), tree.is_ok()),
     }
 }
 

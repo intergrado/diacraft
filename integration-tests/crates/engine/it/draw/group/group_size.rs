@@ -1,5 +1,5 @@
-//! A member that is an instance holds what the files hold of a nested instance: its `Width`, `Height`, `PinX` and `PinY` as formulas of
-//! the group it is in. The drawing does not change when they are written, a resize of the group moves the members by them, and the
+//! A member holds what the files hold of a nested instance: its `Width`, `Height`, `PinX` and `PinY` as formulas of the group it is in.
+//! The members here are instances above all; those of a drawing with no master are in `group_drawn.rs`. The drawing does not change when they are written, a resize of the group moves the members by them, and the
 //! cells where R50 gives no form keep their numbers.
 //!
 //! The masters are the built-in stencils' and masters built in code from the specifications' XML; no file from another application is used.
@@ -10,7 +10,7 @@ use diacraft_engine::{EngineError, Session};
 use diacraft_testkit::package::{MasterSpec, PageSpec, VsdxBuilder, shape, shape_with};
 use serde_json::json;
 
-use crate::draw::group::group_geometry::{PAGE, assert_same_picture, cells_dump, four, group, local_dump, render, shape_of};
+use crate::draw::group::group_geometry::{PAGE, assert_same_picture, cells_dump, cells_dump_as_saved, four, group, local_dump, render, shape_of};
 use crate::draw::shapes::edit::{doc, drop_shape};
 use crate::stencil::store::stencil_open::{CT_STENCIL, Dir, LOOK, box_cells, open, with_stencil};
 use crate::{check_session, run};
@@ -45,7 +45,7 @@ fn origin_of(d: &Document, group: u32) -> (f64, f64) {
 }
 
 /// The four numbers of a shape: `Width`, `Height`, `PinX`, `PinY`.
-fn four_numbers(d: &Document, id: u32) -> [f64; 4] {
+pub(crate) fn four_numbers(d: &Document, id: u32) -> [f64; 4] {
     FOLLOWS.map(|(name, _)| number(d, id, name))
 }
 
@@ -112,7 +112,7 @@ fn the_picture_is_the_same_when_the_formulas_are_written() {
     let before = render(&s);
     group(&mut s, &[1, 2, 3, 4]);
     assert_same_picture(&s, &before, "a group of four instances");
-    // A group of a group and another instance: the inner group is a member that holds no master, the instance is tied to the outer group.
+    // A group of a group and another instance: the inner group, which has no master, is tied to the outer one as the instance is.
     let extra = drop_shape(&mut s, "rectangle", 9.0, 7.0);
     let before = render(&s);
     group(&mut s, &[5, extra]);
@@ -165,17 +165,15 @@ fn a_resize_of_the_group_moves_and_sizes_its_members_by_the_formulas() {
 }
 
 #[test]
-fn a_member_that_is_a_group_of_ours_holds_numbers_and_the_instance_beside_it_is_tied() {
+fn a_member_that_is_a_group_of_ours_is_tied_as_the_instance_beside_it_is() {
     let mut s = four();
     let inner = group(&mut s, &[1, 2]);
     let outer = group(&mut s, &[inner, 3]);
     for (name, _) in FOLLOWS {
-        assert!(
-            own(doc(&s), inner, name).is_some_and(|c| c.formula.text().is_none()),
-            "a group made by `shape.group` holds no master: its {name} is a number"
-        );
+        assert!(tied(doc(&s), inner, name, outer), "a group made by `shape.group` holds no master, and its {name} is a share of the outer group");
+        assert!(tied(doc(&s), 3, name, outer), "the instance beside it: {name}");
+        assert!(tied(doc(&s), 1, name, inner), "a member of the inner group is tied to the group it is directly in: {name}");
     }
-    assert!(tied(doc(&s), 3, "Width", outer), "the instance named is tied to the outer group");
 }
 
 // ---- where R50 gives no form --------------------------------------------------------------------------------------------------------
@@ -223,8 +221,18 @@ fn box_master() -> MasterSpec {
     MasterSpec::new(1, "Box").shapes(&shape(4, &format!("{LOOK}{}", box_cells(2.0, 1.0))))
 }
 
+/// A box 1 by 1 made from no master, with its pin at `x`, `y`.
+pub(crate) fn drawn(id: u32, x: f64, y: f64) -> String {
+    let pin = |name: &str, side: &str, at: f64| (format!(r#"<Cell N="{name}" V="0.5" F="{side}*0.5"/>"#), format!(r#"<Cell N="{name}" V="{at}"/>"#));
+    let (of_x, x) = pin("PinX", "Width", x);
+    let (of_y, y) = pin("PinY", "Height", y);
+    let cells = box_cells(1.0, 1.0);
+    assert!(cells.contains(&of_x) && cells.contains(&of_y));
+    shape(id, &format!("{LOOK}{}", cells.replacen(&of_x, &x, 1).replacen(&of_y, &y, 1)))
+}
+
 /// A drawing from a file: the master "Box" and a page of these shapes.
-fn opened(dir: &Dir, shapes: &str) -> Session {
+pub(crate) fn opened(dir: &Dir, shapes: &str) -> Session {
     let path = dir.path("in.vsdx");
     std::fs::write(&path, VsdxBuilder::new().master(box_master()).page(PageSpec::new(1, "Page-1").sheet(PAGE).shapes(shapes)).build()).unwrap();
     let mut s = Session::isolated();
@@ -274,24 +282,24 @@ fn a_group_of_no_extent_along_an_axis_leaves_the_cells_on_that_axis_as_numbers()
 }
 
 #[test]
-fn a_shape_with_no_master_is_not_touched_but_for_where_the_group_carries_it() {
+fn a_shape_with_no_master_is_tied_and_nothing_else_of_it_changes() {
     let dir = Dir::new();
-    let plain = shape(20, &format!("{LOOK}{}", box_cells(1.0, 1.0)));
+    let plain = drawn(20, 5.0, 2.0);
     let shapes = format!("{}{plain}", instance(11, r#"<Cell N="PinX" V="2"/><Cell N="PinY" V="2"/>"#));
     let mut s = opened(&dir, &shapes);
     let was = cells_dump(doc(&s), 20);
     let g = group(&mut s, &[11, 20]);
     let d = doc(&s);
-    assert!(tied(d, 11, "Width", g));
-    // Its size and local pin are as they were; only its pin was carried into the group's frame, as a number.
+    assert!(FOLLOWS.iter().all(|(name, _)| tied(d, 11, name, g) && tied(d, 20, name, g)), "the instance and the shape with no master alike");
+    // Its local pin and all else are as they were: only its size and pin are shares of the group, with the numbers they had there.
     let now = cells_dump(d, 20);
     assert_eq!(was.len(), now.len());
     for (a, b) in was.iter().zip(&now) {
-        if !a.starts_with("PinX") && !a.starts_with("PinY") {
+        if !FOLLOWS.iter().any(|(name, _)| a.starts_with(name)) {
             assert_eq!(a, b);
         }
     }
-    assert!(FOLLOWS.iter().all(|(name, _)| !tied(d, 20, name, g)), "a shape with no master is tied to nothing");
+    assert!((number(d, 20, "Width") - 1.0).abs() < 1e-9 && (number(d, 20, "Height") - 1.0).abs() < 1e-9, "its size is what it was");
 }
 
 #[test]
@@ -389,11 +397,11 @@ fn a_group_taken_apart_on_the_page_leaves_numbers_and_ties_nothing() {
 }
 
 #[test]
-fn a_plain_group_inside_a_group_and_the_shapes_with_no_master_do_not_follow_a_resize_of_the_group() {
-    // Group 20 holds a group 30 of an instance (31) and a shape with no master (32), and an instance (33) beside it. Ungrouping 30 ties the instance
-    // to 20, and leaves the shape with no master (and the group 30 itself, a group with no master, while it is there) as numbers (R50 counts instances).
+fn the_members_of_a_plain_group_taken_apart_inside_a_group_are_tied_to_it_and_follow_it() {
+    // Group 20 holds a group 30 of an instance (31) and a shape with no master (32), and an instance (33) beside it, all with numbers. Ungrouping 30 ties
+    // its two members to 20, the one with no master too, and leaves 33, which the edit is not about, with the numbers it holds.
     let dir = Dir::new();
-    let plain = shape(32, &format!("{LOOK}{}", box_cells(1.0, 1.0)));
+    let plain = drawn(32, 0.5, 0.5);
     let inner_cells = r#"<Cell N="PinX" V="2"/><Cell N="PinY" V="1"/><Cell N="Width" V="2"/><Cell N="Height" V="2"/><Cell N="LocPinX" V="1"/><Cell N="LocPinY" V="1"/>"#;
     let inner = shape_with(
         30,
@@ -411,14 +419,16 @@ fn a_plain_group_inside_a_group_and_the_shapes_with_no_master_do_not_follow_a_re
     run(&mut s, "shape.ungroup", json!({"ids": [30]}));
     let d = doc(&s);
     assert!(FOLLOWS.iter().all(|(name, _)| tied(d, 31, name, 20)), "the instance lifted out is tied to the group it is in now");
-    assert!(FOLLOWS.iter().all(|(name, _)| !tied(d, 32, name, 20)), "the shape with no master is not (R50 counts instances)");
+    assert!(FOLLOWS.iter().all(|(name, _)| tied(d, 32, name, 20)), "and so is the shape with no master");
+    assert!(FOLLOWS.iter().all(|(name, _)| !tied(d, 33, name, 20)), "the instance that was in 20 all along keeps the numbers of its file");
     assert_same_picture(&s, &before, "a group in a group taken apart");
-    // Resized, the group takes the instance with it and leaves the shape with no master where it is: the drawing is what it is, and says so in the docs.
+    // Resized, the group takes both with it.
     let (w, h) = (number(d, 20, "Width"), number(d, 20, "Height"));
-    let (x31, x32) = (number(d, 31, "PinX"), number(d, 32, "PinX"));
+    let (x31, x32, w32) = (number(d, 31, "PinX"), number(d, 32, "PinX"), number(d, 32, "Width"));
     resize_group(&mut s, 20, w * 2.0, h);
     assert!((number(doc(&s), 31, "PinX") - 2.0 * x31).abs() < 1e-9);
-    assert!((number(doc(&s), 32, "PinX") - x32).abs() < 1e-9, "a shape with no master does not follow");
+    assert!((number(doc(&s), 32, "PinX") - 2.0 * x32).abs() < 1e-9, "a shape with no master follows");
+    assert!((number(doc(&s), 32, "Width") - 2.0 * w32).abs() < 1e-9, "and is twice as wide");
     assert_eq!(check_session(&s), Ok(()));
 }
 
@@ -532,8 +542,8 @@ fn a_file_that_holds_these_cells_is_untouched_by_an_unrelated_edit_and_reads_bac
     let mut t = Session::isolated();
     t.pin_clock(Some(crate::support::native_common::PINNED));
     run(&mut t, "file.open", json!({"path": path}));
-    for (k, id) in [21, 22].into_iter().enumerate() {
-        assert_eq!(cells_dump(doc(&t), id), was[k], "member {id} as saved");
+    for id in [21, 22] {
+        assert_eq!(cells_dump(doc(&t), id), cells_dump_as_saved(doc(&s), id), "member {id} as saved");
     }
     let again = dir.path("again.vsdx");
     run(&mut t, "file.save_as", json!({"path": again}));
@@ -550,7 +560,7 @@ fn a_drawing_grouped_here_and_saved_reads_back_with_the_same_cells() {
     let mut t = Session::isolated();
     run(&mut t, "file.open", json!({"path": path}));
     for id in 1..=3 {
-        assert_eq!(cells_dump(doc(&t), id), cells_dump(doc(&s), id), "shape {id}");
+        assert_eq!(cells_dump(doc(&t), id), cells_dump_as_saved(doc(&s), id), "shape {id}");
         for (name, _) in FOLLOWS {
             assert!(tied(doc(&t), id, name, g), "shape {id} {name} reads back as a formula of the group");
         }

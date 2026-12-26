@@ -8,7 +8,7 @@ use diacraft_testkit::fixtures::blank_document;
 
 use super::lists::{Dir, MAX_LIST_MEMBERS, Role, direction, role};
 use super::page::Page;
-use super::swimlane::label_of;
+use super::swimlane::info::label_of;
 use crate::draw::page_mut;
 
 /// The most parts of a label that are walked (`swimlane::MAX_LABEL_PARTS`, spelled out so that the test is its own yardstick).

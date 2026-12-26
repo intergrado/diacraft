@@ -43,7 +43,8 @@ pub(super) struct Node {
     pub out: Edge,
 }
 
-/// A box a section's rows are shares of: its lower-left corner in the frame of the loops, and its size.
+/// A box a section's rows are written in: its lower-left corner in the frame of the loops, and its size. A place along a side is a share of it, and along a side of 0,
+/// which nothing can be a share of, the length itself.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Frame {
     pub min: Point,
@@ -58,20 +59,29 @@ impl Frame {
         Frame { min: Point::new(rect.x0, rect.y0), width: flat(rect.width()), height: flat(rect.height()) }
     }
 
+    /// The frame a shape keeps: its `Width` and `Height`, a side within a billionth of nothing being flat. `None` when both are, which leaves nothing to write the
+    /// geometry in.
+    pub(super) fn kept((width, height): (f64, f64)) -> Option<Frame> {
+        let flat = |side: f64| if side.abs() <= 1.0e-9 { 0.0 } else { side };
+        let (width, height) = (flat(width), flat(height));
+        (width != 0.0 || height != 0.0).then_some(Frame { min: Point::ORIGIN, width, height })
+    }
+
+    /// `p` across the box as a constructor holds it (see [`along`]).
     fn x(&self, p: Point) -> f64 {
-        share_of(p.x - self.min.x, self.width)
+        along(p.x - self.min.x, self.width)
     }
 
     fn y(&self, p: Point) -> f64 {
-        share_of(p.y - self.min.y, self.height)
+        along(p.y - self.min.y, self.height)
     }
 
     fn x_cell(&self, p: Point) -> Cell {
-        share_cell("Width", self.x(p), self.width)
+        coordinate("Width", p.x - self.min.x, self.width)
     }
 
     fn y_cell(&self, p: Point) -> Cell {
-        share_cell("Height", self.y(p), self.height)
+        coordinate("Height", p.y - self.min.y, self.height)
     }
 }
 
@@ -272,10 +282,32 @@ pub(crate) fn share_of(offset: f64, size: f64) -> f64 {
     share_text(k).parse::<f64>().unwrap_or(0.0)
 }
 
+/// How far `offset` is along a side of length `size`, as it is written: a share of the side, or along a flat one the length itself. A side that runs backwards (a
+/// negative size) has shares as any other.
+fn along(offset: f64, size: f64) -> f64 {
+    if size == 0.0 {
+        place(offset)
+    } else if size < 0.0 {
+        share_of(-offset, -size)
+    } else {
+        share_of(offset, size)
+    }
+}
+
+/// A length along a flat side: the noise of the arithmetic is no place off the side.
+fn place(offset: f64) -> f64 {
+    if offset.is_finite() && offset.abs() > 1.0e-9 { offset } else { 0.0 }
+}
+
+/// The coordinate cell of the place `offset` along the side `of` (`Width` or `Height`) that is `size` long: a share of it, or along a flat side the length itself.
+fn coordinate(of: &str, offset: f64, size: f64) -> Cell {
+    if size == 0.0 { length(place(offset)) } else { share_cell(of, along(offset, size), size) }
+}
+
 /// A coordinate cell: `Width*k` (or `Height*k`) with its value, the constant 0 for a share of 0 and plain `Width` for 1. `size` is the box's side, which
 /// the cell's value is a share of.
 pub(super) fn share_cell(of: &str, k: f64, size: f64) -> Cell {
-    if k == 0.0 || size <= 0.0 {
+    if k == 0.0 || size == 0.0 {
         length(0.0)
     } else if k == 1.0 {
         length_formula(of, size)
@@ -308,7 +340,9 @@ fn row(ix: u32, row_type: &str, cells: Vec<(&str, Cell)>) -> Arc<Row> {
 /// The `NURBSTo` row of one cubic, ending at `to`: the control points between the pen and the end are in the constructor as shares.
 fn cubic_row(ix: u32, frame: &Frame, (a, b): (Point, Point), to: Point) -> Arc<Row> {
     let pair = |p: Point| format!("{},{}", share_text(frame.x(p)), share_text(frame.y(p)));
-    let constructor = format!("NURBS(1,3,0,0,{},0,1,{},0,1)", pair(a), pair(b));
+    // The constructor says for each axis what its numbers are: 0 a share of the side, 1 a length, as a flat side takes them.
+    let lengths = |side: f64| u8::from(side == 0.0);
+    let constructor = format!("NURBS(1,3,{},{},{},0,1,{},0,1)", lengths(frame.width), lengths(frame.height), pair(a), pair(b));
     row(
         ix,
         "NURBSTo",

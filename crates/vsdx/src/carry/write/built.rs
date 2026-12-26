@@ -30,6 +30,8 @@ pub(crate) struct Built {
     pub objects: bool,
     /// The picture items.
     pub(super) pictures: Vec<PictureItem>,
+    /// The shapes that get no picture item: the file shows their pictures in their own form.
+    pub(super) as_filed: std::collections::HashSet<PicturePlace>,
     /// The bytes the items will take, as the writer counts them.
     bytes: u64,
     /// The XML items they will be (elements, attributes, texts).

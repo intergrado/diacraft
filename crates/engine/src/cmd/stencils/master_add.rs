@@ -7,7 +7,6 @@
 
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
-use std::sync::Arc;
 
 use diacraft_doc::{Document, MAX_MASTERS};
 use serde_json::{Value, json};
@@ -145,13 +144,19 @@ fn title_of(s: &Session, target: &Target) -> String {
 
 /// Refuses in words when `adding` masters would take the list past what it may hold (section 11 of the design: 4,096 in a stencil).
 fn room(s: &Session, doc: &Document, target: &Target, adding: usize, cmd: &str) -> Result<()> {
-    let (most, words) = match target {
-        Target::Drawing => (MAX_MASTERS, format!("The drawing holds {MAX_MASTERS} masters, the most it may hold.")),
-        Target::Stencil(_) => {
-            (MAX_STENCIL_MASTERS, format!("{} holds 4,096 masters, the most a stencil may hold here.", shown(&title_of(s, target))))
-        }
-    };
+    let (most, words) = most_of(s, target);
     if doc.masters.len().saturating_add(adding) > most { Err(failed(cmd, words)) } else { Ok(()) }
+}
+
+/// The most masters the list of `target` may hold, and the words of a refusal of one more.
+fn most_of(s: &Session, target: &Target) -> (usize, String) {
+    match target {
+        Target::Drawing => (MAX_MASTERS, format!(crate::said!("The drawing holds {most} masters, the most it may hold."), most = &MAX_MASTERS)),
+        Target::Stencil(_) => {
+            let name = shown(&title_of(s, target));
+            (MAX_STENCIL_MASTERS, format!(crate::said!("{name} holds 4,096 masters, the most a stencil may hold here."), name = &name))
+        }
+    }
 }
 
 /// The name a master has when the call gives none: the first of Master.0, Master.1 and so on that no master of `doc` holds.
@@ -166,29 +171,6 @@ fn free_name(doc: &Document) -> String {
 fn seed(s: &Session, name: &str, doc: &Document) -> String {
     let random = RandomState::new().build_hasher().finish();
     format!("{name}|{}|{}|{random:016x}", doc.masters.len(), s.now().unwrap_or(0))
-}
-
-/// The name a master that was copied or pasted has: its own when the list holds none like it, else numbered. Both `Name` and `NameU` are kept apart, as `master.rename` keeps them from another master's.
-fn keep_apart(doc: &mut Document, id: u32, cmd: &str) -> Result<()> {
-    let Some(at) = doc.masters.iter().position(|m| m.id == id) else { return Ok(()) };
-    let Some(master) = doc.masters.get(at) else { return Ok(()) };
-    let (name, universal) = (master.name.clone(), master.name_u.clone());
-    let clash = |held: &Option<Arc<str>>| held.as_deref().is_some_and(|held| masters::taken(doc, at, held));
-    if !(clash(&name) || clash(&universal)) {
-        return Ok(());
-    }
-    let numbered = |held: &Option<Arc<str>>, k: usize| held.as_deref().map(|held| format!("{held}.{k}"));
-    let last = doc.masters.len().saturating_add(1);
-    let longest = [numbered(&name, last), numbered(&universal, last)].into_iter().flatten().map(|text| text.to_lowercase().len()).max().unwrap_or(0);
-    let held = masters::held_names(doc, at, longest);
-    let free =
-        |k: usize| ![numbered(&name, k), numbered(&universal, k)].into_iter().flatten().any(|candidate| held.contains(&candidate.to_lowercase()));
-    let k = (1..=last).find(|k| free(*k)).ok_or_else(|| failed(cmd, "no number is free to keep the copy's name apart"))?;
-    let slot = doc.masters.get_mut(at).ok_or_else(|| failed(cmd, "the master is no longer there"))?;
-    let master = Arc::make_mut(slot);
-    master.name = numbered(&name, k).map(|text| Arc::from(text.as_str()));
-    master.name_u = numbered(&universal, k).map(|text| Arc::from(text.as_str()));
-    Ok(())
 }
 
 /// The masters named in `ids` as `{id, name}`, for an answer.
@@ -269,11 +251,13 @@ fn source_master(s: &mut Session, from: &str, key: &str, units: Units) -> Result
     if from == document_stencil::ID {
         let doc = s.document_of(&DocId::Drawing).ok_or_else(|| failed(ID, "no document open"))?;
         let position = document_stencil::opened(&doc).find(key).map(|entry| entry.position);
+        // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
         let position = position.ok_or_else(|| bad(ID, format!("no master `{}` in the Document Stencil (see stencil.list)", shown(key))))?;
         return Ok(Source { doc: Document::clone(&doc), position });
     }
     if let Some(built_in) = stencil::named_stencil(from) {
         let spec = stencil::find_master_in(built_in, key)
+            // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
             .ok_or_else(|| bad(ID, format!("no master `{}` in the built-in stencil `{}` (see stencil.list)", shown(key), shown(from))))?;
         if stencil::editable::is_code(spec) {
             return Err(failed(ID, format!("{} is made by code and has no master to copy", shown(spec.name))));
@@ -284,16 +268,18 @@ fn source_master(s: &mut Session, from: &str, key: &str, units: Units) -> Result
         return Ok(Source { doc: scratch, position });
     }
     let opened = crate::cmd::stencils::stencil_for_use(s, from, ID)?
+        // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
         .ok_or_else(|| bad(ID, format!("no stencil `{}` is open (see stencil.list)", shown(from))))?;
     let entry = opened
         .find(key)
         .cloned()
+        // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
         .ok_or_else(|| bad(ID, format!("no master `{}` in the stencil `{}` (see stencil.list)", shown(key), shown(opened.id()))))?;
     let (doc, position) = opened.source(&entry).map_err(|why| failed(ID, why))?;
     Ok(Source { doc: doc.into_owned(), position })
 }
 
-/// Copies masters of other stencils → `{stencil, added: [{id, name}], notes}`.
+/// Copies masters of other stencils → `{stencil, added: [{id, name}], notes}`, and `brought_with` for the masters that a `USE()` of them named.
 fn copy_to(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "master.copy_to";
     let from = required_text(p, "from", ID)?.to_owned();
@@ -311,21 +297,28 @@ fn copies_in_active(s: &mut Session, sources: &[Source], adding: &Adding<'_>) ->
     let Adding { cmd, label, target, at } = *adding;
     let doc = s.document_or(cmd)?;
     room(s, doc, target, sources.len(), cmd)?;
-    let (added, notes) = s.edit(label, |doc| {
-        let (mut ids, mut notes) = (Vec::with_capacity(sources.len()), Vec::new());
+    let (most, full) = most_of(s, target);
+    let (added, notes, with) = s.edit(label, |doc| {
+        let (mut ids, mut notes, mut with) = (Vec::with_capacity(sources.len()), Vec::new(), Vec::new());
         let mut copying = stencil::Copying::of_picked();
         for (k, source) in sources.iter().enumerate() {
             let brought = copying.add(doc, &source.doc, source.position).map_err(|why| failed(cmd, format!("the master cannot be copied: {why}")))?;
-            keep_apart(doc, brought.id, cmd)?;
             if let Some(at) = at {
                 master_add::put_at(doc, brought.id, at.saturating_add(k));
             }
             ids.push(brought.id);
             notes.extend(brought.notes);
+            with.extend(brought.with);
         }
-        Ok((listed(doc, &ids), notes))
+        // The masters a copy names by `USE()` came with it, and the list holds them too.
+        if doc.masters.len() > most {
+            return Err(failed(cmd, full));
+        }
+        Ok((listed(doc, &ids), notes, with))
     })?;
-    Ok(json!({ "stencil": target.id(), "added": added, "notes": notes }))
+    let mut out = json!({ "stencil": target.id(), "added": added, "notes": notes });
+    stencil::add_brought_with(&mut out, &with);
+    Ok(out)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------- cut and paste

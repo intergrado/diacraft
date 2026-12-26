@@ -10,6 +10,7 @@ use vectors::{STENCILS, VECTORS, Vector};
 
 use crate::Session;
 use crate::draw::connection_points;
+use crate::draw::worked::Worked;
 use crate::stencil::meta::{Points, Sizes};
 
 const MM_PER_INCH: f64 = 25.4;
@@ -107,7 +108,7 @@ fn shown(s: &Session, id: u32) -> String {
     let id = holder(s, id);
     let doc = s.document().unwrap();
     let at = shape_ref(s, id);
-    crate::draw::shown_parts_with(&Resolver::new(doc), &at)
+    crate::draw::shown_parts_with(&Worked::new(doc), &at)
         .iter()
         .filter_map(|part| match part {
             diacraft_doc::TextPart::Chars(text) => Some(text.to_string()),
@@ -375,7 +376,7 @@ fn the_name_of_a_pictogram_stands_below_it_and_stays_level_when_the_shape_is_tur
         let level = cell(&s, words, "TxtAngle").unwrap();
         assert!((level + 15f64.to_radians()).abs() < 1e-9, "{master}: level, {level}");
         // The Reposition Text handle moves the block, and a drag of it keeps the block where it was put.
-        assert_eq!(row_text(&s, id, "Control", "TextPosition", "Prompt").as_deref(), Some("Reposition Text"), "{master}");
+        assert_eq!(row_text(&s, id, "Control", "TextPosition", "Prompt").as_deref(), Some("Move the label"), "{master}");
         run(&mut s, "sheet.set_cell", json!({"id": id, "cell": "Controls.TextPosition.Y", "formula": "-0.5 in"}));
         assert!((cell(&s, words, "TxtPinY").unwrap() + 0.5).abs() < 1e-9, "{master}");
     }

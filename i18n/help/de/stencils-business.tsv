@@ -1,0 +1,24 @@
+# DiaCraft's Help in German: the topic `stencils-business`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the German style note of docs/translating.md
+# and by i18n/app/locales/de/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Business stencils	Schablonen unter „Business“
+summary	Shapes for ideas and plans: brainstorming topics, sticky notes, legend marks, business frameworks such as the 5 Whys, and a node for drill-down diagrams.	Formen für Ideen und Pläne: Themen für das Brainstorming, Notizzettel, Markierungen einer Legende, Strategiemodelle wie die 5 Whys und ein Knoten für Aufschlüsselungsdiagramme.
+keywords	business, brainstorming, mind map, ideas, topics, sticky notes, notes, board, legend, priority, frameworks, 5 whys, five forces, value chain, marketing mix, strategy, drill down, pivot	business, brainstorming, mindmap, ideen, themen, notizzettel, klebezettel, haftnotizen, pinnwand, legende, priorität, strategiemodelle, 5 whys, fünf kräfte, wertkette, marketingmix, strategie, drill-down, pivot
+description	Every shape in DiaCraft's Business stencils, for brainstorming and drill-down diagrams: a picture of each stencil and the names of its shapes.	Alle Formen der Schablonen unter „Business“ in DiaCraft, für Brainstorming und Aufschlüsselungsdiagramme: ein Bild je Schablone und die Namen ihrer Formen.
+para	Collect ideas as topics and subtopics, stick notes on a page, or fill in a business framework. Start with [Brainstorming Shapes](stencil:brainstorming) or with the template **Brainstorming Diagram** in File, New. The template **Business Frameworks** opens the frameworks. [Brainstorming, charts and business figures](topic:business-figures) explains how to add topics.	Sammeln Sie Ideen als Themen und Unterthemen, kleben Sie Notizzettel auf eine Seite oder füllen Sie ein Strategiemodell aus. Beginnen Sie mit [Brainstorming Shapes](stencil:brainstorming) oder mit der Vorlage **Brainstorming-Diagramm** unter Datei, Neu. Die Vorlage **Strategiemodelle** öffnet die Modelle. Wie Sie Themen hinzufügen, steht unter [Brainstorming, Schaubilder und Figuren](topic:business-figures).
+heading	Brainstorming Shapes	Brainstorming Shapes
+para	5 shapes. [Open this stencil](stencil:brainstorming)	5 Formen. [Diese Schablone öffnen](stencil:brainstorming)
+alt	Shapes of Brainstorming Shapes	Formen der Schablone Brainstorming Shapes
+heading	Business Frameworks	Business Frameworks
+para	10 shapes. [Open this stencil](stencil:business-frameworks)	10 Formen. [Diese Schablone öffnen](stencil:business-frameworks)
+alt	Shapes of Business Frameworks	Formen der Schablone Business Frameworks
+heading	Drill-down Diagram Shapes	Drill-down Diagram Shapes
+para	1 shape. [Open this stencil](stencil:drill-down)	1 Form. [Diese Schablone öffnen](stencil:drill-down)
+alt	Shapes of Drill-down Diagram Shapes	Formen der Schablone Drill-down Diagram Shapes
+heading	Legend Shapes	Legend Shapes
+para	24 shapes. [Open this stencil](stencil:legend)	24 Formen. [Diese Schablone öffnen](stencil:legend)
+alt	Shapes of Legend Shapes	Formen der Schablone Legend Shapes
+heading	Sticky Notes	Sticky Notes
+para	12 shapes. [Open this stencil](stencil:sticky-notes)	12 Formen. [Diese Schablone öffnen](stencil:sticky-notes)
+alt	Shapes of Sticky Notes	Formen der Schablone Sticky Notes

@@ -184,7 +184,7 @@ pub(in crate::stencil) static FACTS: [Eng; 27] = [
             reference_place: 11,
             kind: Kind::TwoD,
             metric_mm: (5.0, 5.0),
-            us_in: Some((1.0, 1.0, 0)),
+            us_in: Some((24.0, 24.0, 0)),
             vector_mm: None,
             points: &[],
             handles: &[],

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 98.43 98.43">
+<path class="outline" d="M 26.576 2.953 H 71.854 C 76.775 2.953 78.744 5.906 78.744 10.827 V 87.603 C 78.744 92.524 75.791 95.477 70.87 95.477 H 27.56 C 22.639 95.477 19.686 92.524 19.686 87.603 V 10.827 C 19.686 5.906 21.655 2.953 26.576 2.953 Z" fill="white" stroke="black" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="line" d="M 41.341 14.765 H 57.089" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="outline" d="M 32.482 65.948 V 46.262 C 32.482 32.482 39.372 24.608 48.231 24.608 C 59.058 24.608 64.964 33.466 64.964 45.278 V 65.948 C 64.964 70.87 62.011 73.823 57.089 73.823 H 40.356 C 35.435 73.823 32.482 70.87 32.482 65.948 Z" fill="white" stroke="black" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="line" d="M 37.403 48.231 C 37.403 38.388 41.341 31.498 48.231 31.498 C 56.105 31.498 61.027 38.388 61.027 47.246" fill="none" stroke="black" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="line" d="M 38.388 60.042 C 41.341 53.152 38.388 44.294 44.294 39.372 C 50.199 34.451 57.089 40.356 57.089 47.246 C 57.089 56.105 57.089 59.058 54.137 63.98" fill="none" stroke="black" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="line" d="M 43.309 64.964 C 47.246 58.074 43.309 50.199 46.262 45.278 C 49.215 41.341 53.152 44.294 53.152 49.215 C 53.152 57.089 53.152 61.027 49.215 67.917" fill="none" stroke="black" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="line" d="M 42.325 84.65 H 55.121" fill="none" stroke="black" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

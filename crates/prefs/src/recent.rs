@@ -77,7 +77,7 @@ pub enum RecentError {
     #[error("the drawing's path cannot be kept in the list of recent drawings: {0}")]
     BadPath(&'static str),
     /// [`MAX_FAVORITES`] favourites are kept already.
-    #[error("the list keeps no more than {MAX_FAVORITES} favourites: remove one first")]
+    #[error("the list keeps no more than {MAX_FAVORITES} favorites: remove one first")]
     FavoritesFull,
 }
 
@@ -190,9 +190,9 @@ impl RecentStore {
         self
     }
 
-    /// The time zone a row's time is told in: the one a test pinned, else the machine's (UTC where the machine says none, and in the browser, which keeps no list).
-    pub fn zone(&self) -> TimeZone {
-        self.zone.clone().unwrap_or_else(TimeZone::system)
+    /// The time zone a test pinned to tell a row's time in, where it did: else the window tells it in the machine's.
+    pub fn pinned_zone(&self) -> Option<TimeZone> {
+        self.zone.clone()
     }
 
     /// The store with `home` as the folder a row writes as `~`.

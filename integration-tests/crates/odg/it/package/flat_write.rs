@@ -647,12 +647,13 @@ fn odg_package_a_new_picture_is_written_inline() {
     assert_eq!((&picture.picture.as_ref().unwrap().bytes[..], picture.attr("ForeignType")), (&png[..], Some("Bitmap")));
     assert_eq!(report.warned("linked_picture_not_read"), 0);
     second_save_is_no_edit(&o.doc, &saved);
-    // A picture in a format the reader does not draw, and one with text, are refused in words.
+    // A picture in a format the reader does not draw is written with the bytes it has.
     let mut o = open_bytes(three().bytes());
     let id = o.index.next_id(0).unwrap();
     push_shape(&mut o.doc, picture_shape(id, "Picture.1", (2.0, 8.0, 4.0, 3.0), b"not a picture"));
-    let err = save(&o.doc, &o.bytes, &o.index).expect_err("refused");
-    assert_eq!(err.class(), "write_unsupported");
+    let saved = save(&o.doc, &o.bytes, &o.index).expect("written");
+    assert!(text_of(&saved.bytes).contains(&crate::package::flat::base64_lines(b"not a picture", 72, "\n")));
+    second_save_is_no_edit(&o.doc, &saved);
     // A package gets no inline picture from this save: it names a new entry (`write_picture.rs`), and nothing of the picture is told as left out.
     let package = crate::support::build::package(crate::support::build::DRAWING, Drawing::a4().page(&custom("s1", "1cm")).files());
     let mut o = open_bytes(package);
@@ -716,16 +717,17 @@ fn odg_package_a_new_picture_is_typed_by_its_bytes_and_placed_by_its_frame() {
             "{media}: {frame}"
         );
     }
-    // Near misses are no picture the reader draws: refused in words, and nothing is written.
+    // Near misses are no picture the reader draws: each is written with its bytes, and the frame shows them again.
     let near: [Vec<u8>; 7] =
         [Vec::new(), b"GIF".to_vec(), b"B".to_vec(), vec![0xFF, 0xD7, 1, 2], padded(b" EMF", 39), padded(b" EMF", 41), padded(b" EME", 40)];
     for bytes in &near {
         let mut o = open_bytes(three().bytes());
         let id = o.index.next_id(0).unwrap();
         push_shape(&mut o.doc, picture_shape(id, "Picture.1", (1.5, 20.25, 2.0, 5.5), bytes));
-        let err = save(&o.doc, &o.bytes, &o.index).expect_err("not a picture the reader draws");
-        assert_eq!(err.class(), "write_unsupported", "{bytes:?}");
-        assert!(err.to_string().contains("format the reader does not draw") || err.to_string().contains("no picture"), "{err}");
+        let saved = save(&o.doc, &o.bytes, &o.index).unwrap_or_else(|e| panic!("{bytes:?}: {e}"));
+        let (doc, _) = read(&saved.bytes, &Limits::default()).unwrap();
+        let shown = doc.pages.get(0).unwrap().shapes.iter().find_map(|s| s.foreign.as_ref()?.picture.clone()).expect("a picture");
+        assert_eq!(&shown.bytes[..], &bytes[..]);
     }
     // The identifier of a shape: `xml:id` where the ODF version has it, and `draw:id` always.
     // (a shape a connector is glued to is given one).

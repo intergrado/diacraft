@@ -162,7 +162,8 @@ impl fmt::Display for OpcError {
             OpcError::PartNamePrefix { prefix, part } => {
                 write!(f, "part \"{}\" is a path prefix of part \"{}\"", prefix.escape_debug(), part.escape_debug())
             }
-            OpcError::MissingContentTypes => write!(f, "the package has no [Content_Types].xml"),
+            // The exact cause stands behind the words a person reads, for whoever runs a command on a broken file.
+            OpcError::MissingContentTypes => write!(f, "this is not a drawing file (the package has no [Content_Types].xml)"),
             OpcError::TooManyRelationships { part, limit } => {
                 write!(f, "\"{}\" has more than {limit} relationships", part.escape_debug())
             }

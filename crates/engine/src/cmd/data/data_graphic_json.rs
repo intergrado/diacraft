@@ -4,14 +4,13 @@
 
 use serde_json::{Map, Value, json};
 
+use crate::draw::data_graphic::bar_styles;
 use crate::draw::data_graphic::definition::{
-    Assignment, ColoringMethod, Definition, Horizontal, Item, ItemType, MAX_ASSIGNMENTS, MAX_DETAIL_NAME_CHARS, MAX_DETAILS, MAX_FIELD_CHARS,
-    MAX_ITEMS, MAX_VALUE_CHARS, Matches, Operand, OperandKind, Operator, Position, RULES, Rule, Vertical, default_details, initial_rules,
-    is_unwritable,
+    Assignment, ColoringMethod, Definition, Horizontal, Item, ItemType, MAX_ASSIGNMENTS, MAX_DETAIL_NAME_CHARS, MAX_DETAILS, MAX_ITEMS,
+    MAX_VALUE_CHARS, Matches, Operand, OperandKind, Operator, Position, RULES, Rule, Vertical, check_item, colour_word, default_details, field_fits,
+    initial_rules, text_fits,
 };
-use crate::draw::data_graphic::{bar_styles, share_of, theme_of_rgb};
 use crate::error::{EngineError, Result, bad, shown};
-use crate::formatting::{Paint, parse_paint};
 
 /// The keys of an item.
 const ITEM_KEYS: [&str; 12] = [
@@ -51,12 +50,7 @@ fn member<'a>(map: &'a Map<String, Value>, key: &str) -> Option<&'a Value> {
 
 /// `text` where it is at most `most` characters and holds no control characters.
 fn checked(text: &str, what: &str, most: usize, cmd: &str) -> Result<String> {
-    if text.chars().count() > most {
-        return Err(bad(cmd, format!("{what} is at most {most} characters")));
-    }
-    if text.chars().any(is_unwritable) {
-        return Err(bad(cmd, format!("{what} holds no control characters")));
-    }
+    text_fits(text, what, most).map_err(|p| p.into_engine(cmd))?;
     Ok(text.to_owned())
 }
 
@@ -115,18 +109,8 @@ pub(in crate::cmd) fn default_position(value: &Value, base: Position, cmd: &str)
 
 /// A data field: a label in braces, or an expression that reads as one.
 fn field(text: &str, cmd: &str) -> Result<String> {
-    let text = checked(text, "`field`", MAX_FIELD_CHARS, cmd)?;
-    let refuse = || bad(cmd, format!("`field` is a Shape Data label in braces, like {{Cost}}, or a ShapeSheet expression; not `{}`", shown(&text)));
-    if let Some(rest) = text.strip_prefix('{') {
-        match rest.strip_suffix('}') {
-            Some(label) if !label.trim().is_empty() && !label.contains(['{', '}']) => Ok(text.clone()),
-            _ => Err(refuse()),
-        }
-    } else if !text.trim().is_empty() && diacraft_formula::parse(&text).ast.is_ok() {
-        Ok(text.clone())
-    } else {
-        Err(refuse())
-    }
+    field_fits(text).map_err(|p| p.into_engine(cmd))?;
+    Ok(text.to_owned())
 }
 
 /// The style `item` names for its type, in the spelling DiaCraft uses.
@@ -135,6 +119,7 @@ fn style(kind: ItemType, name: &str, cmd: &str) -> Result<String> {
         .iter()
         .find(|s| s.eq_ignore_ascii_case(name))
         .map(|s| (*s).to_owned())
+        // i18n: caption = Text | Data Bar | Icon Set | Color by Value
         .ok_or_else(|| bad(cmd, format!("there is no {} style `{}`; the styles are {}", kind.caption(), shown(name), kind.styles().join(", "))))
 }
 
@@ -165,43 +150,18 @@ fn details(kind: ItemType, style: &str, given: Option<&Value>, cmd: &str) -> Res
         return Err(bad(cmd, format!("`details` holds at most {MAX_DETAILS} settings")));
     }
     if kind == ItemType::DataBar && bar_styles::takes_fields(style) {
-        further_fields(&mut out, cmd)?;
+        name_unused(&mut out);
     }
     Ok(out)
 }
 
-/// Field 2 to Field 5 of a data bar that draws several values name a data field each, as `field` does, or `[Not used]`, which a blank is too.
-fn further_fields(details: &mut [(String, String)], cmd: &str) -> Result<()> {
-    for (name, value) in details.iter_mut().filter(|(name, _)| bar_styles::field_number(name).is_some()) {
+/// A further field of a data bar left blank, or `[Not used]` in any case, is written `[Not used]`.
+fn name_unused(details: &mut [(String, String)]) {
+    for (_, value) in details.iter_mut().filter(|(name, _)| bar_styles::field_number(name).is_some()) {
         if value.trim().is_empty() || value.trim().eq_ignore_ascii_case(bar_styles::NOT_USED) {
             *value = bar_styles::NOT_USED.to_owned();
-        } else if field(value, cmd).is_err() {
-            return Err(bad(
-                cmd,
-                format!(
-                    "`{name}` is {}, a Shape Data label in braces, like {{Cost}}, or a ShapeSheet expression; not `{}`",
-                    bar_styles::NOT_USED,
-                    shown(value)
-                ),
-            ));
         }
     }
-    Ok(())
-}
-
-/// The ends of a data bar, where its details name them: two numbers, the Maximum Value above the Minimum Value.
-fn bar_ends(details: &[(String, String)], cmd: &str) -> Result<()> {
-    let end = |name: &str, otherwise: f64| match details.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)) {
-        None => Ok(otherwise),
-        Some((_, text)) => diacraft_calc::parse_decimal(text.trim())
-            .filter(|n| n.is_finite())
-            .ok_or_else(|| bad(cmd, format!("`{name}` of a data bar must be a number, not `{}`", shown(text)))),
-    };
-    let (min, max) = (end("Minimum Value", 0.0)?, end("Maximum Value", 100.0)?);
-    if share_of(min, min, max).is_none() {
-        return Err(bad(cmd, format!("the Maximum Value of a data bar ({max}) must be above its Minimum Value ({min})")));
-    }
-    Ok(())
 }
 
 /// An operand: `{kind, value}`, or a text or a number for a value typed.
@@ -264,16 +224,8 @@ fn rules(given: Option<&Value>, style: &str, cmd: &str) -> Result<Vec<Rule>> {
 /// A colour of an assignment, in DiaCraft's spelling: `#rrggbb` or `theme:accent2`. `default` (Use Default) is a colour of the text alone. A fill may also be the colour as a file of the
 /// reference app holds it, the THEME of an RGB colour (`Theme(RGB(191, 64, 64))`), which is kept as it is written.
 fn colour(value: &Value, key: &str, of_text: bool, cmd: &str) -> Result<Option<String>> {
-    let Value::String(text) = value else { return Err(bad(cmd, format!("`{key}` must be a colour as text"))) };
-    if !of_text && theme_of_rgb(text).is_some() {
-        return Ok(Some(text.trim().to_owned()));
-    }
-    match parse_paint(text, key, false).map_err(|p| p.into_engine(cmd))? {
-        Paint::Colour(rgb) => Ok(Some(rgb.hex())),
-        Paint::Theme(pick) => Ok(Some(pick.word())),
-        Paint::Default if of_text => Ok(None),
-        _ => Err(bad(cmd, format!("`{key}` must be a colour like #3C78D8 or a colour of the theme like theme:accent2"))),
-    }
+    let Value::String(text) = value else { return Err(bad(cmd, format!("`{key}` must be a color as text"))) };
+    colour_word(text, key, of_text).map_err(|p| p.into_engine(cmd))
 }
 
 /// One row of Color assignments: `{value, fill, text_color?}` for a value, `{from, to, fill?, text_color?}` for a range. A range row's `fill` may be left out and any row's may be `null`: no
@@ -283,11 +235,11 @@ fn assignment(value: &Value, method: ColoringMethod, cmd: &str) -> Result<Assign
         ColoringMethod::Unique => &["value", "fill", "text_color"],
         ColoringMethod::Range => &["from", "to", "fill", "text_color"],
     };
-    let map = object(value, "a colour assignment", keys, cmd)?;
+    let map = object(value, "a color assignment", keys, cmd)?;
     let needed = |key: &str| -> Result<String> {
         match member(map, key) {
-            Some(v) => scalar(v, VALUE_TRUTHS, "a value of a colour assignment", cmd),
-            None => Err(bad(cmd, format!("a colour assignment of the method `{}` needs `{key}`", method.word()))),
+            Some(v) => scalar(v, VALUE_TRUTHS, "a value of a color assignment", cmd),
+            None => Err(bad(cmd, format!("a color assignment of the method `{}` needs `{key}`", method.word()))),
         }
     };
     let matches = match method {
@@ -299,8 +251,8 @@ fn assignment(value: &Value, method: ColoringMethod, cmd: &str) -> Result<Assign
     // row says `null` for none, so that what `list` answers can be given back.
     let fill = match (map.get("fill"), method) {
         (Some(Value::Null), _) | (None, ColoringMethod::Range) => String::new(),
-        (None, ColoringMethod::Unique) => return Err(bad(cmd, "a colour assignment needs `fill`, a colour or null for none")),
-        (Some(fill), _) => colour(fill, "fill", false, cmd)?.ok_or_else(|| bad(cmd, "`fill` must be a colour"))?,
+        (None, ColoringMethod::Unique) => return Err(bad(cmd, "a color assignment needs `fill`, a color or null for none")),
+        (Some(fill), _) => colour(fill, "fill", false, cmd)?.ok_or_else(|| bad(cmd, "`fill` must be a color"))?,
     };
     let text_color = member(map, "text_color").map(|v| colour(v, "text_color", true, cmd)).transpose()?.flatten();
     Ok(Assignment { matches, fill, text_color })
@@ -318,7 +270,12 @@ pub(in crate::cmd) fn item(value: &Value, default: Position, cmd: &str) -> Resul
     let mut item = Item::new(kind, &field(name, cmd)?);
     // What a type does not have is refused in words.
     let of = |key: &str, types: &[ItemType]| match member(map, key) {
-        Some(_) if !types.contains(&kind) => Err(bad(cmd, format!("a {} item has no `{key}`", kind.caption()))),
+        Some(_) if !types.contains(&kind) => {
+            let article = if kind == ItemType::IconSet { "an" } else { "a" };
+            let named = format!("{article} {}", kind.caption());
+            // i18n: named = a Text | a Data Bar | an Icon Set | a Color by Value
+            Err(bad(cmd, format!("{named} item has no `{key}`")))
+        }
         found => Ok(found),
     };
     const DRAWN: [ItemType; 3] = [ItemType::Text, ItemType::DataBar, ItemType::IconSet];
@@ -327,9 +284,6 @@ pub(in crate::cmd) fn item(value: &Value, default: Position, cmd: &str) -> Resul
         item.style = style(kind, name, cmd)?;
     }
     item.details = details(kind, &item.style, of("details", &DRAWN)?, cmd)?;
-    if kind == ItemType::DataBar {
-        bar_ends(&item.details, cmd)?;
-    }
     let given_rules = of("rules", &[ItemType::IconSet])?;
     if kind == ItemType::IconSet {
         item.rules = rules(given_rules, &item.style, cmd)?;
@@ -341,14 +295,14 @@ pub(in crate::cmd) fn item(value: &Value, default: Position, cmd: &str) -> Resul
     if let Some(v) = of("assignments", &[ItemType::ColorByValue])? {
         let Value::Array(rows) = v else { return Err(bad(cmd, "`assignments` must be an array")) };
         if rows.len() > MAX_ASSIGNMENTS {
-            return Err(bad(cmd, format!("a Color by Value item has at most {MAX_ASSIGNMENTS} colour assignments")));
+            return Err(bad(cmd, format!("a Color by Value item has at most {MAX_ASSIGNMENTS} color assignments")));
         }
         item.assignments = rows.iter().map(|r| assignment(r, item.coloring, cmd)).collect::<Result<_>>()?;
     }
     if let Some(v) = of("other_assignments", &[ItemType::ColorByValue])? {
         let Value::Array(rows) = v else { return Err(bad(cmd, "`other_assignments` must be an array")) };
         if rows.len() > MAX_ASSIGNMENTS {
-            return Err(bad(cmd, format!("a Color by Value item has at most {MAX_ASSIGNMENTS} colour assignments in `other_assignments`")));
+            return Err(bad(cmd, format!("a Color by Value item has at most {MAX_ASSIGNMENTS} color assignments in `other_assignments`")));
         }
         // The rows of the method the item does not use.
         let other = match item.coloring {
@@ -376,6 +330,7 @@ pub(in crate::cmd) fn item(value: &Value, default: Position, cmd: &str) -> Resul
         let Value::String(tag) = v else { return Err(bad(cmd, "`tag` must be text")) };
         item.tag = checked(tag, "`tag`", MAX_VALUE_CHARS, cmd)?;
     }
+    check_item(&item).map_err(|p| p.into_engine(cmd))?;
     Ok(item)
 }
 

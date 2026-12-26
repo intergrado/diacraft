@@ -18,6 +18,8 @@ const NAME: &str = "name";
 
 const MASTER: &str = "master";
 
+const AS_MASTER: &str = names::AS_MASTER;
+
 const CELL: &str = "c-";
 
 /// What a fingerprint is of: one tier-2 item, by the attribute that carries it (`fp-` and the key).
@@ -36,6 +38,8 @@ pub(crate) enum Key {
     Foreign,
     /// The shape's links to a master (`master`, `master-shape`).
     Master,
+    /// Which of the shape's `Geometry` sections are its master's (`as-master`): the outline of the shape.
+    AsMaster,
     /// One section (`s-<name>[-<ix>]` and the removal of the section): the outline of the shape.
     Section(SectionKey),
     /// One cell (`c-<name>` and the removal of the cell).
@@ -43,7 +47,7 @@ pub(crate) enum Key {
 }
 
 impl Key {
-    /// The attribute's local name: `fp-text`, `fp-name`, `fp-master`, `fp-s-Geometry-0`, `fp-c-EndArrow`.
+    /// The attribute's local name: `fp-text`, `fp-name`, `fp-master`, `fp-as-master`, `fp-s-Geometry-0`, `fp-c-EndArrow`.
     pub(crate) fn attr(&self) -> String {
         match self {
             Key::Text => format!("{PREFIX}{TEXT}"),
@@ -52,6 +56,7 @@ impl Key {
             Key::Foreign => format!("{PREFIX}{FOREIGN}"),
             Key::Name => format!("{PREFIX}{NAME}"),
             Key::Master => format!("{PREFIX}{MASTER}"),
+            Key::AsMaster => format!("{PREFIX}{AS_MASTER}"),
             Key::Section(key) => format!("{PREFIX}{}", names::section_attr(key)),
             Key::Cell(name) => format!("{PREFIX}{CELL}{}", names::escape(name)),
         }
@@ -67,6 +72,7 @@ impl Key {
             FOREIGN => Some(Key::Foreign),
             NAME => Some(Key::Name),
             MASTER => Some(Key::Master),
+            AS_MASTER => Some(Key::AsMaster),
             _ => {
                 if let Some(name) = rest.strip_prefix(CELL) {
                     return names::unescape(name).filter(|n| !n.is_empty()).map(Key::Cell);

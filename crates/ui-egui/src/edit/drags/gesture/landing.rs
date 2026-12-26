@@ -1,5 +1,6 @@
 //! Where a drag lands if the button comes up now, as the engine's snap gives it (`snapping.rs`): what the preview paints and what the release sends.
 
+use diacraft_engine::draw::attached::AttachPlace;
 use diacraft_engine::draw::container::ListPlace;
 use diacraft_engine::snap::{Axis, BoxAt};
 
@@ -55,7 +56,9 @@ pub(in crate::edit) struct Landing {
     pub guide_point: Option<P>,
     /// What the snap pulled the drag to, drawn from where the box or the place lands.
     pub marks: Vec<Mark>,
-    /// A move: where the Members and Separators moved would join a classifier list, one for each list (`list_place.rs`): the insertion bars.
+    /// A move of one event: the outline of an activity it would attach to (`gesture/attach.rs`), which the preview lights and the release attaches.
+    pub attach: Option<AttachPlace>,
+    /// A move: where the Members and Separators moved would join a classifier list, one for each list, and where the lanes moved will land (`list_place.rs`): the insertion bars.
     pub places: Vec<ListPlace>,
     /// Whether the release sends `snap`: not under Alt, and not while the page is not ready for the engine's snap (the first frames of a drag), where the preview shows the
     /// drag as it is and the release is what it showed.

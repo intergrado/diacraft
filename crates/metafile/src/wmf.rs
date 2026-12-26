@@ -4,6 +4,10 @@
 //!
 //! The mapping mode of a WMF is ignored (project rule), and the EMF copy that a WMF can carry in its escapes is ignored.
 
+mod bitmap16;
+mod bitmaps;
+mod names;
+
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -11,12 +15,10 @@ use crate::bytes::Bytes;
 use crate::canvas::Canvas;
 use crate::charset::Charset;
 use crate::clip::{ClipError, Mode};
-use crate::dib::{self, Blend, Refusal};
 use crate::gdi::{Brush, FontObj, Gdi, Obj, Pen, PenStyle, Surface, TextOut, colorref};
 use crate::geom::P;
 use crate::limits::Budget;
-use crate::model::{BitmapItem, Cap, Detail, Drawn, Image, Join, Kind, Picture};
-use crate::raster;
+use crate::model::{Cap, Detail, Join, Kind, Picture};
 use crate::{Error, Frame};
 
 const PLACEABLE_KEY: [u8; 4] = [0xD7, 0xCD, 0xC6, 0x9A];
@@ -149,14 +151,14 @@ fn ltrb(r: Bytes, at: usize) -> Option<[f64; 4]> {
 }
 
 fn record(g: &mut Gdi, cv: &mut Canvas, func: u16, r: Bytes) {
-    if state(g, cv, func, r) || objects(g, func, r) || shapes(g, cv, func, r) || other(g, cv, func, r) {
+    if state(g, cv, func, r) || objects(g, func, r) || shapes(g, cv, func, r) || bitmaps::record(g, cv, func, r) || other(g, cv, func, r) {
         return;
     }
     // Escapes, palettes, and the settings that change nothing drawn.
     if matches!(func, 0x0626 | 0x0107 | 0x0035 | 0x0234 | 0x0037 | 0x0103 | 0x020D | 0x020E) {
         return;
     }
-    cv.note(Detail::RecordSkipped, || format!("WMF function {func:#06x}"));
+    cv.note(Detail::RecordSkipped, || names::of(func));
 }
 
 fn state(g: &mut Gdi, cv: &mut Canvas, func: u16, r: Bytes) -> bool {
@@ -357,8 +359,6 @@ fn other(g: &mut Gdi, cv: &mut Canvas, func: u16, r: Bytes) -> bool {
             }
         }
         0x0A32 => ext_text_out(g, cv, r),
-        0x0940 | 0x0B41 => dib_blit(g, cv, r, func == 0x0B41),
-        0x012C => cv.note(Detail::RecordSkipped, || "META_SELECTCLIPREGION".to_owned()),
         _ => return false,
     }
     true
@@ -369,7 +369,8 @@ fn ext_text_out(g: &mut Gdi, cv: &mut Canvas, r: Bytes) {
     let (Some(reference), Some(n), Some(options)) = (yx(r, 6), r.i16(10).and_then(|n| usize::try_from(n).ok()), r.u16(12).map(u32::from)) else {
         return;
     };
-    if !cv.budget.text_chars(n) {
+    // A record of no characters has no string, and its rectangle is filled all the same.
+    if n > 0 && !cv.budget.text_chars(n) {
         return;
     }
     let has_rect = options & 0x6 != 0;
@@ -383,8 +384,12 @@ fn ext_text_out(g: &mut Gdi, cv: &mut Canvas, r: Bytes) {
         (0..n).map(|i| r.i16(at + i * 2).map(f64::from)).collect()
     };
     let set = Charset::of(g.dc.font.charset);
-    if let Charset::Unread(what) = set {
+    if let Charset::Unread(what) = set
+        && n > 0
+    {
         cv.note(Detail::RecordSkipped, || format!("WMF text in {what}"));
+        // The words are left out, and the rectangle is filled all the same.
+        g.text(cv, TextOut { reference, chars: &[], advances: None, advanced: false, rect, options });
         if let Some(a) = per_byte {
             g.advance_position(a.iter().sum());
         }
@@ -402,70 +407,6 @@ fn ext_text_out(g: &mut Gdi, cv: &mut Canvas, r: Bytes) {
     if let Some(w) = width {
         g.advance_position(w);
     }
-}
-
-/// `META_DIBBITBLT` and `META_DIBSTRETCHBLT`: a raster operation, the source and destination rectangles in 16 bits, then a packed bitmap.
-/// The form with no bitmap fills its destination by the raster operation.
-fn dib_blit(g: &mut Gdi, cv: &mut Canvas, r: Bytes, stretch: bool) {
-    let Some(rop) = r.u32(6) else { return };
-    // The form with no bitmap is told by its size, the function's high byte plus 3 words (MS-WMF 2.3.1): it ends with the
-    // destination's height, width, y and x.
-    if r.len() == if stretch { 28 } else { 24 } {
-        if let Some([x, y, width, height]) = rect(r, r.len() - 8) {
-            raster::fill_by_rop(g, cv, [x, y, x + width, y + height], rop);
-        }
-        return;
-    }
-    let get = |i: usize| r.i16(10 + i * 2).map(f64::from);
-    let (dst, src, dib_at) = if stretch {
-        let (Some(sh), Some(sw), Some(sy), Some(sx), Some(dh), Some(dw), Some(dy), Some(dx)) =
-            (get(0), get(1), get(2), get(3), get(4), get(5), get(6), get(7))
-        else {
-            return;
-        };
-        ([dx, dy, dw, dh], [sx, sy, sw, sh], 26)
-    } else {
-        let (Some(sy), Some(sx), Some(h), Some(w), Some(dy), Some(dx)) = (get(0), get(1), get(2), get(3), get(4), get(5)) else { return };
-        ([dx, dy, w, h], [sx, sy, w, h], 22)
-    };
-    let Some(packed) = r.0.get(dib_at..).filter(|d| d.len() > 40) else {
-        cv.note(Detail::BitmapUndecodable, || "a WMF bitmap that is cut short".to_owned());
-        return;
-    };
-    let Some(info_len) = dib::packed_info_len(packed) else {
-        cv.note(Detail::BitmapUndecodable, || "a WMF bitmap whose header does not read".to_owned());
-        return;
-    };
-    let (info, bits) = packed.split_at(dib::rows_start(packed, info_len).min(packed.len()));
-    let mut img = match dib::decode(info, bits, false, cv.budget) {
-        Ok(i) => i,
-        Err(Refusal::TooBig) => {
-            cv.budget.note_cap("bitmap size");
-            return;
-        }
-        Err(Refusal::Undecodable) => {
-            cv.note(Detail::BitmapUndecodable, || "a WMF bitmap that does not decode".to_owned());
-            return;
-        }
-    };
-    if !dib::prepare(&mut img, Blend::Rop(rop)) {
-        cv.note(Detail::RecordSkipped, || "a bitmap by a raster operation this crate does not draw".to_owned());
-        return;
-    }
-    let (iw, ih) = (f64::from(img.width), f64::from(img.height));
-    let whole = !(src[2] > 0.0 && src[3] > 0.0);
-    let (sx, sw) = if whole { (0.0, iw) } else { (src[0], src[2]) };
-    // Both records are device-source ones: YSrc counts rows from the picture's top whatever the DIB's row order.
-    let sy = if whole { 0.0 } else { src[1] };
-    let sh = if whole { ih } else { src[3] };
-    let xf = g.to_frame();
-    let quad = [xf.apply([dst[0], dst[1]]), xf.apply([dst[0] + dst[2], dst[1]]), xf.apply([dst[0], dst[1] + dst[3]])];
-    let item = BitmapItem {
-        image: Image::Rgba { width: img.width, height: img.height, data: std::sync::Arc::new(img.rgba) },
-        src: Some([sx, sy, sw, sh]),
-        quad,
-    };
-    cv.emit(&g.dc.effective.clone(), Drawn::Bitmap(Box::new(item)), 0);
 }
 
 #[cfg(kani)]

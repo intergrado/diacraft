@@ -10,8 +10,10 @@
 //! for up to ten seconds, then the change is refused in words; where there are no locks at all the change is made without one.
 
 mod dir_files;
+mod interface_language;
 mod open_options;
 
+pub use interface_language::interface_language;
 pub use open_options::OpenOptions;
 
 pub(super) use dir_files::DirFiles;

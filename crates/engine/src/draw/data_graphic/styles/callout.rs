@@ -6,6 +6,8 @@
 //! they are laid out to its width.
 //!
 //! Our rule. Border Type Bottom is a thin line under the callout, Outline a rectangle round it; Fill Type Filled fills it white.
+//!
+//! The drawing gives the value one line; a value that wraps makes the member as high as its words (`host/grow.rs`).
 
 use crate::draw::data_graphic::board::{Board, label_of, line_of, words};
 use crate::draw::data_graphic::build::{Part, UNITS_PER_INCH};
@@ -22,7 +24,7 @@ const LEAST_METRIC: f64 = 30.0 / 25.4;
 /// The narrowest and widest a Callout Width makes one.
 const WIDTHS: (f64, f64) = (0.25, 20.0);
 /// The room beside and above and below the words, in units.
-const SIDE: f64 = 3.0;
+pub(in crate::draw::data_graphic) const SIDE: f64 = 3.0;
 const FOOT: f64 = 2.0;
 /// The room between a label and the value it stands left of, in units.
 const BETWEEN: f64 = 4.0;
@@ -42,12 +44,15 @@ pub(in crate::draw::data_graphic) fn width_of(item: &Item) -> f64 {
     if said > 0.0 { said.max(WIDTHS.0) * UNITS_PER_INCH } else { WIDTH * UNITS_PER_INCH }
 }
 
+/// Whether `item` is drawn as the Text callout.
+pub(in crate::draw::data_graphic) fn is_text_callout(item: &Item) -> bool {
+    item.kind == ItemType::Text && item.style.eq_ignore_ascii_case("Text callout")
+}
+
 /// Whether the width of `item` is the shape's it stands against: a Text callout whose Callout Width says 0. Its member's `Width` is then a formula over the shape's (`place::callout_width`),
 /// and the parts of the callout, which are shares of the member's width, follow it. Every other style, and a callout whose Callout Width says a number, is as wide as [`width_of`] says.
 pub(in crate::draw::data_graphic) fn follows_shape(item: &Item) -> bool {
-    item.kind == ItemType::Text
-        && item.style.eq_ignore_ascii_case("Text callout")
-        && settings::inches(item, "Callout Width", 0.0, (0.0, WIDTHS.1)) <= 0.0
+    is_text_callout(item) && settings::inches(item, "Callout Width", 0.0, (0.0, WIDTHS.1)) <= 0.0
 }
 
 /// The callout of `item`: `name` is what its field is called, `tag` the formula and picture its value is shown by, `linked` what it reads.

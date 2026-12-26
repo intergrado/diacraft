@@ -6,6 +6,12 @@
   <title>Put shapes in front or behind, and group them · DiaCraft</title>
   <meta name="description" content="Bring shapes in front of others or send them behind in DiaCraft, and group shapes so that they move as one shape, or take a group apart again." />
   <link rel="canonical" href="https://diacraft.dev/help/order-and-group-shapes" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/help/order-and-group-shapes" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/help/order-and-group-shapes" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/help/order-and-group-shapes" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/help/order-and-group-shapes" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/help/order-and-group-shapes" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/help/order-and-group-shapes" data-generated="i18n" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="Put shapes in front or behind, and group them · DiaCraft" />
@@ -15,6 +21,11 @@
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Put shapes in front or behind, and group them · DiaCraft" />
   <meta name="twitter:description" content="Bring shapes in front of others or send them behind in DiaCraft, and group shapes so that they move as one shape, or take a group apart again." />
@@ -25,7 +36,7 @@
   <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/assets/icon-180.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="preload" href="/assets/hashed/besley-roman.f57f2cfa6c84.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="stylesheet" href="/styles.css" />
   <script type="application/ld+json" data-generated="">
     {
@@ -96,14 +107,15 @@
         </section>
         <section id="ungroup">
           <h2>Take a group apart</h2>
-          <p>Ungroup (Ctrl+Shift+U, or ⇧⌘U on a Mac), or Ctrl+Shift+U (⇧⌘U on a Mac), takes the groups selected apart, one level: their shapes take their place and stay where they were. A shape that is no group is left as it is, and a group with no shapes inside it has nothing to take apart.</p>
+          <p>Ungroup (Ctrl+Shift+U, or ⇧⌘U on a Mac), or Ctrl+Shift+U (⇧⌘U on a Mac), takes the groups selected apart, one level: their shapes take their place and stay where they were. A shape that is no group is left as it is. A group with no shapes inside it, such as one Convert to Group made of a shape you drew, becomes a plain shape again and stays selected.</p>
           <p>A group locked against being taken apart, and a group inside it, stay whole, and the status bar says why. See Lock and protect shapes.</p>
         </section>
         <section id="more">
           <h2>The other rows</h2>
           <ul>
             <li>Convert to Group turns an SVG, EMF or WMF picture into a group of shapes you can edit. See Add pictures and SVG drawings.</li>
-            <li>Convert to Group also turns each plain shape you drew yourself, such as a rectangle or a line, into a group. The group looks the same and has no shapes inside it. A saved <code>.odg</code> file holds such a group as a plain shape.</li>
+            <li>Convert to Group also turns each plain shape you drew yourself, such as a rectangle or a line, into a group. The group looks the same and has no shapes inside it. Shape operations, Edit Points and connection points work on it as on any shape.</li>
+            <li>Ungroup (Ctrl+Shift+U, or ⇧⌘U on a Mac) makes such a group a plain shape again. A saved <code>.odg</code> file holds it as a plain shape.</li>
             <li>A shape from a stencil is converted too, but converting it breaks its link to the stencil's master. So DiaCraft asks first; choose OK to convert it or Cancel to leave it as it is.</li>
             <li>A connector and a shape inside a group are not converted, and the status bar says why.</li>
             <li>Add to Group puts a shape into a group, and Remove from Group takes one out, without ungrouping it. See Change a group's members and behavior.</li>
@@ -139,7 +151,7 @@
     <div class="wrap foot-inner foot-block">
       <div class="foot-brand">
         <a class="brand" href="/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
-        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 licence.</p>
+        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 license.</p>
       </div>
       <nav aria-label="Footer">
         <div><p class="label">Product</p><a href="/features.html">Features</a><a href="/feature-comparison.html">Feature comparison</a><a href="/vsdx-editor.html">Visio alternative</a><a href="/#download">Downloads</a><a href="/browser.html">In your browser</a><a href="/changelog.html">Changelog</a></div>
@@ -147,6 +159,7 @@
         <div><p class="label">Guides</p><a href="/guides/">All guides</a><a href="/guides/getting-started.html">First diagram</a><a href="/guides/file-formats.html">File formats</a><a href="/guides/native-format.html">Native format</a><a href="/guides/command-line.html">Command line</a><a href="/guides/agents.html">AI agents</a></div>
         <div><p class="label">Project</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Issues</a><a href="/privacy.html">Privacy</a></div>
       </nav>
+    <nav class="languages" aria-label="Languages" data-generated="i18n"><a href="/help/order-and-group-shapes.html" hreflang="en" lang="en" aria-current="page">English</a> <a href="/de/help/order-and-group-shapes.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/help/order-and-group-shapes.html" hreflang="es" lang="es">Español</a> <a href="/fr/help/order-and-group-shapes.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/help/order-and-group-shapes.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
       <p class="legal">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
     </div>
   </footer>

@@ -6,6 +6,9 @@ use crate::read::elements::geometry;
 const CUBIC: &str = "NURBS(1,3,1,1,2.5,1,0,1,2.75,1,0,1)";
 const TABLE: &str = include_str!("tests.tsv");
 
+/// The cells `A` to `D` of the cubic the reader makes.
+const PLAIN: [f64; 4] = [0.0, 1.0, 0.0, 1.0];
+
 /// A small generator of the tests' own (xorshift64*): the inputs are made by code, never taken from a file.
 struct Rng(u64);
 
@@ -76,6 +79,12 @@ fn nurbs(text: &str) -> Cell {
     Cell::constant(Value::from_text(text))
 }
 
+/// The cells `A` to `D` of a spline row (the last knot but one, the end's weight, the first knot, the pen's weight) and its constructor `e`.
+fn spline([a, b, c, d]: [f64; 4], e: Cell) -> [(&'static str, Cell); 5] {
+    let number = |v: f64| Cell::constant(Value::from_number(v).unwrap_or_else(|| Value::from_text("0")));
+    [("A", number(a)), ("B", number(b)), ("C", number(c)), ("D", number(d)), ("E", e)]
+}
+
 fn close(a: (f64, f64), b: (f64, f64)) -> bool {
     (a.0 - b.0).abs() < 1e-9 && (a.1 - b.1).abs() < 1e-9
 }
@@ -87,7 +96,7 @@ fn the_rows_of_geometry_section_0_are_taken_to_the_page_through_the_connectors_o
         row("MoveTo", 0.0, 0.0, &[]),
         row("LineTo", 2.0, 0.0, &[]),
         row("LineTo", 2.0, 1.0, &[]),
-        row("NURBSTo", 3.0, 1.0, &[("E", nurbs(CUBIC))]),
+        row("NURBSTo", 3.0, 1.0, &spline(PLAIN, nurbs(CUBIC))),
     ];
     // A section of another number and one of another name come first: the route is `Geometry` numbered 0.
     let mut sheet = connector(vec![(Some(1), vec![row("MoveTo", 9.0, 9.0, &[])]), (Some(0), rows)]);
@@ -155,7 +164,7 @@ fn what_is_not_a_route_the_writer_writes_is_none() {
 #[test]
 fn the_control_points_of_a_cubic_are_read_from_the_formula_or_the_value_and_only_in_the_form_the_reader_writes() {
     let points = |cell: Cell| {
-        let row = row("NURBSTo", 3.0, 1.0, &[("E", cell)]);
+        let row = row("NURBSTo", 3.0, 1.0, &spline(PLAIN, cell));
         control_points(&row)
     };
     assert_eq!(points(nurbs(CUBIC)), Some([2.5, 1.0, 2.75, 1.0]));
@@ -181,6 +190,32 @@ fn the_control_points_of_a_cubic_are_read_from_the_formula_or_the_value_and_only
         assert_eq!(points(nurbs(wrong)), None, "{wrong}");
     }
     assert_eq!(control_points(&diacraft_doc::Row::default()), None, "no E cell");
+}
+
+/// **A row of any other knot or weight is another curve, or none**: the constructor's own, and those in the cells `A` to `D`, where a cell the row does not hold is 0.
+#[test]
+fn a_cubic_of_another_knot_or_weight_is_not_the_one_its_control_points_say() {
+    let points = |cells: &[(&str, Cell)]| control_points(&row("NURBSTo", 3.0, 1.0, cells));
+    assert!(points(&spline(PLAIN, nurbs(CUBIC))).is_some());
+    for (at, name) in ["A", "B", "C", "D"].into_iter().enumerate() {
+        for other in [0.5, -1.0, 2.0, 1.0 - PLAIN[at]] {
+            let mut ends = PLAIN;
+            ends[at] = other;
+            assert_eq!(points(&spline(ends, nurbs(CUBIC))), None, "{name} {other}");
+        }
+        let left: Vec<_> = spline(PLAIN, nurbs(CUBIC)).into_iter().filter(|(cell, _)| *cell != name).collect();
+        assert_eq!(points(&left).is_some(), PLAIN[at] == 0.0, "no {name}");
+    }
+    assert_eq!(points(&[("E", nurbs(CUBIC))]), None, "a row with no weights draws nothing");
+    for wrong in [
+        "NURBS(1,3,1,1,2.5,1,0.5,1,2.75,1,0.5,1)",
+        "NURBS(1,3,1,1,2.5,1,0,1,2.75,1,0.5,1)",
+        "NURBS(1,3,1,1,2.5,1,0,0,2.75,1,0,1)",
+        "NURBS(1,3,1,1,2.5,1,0,1,2.75,1,0,0.5)",
+        "NURBS(1,3,1,1,2.5,1,0,2,2.75,1,0,2)",
+    ] {
+        assert_eq!(points(&spline(PLAIN, nurbs(wrong))), None, "{wrong}");
+    }
 }
 
 #[test]
@@ -224,8 +259,9 @@ fn a_route_that_cannot_be_written_is_none() {
 /// bends is neither, and [`of`] reads only the form the reader makes.
 #[test]
 fn a_curve_of_one_straight_leg_is_that_leg_and_a_curve_that_bends_is_not() {
-    let curve = |y: f64| format!("NURBS(1.5,3,1,1,0.75,{y},0,1,2.25,0,0,1,3,0,0.5,1)");
-    let rows = |e: &str| vec![row("MoveTo", 0.0, 0.0, &[]), row("NURBSTo", 3.0, 0.0, &[("E", nurbs(e))])];
+    let curve = |y: f64| format!("NURBS(1.5,3,1,1,0.75,{y},0,1,2.25,0,0,1,3,0,0,1)");
+    let ends = [0.5, 1.0, 0.0, 1.0];
+    let rows = |e: &str| vec![row("MoveTo", 0.0, 0.0, &[]), row("NURBSTo", 3.0, 0.0, &spline(ends, nurbs(e)))];
     let straight = connector(vec![(Some(0), rows(&curve(0.0)))]);
     assert!(of(&straight, &Affine::IDENTITY).is_none());
     assert!(
@@ -239,6 +275,13 @@ fn a_curve_of_one_straight_leg_is_that_leg_and_a_curve_that_bends_is_not() {
     let bent = connector(vec![(Some(0), rows(&curve(0.25)))]);
     assert!(drawn(&bent, &Affine::IDENTITY).is_none());
     assert!(corners_of(rows(&curve(0.25))).0.is_none());
+    // A weight of 0 draws nothing, and a fourth knot above the first begins the curve off the pen: neither is the leg.
+    let late = "NURBS(1.5,3,1,1,0.75,0,0,1,2.25,0,0,1,3,0,0.5,1)";
+    for (ends, e) in [([0.5, 0.0, 0.0, 1.0], curve(0.0)), ([0.5, 1.0, 0.0, 0.0], curve(0.0)), ([1.0, 1.0, 0.0, 1.0], late.to_owned())] {
+        let odd = || vec![row("MoveTo", 0.0, 0.0, &[]), row("NURBSTo", 3.0, 0.0, &spline(ends, nurbs(&e)))];
+        assert!(drawn(&connector(vec![(Some(0), odd())]), &Affine::IDENTITY).is_none(), "{ends:?} {e}");
+        assert!(corners_of(odd()).0.is_none(), "{ends:?} {e}");
+    }
 }
 
 /// A new curved connector is written as the cubics that draw its clamped cubic: a move, then curves that join, from the first point of the route to its last.
@@ -353,7 +396,7 @@ fn a_route_that_is_not_lines_has_no_corners() {
     let two = || vec![row("MoveTo", 0.0, 0.0, &[]), row("LineTo", 2.0, 0.0, &[])];
     assert!(corners_of(two()).0.is_some());
     let none = |rows: Vec<std::sync::Arc<diacraft_doc::Row>>| corners_of(rows).0;
-    assert!(none(vec![row("MoveTo", 0.0, 0.0, &[]), row("NURBSTo", 2.0, 0.0, &[("E", nurbs(CUBIC))])]).is_none(), "a curve");
+    assert!(none(vec![row("MoveTo", 0.0, 0.0, &[]), row("NURBSTo", 2.0, 0.0, &spline(PLAIN, nurbs(CUBIC)))]).is_none(), "a curve");
     assert!(none(vec![row("LineTo", 0.0, 0.0, &[]), row("LineTo", 2.0, 0.0, &[])]).is_none(), "the first row is a move");
     assert!(none(vec![row("MoveTo", 0.0, 0.0, &[]), row("ArcTo", 2.0, 0.0, &[]), row("Ellipse", 3.0, 0.0, &[])]).is_none(), "a row of another type");
     assert!(none(vec![row("MoveTo", 0.0, 0.0, &[])]).is_none(), "one corner");

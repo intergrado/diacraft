@@ -13,7 +13,10 @@ use crate::edit::text::editing::{at, drag_tile_to, edit_window, edit_window_with
 use crate::edit::text::text_edit::labelled_window;
 use crate::features::org::org_families::{right_click, with_chart};
 use crate::files::drawio_save_ui::{open_with_the_dialog, save_as, window_with, with_macros};
+use crate::files::export::bpmn::desktop_card;
+use crate::files::export::replace_model::ask_save;
 use crate::files::saving::{ctrl, ctrl_shift};
+use crate::files::stencil_close::ask_to_close;
 use crate::files::{fixture, questions, web_page_export};
 use crate::help::help_map::open;
 use crate::host::clipboard_external::{png, saved_drawing};
@@ -25,7 +28,9 @@ use crate::support::{Rest, TempDir, Window, press, run_command};
 
 /// The dialogs that hold no shape, page, layer or master and whose OK writes nothing into a drawing: they may stay over a new one. With each, its OK or Close button, where it has a
 /// named one. The question about unsaved changes is among them: it asks about whatever drawing is in the window when it is answered.
-const MAY_STAY: [(&str, Option<&str>); 5] = [
+const MAY_STAY: [(&str, Option<&str>); 7] = [
+    ("auto_correct", Some("autocorrect.ok")),
+    ("auto_correct_exceptions", Some("autocorrect.exceptions.ok")),
     ("card_unsaved", Some("prompt.save")),
     ("custom_dictionaries", None),
     ("licenses_window", Some("licenses.close")),
@@ -34,11 +39,15 @@ const MAY_STAY: [(&str, Option<&str>); 5] = [
 ];
 
 const ROWS: &[(&str, Opened)] = &[
+    ("activity_resources", Opened::AsInTheHelpTest),
     ("add_shape_data_set", Opened::AsInTheHelpTest),
     ("array_shapes", Opened::AsInTheHelpTest),
     ("ask_shape_data", Opened::AsInTheHelpTest),
     ("assign_layer", Opened::AsInTheHelpTest),
+    ("auto_correct", Opened::AsInTheHelpTest),
+    ("auto_correct_exceptions", Opened::AsInTheHelpTest),
     ("behavior", Opened::AsInTheHelpTest),
+    ("bpmn_export", Opened::SetUp(the_export_of_a_process_asks)),
     ("callout_fields", Opened::AsInTheHelpTest),
     ("card_apply_new_graphic", Opened::AsInTheHelpTest),
     ("card_bin", Opened::Not(NotOpened::AboutNoDrawing)),
@@ -47,10 +56,14 @@ const ROWS: &[(&str, Opened)] = &[
     ("card_break_master", Opened::AsInTheHelpTest),
     ("card_changed", Opened::SetUp(the_file_changed_on_the_disk)),
     ("card_clear_recent", Opened::Not(NotOpened::AboutNoDrawing)),
+    ("card_close_wait", Opened::Not(NotOpened::AboutNoDrawing)),
     ("card_data_set_name", Opened::AsInTheHelpTest),
+    ("card_kept_discard", Opened::Not(NotOpened::AboutNoDrawing)),
+    ("card_kept_remove", Opened::Not(NotOpened::AboutNoDrawing)),
     ("card_delete_data_graphic", Opened::AsInTheHelpTest),
     ("rename_data_graphic", Opened::AsInTheHelpTest),
     ("card_delete_data_set", Opened::AsInTheHelpTest),
+    ("card_delete_scenario", Opened::AsInTheHelpTest),
     ("card_shape_data_protected", Opened::AsInTheHelpTest),
     ("card_loading_stencils", Opened::SetUp(the_setup_waits_for_its_stencils)),
     ("card_macros", Opened::SetUp(a_save_would_leave_the_macros_out)),
@@ -59,9 +72,11 @@ const ROWS: &[(&str, Opened)] = &[
     ("card_paste_drawing", Opened::SetUp(a_pasted_list_holds_a_drawing)),
     ("card_replace", Opened::SetUp(a_save_would_replace_a_file)),
     ("card_replace_link", Opened::AsInTheHelpTest),
+    ("card_replace_model", Opened::SetUp(a_save_would_replace_a_model)),
     ("card_refresh_trust", Opened::AsInTheHelpTest),
     ("card_change_source", Opened::AsInTheHelpTest),
     ("card_refresh_error", Opened::AsInTheHelpTest),
+    ("card_saving", Opened::Not(NotOpened::OnlyByAChooserOrAFile)),
     ("card_unsaved", Opened::SetUp(closing_the_drawing_asks_about_it)),
     ("colors", Opened::AsInTheHelpTest),
     ("column_settings", Opened::AsInTheHelpTest),
@@ -75,6 +90,7 @@ const ROWS: &[(&str, Opened)] = &[
     ("data_selector", Opened::AsInTheHelpTest),
     ("define_shape_data", Opened::AsInTheHelpTest),
     ("distribute", Opened::AsInTheHelpTest),
+    ("documentation", Opened::AsInTheHelpTest),
     ("field", Opened::AsInTheHelpTest),
     ("find", Opened::AsInTheHelpTest),
     ("fit_curve", Opened::AsInTheHelpTest),
@@ -86,14 +102,20 @@ const ROWS: &[(&str, Opened)] = &[
     ("link_data", Opened::AsInTheHelpTest),
     ("move_shapes", Opened::AsInTheHelpTest),
     ("new_layer", Opened::AsInTheHelpTest),
+    ("off_page_reference", Opened::AsInTheHelpTest),
     ("offset", Opened::AsInTheHelpTest),
     ("options", Opened::AsInTheHelpTest),
     ("org_arrange", Opened::SetUp(a_position_asks_how_its_reports_sit)),
     ("page", Opened::AsInTheHelpTest),
     ("page_setup", Opened::AsInTheHelpTest),
     ("paste_special", Opened::SetUp(paste_special_lists_the_clipboard)),
+    ("picture_options", Opened::SetUp(an_export_asks_about_the_picture)),
     ("print_header_footer", Opened::AsInTheHelpTest),
+    ("process_document", Opened::AsInTheHelpTest),
+    ("process_properties", Opened::AsInTheHelpTest),
     ("protection", Opened::AsInTheHelpTest),
+    ("publish_options", Opened::SetUp(a_pdf_asks_its_options)),
+    ("publish_pdf", Opened::SetUp(an_export_asks_about_the_pdf)),
     ("quick_import", Opened::AsInTheHelpTest),
     ("recovery", Opened::Not(NotOpened::AboutNoDrawing)),
     ("refresh_data", Opened::AsInTheHelpTest),
@@ -101,8 +123,10 @@ const ROWS: &[(&str, Opened)] = &[
     ("reorder_pages", Opened::AsInTheHelpTest),
     ("repeat_plants", Opened::SetUp(a_plant_is_repeated)),
     ("reports", Opened::AsInTheHelpTest),
+    ("resources", Opened::AsInTheHelpTest),
     ("routing_spacing", Opened::SetUp(page_setup_opens_its_spacing)),
     ("ruler_grid", Opened::AsInTheHelpTest),
+    ("scenario_settings", Opened::AsInTheHelpTest),
     ("schedule", Opened::SetUp(a_calendar_is_dropped)),
     ("screen_tip", Opened::AsInTheHelpTest),
     ("select_by_type", Opened::AsInTheHelpTest),
@@ -119,9 +143,13 @@ const ROWS: &[(&str, Opened)] = &[
     ("text", Opened::AsInTheHelpTest),
     ("theme_colours", Opened::AsInTheHelpTest),
     ("types_and_units", Opened::AsInTheHelpTest),
+    ("user_distribution", Opened::AsInTheHelpTest),
     ("web_page", Opened::SetUp(an_export_asks_about_the_web_page)),
     ("zoom", Opened::AsInTheHelpTest),
 ];
+
+/// The dialogs a drawing is switched under: the Find and Replace window, which shades nothing and goes with its drawing, and the About panel, which is the program's.
+const LETS_SWITCH: [&str; 2] = ["find", "splash"];
 
 /// How a row of [`ROWS`] comes to have its dialog on the screen.
 enum Opened {
@@ -137,7 +165,7 @@ enum Opened {
 enum NotOpened {
     /// It is about the person, the program or a file on the disk: it holds no shape, page, layer or master, and writes no drawing.
     AboutNoDrawing,
-    /// Only a file chooser or a file being read puts it on the screen.
+    /// Only a file chooser, or a file being read or written, puts it on the screen.
     OnlyByAChooserOrAFile,
 }
 
@@ -154,12 +182,13 @@ fn the_file_changed_on_the_disk(check: &mut dyn FnMut(&mut Window)) {
     check(&mut w);
 }
 
-/// The Save dialog of this window answers nothing, so that the question's Save writes no file.
+/// The window's close button asks: a new drawing opens in a tab of its own and asks nothing (`docs/commands/window.md`). The Save dialog of this window answers nothing, so that the
+/// question's Save writes no file.
 fn closing_the_drawing_asks_about_it(check: &mut dyn FnMut(&mut Window)) {
     let cancelled: SavePicker = Arc::new(|_| None);
     let mut w = edit_window_with([1280.0, 900.0], |app| app.with_save_picker(cancelled));
     drag_tile_to(&mut w, "Rectangle", 4.0, 4.0);
-    key(&mut w, Key::N, ctrl());
+    ask_to_close(&mut w);
     check(&mut w);
 }
 
@@ -170,6 +199,22 @@ fn a_save_would_replace_a_file(check: &mut dyn FnMut(&mut Window)) {
     let (mut w, _) = labelled_window(&dir, |app| app.with_save_picker(questions::save_picker(target)));
     key(&mut w, Key::S, ctrl_shift());
     w.rest();
+    check(&mut w);
+}
+
+/// The save would write a process model over a file that holds more than the drawing has.
+fn a_save_would_replace_a_model(check: &mut dyn FnMut(&mut Window)) {
+    let dir = TempDir::new("every-model");
+    let mut w = edit_window([1280.0, 900.0]);
+    drag_tile_to(&mut w, "Rectangle", 4.0, 4.0);
+    ask_save(&mut w, dir.file("plan.bpmn").to_str().unwrap(), vec!["2 elements that no diagram shows".to_owned()]);
+    check(&mut w);
+}
+
+/// The export of a process asks how the file is written.
+fn the_export_of_a_process_asks(check: &mut dyn FnMut(&mut Window)) {
+    let dir = TempDir::new("every-bpmn");
+    let (mut w, _) = desktop_card(&dir);
     check(&mut w);
 }
 
@@ -298,10 +343,33 @@ fn the_sheet_offers_sections(check: &mut dyn FnMut(&mut Window)) {
     check(&mut w);
 }
 
+fn an_export_asks_about_the_picture(check: &mut dyn FnMut(&mut Window)) {
+    let dir = TempDir::new("every-picture");
+    let mut w = web_page_export::window_with(dir.file("plan.png"), None);
+    web_page_export::start_export(&mut w);
+    check(&mut w);
+}
+
 fn an_export_asks_about_the_web_page(check: &mut dyn FnMut(&mut Window)) {
     let dir = TempDir::new("every-webpage");
     let mut w = web_page_export::window_with(dir.file("plan.html"), None);
     web_page_export::start_export(&mut w);
+    check(&mut w);
+}
+
+fn an_export_asks_about_the_pdf(check: &mut dyn FnMut(&mut Window)) {
+    let dir = TempDir::new("every-pdf");
+    let mut w = web_page_export::window_with(dir.file("plan.pdf"), None);
+    web_page_export::start_export(&mut w);
+    check(&mut w);
+}
+
+fn a_pdf_asks_its_options(check: &mut dyn FnMut(&mut Window)) {
+    let dir = TempDir::new("every-pdf-options");
+    let mut w = web_page_export::window_with(dir.file("plan.pdf"), None);
+    web_page_export::start_export(&mut w);
+    press(&mut w, "publish.options");
+    w.rest();
     check(&mut w);
 }
 
@@ -353,6 +421,48 @@ fn a_new_drawing_closes_every_dialog_that_was_about_the_one_before_it() {
         }
     }
     assert!(left.is_empty(), "a new drawing left these:\n{}", left.join("\n"));
+}
+
+/// Tries to show another drawing under the dialog `id`, by each way there is, and says in `wrong` what let it through or changed. The drawing is replaced afterwards, as the setups expect.
+fn switch_under(id: &str, w: &mut Window, wrong: &mut Vec<String>) {
+    let button = format!("dialog.help.{id}");
+    assert!(w.state().element(&button).is_some(), "`{id}` did not open");
+    let front = w.state().window_state()["drawings"]["active"].clone();
+    let view = w.state_mut().open_behind(diacraft_testkit::fixtures::landscape_session()).expect("a second drawing fits");
+    let ways = [("window.showView", json!({"view": view})), ("window.nextView", json!({})), ("window.previousView", json!({}))];
+    for (command, params) in ways {
+        match w.state_mut().execute(command, &params) {
+            Err(e) if e.to_string().contains("Finish or close what is open first.") => {}
+            other => wrong.push(format!("`{id}`: {command} answered {other:?}")),
+        }
+    }
+    if w.state_mut().open_beside(diacraft_testkit::fixtures::landscape_session()).is_ok() {
+        wrong.push(format!("`{id}`: a drawing was opened beside it"));
+    }
+    frames(w, 2);
+    if w.state().window_state()["drawings"]["active"] != front || w.state().element(&button).is_none() {
+        wrong.push(format!("`{id}`: another drawing is in front, or the dialog is gone"));
+    }
+    w.state_mut().execute("file.new", &json!({})).unwrap_or_else(|e| panic!("`{id}`: file.new failed: {e}"));
+    frames(w, 6);
+}
+
+/// No dialog is ever about a drawing that is not on view: while one is up, no other drawing comes to the front, whatever asks for it.
+#[test]
+fn no_drawing_is_switched_with_a_dialog_up() {
+    let mut wrong = Vec::new();
+    for (id, opened) in ROWS.iter().filter(|(id, _)| !LETS_SWITCH.contains(id)) {
+        match opened {
+            Opened::AsInTheHelpTest => {
+                let tab = DIALOGS.iter().find(|d| d.id == *id).and_then(|d| d.tabs.first().copied());
+                let mut w = open(id, tab).unwrap_or_else(|| panic!("the help test has no way to open `{id}`"));
+                switch_under(id, &mut w, &mut wrong);
+            }
+            Opened::SetUp(set_up) => set_up(&mut |w| switch_under(id, w, &mut wrong)),
+            Opened::Not(NotOpened::AboutNoDrawing | NotOpened::OnlyByAChooserOrAFile) => {}
+        }
+    }
+    assert!(wrong.is_empty(), "a drawing was switched under these:\n{}", wrong.join("\n"));
 }
 
 /// What is on the screen and is no dialog: the box a comment is typed in, the box of a tab whose page is renamed and the pane of a comparison.

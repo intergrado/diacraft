@@ -7,16 +7,18 @@
 //! rasteriser has no such gradient, and along the path (13) paints as direction 10 (the fallback). Colours blend as the straight RGB
 //! bytes and alpha, not premultiplied.
 
-use diacraft_color::Rgba;
-use kurbo::{Affine, Point, Rect, Vec2};
+use std::num::NonZeroUsize;
+
+use diacraft_color::{Rgba, colour_between};
+use kurbo::{Affine, BezPath, Point, Rect, Shape as _, Vec2};
 
 use crate::cells::style::{GRADIENT_ANGLE_SIGN, GradientSpec, Stop};
 use crate::frames::limits::RECT_GRADIENT_BANDS;
-use crate::painting::target::{Gradient, GradientKind, GradientStop, Paint};
+use crate::painting::target::{Gradient, GradientKind, GradientStop, Paint, Target};
 
 /// The side of a box, as a share of the other, under which it has no unit square to lay a linear gradient out in: a straight line's box, whose height is
 /// 0 or only rounding noise.
-const NO_EXTENT: f64 = 1.0e-9;
+pub(crate) const NO_EXTENT: f64 = 1.0e-9;
 
 /// What a gradient fill is drawn with.
 pub(crate) enum GradFill {
@@ -44,25 +46,7 @@ fn origin(dir: u8) -> (f64, f64) {
 
 /// The colour at `t` in 0 to 1: stops hold their colour beyond the ends, and the blend is straight.
 pub(crate) fn colour_at(stops: &[Stop], t: f64) -> Rgba {
-    let (Some(first), Some(last)) = (stops.first(), stops.last()) else {
-        return Rgba::TRANSPARENT;
-    };
-    if t <= first.pos {
-        return first.color;
-    }
-    if t >= last.pos {
-        return last.color;
-    }
-    for pair in stops.windows(2) {
-        if let [a, b] = pair
-            && t >= a.pos
-            && t <= b.pos
-        {
-            let span = b.pos - a.pos;
-            return if span <= 0.0 { b.color } else { a.color.lerp(b.color, (t - a.pos) / span) };
-        }
-    }
-    last.color
+    colour_between(stops, |stop| (stop.pos, stop.color), t)
 }
 
 /// A gradient over `kind` with these stops. A target holds it beyond the ends and blends the straight bytes, not the premultiplied
@@ -134,6 +118,34 @@ pub(crate) fn build(spec: &GradientSpec, frame_box: Rect, frame_to_paper: Affine
             GradFill::Bands { rects, unit_to_paper: frame_to_paper * unit_to_frame }
         }
     }
+}
+
+/// Paints the nested rectangles of [`GradFill::Bands`], which `unit_to_paper` takes to paper inches, inside `clip` (paper inches). `reach` lets the
+/// outermost rectangle reach as far as the box of `clip`, which a sketched fill and a line pass here and there. `hole` leaves out of each rectangle
+/// the one that many further in: with 1 a see-through colour is laid once at each point, and with 2 each rectangle ends under the next, so that no
+/// seam shows between them and a pixel that `clip` covers in part takes the colours of its own place alone, not those of every rectangle around it.
+pub(crate) fn paint_bands<T: Target>(
+    canvas: &mut T,
+    clip: &BezPath,
+    rects: &[(Rect, Rgba)],
+    unit_to_paper: Affine,
+    (reach, hole): (bool, Option<NonZeroUsize>),
+) {
+    canvas.push_clip(clip);
+    let reach = (reach && unit_to_paper.determinant().abs() > 1.0e-18).then(|| unit_to_paper.inverse().transform_rect_bbox(clip.control_box()));
+    for (i, (rect, color)) in rects.iter().enumerate() {
+        let rect = match reach {
+            Some(reach) if i == 0 => rect.union(reach),
+            _ => *rect,
+        };
+        let mut band = unit_to_paper * rect.to_path(0.1);
+        let hole = hole.and_then(|further| rects.get(i.saturating_add(further.get())));
+        if let Some((inner, _)) = hole {
+            band.extend((unit_to_paper * inner.to_path(0.1)).iter());
+        }
+        canvas.fill(&band, &Paint::Solid(*color), hole.is_some());
+    }
+    canvas.pop_clip();
 }
 
 #[cfg(test)]

@@ -1,0 +1,188 @@
+# Lines of the window area whose literals are not looked up on purpose (`cargo xtask i18n`). An entry is `path :: whole line`; one that covers no line is an error.
+
+# Reasons why a doubling or a halving of connection points cannot run, and the words of a parameter that is wrong: they are translated with the other messages.
+crates/ui-egui/src/edit/connectors/conn_edges.rs :: const NOTHING_TO_HALVE: &str = "nothing to halve: the edge has no points a doubling made";
+crates/ui-egui/src/edit/connectors/conn_edges.rs :: msg: format!("`inches` must be a number of paper inches {}", min_gap_range()),
+crates/ui-egui/src/edit/connectors/conn_edges.rs :: format!("from {} to {} ({} to {})", length_text(MIN_MIN_GAP, Unit::Inch), length_text(MAX_MIN_GAP, Unit::Inch), mm(MIN_MIN_GAP), mm(MAX_MIN_GAP))
+crates/ui-egui/src/edit/connectors/conn_edges.rs :: format!("no edge has room: a doubling would put points {} apart, under the minimum of {} (Options)", mm(gap), mm(min_gap))
+crates/ui-egui/src/edit/connectors/conn_edges.rs :: format!("no edge has room: a doubling would put points under the minimum of {} apart (Options)", mm(min_gap))
+crates/ui-egui/src/edit/connectors/conn_edges.rs :: "shape {id} would have {} connection points, past the {MAX_POINTS_PER_SHAPE} a connector looks at: it would be left as it was",
+
+# A name of a row the code compares, and the categories of shapes it compares.
+crates/ui-egui/src/edit/handles/controls.rs :: matches!(row, RowKey::Name(name) if name.eq_ignore_ascii_case("Row_1"))
+crates/ui-egui/src/edit/drawing/list_place.rs :: const ITEM_CATEGORIES: [&str; 4] = ["Member", "Separator", "DbListItem", "Interaction operand"];
+crates/ui-egui/src/edit/scene/lanes.rs :: const PARTS: [&str; 4] = ["CFF Container", "CFF List", "Swimlane", "Phase"];
+
+# A name a debugger prints.
+crates/ui-egui/src/window/clock.rs :: f.debug_tuple("Clock").finish_non_exhaustive()
+
+# The name egui's profiler gives the plugin that takes the presses on the scroll strips of menus.
+crates/ui-egui/src/window/widgets/menu_scroll/presses.rs :: "menu scroll strips"
+
+# Names of font families, asked of the machine by name.
+crates/ui-egui/src/window/fonts.rs :: const HACK: &str = "Hack";
+crates/ui-egui/src/window/fonts.rs :: const UI_FAMILIES: [&str; 4] = ["Inter", "Noto Sans", "Liberation Sans", "DejaVu Sans"];
+
+# The names of the scripts and of the font families that draw them.
+crates/ui-egui/src/window/fonts/script_faces.rs :: name: "Arabic",
+crates/ui-egui/src/window/fonts/script_faces.rs :: families: &["Noto Sans Arabic", "Noto Naskh Arabic", "DejaVu Sans", "Amiri", "Scheherazade New", "Vazirmatn", "Droid Arabic Kufi"],
+crates/ui-egui/src/window/fonts/script_faces.rs :: name: "Hebrew",
+crates/ui-egui/src/window/fonts/script_faces.rs :: families: &["Noto Sans Hebrew", "DejaVu Sans", "Liberation Sans", "Noto Serif Hebrew", "Heebo", "Rubik", "Assistant"],
+crates/ui-egui/src/window/fonts/script_faces.rs :: named(db, "DejaVu Sans").filter(|face| diacraft_fonts::is_carried_dejavu_sans(face) && has_letters(face, script))
+
+# The id of a font box, compared.
+crates/ui-egui/src/ribbon/mini_toolbar.rs :: let value = if place.ctl.id == "Font" { pickers::font_label(self) } else { pickers::size_label(self) };
+
+# The legal lines of About stay English to the letter: the version, the © line, the licence line with the names of the licences, and the trademark lines, which NOTICE says too (`cargo xtask` reads them there).
+crates/ui-egui/src/window/splash.rs :: pub const TRADEMARK: &str = "Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd.";
+crates/ui-egui/src/window/splash.rs :: const EXCALIDRAW_NOTICE: &str = "Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.";
+crates/ui-egui/src/window/splash/licence.rs :: const LICENCES: [(&str, &str); 2] = [("MIT License", MIT_URL), ("Apache License 2.0", APACHE_URL)];
+crates/ui-egui/src/window/splash.rs :: let (version, copyright) = (format!("DiaCraft {}", env!("CARGO_PKG_VERSION")), format!("© {} the DiaCraft contributors", build.year));
+
+# A word of an answer the code looks for in a notice.
+crates/ui-egui/src/window/notice.rs :: const WAITING_END: &str = " is not loaded yet.";
+crates/ui-egui/src/window/notice.rs :: text.contains("(not_loaded)") || text.ends_with(WAITING_END) || self.titles_waited_for().into_iter().any(waits)
+
+# The reason of a lint.
+crates/ui-egui/src/lib.rs :: reason = "egui lays out in f32 points and u8 colour channels: drawing units, list indexes and counts the window bounds become points, pixels and channels"
+
+# The reason of a failed command, which stays English.
+crates/ui-egui/src/help/context.rs :: let missing = || bad(format!("no master `{}`", shown(master, 64)));
+crates/ui-egui/src/help/feedback.rs :: Some("only a person's click opens an address, unless DiaCraft was started with --automation-open-links".to_owned())
+crates/ui-egui/src/help/feedback.rs :: Some("another address is still being opened: try again when it has opened".to_owned())
+crates/ui-egui/src/help/open_stencil.rs :: let refused = EngineError::Disabled { cmd: OPEN.to_owned(), reason: "no document open".to_owned() };
+crates/ui-egui/src/help/search.rs :: let cannot = || row.reason().unwrap_or_else(|| "it cannot run now".to_owned());
+crates/ui-egui/src/help/search/outcome.rs :: .then_some("That row asks for a file: run its command with a path.")
+# Names of the window's elements and commands, which a program reads.
+crates/ui-egui/src/help/context.rs :: if element == "Undo.list" || element.starts_with("undo.") {
+crates/ui-egui/src/help/context.rs :: "Save" => "file.save",
+crates/ui-egui/src/help/context.rs :: "Undo" => "edit.undo",
+crates/ui-egui/src/help/context.rs :: "Redo" => "edit.redo",
+# The report a person sends to the project, which stays English.
+crates/ui-egui/src/help/feedback.rs :: const HEADING: &str = "What happened, or what you would like";
+crates/ui-egui/src/help/feedback.rs :: const LANGUAGE: &str = "English";
+crates/ui-egui/src/help/feedback.rs :: OperatingSystem::Windows => "Windows",
+crates/ui-egui/src/help/feedback.rs :: OperatingSystem::Nix => "Linux",
+crates/ui-egui/src/help/feedback.rs :: _ => "another system",
+crates/ui-egui/src/help/feedback.rs :: if web { format!("web browser on {system}") } else { system.to_owned() }
+crates/ui-egui/src/help/feedback.rs :: format!("DiaCraft {version} ({release}), {system}, {language}\n\n### {HEADING}\n\n")
+# The header of a topic the window writes, which the help reader parses.
+crates/ui-egui/src/help/generated.rs :: let source = format!("---\nid: {id}\ntitle: {title}\nsummary: {summary}\nkeywords: {keywords}\nsite: no\n---\n{body}");
+# The first word of a ribbon label, compared to leave a menu's last row out.
+crates/ui-egui/src/help/generated.rs :: let runs = |c: &Ctl| c.command == Some(command) && c.kind != Kind::Heading && !c.label.starts_with("More ") && same_args(c.args, args);
+# Names of keys as the registry writes them.
+crates/ui-egui/src/help/generated.rs :: let [tab, back, enter, panes, tips] = ["Tab", "Shift+Tab", "Enter", "F6", "F10"].map(|key| key_code(write, key));
+# Words the registry's parameter texts are searched for.
+crates/ui-egui/src/help/generated.rs :: ["optional", "default", "without it", "left out", "omitted", "true to", "pass true"].iter().any(|word| doc.contains(word))
+
+# The frames of the engine's English messages, read to take the names off a reason: none is shown.
+crates/ui-egui/src/commands/refusal.rs :: if let Some(step) = said.strip_prefix("batch step ") {
+crates/ui-egui/src/commands/refusal.rs :: return named.split_once("`) failed: ").map(|(_, rest)| rest);
+crates/ui-egui/src/commands/refusal.rs :: if let Some(rest) = said.strip_prefix("invalid parameters for ") {
+crates/ui-egui/src/commands/refusal.rs :: if let Some(rest) = said.strip_prefix("command ") {
+crates/ui-egui/src/commands/refusal.rs :: return after_command(rest, &[" is not available right now: "]);
+crates/ui-egui/src/commands/refusal.rs :: after_command(said, &[" failed: ", " failed (not_loaded): ", " failed (stencil_unavailable): "])
+crates/ui-egui/src/commands/refusal.rs :: let rest = rest.strip_prefix(" entry ").map_or(rest, |place| place.trim_start_matches(|c: char| c.is_ascii_digit()));
+
+# Ids of ribbon controls, the popular commands of the Quick Access Toolbar page.
+crates/ui-egui/src/backstage/options_dialog/quick_access/source.rs :: "Spelling",
+crates/ui-egui/src/backstage/options_dialog/quick_access/source.rs :: "Bold",
+crates/ui-egui/src/backstage/options_dialog/quick_access/source.rs :: "Italic",
+crates/ui-egui/src/backstage/options_dialog/quick_access/source.rs :: "Underline",
+crates/ui-egui/src/backstage/options_dialog/quick_access/source.rs :: "Help",
+
+# The words of a refusal that names the speeds, which stays English with the other reasons.
+crates/ui-egui/src/features/simulation/counters/pace.rs :: format!("{} or {last}", first.join(", "))
+
+# Names of file types, which stay English, and the name suggested for a file.
+crates/ui-egui/src/features/org/people.rs :: const KINDS: [SaveKind; 2] = [SaveKind { label: "Workbook (.xlsx)", extension: "xlsx" }, CSV_KIND];
+crates/ui-egui/src/features/simulation/results/export.rs :: SaveKind { label: "Workbook (.xlsx)", extension: "xlsx" },
+crates/ui-egui/src/features/simulation/results/export.rs :: SaveKind { label: "CSV file (.csv)", extension: "csv" },
+crates/ui-egui/src/features/simulation/results/export.rs :: SaveKind { label: "Text, tab-separated (.tsv)", extension: "tsv" },
+crates/ui-egui/src/features/simulation/results/export.rs :: format!("{drawing} - {scenario}.xlsx")
+
+# BPSim's names of the values of a resource, compared.
+crates/ui-egui/src/features/simulation/scenario/resources_table.rs :: const KEYS: [(&str, &str); 3] = [("quantity", "Quantity"), ("cost", "FixedCost"), ("unit_cost", "UnitCost")];
+
+# The forms a date and a time are typed in, which a box reads back.
+crates/ui-egui/src/features/simulation/scenario/settings_card.rs :: let chosen = Date::strptime("%Y-%m-%d", draft.trim()).ok();
+crates/ui-egui/src/features/simulation/scenario/settings_card.rs :: let day = Date::strptime("%Y-%m-%d", date).map_err(|_| no_date())?;
+crates/ui-egui/src/features/simulation/scenario/settings_card.rs :: _ => Time::strptime("%H:%M:%S", time).or_else(|_| Time::strptime("%H:%M", time)).map_err(no_time)?,
+
+# BPSim's names of the values, and how the engine begins a reason, compared.
+crates/ui-egui/src/features/simulation/values/key.rs :: Key::Probability => "Probability",
+crates/ui-egui/src/features/simulation/values/key.rs :: Key::Needs => "Selection",
+crates/ui-egui/src/features/simulation/values.rs :: pub(super) const NO_SUCH_NAME: &str = "The drawing has no resource";
+
+# Codes of the scripts, compared.
+crates/ui-egui/src/host/asset_host/han_face.rs :: if scripts.contains(&"Hans") {
+crates/ui-egui/src/host/asset_host/han_face.rs :: } else if scripts.contains(&"Jpan") {
+
+# A glyph drawn in an icon, the Greek letter of the Symbol button.
+crates/ui-egui/src/window/icons/bases.rs :: Base::Symbol => pen.text(c, "\u{03a9}", 0.86, pen.ink),
+
+# The first line of the file of template previews, which the program reads.
+crates/ui-egui/src/backstage/template_previews/pack.rs :: const MAGIC: &[u8] = b"diacraft-previews 1\n";
+
+# The engine's notes and names, compared.
+crates/ui-egui/src/app/execute.rs :: .and_then(|notes| notes.iter().filter_map(Value::as_str).find(|n| n.contains("stays a member")))
+crates/ui-egui/src/canvas/selection_words.rs :: let named_so = repeats(&called, &what) || (own && repeats(&called, "Connector"));
+crates/ui-egui/src/canvas/selection_words.rs :: shape.master.is_none() && kind == Some(Kind::Connector) && shape.name_u.as_deref().is_some_and(|name| repeats(name, "Connector"))
+crates/ui-egui/src/canvas/selection_words.rs :: let at_end = connect.from_cell.as_deref().is_some_and(|cell| cell.starts_with("End"));
+
+# What a shape with neither a text nor a name goes by: the engine's form of its name.
+crates/ui-egui/src/canvas/selection_words.rs :: format!("Sheet.{id}")
+
+# A key's name, which the menu shows beside Close.
+crates/ui-egui/src/canvas/presentation.rs :: if self.presentation_row(ui, t, Row::new(tl!("Close"), Trail::Key("Esc"), None, true, "presentation.menu.close")).clicked() {
+
+# Why a row is grey: a reason, which stays English.
+crates/ui-egui/src/edit.rs :: const ONE_GROUP: &str = "select one group and the shapes to add to it";
+crates/ui-egui/src/edit.rs :: item.is_group.then_some("a group is not grouped by itself: select another shape with it")
+
+# The unit of an angle, as Size & Position writes it and its box reads it back.
+crates/ui-egui/src/edit.rs :: return format!("{degrees:.0} deg");
+crates/ui-egui/src/edit.rs :: if negative && scaled > 0 { format!("-{text} deg") } else { format!("{text} deg") }
+
+# Names of sections, cells and categories, compared.
+crates/ui-egui/src/edit/scene.rs :: worked.number_at(res, sheet, &CellAddr::in_section("Geometry", key.ix, name)).is_some_and(|n| n != 0.0)
+crates/ui-egui/src/edit/scene.rs :: let Some(keys) = res.effective_sections(sheet, "Geometry") else { return Geometry { runs: Vec::new(), all_hidden: false } };
+crates/ui-egui/src/edit/scene.rs :: current.push(if kind.starts_with("Rel") { (x * width, y * height) } else { (x, y) });
+crates/ui-egui/src/edit/scene.rs :: "Ellipse" => {
+crates/ui-egui/src/edit/scene/lanes.rs :: item.filled.iter().any(|fill| matches!(fill, Fill::Inside | Fill::Joined(_))) && self.says(item, "CFF List")
+crates/ui-egui/src/edit/scene/lanes.rs :: && self.says(item, "Swimlane")
+crates/ui-egui/src/edit/scene/lanes.rs :: let addr = CellAddr::in_row("User", None, RowKey::name("msvShapeCategories"), "Value");
+crates/ui-egui/src/edit/scene/near.rs :: let (pin, size, loc) = ((n("PinX")?, n("PinY")?), (n("Width")?, n("Height")?), (n("LocPinX")?, n("LocPinY")?));
+crates/ui-egui/src/edit/scene/phase.rs :: if !outline.iter().any(|path| across(path)) || !has_category(reading, sheet, "Phase") {
+crates/ui-egui/src/edit/scene/read.rs :: let (width, height) = (n("Width"), n("Height"));
+crates/ui-egui/src/edit/scene/read.rs :: Pose { pin: (n("PinX"), n("PinY")), loc: (n("LocPinX"), n("LocPinY")), angle: n("Angle"), flip_x: n("FlipX") != 0.0, flip_y: n("FlipY") != 0.0 }
+crates/ui-egui/src/edit/scene/read.rs :: Resizing { mode: n("ResizeMode"), formula: (holds_formula(res, sheet, "Width"), holds_formula(res, sheet, "Height")) }
+crates/ui-egui/src/edit/scene/read.rs :: && section_flag(reading.res, reading.worked, sheet, &SectionKey::new("Geometry", Some(0)), "NoFill")
+crates/ui-egui/src/edit/scene/words.rs :: let addr = CellAddr::in_row("User", None, RowKey::name("msvStructureType"), "Value");
+crates/ui-egui/src/edit/scene/words.rs :: text_at(reading, sheet, &addr).is_some_and(|kind| matches!(kind.trim(), "Container" | "List"))
+
+# What a command answers when it refuses, which stays English.
+crates/ui-egui/src/window/drawing_views.rs :: pub(crate) const ONLY_VIEW: &str = "This is the drawing's only window, and it stays open. window.closeDrawing closes the drawing with it.";
+crates/ui-egui/src/window/drawing_views.rs :: format!("No window {id} is open: the window's state lists them under views.")
+
+# The value `window.statusBar`'s state keeps for a program; the menu looks its own up.
+crates/ui-egui/src/window/status_menu.rs :: StatusItem::PageNumber => self.page_of_pages().map(|(n, of)| format!("{n} of {of}")),
+
+# Why a control cannot stand on the Quick Access Toolbar: a command's refusal, which stays English.
+crates/ui-egui/src/window/title_bar/quick_access/entry.rs :: Kind::Menu => "a menu",
+crates/ui-egui/src/window/title_bar/quick_access/entry.rs :: Kind::Gallery => "a gallery",
+crates/ui-egui/src/window/title_bar/quick_access/entry.rs :: Kind::Combo => "a box with a list",
+crates/ui-egui/src/window/title_bar/quick_access/entry.rs :: Kind::Heading | Kind::Separator => "a heading of a menu",
+crates/ui-egui/src/window/title_bar/quick_access/entry.rs :: _ => "a control that runs no command",
+crates/ui-egui/src/window/title_bar/quick_access/entry.rs :: _ => format!("{id} is no control or command of this window that the Quick Access Toolbar takes"),
+
+# Names of the buttons' elements, compared.
+crates/ui-egui/src/window/title_bar/quick_access/menu.rs :: "Save" => "file.save",
+crates/ui-egui/src/window/title_bar/quick_access/menu.rs :: "Undo" => "edit.undo",
+crates/ui-egui/src/window/title_bar/quick_access/menu.rs :: "Redo" => "edit.redo",
+
+# An id of egui's.
+crates/ui-egui/src/window/title_bar/undo_list.rs :: let resp = ui.interact(rect, ui.scope_id().with(("qat", "Undo.list")), if enabled { Sense::click() } else { Sense::hover() });
+
+# What a program that waits for a file is told when the wait is ended: an answer on the control channel, not shown to a person.
+crates/ui-egui/src/stencils/stencil_wait.rs :: if let Some(opening) = self.let_go(gathering, |name| format!("Opening {name} was canceled.")) {

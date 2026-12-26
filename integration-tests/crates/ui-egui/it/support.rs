@@ -1,6 +1,9 @@
 //! Helpers the test modules share: a window on a fake inbox, requests and their answers, a scratch folder, and the one way a test lets
 //! a window come to rest ([`Rest::rest`]).
 
+pub mod large_page;
+pub(crate) mod pretended_clipboard;
+
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
@@ -124,6 +127,18 @@ impl Rest for Window {
     }
 }
 
+/// The app as every window of the tests is built: its time, its reads and its numbers are the test's and not the machine's.
+fn for_a_test(app: DiacraftApp) -> DiacraftApp {
+    with_test_numbers(with_inline_reads(with_test_clock(app)))
+}
+
+/// The app with numbers written as in the United States, whatever the machine's region is: in the counts of the messages ("4,096") and in the simulation
+/// pane ("0.5"). A region of its own writes "4 096" or "0,5", and a test that reads either would fail there alone.
+fn with_test_numbers(app: DiacraftApp) -> DiacraftApp {
+    diacraft_i18n::catalogs().write_numbers_as("en-US");
+    app.with_number_region("en-US")
+}
+
 /// The app with a clock that stands still until the test advances it ([`Rest::advance`]), unless the test gave it a clock of its own. **Every window of the
 /// tests has one**: the window's timed work (a picture drawn again at rest, a failed drawing asked for again, an edit's outline kept while the picture
 /// catches up) then happens when the test lets time pass and not when the machine is slow (`clock.rs`).
@@ -134,9 +149,11 @@ fn with_test_clock(app: DiacraftApp) -> DiacraftApp {
 /// The app with the index of a page's shapes made ready for a drag on the test's thread, inside the frame that asks (`snap_reader.rs`): a thread would answer in whatever
 /// frame the machine got to it, and a drag's first frames would snap or not by the load. A test of the reader's thread gives its own ([`DiacraftApp::with_snap_reader`]).
 /// So are the data files read, unless the test gave the reader ([`DiacraftApp::with_data_reader`]).
+/// And the stencils read beside the window's thread run at once, unless the test holds them ([`DiacraftApp::with_stencil_reads_run_by`]).
 fn with_inline_reads(app: DiacraftApp) -> DiacraftApp {
     let app = app.with_inline_dictionaries();
     let app = if app.data_reader_is_set() { app } else { app.with_inline_data_reads() };
+    let app = if app.stencil_reads_run_is_set() { app } else { app.with_inline_stencil_reads() };
     if app.snap_reader_is_set() { app } else { app.with_snap_reader(SnapReader::inline()) }
 }
 
@@ -166,12 +183,18 @@ pub fn as_shipped(window: &Window) {
 /// A window of `size` points laid out as shipped from its **first** frame: the harness draws frames while it builds the window, before a test can call [`as_shipped`], so an app
 /// that starts with a person's text in it (a notice, a file's page name) is built here.
 pub fn shipped_window(app: DiacraftApp, size: impl Into<Vec2>) -> Window {
-    Harness::builder().with_size(size).allow_missing_glyphs().build_eframe(|_| with_inline_reads(with_test_clock(app)))
+    Harness::builder().with_size(size).allow_missing_glyphs().build_eframe(|_| for_a_test(app))
 }
 
 /// A window of `size` points with no control channel.
 pub fn window(app: DiacraftApp, size: impl Into<Vec2>) -> Window {
-    Harness::builder().with_size(size).build_eframe(|_| with_inline_reads(with_test_clock(app)))
+    Harness::builder().with_size(size).build_eframe(|_| for_a_test(app))
+}
+
+/// A window that runs on a Mac from its first frame, so that it takes a Mac's faces and writes a Mac's keys.
+pub fn mac_window(app: DiacraftApp, size: impl Into<Vec2>) -> Window {
+    let os = egui::os::OperatingSystem::Mac;
+    Harness::builder().with_size(size).with_os(os).build_eframe(|_| for_a_test(app))
 }
 
 /// A window of 900 × 600 points whose control inbox the test feeds through the returned sender.
@@ -213,32 +236,27 @@ pub fn commands(window: &Window) -> Vec<ViewportCommand> {
 
 /// A window whose frames are 1/60 s apart, so two clicks in a row are a double click.
 pub fn fast_window(app: DiacraftApp, size: impl Into<Vec2>) -> Window {
-    Harness::builder().with_size(size).with_step_dt(1.0 / 60.0).build_eframe(|_| with_inline_reads(with_test_clock(app)))
+    Harness::builder().with_size(size).with_step_dt(1.0 / 60.0).build_eframe(|_| for_a_test(app))
 }
 
 /// A window whose frames are `dt` seconds apart: for a test that counts seconds of a window's time by its frames (a tip that goes after 30 s).
 pub fn stepped_window(app: DiacraftApp, size: impl Into<Vec2>, dt: f32) -> Window {
-    Harness::builder().with_size(size).with_step_dt(dt).build_eframe(|_| with_inline_reads(with_test_clock(app)))
+    Harness::builder().with_size(size).with_step_dt(dt).build_eframe(|_| for_a_test(app))
 }
 
 /// As [`fast_window`] on a display of `ppp` pixels to a point (1.25 is Windows' 125% scaling); `size` is in points.
 pub fn fast_window_at(app: DiacraftApp, size: impl Into<Vec2>, ppp: f32) -> Window {
-    Harness::builder().with_size(size).with_pixels_per_point(ppp).with_step_dt(1.0 / 60.0).build_eframe(|_| with_inline_reads(with_test_clock(app)))
+    Harness::builder().with_size(size).with_pixels_per_point(ppp).with_step_dt(1.0 / 60.0).build_eframe(|_| for_a_test(app))
 }
 
 /// As [`fast_window_at`], with `renderer` given the textures the window uploads (a test that paints the frame for a person to look at).
 pub fn fast_window_at_with(app: DiacraftApp, size: impl Into<Vec2>, ppp: f32, renderer: impl egui_kittest::TestRenderer + 'static) -> Window {
-    Harness::builder()
-        .with_size(size)
-        .with_pixels_per_point(ppp)
-        .with_step_dt(1.0 / 60.0)
-        .renderer(renderer)
-        .build_eframe(|_| with_inline_reads(with_test_clock(app)))
+    Harness::builder().with_size(size).with_pixels_per_point(ppp).with_step_dt(1.0 / 60.0).renderer(renderer).build_eframe(|_| for_a_test(app))
 }
 
 /// As [`fast_window`], with `renderer` given the textures the window uploads (a test that reads the pixels of a picture the window shows).
 pub fn fast_window_with(app: DiacraftApp, size: impl Into<Vec2>, renderer: impl egui_kittest::TestRenderer + 'static) -> Window {
-    Harness::builder().with_size(size).with_step_dt(1.0 / 60.0).renderer(renderer).build_eframe(|_| with_inline_reads(with_test_clock(app)))
+    Harness::builder().with_size(size).with_step_dt(1.0 / 60.0).renderer(renderer).build_eframe(|_| for_a_test(app))
 }
 
 /// Runs one frame with `event`, and returns the viewport commands it sent.
@@ -320,19 +338,26 @@ pub fn working(window: &Window) -> bool {
         || app.open_dialog_open()
         || app.stencil_dialog_open()
         || app.picture_dialog_open()
+        || app.org_job_open()
         || app.link_file_dialog_open()
         || app.opening_now().is_some()
         || app.export_dialog_open()
         || app.exporting_now()
+        || app.exporting_simulation_results()
         || app.comparing_now()
+        || app.file_dialog().is_some_and(|dialog| dialog.word() == "rulesDrawing")
         || app.importing_data_now()
         || app.fonts_scanning()
+        || app.symbol_reading()
         || app.snap_reading()
+        || app.scene_reading()
         || app.print_working()
         || app.binning_now()
         || app.recovery_working()
         || app.opening_address()
         || app.opening_web_page()
+        || app.opening_exported_file()
+        || app.asking_printer_density()
         || app.previewing_now()
         || app.data_graphic_pictures_waiting(&window.ctx)
         || app.picture_state()["busy"].as_bool().unwrap_or(false)
@@ -350,6 +375,25 @@ pub fn press(w: &mut Window, name: &str) {
 /// The controls the last frame drew whose names start with `prefix`: name, where, and whether each can be used.
 pub fn elements_named(window: &Window, prefix: &str) -> Vec<(String, egui::Rect, bool)> {
     window.state().elements().iter().filter(|e| e.name.starts_with(prefix)).map(|e| (e.name.clone(), e.rect, e.enabled)).collect()
+}
+
+/// The upright scroll bars the last frame drew inside `room`. One that shows only under the pointer is painted clear, and is not among them.
+pub fn scroll_bars(window: &Window, room: egui::Rect) -> Vec<egui::Rect> {
+    fn walk(shape: &egui::Shape, room: egui::Rect, found: &mut Vec<egui::Rect>) {
+        match shape {
+            egui::Shape::Vec(inner) => inner.iter().for_each(|s| walk(s, room, found)),
+            egui::Shape::Rect(drawn) => {
+                let upright = drawn.rect.width() <= 8.0 && drawn.rect.height() >= 12.0;
+                if upright && drawn.fill.is_opaque() && room.contains_rect(drawn.rect) {
+                    found.push(drawn.rect);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    window.output().shapes.iter().for_each(|clipped| walk(&clipped.shape, room, &mut found));
+    found
 }
 
 /// What the window's last frame drew at `pos`, in software: the flat-coloured triangles of the frame, in the order they were painted, each only inside its own clip rectangle (text and

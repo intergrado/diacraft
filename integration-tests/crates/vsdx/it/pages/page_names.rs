@@ -379,15 +379,15 @@ fn the_formulas_that_name_a_page_the_writer_renamed_name_its_new_name_everywhere
         [("Page-1".into(), "Page-1".into()), ("Page-2".into(), "Page-2".into()), ("Dup".into(), "7".into()), ("Page-3".into(), "Page-3".into())]
     );
     let (doc, _) = read_ok(&written.bytes);
-    // Each formula names the page by its new name, the blanks and the quotes of the old index gone with it, and holds the value it held.
+    // Each formula names the page by its new name, the blanks and the quotes of the old index gone with it, and holds the value it held. (A cell of the page's own sheet is named in full.)
     assert_eq!(shape_cell(&doc, 2, 1, "Width"), ("Pages[Page-1]!Sheet.10!Width+1".into(), "5".into()));
     assert_eq!(shape_cell(&doc, 1, 21, "Height"), ("Pages[Page-2]!Sheet.1!Height+1".into(), "3".into()));
-    assert_eq!(cell_of(&doc.page(2).unwrap().sheet, "PageHeight"), ("Pages[Page-1]!PageHeight".into(), "8.5".into()));
-    assert_eq!(cell_of(&doc.master(1).unwrap().sheet, "PageWidth"), ("Pages[Page-2]!PageWidth".into(), "11".into()));
+    assert_eq!(cell_of(&doc.page(2).unwrap().sheet, "PageHeight"), ("Pages[Page-1]!ThePage!PageHeight".into(), "8.5".into()));
+    assert_eq!(cell_of(&doc.master(1).unwrap().sheet, "PageWidth"), ("Pages[Page-2]!ThePage!PageWidth".into(), "11".into()));
     let master_shape = doc.shape(&doc.find_shape(diacraft_doc::Owner::Master(1), 5).unwrap()).unwrap();
     assert_eq!(cell_of(&master_shape.sheet, "Width"), ("Pages[Page-1]!Sheet.10!Width".into(), "4".into()));
     assert_eq!(cell_of(&doc.style(1).unwrap().sheet, "LineWeight"), ("Pages[Page-1]!Sheet.10!Width*0.01".into(), "0.04".into()));
-    assert_eq!(cell_of(&doc.sheet, "Probe"), ("Pages[Page-2]!PageWidth".into(), "11".into()));
+    assert_eq!(cell_of(&doc.sheet, "Probe"), ("Pages[Page-2]!ThePage!PageWidth".into(), "11".into()));
     // A page named by its number is named by its new name.
     assert_eq!(shape_cell(&doc, 4, 1, "Width"), ("Pages[Page-3]!Sheet.1!Height".into(), "2".into()));
     // What names no renamed page is as it was: a string, a page that is no page, and a page that kept its name.
@@ -457,10 +457,58 @@ fn a_save_into_a_file_follows_the_page_it_renames_in_the_formulas_of_the_pages_i
         .unwrap();
     let written = save_into(&added, &bytes, Some(&file));
     assert_eq!(names_of(&written.bytes), each(&["Page-1", "Overview", "Page-2"]));
-    assert_eq!(shape_cell(&read_ok(&written.bytes).0, 1, 11, "Height"), ("Pages[Page-2]!PageWidth+1".into(), "9".into()));
+    assert_eq!(shape_cell(&read_ok(&written.bytes).0, 1, 11, "Height"), ("Pages[Page-2]!ThePage!PageWidth+1".into(), "9".into()));
+}
+
+/// A damaged file has two pages of one number, and the second a name that the program renames, or the name of the first.
+#[test]
+fn a_page_whose_number_another_page_has_keeps_the_names_the_file_holds() {
+    for second in ["page1", "First"] {
+        let page = |id: u32, name: &str| PageSpec::new(id, name).shapes(&shape(11, &cell("PinX", "1")));
+        let bytes = VsdxBuilder::new().page(page(1, "First")).page(page(1, second)).page(page(3, "Third")).build();
+        let (file, _) = read_ok(&bytes);
+        let mut third_moved = file.clone();
+        let at = diacraft_doc::SheetRef::Shape(diacraft_doc::ShapeRef::top(diacraft_doc::Owner::Page(3), 0));
+        let pin = diacraft_doc::CellEdit::Value(diacraft_doc::Value::from_text("4"));
+        third_moved.write_cell(&at, &diacraft_doc::CellAddr::direct("PinX"), pin, diacraft_doc::WriteOrigin::Drawing).unwrap();
+        // Every save names DiaCraft in the application's part, and one after an edit says when it was in the core part.
+        let (app, core, page3) = ("/docProps/app.xml", "/docProps/core.xml", concat!("/vis", "io/pages/page3.xml"));
+        for (what, now, expected) in [("nothing edited", &file, vec![app]), ("the third page edited", &third_moved, vec![app, core, page3])] {
+            let written = save_into(now, &bytes, Some(&file));
+            assert_eq!((names_of(&written.bytes), said(&written)), (each(&["First", second, "Third"]), Vec::<&String>::new()), "{second}, {what}");
+            let mut rewritten = written.rewritten.clone();
+            rewritten.sort();
+            assert_eq!(rewritten, expected, "{second}, {what}");
+            assert!(written.added.is_empty() && written.removed.is_empty(), "{second}, {what}");
+        }
+        // With one of the two gone, a page is the file's own when a page of its number has both its names there. One that a person renamed is not.
+        let mut gone = file.clone();
+        gone.pages.remove(0).unwrap();
+        assert!(diacraft_vsdx::keep_page_names(&gone, Some(&file)).is_none(), "{second}: the first page is deleted");
+        Arc::make_mut(gone.pages.get_mut(0).unwrap()).name = Arc::from("page7");
+        assert!(diacraft_vsdx::keep_page_names(&gone, Some(&file)).is_some(), "{second}: and the other renamed");
+    }
 }
 
 // ---- the hyperlinks that name a page the writer renamed -------------------------------------------------------------------------------------
+
+#[test]
+fn a_save_into_a_file_of_two_pages_of_one_number_follows_a_renamed_page_on_the_page_that_names_it() {
+    // The reader says that the two pages have one `ID`, and a lookup by it finds the first: the formula to follow is on the second.
+    let own = r#"<Shape ID="11" Type="Shape"><Cell N="PinX" V="1"/><Cell N="Width" V="3"/></Shape>"#;
+    let naming = r#"<Shape ID="11" Type="Shape"><Cell N="PinX" V="1"/><Cell N="Width" V="3" F="Pages[Plan]!Sheet.11!Width"/></Shape>"#;
+    let bytes = VsdxBuilder::new().page(PageSpec::new(1, "Plan").shapes(own)).page(PageSpec::new(1, "Other").shapes(naming)).build();
+    let (file, _) = read_ok(&bytes);
+    let mut edited = file.clone();
+    edited.rename_page(1, "page2").unwrap();
+    let written = save_into(&edited, &bytes, Some(&file));
+    let (back, _) = read_ok(&written.bytes);
+    assert_eq!(names_of(&written.bytes), each(&["Page-1", "Other"]));
+    let widths: Vec<diacraft_doc::FormulaSlot> =
+        back.pages.iter().map(|page| page.shapes.get(0).unwrap().sheet.cell("Width").unwrap().formula.clone()).collect();
+    assert!(matches!(widths[0], diacraft_doc::FormulaSlot::Absent), "the first page's shape is given no formula: {:?}", widths[0]);
+    assert!(matches!(&widths[1], diacraft_doc::FormulaSlot::Local(f) if &*f.source == "Pages[Page-1]!Sheet.11!Width"), "{:?}", widths[1]);
+}
 
 /// A row of a shape's `Hyperlink` section, with the `SubAddress` and, for a link outside the drawing, the `Address`, as plain text.
 fn link_row(row: &str, address: Option<&str>, sub_address: &str) -> Vec<(diacraft_doc::CellAddr, diacraft_doc::Cell)> {

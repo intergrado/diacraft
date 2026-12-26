@@ -38,6 +38,21 @@ fn a_number_far_past_any_drawing_is_counted_in_a_few_characters() {
     assert_eq!(decimal(999_999_999_999_999.0, 2), "999999999999999");
 }
 
+/// The viewpoint of a perspective stands where DiaCraft's eye does, 6.25 in of paper over the tangent of half the field, for a shape of any size; in a drawing ten times its paper it is ten times
+/// as many lengths of the drawing.
+#[test]
+fn the_viewpoint_of_a_perspective_is_at_the_distance_of_the_eye() {
+    let written = |width: &str| {
+        let cells = [("RotationType", "2"), ("Perspective", "1.0471975511965976"), ("BevelDepthSize", "0.1"), ("Width", width), ("Height", "1")];
+        value(&Extrusion::of(&sheet(&cells), None).unwrap(), "extrusion-viewpoint").map(str::to_owned)
+    };
+    for width in ["1", "6", "0"] {
+        assert_eq!(written(width).as_deref(), Some("(0in 0in 10.825318in)"), "{width} in wide");
+    }
+    let _scales = crate::paper::InForce::new(None, crate::paper::Scale::of(1.0, 10.0));
+    assert_eq!(written("1").as_deref(), Some("(0in 0in 108.253175in)"));
+}
+
 /// The x and y of a viewpoint the file holds stay; any other form of text is left for the provisional ones.
 #[test]
 fn a_viewpoint_keeps_the_x_and_y_of_the_file() {
@@ -111,4 +126,37 @@ fn the_names_a_write_takes_out_cover_what_it_puts() {
             assert!(made.contains(name) || name.1 == SECONDARY, "{}", name.1);
         }
     }
+}
+
+/// The editor writes onto an element of the file only what the ownership table owns: every attribute an extrusion says is on it.
+#[test]
+fn the_ownership_table_owns_every_attribute_an_extrusion_writes() {
+    let perspective = sheet(&[("RotationType", "2"), ("Perspective", "1"), ("BevelDepthSize", "1")]);
+    let origin = Extrusion::of(&perspective, None).unwrap().origin.map(|_| (Ns::Draw, "extrusion-origin"));
+    assert!(origin.is_some());
+    for (ns, local) in made_names().chain(origin) {
+        let prefix = if ns == Ns::Dr3d { "dr3d" } else { "draw" };
+        assert!(crate::write::elements::own::owns(&format!("{prefix}:{local}")).is_some(), "{prefix}:{local}");
+    }
+}
+
+/// The digest of the light is of the angle its cell means: 0.5 with the unit of degrees is radians, 28.6 degrees, and 0.5 with no unit is half a degree.
+#[test]
+fn the_digest_of_the_light_reads_the_unit_of_its_angle() {
+    let lit = |angle: &str, unit: Option<&str>| {
+        let mut lit = sheet(&[("BevelTopType", "1"), ("BevelTopHeight", "0.1"), ("BevelLightingType", "1")]);
+        let cell = Cell::constant(Value::from_text(angle));
+        let cell = match unit {
+            Some(unit) => cell.with_unit(unit),
+            None => cell,
+        };
+        lit.cells.insert(CellName::new("BevelLightingAngle"), cell);
+        lit
+    };
+    let (half_a_degree, half_a_radian) = (lit("0.5", None), lit("0.5", Some("DEG")));
+    assert_ne!(cells_digest(Part::Light, &half_a_degree), cells_digest(Part::Light, &half_a_radian));
+    let direction = |sheet: &Sheet| value(&Extrusion::of(sheet, None).unwrap(), "extrusion-first-light-direction").map(str::to_owned);
+    assert_ne!(direction(&half_a_degree), direction(&half_a_radian));
+    let thirty = 30_f64.to_radians().to_string();
+    assert_eq!(cells_digest(Part::Light, &lit("30", None)), cells_digest(Part::Light, &lit(&thirty, Some("DEG"))), "30 degrees said two ways");
 }

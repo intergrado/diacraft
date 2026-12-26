@@ -19,7 +19,7 @@ fn difference(part: &str, path: &str, found: Found) -> Difference {
 /// What is left to count, and how many differences were taken as the time.
 fn left(shown: Vec<Difference>, file: &[u8]) -> (u64, usize) {
     let count = shown.len() as u64;
-    let (rest, expected) = split(Format::Vsdx, ContentDiff { shown, count }, file);
+    let (rest, expected) = split(Format::Vsdx, ContentDiff { shown, count, keyed_orders: 0 }, file);
     assert_eq!(rest.count, rest.shown.len() as u64);
     (rest.count, expected.len())
 }
@@ -49,6 +49,8 @@ fn a_time_the_written_file_does_not_hold_is_counted() {
 #[test]
 fn the_count_past_the_shown_differences_stays() {
     let file = written("<dcterms:modified>2031-05-01T08:00:00Z</dcterms:modified>");
-    let diff = ContentDiff { shown: vec![difference("/docProps/core.xml", TIME, Found::Element)], count: 500 };
-    assert_eq!(split(Format::Vsdx, diff, &file).0.count, 499);
+    let diff = ContentDiff { shown: vec![difference("/docProps/core.xml", TIME, Found::Element)], count: 500, keyed_orders: 3 };
+    let (rest, _) = split(Format::Vsdx, diff, &file);
+    // The time is no order of cells: that count stays as it was.
+    assert_eq!((rest.count, rest.keyed_orders), (499, 3));
 }

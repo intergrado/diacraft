@@ -1,4 +1,7 @@
 //! The room of a save, for the engine that holds the process's memory.
+use std::sync::Arc;
+
+use diacraft_doc::{Document, Format, Part, PartRole, RawAttrs};
 use diacraft_native::{Limits, State, WriteOptions, write};
 
 use crate::util::*;
@@ -45,4 +48,24 @@ fn the_room_of_a_save_ends_beside_the_most_an_edit_leaves_and_a_large_file_which
     let error = Limits::for_save(figure + diacraft_sheetxml::model::OPEN_FILE_BYTES).unwrap_err();
     assert_eq!(error.class(), "too_large");
     assert!(error.to_string().contains("leave no room"), "{error}");
+}
+
+#[test]
+fn the_room_a_save_leaves_for_an_open_is_less_the_parts_of_a_role_this_version_does_not_know() {
+    const HELD: u64 = 1 << 20;
+    let doc = drawing_of(vec![diacraft_doc::Page::new(1, "One")]);
+    let room_of = |doc: &Document| write(doc, &State::default(), None, &WriteOptions::default()).unwrap().room;
+    let mut with = doc.clone();
+    with.parts.push(Arc::new(Part {
+        format: Format::Native,
+        name: Arc::from("notes/review.bin"),
+        media_type: Arc::from("application/octet-stream"),
+        role: PartRole::Other,
+        manifest: RawAttrs::from_pairs([("role", "annotation")]),
+        rels: Arc::default(),
+        bytes: Arc::from(vec![7_u8; HELD as usize]),
+    }));
+    let less = room_of(&doc) - room_of(&with);
+    // The part's row beside its bytes is a few hundred bytes.
+    assert!((HELD..HELD + 4096).contains(&less), "{less} less for a part of {HELD} bytes");
 }

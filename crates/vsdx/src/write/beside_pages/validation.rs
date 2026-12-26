@@ -1,11 +1,13 @@
 //! The validation part in a save (`crate::validation` reads and builds it).
 //!
-//! **A save into a file** compares the model's validation with the baseline's. Equal, the part is the original's, byte for byte (and a part the model could not read stays a part held as
-//! bytes, which is not this one). Different, the part the document's relationship of the type `validation` names is **rewritten** from the model (its relationship and content type as they
+//! **A save into a file** compares the model's validation with the baseline's ([`diacraft_doc::Validation::says_the_same`]). The same, the part is the original's, byte for byte (and a part
+//! the model could not read stays a part held as bytes, which is not this one), unless it is in a form that the reference application does not take ([`refused_by_the_reference`]): then it is
+//! written again, once. Different, the part the document's relationship of the type `validation` names is **rewritten** from the model (its relationship and content type as they
 //! were), or, when the file has none, a part is **added**: `validation.xml` beside the document part (or the next free name), with the document's relationship to it and its content type. A
 //! model whose rule sets and issues were all taken away writes the part with what is left, as a file with an empty one holds. The model writer's (`held.rs`) and a new drawing's (the
 //! skeleton, patched like a file) come to the same part.
 
+use diacraft_doc::Properties;
 use diacraft_opc::name::{fold, resolve};
 
 use crate::parts::validation::{root, validation_type};
@@ -17,7 +19,8 @@ impl Plan<'_> {
     /// The model's validation against the baseline's: see the module documentation.
     pub(in crate::write) fn validation(&mut self) -> R<()> {
         let (base, doc) = (self.base, self.doc);
-        if base.validation == doc.validation {
+        let unchanged = base.validation.says_the_same(&doc.validation);
+        if unchanged && !base.validation.properties.as_ref().is_some_and(refused_by_the_reference) {
             return Ok(());
         }
         let ty = validation_type();
@@ -37,7 +40,7 @@ impl Plan<'_> {
                 let bytes = Tree::new(root(&doc.validation)).bytes(&name)?;
                 self.set_part(&name, bytes, None);
             }
-            None if doc.validation.is_empty() => return Ok(()),
+            None if unchanged || doc.validation.is_empty() => return Ok(()),
             None => {
                 let folder = folder_of(&document);
                 let preferred = format!("{folder}validation.xml");
@@ -57,7 +60,14 @@ impl Plan<'_> {
                 rels.add(&id, &ty, &target);
             }
         }
-        self.edited = true;
+        // Putting the form right is no edit of the drawing. A signature does not hold after it, though, and the save of a signed file says so.
+        self.edited |= !unchanged || self.root_rels.iter().any(|r| r.ty.ends_with("/digital-signature/origin"));
         Ok(())
     }
+}
+
+/// Whether the part that these properties were read from is one that the reference application does not take: with no `ShowIgnored` it sets the whole part aside, and with a `Z` after
+/// `LastValidated` it says that the drawing was never checked.
+fn refused_by_the_reference(read: &Properties) -> bool {
+    read.show_ignored.is_none() || read.last_validated.as_deref().is_some_and(|time| time.ends_with('Z'))
 }

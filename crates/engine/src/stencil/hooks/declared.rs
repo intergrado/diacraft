@@ -2,11 +2,10 @@
 //! declares), and the handlers a row runs are found here by their keys. A key the program does not know leaves its row with no effect.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::LazyLock;
 
-use super::{bpmn, charts, dims, extras, kinds, org, parking, smart_roads, sticky, todo, topics};
-use crate::draw::actions::{Behaviour, Bound, Dialog, Handler, Literal, Local, Maker, RowBehaviour};
-use crate::draw::floorplan;
+use super::{bpmn, charts, dims, extras, fittings, kinds, org, parking, smart_roads, sticky, todo, topics};
+use crate::draw::actions::{Behaviour, Bound, Dialog, Handler, Literal, Local, Maker, RowBehaviour, Teller};
+use crate::draw::{floorplan, off_page, plumbing};
 use crate::schedule::{gantt, timeline};
 use crate::stencil::{ActionRow, MasterSpec, index};
 
@@ -18,6 +17,8 @@ pub(super) static HANDLERS: &[Handler] = &[
     floorplan::UNION,
     floorplan::SUBTRACT,
     floorplan::INTERSECT,
+    plumbing::TURN,
+    fittings::LET_GO,
     gantt::LINK,
     gantt::UNLINK,
     gantt::OUTDENT,
@@ -92,31 +93,15 @@ pub(super) static HANDLERS: &[Handler] = &[
     kinds::UB_END_INHERITANCE,
 ];
 
+/// Every handler a row runs that has words for the answer.
+pub(super) static TELLERS: &[Teller] = &[fittings::JOIN_NEAREST, fittings::NEXT_END];
+
 /// Every handler a row runs that makes shapes.
 pub(super) static MAKERS: &[Maker] =
     &[org::TO_EXECUTIVE, org::TO_MANAGER, org::TO_POSITION, org::TO_ASSISTANT, org::TO_CONSULTANT, org::TO_VACANCY, org::TO_STAFF];
 
-/// The declarations of the index, read once: only the masters that declare something are held.
-static DECLARED: LazyLock<HashMap<&'static str, Declaration>> = LazyLock::new(|| {
-    let mut lists = Lists::default();
-    let mut declared = HashMap::new();
-    for master in index::records().unwrap_or_default().iter().flat_map(|stencil| stencil.masters.iter()) {
-        if master.actions.is_empty() && master.on_drop.is_none() {
-            continue;
-        }
-        let rows = master.actions.iter().filter_map(|action| {
-            let Some(behaviour) = behaviour(&action.does, &mut lists) else {
-                log::warn!("the row {} of {} names a handler the program does not hold", action.row, master.id);
-                return None;
-            };
-            Some(RowBehaviour { row: &action.row, behaviour, formula: action.formula.as_deref() })
-        });
-        let rows: Vec<RowBehaviour> = rows.collect();
-        let on_drop = master.on_drop.as_ref().map(|opens| dialog(opens, &mut lists));
-        declared.entry(master.id.as_str()).or_insert((rows, on_drop));
-    }
-    declared
-});
+/// The declarations of the index, by the master's id.
+static DECLARED: index::Made<HashMap<&'static str, Declaration>> = index::Made::new();
 
 /// The row lists of the Shape Data dialogs, each held once for the life of the program (the index says which, and it says no more of them than it holds).
 #[derive(Default)]
@@ -170,9 +155,34 @@ fn behaviour(does: &'static index::Does, lists: &mut Lists) -> Option<Behaviour>
             Behaviour::Step { cell: local(cell), by: *by, low: *low, high, wrap: *wrap }
         }
         index::Does::Open(opens) => Behaviour::Open(dialog(opens, lists)),
-        index::Does::Run(key) => Behaviour::Run(*HANDLERS.iter().find(|handler| handler.key == key)?),
+        index::Does::Run(key) => match HANDLERS.iter().find(|handler| handler.key == key) {
+            Some(handler) => Behaviour::Run(*handler),
+            None => Behaviour::Tell(*TELLERS.iter().find(|teller| teller.key == key)?),
+        },
         index::Does::Make(key) => Behaviour::Make(*MAKERS.iter().find(|maker| maker.key == key)?),
     })
+}
+
+/// The declarations of the index, read once: only the masters that declare something are held.
+fn read_index() -> HashMap<&'static str, Declaration> {
+    let mut lists = Lists::default();
+    let mut declared = HashMap::new();
+    for master in index::records().unwrap_or_default().iter().flat_map(|stencil| stencil.masters.iter()) {
+        if master.actions.is_empty() && master.on_drop.is_none() {
+            continue;
+        }
+        let rows = master.actions.iter().filter_map(|action| {
+            let Some(behaviour) = behaviour(&action.does, &mut lists) else {
+                log::warn!("the row {} of {} names a handler the program does not hold", action.row, master.id);
+                return None;
+            };
+            Some(RowBehaviour { row: &action.row, behaviour, formula: action.formula.as_deref() })
+        });
+        let rows: Vec<RowBehaviour> = rows.collect();
+        let on_drop = master.on_drop.as_ref().map(|opens| dialog(opens, &mut lists));
+        declared.entry(master.id.as_str()).or_insert((rows, on_drop));
+    }
+    declared
 }
 
 /// What the family's catalogue declares of `spec`, where the catalogue has no index: the rows of its menu that have an effect (`ActionRow::does`, each with the `Action` formula the
@@ -183,10 +193,10 @@ fn from_tables(spec: &MasterSpec) -> Declaration {
     (catalog.actions.iter().filter_map(declared).collect(), catalog.on_drop)
 }
 
-/// What the master `spec` declares: the rows of its menu that have an effect and the dialog of its drop.
+/// What the master `spec` declares: the rows of its menu that have an effect and the dialog of its drop. The drop of an off-page reference asks for its dialog by the one list of those masters
+/// (`off_page::REFERENCES`), whatever the family's tables say of them.
 pub(crate) fn declaration(spec: &MasterSpec) -> Declaration {
-    if !super::indexed() {
-        return from_tables(spec);
-    }
-    DECLARED.get(spec.id).cloned().unwrap_or_default()
+    let (rows, on_drop) = if super::indexed() { DECLARED.get(read_index).get(spec.id).cloned().unwrap_or_default() } else { from_tables(spec) };
+    let reference = off_page::REFERENCES.contains(&spec.id).then_some(Dialog::Own(off_page::DIALOG));
+    (rows, reference.or(on_drop))
 }

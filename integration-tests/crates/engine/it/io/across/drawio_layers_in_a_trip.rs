@@ -7,7 +7,7 @@ use diacraft_testkit::build::{PageBuilder, ShapeBuilder};
 use serde_json::json;
 
 use crate::io::across::drawio_lost_in_a_trip::drawing_order;
-use crate::io::formats::drawiofile::drawio_save_shapes::{attr, boxed, cell, letter, one_page, rect, reopen, save};
+use crate::io::formats::drawiofile::drawio_save_shapes::{attr, boxed, cell, geometry_at, letter, one_page, rect, reopen, save};
 use crate::run;
 
 /// `page` with the layer `name` as its row `ix`, shown or not.
@@ -242,4 +242,43 @@ fn a_hidden_text_keeps_its_place_over_the_shape_it_lies_over() {
     let (xml, _) = save(&one_page(page));
     let at = |id: &str| xml.find(&format!(" id=\"{id}\"")).unwrap_or_else(|| panic!("no cell {id}: {xml}"));
     assert!(at("s2") < at("s3"), "{xml}");
+}
+
+/// A line `id` of the layer of the row 0 from (`x`, `y`), 4 by 1 in, whose one `RelQuadBezTo` ends at (`end`) and bends by (`bend`), in parts of its width and height.
+fn curve(id: u32, (x, y): (f64, f64), end: (f64, f64), bend: (f64, f64)) -> ShapeBuilder {
+    let line = boxed(id, x + 2.0, y + 0.5, 4.0, 1.0)
+        .cell("BeginX", &x.to_string())
+        .cell("BeginY", &y.to_string())
+        .cell("EndX", &(x + 4.0).to_string())
+        .cell("EndY", &y.to_string())
+        .cell("LayerMember", "0");
+    geometry_at(line, 0, &[("MoveTo", &[("X", 0.0), ("Y", 0.0)]), ("RelQuadBezTo", &[("X", end.0), ("Y", end.1), ("A", bend.0), ("B", bend.1)])])
+}
+
+/// A curved line over a rectangle of a later layer is written after it, in a cell of its own layer.
+#[test]
+fn a_curved_line_over_a_shape_of_a_later_layer_is_written_after_it() {
+    let page = layer(layer(letter(), 0, "Lines", "1"), 1, "Boxes", "1").shape(rect(2, 4.0, 4.0, 1.0, 1.0).cell("LayerMember", "1")).shape(curve(
+        3,
+        (2.0, 3.5),
+        (1.0, 0.0),
+        (0.5, 1.0),
+    ));
+    let (xml, saved) = save(&one_page(page));
+    let at = |id: &str| xml.find(&format!(" id=\"{id}\"")).unwrap_or_else(|| panic!("no cell {id}: {xml}"));
+    assert!(at("s2") < at("s3"), "{xml}");
+    assert_ne!(parent(&xml, 2), parent(&xml, 3), "{xml}");
+    assert_eq!(counted(&saved, "drawio_write_order_changed"), 0, "{:?}", saved.written.notes);
+}
+
+/// A curve that reaches 1e12 inches is cut into few enough lines that the pairs of boxes compared for the page stay under their bound: no order is told as changed. The rectangles stand inside the
+/// box round the curve and far from the curve itself.
+#[test]
+fn a_line_with_a_curve_of_enormous_size_is_saved_with_the_stacking_kept() {
+    let page = (2..=4).fold(layer(layer(letter(), 0, "Lines", "1"), 1, "Boxes", "1"), |page, id| {
+        page.shape(rect(id, 4.0, f64::from(id), 0.5, 0.5).cell("LayerMember", "1"))
+    });
+    let (xml, saved) = save(&one_page(page.shape(curve(5, (1.0, 1.0), (2.5e11, 1.0e12), (0.0, 1.0e12)))));
+    assert!(xml.contains(r#" id="s5""#), "{xml}");
+    assert_eq!(counted(&saved, "drawio_write_order_changed"), 0, "{:?}", saved.written.notes);
 }

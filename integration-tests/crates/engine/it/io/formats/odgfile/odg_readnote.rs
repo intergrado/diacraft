@@ -168,10 +168,10 @@ fn master_pages_and_their_styles_come_back_from_the_plain_visit() {
     let content = crate::support::odg_build::content_of(&back);
     assert!(automatic(&content).contains(r#"style:name="dp1""#), "{}", automatic(&content));
     assert!(!automatic(&content).contains(r#"style:name="Mdp1""#), "{}", automatic(&content));
-    // Both layouts are there, and nothing of the master pages is left unwritten: the save says no piece of the containers' markup is left out.
+    // Both layouts are there, and nothing of the master pages is left unwritten: the save says no piece of container data is left out.
     assert!(automatic(&styles).contains(r#"style:name="PM1""#) && automatic(&styles).contains(r#"style:name="PM2""#));
     let warnings = said["warnings"].as_array().unwrap();
-    assert!(!warnings.iter().any(|w| w.as_str().unwrap().contains("containers' markup")), "{warnings:?}");
+    assert!(!warnings.iter().any(|w| w.as_str().unwrap().contains("container data")), "{warnings:?}");
     // And the open names nothing of them: the drawing holds them.
     let (open, _) = open_says(&source);
     assert!(!open.iter().any(|w| w.as_str() == diacraft_odg::NOT_KEPT_HEAD), "{open:?}");

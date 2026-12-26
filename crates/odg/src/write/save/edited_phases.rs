@@ -10,6 +10,7 @@ use crate::package::Opened;
 use crate::write::changes::compare::{Diff, PageDiff};
 use crate::write::markup::scan::{Fam, PartKind};
 use crate::write::save::made_file::MadeFile;
+use crate::write::save::scanned_made::ScannedMade;
 use crate::write::splice::package::PackageChanges;
 use crate::write::splice::package::archive::Changes;
 use crate::write::splice::package::media::Retype;
@@ -56,11 +57,19 @@ impl<'a, 'o, 'p> Edited<'a, 'o, 'p> {
         // (A background page the model added has no element among the pages: its master page is the plan's.)
         let added: Vec<&PageDiff> = diff.pages.iter().filter(|p| p.held_at.is_none() && matches!(p.source, PageSource::Page(_))).collect();
         // The new pictures of the save, named once over both parts (`picture.rs`); a save that makes none never builds the book.
-        let wants_pictures = diff.pages.iter().any(|p| p.new.iter().any(|n| elements::shapes::is_new_picture(&n.shape)));
-        let mut book = if wants_pictures { Some(picture::PictureBook::of(opened, limits, work)?) } else { None };
+        let of_masters = || diff.pages_plan.back.masters.iter().filter_map(|master| master.contents.as_ref());
+        let new_shapes = || diff.pages.iter().chain(of_masters()).flat_map(|p| p.new.iter()).map(|n| &*n.shape);
+        let wants_pictures = new_shapes().any(elements::shapes::is_new_picture);
+        // A picture that is only linked to is no entry: its address is held against the names of the entries, and the parts are not looked through.
+        let wants_names = wants_pictures || new_shapes().any(elements::shapes::picture_text::linked::shows_picture);
+        let mut book = if wants_names { Some(picture::PictureBook::of(opened, limits, work)?) } else { None };
         // Every name either XML part already uses is reserved before any picture is named, whichever part the save changes (found in review).
-        if let Some(book) = book.as_mut() {
-            book.reserve_parts(opened, limits, work)?;
+        if let Some(book) = book.as_mut().filter(|_| wants_pictures) {
+            let pictures = new_shapes().filter_map(|shape| shape.foreign.as_ref()?.picture.as_ref());
+            book.reserve_for((doc, &mut *opened), pictures, limits, work)?;
+            for (name, ..) in &diff.followed.add {
+                book.reserve(name, work)?;
+            }
         }
         Ok(Edited {
             opened,
@@ -121,7 +130,9 @@ impl<'a, 'o, 'p> Edited<'a, 'o, 'p> {
                     || !self.diff.styles.gone.is_empty()
                     || !self.diff.new_layers.is_empty()
                     || !self.diff.layer_flags.is_empty()
-                    || self.diff.layer_edits.set_changes());
+                    || self.diff.layer_edits.set_changes()
+                    || !self.diff.followed.fills_gone.is_empty()
+                    || !self.diff.followed.fills_new.is_empty());
             if pages.is_empty() && !structural && !styles_wanted && !masters_wanted {
                 continue;
             }
@@ -138,6 +149,7 @@ impl<'a, 'o, 'p> Edited<'a, 'o, 'p> {
                 return Err(WriteError::Unsupported("a new layer in a package with no styles.xml to declare it in"));
             }
             let ctx = PartCtx {
+                followed: &self.diff.followed,
                 plans: pages_plan,
                 structure: &self.diff.structure,
                 added: &self.added,
@@ -173,15 +185,37 @@ impl<'a, 'o, 'p> Edited<'a, 'o, 'p> {
         Ok(())
     }
 
+    /// Gives each part that lacks the declaration of DiaCraft's prefix and that no splice reached the declaration: the first save that writes the file does, whatever that save is of.
+    fn declare_own_prefix(&mut self) -> Result<(), WriteError> {
+        for name in self.work.undeclared.clone() {
+            if !self.changes.replace.contains_key(&name)
+                && let Some(part) = Source::Package(&mut *self.opened).part(&name, &mut *self.work)?
+            {
+                self.changes.replace.insert(name, part.into_owned());
+            }
+        }
+        Ok(())
+    }
+
     /// Gathers the entries and rows of the package the save changes, including pictures, the document file and carried entries.
     fn entries(&mut self) -> Result<(), WriteError> {
         let limits = &self.options.limits;
-        let doomed = doomed_entries(&mut *self.opened, (self.doc, self.diff), (&self.outs, &self.changes.replace), limits, &mut *self.work)?;
+        let doomed = doomed_entries(&mut *self.opened, self.diff, (&self.outs, &self.changes.replace), limits, &mut *self.work)?;
         self.changes.remove.clone_from(&doomed.entries);
         self.rows_gone = doomed.rows.clone();
+        let followed = &self.diff.followed;
+        self.changes.remove.extend(followed.remove.iter().cloned());
+        self.rows_gone.extend(followed.rows_gone.iter().cloned());
         // The entries of the new pictures and their rows come first among the new ones (the order: the pictures, then the thumbnail).
         self.new_pictures = self.book.take().map(picture::PictureBook::finish).unwrap_or_default();
         self.rows_new = picture::put_in(&self.new_pictures, &mut self.changes);
+        for (name, bytes, media) in &self.diff.followed.add {
+            self.changes.back.push((name.clone(), Arc::clone(bytes)));
+            if self.opened.manifest.entry(name).is_none() {
+                self.rows_new.push((name.clone(), media.clone()));
+            }
+        }
+        self.rows_new.extend(self.diff.followed.rows_new.iter().cloned());
         // The pictures of the tiles the styles name: each one the package lacks, with its row (`tiles.rs`).
         put_tile_pictures(&*self.opened, &self.outs, &mut self.changes, &mut self.rows_new, &mut *self.work)?;
         match &self.diff.docfile {
@@ -272,6 +306,15 @@ impl<'a, 'o, 'p> Edited<'a, 'o, 'p> {
         Ok(())
     }
 
+    /// Drops the parts that were written, which the package made has, and gives the memory of the edit back.
+    fn let_go_of_the_edit(&mut self) {
+        let changes = std::mem::take(&mut self.changes);
+        let added = changes.add.iter().map(|(name, bytes, _)| (name, bytes.len()));
+        let parts = changes.replace.iter().map(|(name, bytes)| (name, bytes.len())).chain(added);
+        let written = parts.filter(|(name, _)| name.ends_with(".xml")).fold(0u64, |sum, (_, len)| sum.saturating_add(len as u64));
+        self.work.let_go_of_the_edit(written, planned_shapes(self.diff));
+    }
+
     /// Makes the new index, reads back the bytes made and holds every check of them, returning the save's bytes, index and notes.
     fn checks(&mut self) -> Result<Written, WriteError> {
         let limits = &self.options.limits;
@@ -283,10 +326,15 @@ impl<'a, 'o, 'p> Edited<'a, 'o, 'p> {
             splice::package::media::check_made(&bytes, retype, limits, &mut *self.work)?;
         }
         let made_fingerprint = fingerprint_of_made(&bytes, limits, &mut *self.work)?;
-        let mut index =
-            new_index(self.original.index, &self.outs, self.cost, (self.doc, self.diff), (made_fingerprint, &self.work.group_glue, &self.work.given))
-                .with_kept_glue(Arc::clone(&self.work.kept_glue));
-        drop(std::mem::take(&mut self.changes));
+        let mut index = new_index(
+            self.original.index,
+            &self.outs,
+            self.cost,
+            (self.doc, self.diff),
+            (made_fingerprint, &self.work.group_glue, &self.work.given, &self.work.from_master),
+        )
+        .with_kept_glue(Arc::clone(&self.work.kept_glue));
+        self.let_go_of_the_edit();
         let pages_plan = &self.diff.pages_plan;
         let stamped = splice::shapes::member_places::stamp(&bytes, false, self.doc, &index, &self.outs, limits, &mut *self.work)?;
         // First among the notes, but for the one on the outlines, which goes before it.
@@ -302,7 +350,8 @@ impl<'a, 'o, 'p> Edited<'a, 'o, 'p> {
         } else {
             bytes
         };
-        check_pages(&bytes, false, pages_plan, limits, &mut *self.work)?;
+        let mut scanned = ScannedMade::of(&bytes, false, &self.outs, pages_plan, limits, &mut *self.work)?;
+        check_pages(&mut scanned, pages_plan, limits, &mut *self.work)?;
 
         let mut tags: Vec<EditedTag> = Vec::new();
         let held: usize = self.outs.iter().map(|(_, out)| out.edited.len()).sum();
@@ -311,9 +360,12 @@ impl<'a, 'o, 'p> Edited<'a, 'o, 'p> {
             tags.append(&mut out.edited);
         }
         tags.sort_unstable_by_key(EditedTag::key);
-        self_check(&bytes, false, &index, &tags, limits, &mut *self.work)?;
-        check_made_styles(&bytes, false, &self.outs, limits, &mut *self.work)?;
-        check_made_texts(&bytes, false, &self.outs, limits, &mut *self.work)?;
+        self_check(&mut scanned, &index, &tags, limits, &mut *self.work)?;
+        check_made_styles(&mut scanned, &self.outs, limits, &mut *self.work)?;
+        check_made_texts(&mut scanned, &self.outs, &mut *self.work)?;
+        check_made_kids(&mut scanned, &self.outs, limits, &mut *self.work)?;
+        // The checks that read the file have the memory that the scans took.
+        drop(scanned);
         let mut made = MadeFile::of(&bytes);
         check_read_back(&mut made, &self.outs, limits, &mut *self.work)?;
         check_tier2(&mut made, if unread { &[] } else { &self.outs }, limits, &mut *self.work)?;
@@ -328,11 +380,16 @@ impl<'a, 'o, 'p> Edited<'a, 'o, 'p> {
         )?;
         made.leave_formats(self.doc, &mut *self.work);
         drop(made);
-        check_made_kids(&bytes, false, &self.outs, limits, &mut *self.work)?;
         check_made_markers(&bytes, false, &self.outs, limits, &mut *self.work)?;
+        self.work.end_the_reads();
         self.work.said_once.put(&mut self.notes, self.doc);
         Ok(Written { bytes, index, notes: std::mem::take(&mut self.notes), edited: true, work: self.work.clone() })
     }
+}
+
+/// How many shapes a save writes something of: those that changed and those that are new, the members of a new group among them.
+pub(in crate::write) fn planned_shapes(diff: &Diff) -> u64 {
+    diff.pages.iter().fold(0u64, |sum, page| sum.saturating_add((page.shapes.len() as u64).saturating_add(page.new.len() as u64)))
 }
 
 /// An edited save: the phases run in order, from the picture book to the checks of the bytes made.
@@ -344,6 +401,7 @@ pub(in crate::write) fn run<'a, 'o, 'p>(
 ) -> Result<Written, WriteError> {
     let mut edited = Edited::setup(opened, original, saving, work)?;
     edited.splice_parts()?;
+    edited.declare_own_prefix()?;
     edited.entries()?;
     edited.metadata()?;
     edited.package_changes()?;

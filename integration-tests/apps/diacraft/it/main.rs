@@ -1,5 +1,5 @@
 //! Integration tests for the desktop app's parts: the command line, the control server's transport against
-//! a fake inbox, the logger, which GPU draws the window (`graphics`), what a start remembers about graphics tests that never returned (`marker`), the tries a start goes through when the usual graphics fail (`fallback`), what a start that failed tells the person (`failure`), the report of a start that crashed or hung before its window (`startup_mark` with the real program, `startup_ready` with processes of its own), the macOS bundle's program name (`bundle`) and the system clipboard's adapter (`system_clipboard`, over a client of the test's own). None of them opens a window but
+//! a fake inbox, the logger, which GPU draws the window (`graphics`), what a start remembers about graphics tests that never returned (`marker`), the tries a start goes through when the usual graphics fail (`fallback`), what a start that failed tells the person (`failure`), the report of a start that crashed or hung before its window (`startup_mark` with the real program, `startup_ready` with processes of its own), the files a start gives to the window that runs (`single_instance`), the macOS bundle's program name (`bundle`) and the system clipboard's adapter (`system_clipboard`, over a client of the test's own). The picture of a page that the MCP server hands an agent goes over the real control channel to a window that draws no screen (`page_picture`). None of them opens a window but
 //! `window`'s, which are ignored unless asked for: they start the app on this machine's screen.
 //!
 //! Tests may unwrap and panic: a failing assertion is the point of a test.
@@ -16,9 +16,13 @@ mod control_transport;
 mod failure;
 mod fallback;
 mod graphics;
+mod help_language;
 mod logging;
 mod marker;
 mod open_link;
+mod page_picture;
+#[cfg(not(target_os = "macos"))]
+mod single_instance;
 #[cfg(target_os = "linux")]
 mod startup_mark;
 mod startup_ready;

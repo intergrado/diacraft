@@ -13,6 +13,7 @@
 #   name <name> <id>                           a shape the template's drawing already holds, by its ID
 #   run <command> <params>                     an engine command; "@name" in its JSON is that shape's ID
 # A line whose first word starts with # is a comment. Places are paper inches, whatever the page's drawing scale.
+# A template whose new drawing is a finished one has no steps: its picture is that drawing.
 #
 # Every picture shows a diagram of the template's kind in a few of its own masters: what the template is for, at a glance, and no words.
 
@@ -32,12 +33,12 @@ link fix data
 link save stop
 
 template cross_functional_flowchart
-drop start terminator 2.6 6.4
-drop ask process 5.0 6.4
-drop check decision 5.0 4.3
-drop make process 7.6 4.3
-drop send process 7.6 2.2
-drop stop terminator 9.8 2.2
+drop start terminator 2.6 6.6
+drop ask process 5.0 6.6
+drop check decision 5.0 5.45
+drop make process 7.6 5.45
+drop send process 7.6 6.6
+drop stop terminator 9.8 6.6
 link start ask
 link ask check
 link check make
@@ -223,18 +224,35 @@ drop loop cycle.6-step-arrow-circle 4.0 4.0
 drop arc cycle.circular-arrow 7.5 4.0
 drop target cycle.target 1.0 4.0
 template bpmn_diagram
-drop pool bpmn.pool 4.6 4.0
-drop start bpmn.start-event 1.6 4.0
-drop check bpmn.task 3.0 4.0
-drop choice bpmn.gateway 4.4 4.0
-drop make bpmn.task 5.8 4.6
-drop store bpmn.data-store 5.8 3.2
-drop end bpmn.end-event 7.2 4.0
+# The process stands in the pool the drawing starts with. Its two ways out leave the gateway at the top and at the bottom.
+drop start bpmn.start-event 2.4 6.48
+drop check bpmn.task 4.1 6.48
+drop choice bpmn.gateway 6.0 6.48
+drop make bpmn.task 8.1 6.98
+drop send bpmn.task 8.1 5.98
+drop made bpmn.end-event 10.3 6.98
+drop sent bpmn.end-event 10.3 5.98
 link start check bpmn.sequence-flow
 link check choice bpmn.sequence-flow
-link choice make bpmn.sequence-flow
-link make end bpmn.sequence-flow
-link choice store bpmn.data-association
+link make made bpmn.sequence-flow
+link send sent bpmn.sequence-flow
+line up bpmn.sequence-flow 6.0 6.98 7.6 6.98
+run connector.reconnect {"id": "@up", "end": "begin", "target": {"id": "@choice", "point": 0}, "page": 1}
+run connector.reconnect {"id": "@up", "end": "end", "target": {"id": "@make", "point": 1}, "page": 1}
+line down bpmn.sequence-flow 6.0 5.98 7.6 5.98
+run connector.reconnect {"id": "@down", "end": "begin", "target": {"id": "@choice", "point": 2}, "page": 1}
+run connector.reconnect {"id": "@down", "end": "end", "target": {"id": "@send", "point": 1}, "page": 1}
+
+# The finished BPMN processes are their own pictures.
+template bpmn_purchase_request
+
+template bpmn_employee_onboarding
+
+template bpmn_help_desk_ticket
+
+template bpmn_leave_request
+
+template bpmn_customer_complaint
 
 template idef0_diagram
 drop a idef0.activity-box 2.0 6.0
@@ -447,10 +465,10 @@ drop station metro-shapes.station 8.2 4.0
 
 template directional_map_3d
 drop cross directional-map-3d.crossroads 4.0 4.0
-drop road1 directional-map-3d.straight-road-1 3.2 4.0
-drop road2 directional-map-3d.straight-road-1 4.8 4.0
+drop road1 directional-map-3d.straight-road-1 3.213 3.606
+drop road2 directional-map-3d.straight-road-1 4.787 4.394
 drop block directional-map-3d.block-1 3.2 4.7
-drop store directional-map-3d.store-1 4.9 4.9
+drop store directional-map-3d.store-1 4.6 5.15
 drop tree directional-map-3d.tree 3.3 3.3
 drop car directional-map-3d.car-1 4.0 4.0
 drop station directional-map-3d.petrol-station-1 4.8 3.2
@@ -1146,3 +1164,12 @@ link station amp
 link amp xf
 link xf relay
 link xf switch
+
+template drain_waste_vent_plan
+# A stack with a sanitary tee, a quarter bend at its foot and a P-trap on its branch, each dropped on the end it joins.
+drop tee dwv-fittings.sanitary-tee 6.0 6.0
+drop vent dwv-fittings.pipe 5.935 6.197
+drop stack dwv-fittings.pipe 5.935 5.803
+drop bend dwv-fittings.quarter-bend 5.935 4.622
+drop arm dwv-fittings.pipe 6.163 6.031
+drop trap dwv-fittings.p-trap 7.344 6.031

@@ -14,11 +14,15 @@
 
 mod cli;
 mod convert;
+mod document;
 mod export;
+mod help;
 mod oracle;
 mod prefs;
 mod report;
 mod roundtrip;
+mod simulate;
+mod stencil_sheet;
 mod steps;
 mod term;
 
@@ -75,6 +79,8 @@ pub fn cli_env(args: &[&str], stdin: Option<&[u8]>, env: &[(&str, &str)]) -> Out
         .env_remove("RUST_LOG")
         // A test never reads or writes the person's settings: `run` and `mcp` open them unless this is set.
         .env("DIACRAFT_NO_PREFS", "1")
+        // The words are English whatever the language of the computer that runs the tests, and a test that asks for another sets it.
+        .env("DIACRAFT_LANG", "en")
         // The clock is the system's unless a test gives it one, whatever the shell that started the tests has.
         .env_remove("SOURCE_DATE_EPOCH")
         .envs(env.iter().copied())

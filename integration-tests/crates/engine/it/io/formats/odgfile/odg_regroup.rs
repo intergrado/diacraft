@@ -2,6 +2,7 @@
 //! Remove from Group put into a group or took out of one. Its element moves whole into the list that holds its shape in the model and keeps every byte the move leaves the same.
 
 use diacraft_engine::Session;
+use diacraft_odg::Say;
 use serde_json::{Value, json};
 
 use crate::io::formats::odgfile::odg_file::{assert_saves_again_as_no_edit, four, refused, save};
@@ -550,7 +551,7 @@ fn a_flat_drawing_is_regrouped_the_same_way_and_a_named_group_that_would_move_is
     let before = dir.read("a.fodg");
     group(&mut s, &["x", "y"]);
     let said = refused(&mut s);
-    assert!(said.contains("a formula or a connection names a group of a flat drawing whose number the save would move"), "{said}");
+    assert!(said.contains(Say::Flat.words()), "{said}");
     assert_eq!(dir.read("a.fodg"), before, "nothing was written");
 }
 
@@ -678,7 +679,8 @@ fn an_instance_grouped_carries_its_formulas_of_the_group_and_loses_them_when_the
     assert!(content.contains("draw:name=\"Group_"), "the group has data, so it is named: {content}");
     let widths = |s: &Session| {
         let group = s.document().unwrap().pages.get(0).unwrap().shapes.iter().find(|x| !x.children.is_empty()).unwrap().clone();
-        group.children.iter().filter_map(|m| m.sheet.cell("Width").and_then(|c| c.formula.text().map(str::to_owned))).collect::<Vec<_>>()
+        let instances = group.children.iter().filter(|m| m.master.is_some());
+        instances.filter_map(|m| m.sheet.cell("Width").and_then(|c| c.formula.text().map(str::to_owned))).collect::<Vec<_>>()
     };
     assert!(!widths(&s).is_empty(), "the command gave the instance a formula of its group");
     assert_eq!(widths(&again), widths(&s), "the file reads the formulas back");
@@ -689,6 +691,62 @@ fn an_instance_grouped_carries_its_formulas_of_the_group_and_loses_them_when_the
     for shape in &again.document().unwrap().pages.get(0).unwrap().shapes {
         assert!(shape.sheet.cell("Width").and_then(|c| c.formula.text()).is_none_or(|f| !f.contains("Sheet.")), "{shape:?}");
     }
+    assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
+}
+
+/// The formula and the number of the cell `cell` of the shape `id`, at any depth of the first page.
+fn held(s: &Session, id: u32, cell: &str) -> (Option<String>, f64) {
+    let page = s.document().unwrap().pages.get(0).unwrap();
+    let (shape, _) = page.shapes.walk().find(|(shape, _)| shape.id == id).unwrap_or_else(|| panic!("no shape {id}"));
+    let cell = shape.sheet.cell(cell).unwrap_or_else(|| panic!("shape {id} holds no {cell}"));
+    (cell.formula.text().map(str::to_owned), cell.value.as_ref().and_then(diacraft_doc::Value::number).unwrap())
+}
+
+/// Two shapes of another program's file are tied to the group they are put in, and the file goes on holding their numbers: neither element nor style of a shape changes, no formula is said lost,
+/// and a flat drawing, which has no place for the `ID` of the group, is saved as a package is.
+#[test]
+fn two_shapes_of_another_programs_file_are_tied_in_the_session_and_keep_their_numbers_in_the_file() {
+    for name in ["a.odg", "a.fodg"] {
+        let dir = Dir::new();
+        let bytes = if name == "a.fodg" { four().flat_bytes() } else { four().bytes() };
+        let mut s = open_bytes_in(&dir, name, &bytes);
+        let text = |dir: &Dir| if name == "a.fodg" { String::from_utf8(dir.read(name)).unwrap() } else { content_of(&dir.read(name)) };
+        let before = text(&dir);
+        let made = group(&mut s, &["A", "B"]);
+        let tie = |cell: &str| held(&s, id_at(&s, "B"), cell).0.is_some_and(|f| f.starts_with(&format!("Sheet.{}!", made["id"])));
+        assert!(["Width", "Height", "PinX", "PinY"].into_iter().all(tie), "{name}: B is tied to its group in the session");
+        let again = save_and_read(&dir, name, &mut s, "grouped");
+        let after = text(&dir);
+        for shape in ["A", "B", "C", "D"] {
+            assert_eq!(element(&after, shape), element(&before, shape), "{name}: {shape} is byte for byte: {after}");
+        }
+        for cell in ["Width", "Height", "PinX", "PinY"] {
+            let (was, now) = (held(&s, id_at(&s, "B"), cell), held(&again, id_at(&again, "B"), cell));
+            assert_eq!(now.0, None, "{name}: the file holds the number of {cell}");
+            assert!((now.1 - was.1).abs() < 1e-6, "{name}: {cell} is {} in the file and {} in the session", now.1, was.1);
+        }
+        assert_saves_again_as_no_edit(&dir, &mut s, name);
+    }
+}
+
+/// A shape that DiaCraft drew and saved, then grouped in a later save, carries its ties to the group: its style holds DiaCraft's data already.
+#[test]
+fn a_shape_diacraft_drew_and_saved_carries_its_ties_when_it_is_grouped_later() {
+    let dir = Dir::new();
+    let mut s = open_drawing(&dir, &four());
+    let drawn = run(&mut s, "shape.draw", json!({ "page": 0, "tool": "rectangle", "points": [[6, 6], [8, 7]] }));
+    save(&mut s);
+    let a = id_of(s.document().unwrap(), 0, "A");
+    let made = run(&mut s, "shape.group", json!({ "page": 0, "ids": [drawn["id"], a] }));
+    let again = save_and_read(&dir, "a.odg", &mut s, "the drawn shape grouped");
+    let ties = |s: &Session| {
+        let group = s.document().unwrap().pages.get(0).unwrap().shapes.iter().find(|x| !x.children.is_empty()).unwrap().clone();
+        let ties = group.children.iter().filter_map(|m| m.sheet.cell("Width").and_then(|c| c.formula.text().map(str::to_owned)));
+        ties.collect::<Vec<_>>()
+    };
+    let drawn = u32::try_from(drawn["id"].as_u64().unwrap()).unwrap();
+    assert_eq!(ties(&again), [held(&s, drawn, "Width").0.unwrap()], "the drawn shape alone has a tie in the file");
+    assert!(ties(&again)[0].starts_with(&format!("Sheet.{}!Width*", made["id"])), "{:?}", ties(&again));
     assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
 }
 

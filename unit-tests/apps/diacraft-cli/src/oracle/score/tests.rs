@@ -327,8 +327,7 @@ fn the_report_of_a_large_file_costs_a_pass_over_it_and_no_more() {
 
 #[test]
 fn a_thousand_pages_that_name_one_part_are_reported_in_time() {
-    // 1,200 shapes a use: 9.6 million items charged for the 1,000 uses, under the 12 million of the reader's items budget (1,500 were 12.004 million, which the
-    // budget refuses).
+    // 1,200 shapes a use: 1.2 million shapes and 9.6 million items charged for the 1,000 uses, under the 2 million of the reader's shapes budget and the 48 million of its items budget.
     let bytes = super::super::file::tests::pages_sharing_one_part(1_000, 1_200);
     let r = report(&bytes, &Limits::default(), None, &mut Native, &native_control());
     assert!(r.refusal.is_none(), "{:?}", r.refusal);

@@ -12,11 +12,12 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use diacraft_doc::{
-    Cell, CellAddr, CellName, Document, FormulaSlot, Links, MAX_SHAPE_DEPTH, Rebind, Resolved, Resolver, Row, RowKey, Section, SectionKey, ShapeRef,
-    Sheet, SheetRef, Source,
+    Cell, CellAddr, CellName, Counted, Document, FormulaSlot, Links, MAX_SHAPE_DEPTH, Rebind, Resolved, Resolver, Row, RowKey, Section, SectionKey,
+    ShapeRef, Sheet, SheetRef, Source,
 };
 
 use crate::draw::remap::{rewrite_refs, sheet_refs};
+use crate::draw::worked::Worked;
 use crate::draw::{Problem, shape_mut};
 
 /// The most sections, rows and cells one command may copy into shapes, counted over the master's `Geometry` and what the shapes hold already: one
@@ -169,6 +170,34 @@ fn new_row(plan: RowPlan) -> Row {
     row
 }
 
+/// Makes the sections of `wanted` that the sheet lacks, empty, each `Geometry` one in the order of its number: a shape
+/// may hold a later one already, a cell of which was worked out and written when the shape was dropped. → the names and `IX`es of those made.
+fn make_missing(counted: &mut Counted<'_>, wanted: &[SectionPlan]) -> HashSet<(String, Option<u32>)> {
+    let held = &counted.sheet.sections;
+    let mut there: HashSet<(String, Option<u32>)> = held.iter().map(|s| (s.name.as_str().to_owned(), s.ix)).collect();
+    let mut highest = held.iter().filter(|s| s.name.as_str() == GEOMETRY).filter_map(|s| s.ix).max();
+    let mut made = HashSet::new();
+    for section in wanted {
+        let key = (section.name.to_string(), section.ix);
+        if !there.insert(key.clone()) {
+            continue;
+        }
+        made.insert(key);
+        let empty = Arc::new(Section::new(&section.name, section.ix));
+        match section.ix.filter(|_| &*section.name == GEOMETRY) {
+            // Only a number below one the shape holds is put in its place: the others go after the rest, with no look through them.
+            Some(ix) if highest.is_some_and(|highest| ix < highest) => {
+                counted.insert_geometry_section(ix, empty);
+            }
+            ix => {
+                highest = highest.max(ix);
+                counted.push_section(empty);
+            }
+        }
+    }
+    made
+}
+
 /// Writes a plan into the shape's sheet. A section the shape has is added to and the rows it has are kept in their place; the cells written are the
 /// ones the plan found missing.
 fn apply(doc: &mut Document, page: u32, plan: ShapePlan) -> Result<(), Problem> {
@@ -177,6 +206,7 @@ fn apply(doc: &mut Document, page: u32, plan: ShapePlan) -> Result<(), Problem> 
     for (name, cell) in plan.cells {
         counted.set_cell(&CellAddr::direct(name.as_str()), cell)?;
     }
+    let mut made = make_missing(&mut counted, &plan.sections);
     // The first section of each name and `IX`, as every lookup finds it.
     let mut at: HashMap<(String, Option<u32>), usize> = HashMap::new();
     for (place, section) in counted.sheet.sections.iter().enumerate() {
@@ -184,15 +214,8 @@ fn apply(doc: &mut Document, page: u32, plan: ShapePlan) -> Result<(), Problem> 
     }
     for wanted in plan.sections {
         let key = (wanted.name.to_string(), wanted.ix);
-        let existed = at.contains_key(&key);
-        let place = match at.get(&key) {
-            Some(place) => *place,
-            None => {
-                let place = counted.push_section(Arc::new(Section::new(&wanted.name, wanted.ix)));
-                at.insert(key, place);
-                place
-            }
-        };
+        let existed = !made.remove(&key);
+        let place = *at.get(&key).ok_or_else(|| Problem::failed("a section went away"))?;
         let section = counted.sheet.sections.get_mut(place).map(Arc::make_mut).ok_or_else(|| Problem::failed("a section went away"))?;
         for (name, cell) in wanted.cells {
             section.put_cell(&name, cell)?;
@@ -392,7 +415,8 @@ pub(crate) fn unlink_master(doc: &mut Document, page: u32, at: &ShapeRef) -> Res
                 let plan = plan_unlink(&res, at, &master.sheet, &mut left)?;
                 let (own, theirs) = (shape.sheet.links, master.sheet.links);
                 let links = Links { line: own.line.or(theirs.line), fill: own.fill.or(theirs.fill), text: own.text.or(theirs.text) };
-                let text = shape.text.clone().or_else(|| master.text.as_ref().map(|text| diacraft_calc::inherited_text(&res, at, text)));
+                // The text it showed, each field with the value the picture drew.
+                let text = shape.text.clone().or_else(|| master.text.as_ref().map(|text| Worked::new(doc).inherited_text(at, text)));
                 let data = [
                     shape.data1.clone().or_else(|| master.data1.clone()),
                     shape.data2.clone().or_else(|| master.data2.clone()),

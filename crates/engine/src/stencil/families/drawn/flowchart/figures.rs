@@ -8,28 +8,28 @@ use crate::stencil::{Flag, PathSpec, Point, TextBox, fh, fw, mix, pc};
 // ---- the points, in the order of the spec's M7 -------------------------------------------------------------------------------------------
 
 /// Left, right, bottom, top: the order of M7 for most of the stencil.
-pub(super) static SIDE_POINTS: [Point; 4] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+pub(super) static SIDE_POINTS: [Point; 4] = [at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0)];
 /// Left, right, top, bottom: the Decision's.
-pub(super) static DECISION_POINTS: [Point; 4] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 1.0, 0.0, 1.0), at(0.5, 0.0, 0.0, -1.0)];
+pub(super) static DECISION_POINTS: [Point; 4] = [at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 1.0, 0.0, -1.0), at(0.5, 0.0, 0.0, 1.0)];
 /// Bottom, top, left, right: Start/End's.
-pub(super) static END_POINTS: [Point; 4] = [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+pub(super) static END_POINTS: [Point; 4] = [at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0), at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0)];
 /// The Document's: the bottom point sits on the wave, an eighth up.
-pub(super) static DOCUMENT_POINTS: [Point; 4] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 1.0, 0.0, 1.0), at(0.5, 0.125, 0.0, -1.0)];
+pub(super) static DOCUMENT_POINTS: [Point; 4] = [at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 1.0, 0.0, -1.0), at(0.5, 0.125, 0.0, 1.0)];
 /// The On-Page Reference's: left, bottom, right, top.
-pub(super) static ON_PAGE_POINTS: [Point; 4] = [at(0.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 1.0, 0.0, 1.0)];
+pub(super) static ON_PAGE_POINTS: [Point; 4] = [at(0.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 1.0, 0.0, -1.0)];
 /// The Off-Page Reference's: top, right, bottom, left, each holding the inward direction the spec records (M7).
 pub(super) static OFF_PAGE_POINTS: [Point; 4] = [at(0.5, 1.0, 0.0, -1.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(0.0, 0.5, 1.0, 0.0)];
 
 /// The Database's five: the fourth stands 0.075 of the width outside the box.
 pub(super) static DATABASE_POINTS: [Point; 5] =
-    [at(0.0, 0.5, -1.0, 0.0), at(0.5, 1.0, 0.0, 1.0), at(0.5, 0.0, 0.0, -1.0), at(1.075, 0.5, 1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+    [at(0.0, 0.5, 1.0, 0.0), at(0.5, 1.0, 0.0, -1.0), at(0.5, 0.0, 0.0, 1.0), at(1.075, 0.5, -1.0, 0.0), at(1.0, 0.5, -1.0, 0.0)];
 
 /// External Data's: the right one on the inward bow.
-pub(super) static EXTERNAL_POINTS: [Point; 4] = [at(0.0, 0.5, -1.0, 0.0), at(0.5, 1.0, 0.0, 1.0), at(0.5, 0.0, 0.0, -1.0), at(0.925, 0.5, 1.0, 0.0)];
+pub(super) static EXTERNAL_POINTS: [Point; 4] = [at(0.0, 0.5, 1.0, 0.0), at(0.5, 1.0, 0.0, -1.0), at(0.5, 0.0, 0.0, 1.0), at(0.925, 0.5, -1.0, 0.0)];
 /// Custom 1's: the top one in the V.
-pub(super) static DIP_POINTS: [Point; 4] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 0.8, 0.0, 1.0)];
+pub(super) static DIP_POINTS: [Point; 4] = [at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(0.5, 0.8, 0.0, -1.0)];
 /// Custom 2's: the side ones on the inward bows.
-pub(super) static WAIST_POINTS: [Point; 4] = [at(0.12, 0.5, -1.0, 0.0), at(0.88, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+pub(super) static WAIST_POINTS: [Point; 4] = [at(0.12, 0.5, 1.0, 0.0), at(0.88, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0)];
 
 // ---- text blocks (M6) ----------------------------------------------------------------------------------------------------------------------
 
@@ -51,10 +51,11 @@ const WAVE: crate::stencil::Co = fh(0.125);
 pub(super) const DOCUMENT: PathSpec =
     solid(&[mv(Z, WAVE), ln(Z, H), ln(W, H), ln(W, WAVE), arc((x(0.5), WAVE), (x(0.75), Z)), arc((Z, WAVE), (x(0.25), y(0.25)))]);
 
-/// The depth of a horizontal cylinder's ends: an eighth of the height.
-const END: crate::stencil::Co = fh(0.125);
+/// The depth of a horizontal cylinder's ends: 0.0375 of the width. The rim of the right end reaches twice as far in, to 0.925 of the width, the edge of the text block ([`BODY_TEXT`]), and leaves
+/// the block free at every proportion of the shape.
+const END: crate::stencil::Co = x(0.0375);
 /// `Width` less the depth of an end.
-const END_AT_RIGHT: crate::stencil::Co = mix(1.0, -0.125);
+const END_AT_RIGHT: crate::stencil::Co = x(0.9625);
 
 /// A cylinder lying on its side: a curved left end, straight top and bottom, and a right end whose rim is seen ([`DATABASE_RIM`]).
 pub(super) const DATABASE_BODY: PathSpec = solid(&[
@@ -66,7 +67,7 @@ pub(super) const DATABASE_BODY: PathSpec = solid(&[
 ]);
 
 /// The near half of the right end.
-pub(super) const DATABASE_RIM: PathSpec = open(&[mv(END_AT_RIGHT, H), half((END_AT_RIGHT, Z), (mix(1.0, -0.25), y(0.5)), END, y(0.5))]);
+pub(super) const DATABASE_RIM: PathSpec = open(&[mv(END_AT_RIGHT, H), half((END_AT_RIGHT, Z), (x(0.925), y(0.5)), END, y(0.5))]);
 
 /// Stored data: the left end bowed outward and the right end bowed inward to 0.925 of the width.
 pub(super) const EXTERNAL: PathSpec = solid(&[
@@ -101,7 +102,7 @@ pub(in crate::stencil) static OFF_PAGE_PATHS: [PathSpec; 4] = [
     ),
 ];
 
-/// A connection point at the shares `(fx, fy)` of the box, leaving along `(dx, dy)`.
+/// A connection point at the shares `(fx, fy)` of the box, facing `(dx, dy)`.
 const fn at(fx: f64, fy: f64, dx: f64, dy: f64) -> Point {
     pc(fw(fx), fh(fy), dx, dy)
 }

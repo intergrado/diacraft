@@ -1,7 +1,7 @@
 //! The one pass over a text.
 
 use diacraft_doc::MAX_NAME_BYTES;
-use diacraft_formula::ends_degrees_literal;
+use diacraft_formula::{digits_value, ends_degrees_literal, follows_underscored_operator, starts_name};
 
 use super::{Form, Found, RowName, RowRef, RowRefError, spend};
 
@@ -9,15 +9,15 @@ use super::{Form, Found, RowName, RowRef, RowRefError, spend};
 /// (`Connections.Row_3` with no cell is not one: the name has a digit at its end and no cell is called `Row_`).
 const CONNECTION_CELLS: [&str; 11] = ["X", "Y", "DirX", "DirY", "Type", "A", "B", "C", "D", "AutoGen", "Prompt"];
 
-/// The most digits an `ID` has (`u32::MAX` has ten).
-const MAX_SHEET_DIGITS: usize = 10;
-
 /// The segments of one path that are kept. A target is ours with two or three (`Connections.X1`, `Connections.Row_3.X`) and a qualifier with two (`Sheet.5`):
 /// a path with more is none of them, and only its count is kept.
 const MAX_KEPT_SEGMENTS: usize = 4;
 
 /// The comparisons written as words, in any case.
 const WORD_OPERATORS: [&[u8]; 12] = [b"LT", b"LE", b"GT", b"GE", b"EQ", b"NE", b"_LT_", b"_LE_", b"_GT_", b"_GE_", b"_EQ_", b"_NE_"];
+
+/// How long an operator in underscores is, the longest of [`WORD_OPERATORS`].
+const OPERATOR_BYTES: usize = 4;
 
 /// The one pass over a text.
 pub(super) struct Scan<'a> {
@@ -63,73 +63,92 @@ struct Part {
 }
 
 impl Scan<'_> {
-    fn peek(&self) -> Option<u8> {
-        self.bytes.get(self.at).copied()
+    /// The text that is not read yet.
+    fn rest(&self) -> &str {
+        self.text.get(self.at..).unwrap_or_default()
     }
 
-    /// How many bytes from here on satisfy `keep`: a look, which the caller takes at once.
-    fn run_of(&self, keep: impl Fn(u8) -> bool) -> usize {
-        self.bytes.get(self.at..).map_or(0, |rest| rest.iter().take_while(|b| keep(**b)).count())
+    fn peek(&self) -> Option<char> {
+        self.rest().chars().next()
     }
 
-    /// Passes over `n` bytes, charging one step each.
+    /// How many bytes the characters from here on that satisfy `keep` take: a look, which the caller takes at once.
+    fn run_of(&self, keep: impl Fn(char) -> bool) -> usize {
+        let rest = self.rest();
+        rest.find(|c| !keep(c)).unwrap_or(rest.len())
+    }
+
+    /// Passes over `n` bytes, which end between two characters, charging one step each.
     fn take(&mut self, n: usize) -> Result<(), RowRefError> {
         spend(self.budget, n)?;
         let end = self.at.saturating_add(n).min(self.bytes.len());
-        if let Some(b) = self.bytes.get(self.at..end).and_then(|taken| taken.iter().rev().find(|b| !b.is_ascii_whitespace())) {
-            self.last = *b;
+        if let Some(b) = self.text.get(self.at..end).and_then(|taken| taken.trim_end().bytes().next_back()) {
+            self.last = b;
         }
         self.at = end;
         Ok(())
     }
 
+    /// Passes over white space of any script, as the parser does.
     fn skip_white(&mut self) -> Result<(), RowRefError> {
-        let n = self.run_of(|b| b.is_ascii_whitespace());
+        let n = self.run_of(char::is_whitespace);
         self.take(n)
     }
 
-    /// The whole text, one byte at a time outside a string or a quoted name, a path at a time where one starts.
+    /// The whole text, one character at a time outside a string or a quoted name, a path at a time where one starts.
     pub(super) fn run(&mut self) -> Result<(), RowRefError> {
         let (mut in_text, mut in_name) = (false, false);
-        while let Some(b) = self.peek() {
-            match b {
-                b'"' if !in_name => {
+        while let Some(c) = self.peek() {
+            match c {
+                '"' if !in_name => {
                     if in_text || !ends_degrees_literal(self.bytes, self.at) {
                         in_text = !in_text;
                     }
                     self.take(1)?;
                 }
-                b'\'' if !in_text => {
+                '\'' if !in_text => {
                     if in_name || !ends_degrees_literal(self.bytes, self.at) {
                         in_name = !in_name;
                     }
                     self.take(1)?;
                 }
-                _ if in_text || in_name => self.take(1)?,
-                _ if self.starts_path(b) => self.chain()?,
-                _ => self.take(1)?,
+                _ if in_text || in_name => self.take(c.len_utf8())?,
+                '[' => {
+                    self.index()?;
+                }
+                '_' if follows_underscored_operator(self.text, self.at.saturating_add(OPERATOR_BYTES)) => self.take(OPERATOR_BYTES)?,
+                _ if is_ident_start(c) && starts_name(self.text, self.at) => match self.unit_before_operator() {
+                    Some(unit) => self.take(unit)?,
+                    None => self.chain()?,
+                },
+                _ => self.take(c.len_utf8())?,
             }
         }
         Ok(())
     }
 
-    /// Whether a path starts at this name: nothing right before it joins it to another name, a dot, a bracket or a quote.
-    fn starts_path(&self, b: u8) -> bool {
-        is_ident_start(b) && self.at.checked_sub(1).and_then(|before| self.bytes.get(before)).is_none_or(|before| !is_joiner(*before))
+    /// How many bytes the unit of a number takes that starts here and that an operator in underscores follows with no blank (`5 IN_GT_X`, `5 HA._GT_X`): a name would run on through
+    /// the operator.
+    fn unit_before_operator(&self) -> Option<usize> {
+        let letters = self.run_of(|c| c.is_ascii_alphabetic());
+        let unit = letters.saturating_add(usize::from(self.rest().as_bytes().get(letters) == Some(&b'.')));
+        let after = self.at.saturating_add(unit).saturating_add(OPERATOR_BYTES);
+        (letters > 0 && follows_underscored_operator(self.text, after)).then_some(unit)
     }
 
-    /// Whether the path that starts here is the rest of a name written bare: a byte of a name that may hold blanks stands before it, or before the
+    /// Whether the path that starts here is the rest of a name written bare: a character of a name that may hold blanks stands before it, or before the
     /// blanks before it, and no operator written as a word ends there.
     fn follows_a_name(&self) -> bool {
-        let before = self.bytes.get(..self.at).unwrap_or_default();
-        let blanks = before.iter().rev().take_while(|b| **b == b' ').count();
-        let head = before.get(..before.len().saturating_sub(blanks)).unwrap_or_default();
-        if !head.last().is_some_and(|b| is_ident_byte(*b) || matches!(b, b'.' | b'?' | b'~' | b'@' | b'#' | b'$')) {
+        let before = self.text.get(..self.at).unwrap_or_default();
+        let head = before.trim_end_matches(' ');
+        if !head.ends_with(|c: char| is_ident(c) || matches!(c, '.' | '?' | '~' | '@' | '#' | '$'))
+            || follows_underscored_operator(self.text, head.len())
+        {
             return false;
         }
-        // One byte more than the longest operator is enough to tell a longer word from it.
-        let word = head.iter().rev().take(5).take_while(|b| is_ident_byte(**b)).count();
-        blanks == 0 || !head.get(head.len().saturating_sub(word)..).is_some_and(is_word_operator)
+        // One character more than the longest operator is enough to tell a longer word from it.
+        let word: usize = head.chars().rev().take(OPERATOR_BYTES + 1).take_while(|c| is_ident(*c)).map(char::len_utf8).sum();
+        head.len() == before.len() || !head.as_bytes().get(head.len().saturating_sub(word)..).is_some_and(is_word_operator)
     }
 
     /// A chain of paths joined by `!`, from a name: the last is the target, the others qualify it. A call, a path that is no path or a name that is not followed by
@@ -143,15 +162,15 @@ impl Scan<'_> {
             self.skip_white()?;
             match self.peek() {
                 // A call: its arguments are scanned on their own, and a path after its `!` is read as qualified by a call.
-                Some(b'(') => return Ok(()),
-                Some(b'!') => {
+                Some('(') => return Ok(()),
+                Some('!') => {
                     self.take(1)?;
                     quals = match (quals, self.sheet_id(&part)) {
                         (Quals::None, Some(id)) => Quals::Sheet(id),
                         _ => Quals::Other,
                     };
                     self.skip_white()?;
-                    if !matches!(self.peek(), Some(b) if is_ident_start(b) || b == b'\'') {
+                    if !matches!(self.peek(), Some(c) if is_ident_start(c) || c == '\'') {
                         return Ok(());
                     }
                 }
@@ -173,11 +192,11 @@ impl Scan<'_> {
             if part.segs.len() < MAX_KEPT_SEGMENTS {
                 part.segs.push(seg);
             }
-            if self.peek() != Some(b'.') {
+            if self.peek() != Some('.') {
                 return Ok(Some(part));
             }
             self.take(1)?;
-            if !matches!(self.peek(), Some(b) if is_ident_byte(b) || b == b'\'') {
+            if !matches!(self.peek(), Some(c) if is_ident(c) || c == '\'') {
                 return Ok(None);
             }
         }
@@ -185,20 +204,20 @@ impl Scan<'_> {
 
     fn seg(&mut self, first: bool) -> Result<Option<Seg>, RowRefError> {
         let start = self.at;
-        let quoted = self.peek() == Some(b'\'');
+        let quoted = self.peek() == Some('\'');
         if quoted {
             if !self.quoted_name()? {
                 return Ok(None);
             }
         } else {
-            let n = self.run_of(is_ident_byte);
-            if n == 0 || (first && self.peek().is_some_and(|b| !is_ident_start(b))) {
+            let n = self.run_of(is_ident);
+            if n == 0 || (first && self.peek().is_some_and(|c| !is_ident_start(c))) {
                 return Ok(None);
             }
             self.take(n)?;
         }
         let end = self.at;
-        let index = if self.peek() == Some(b'[') {
+        let index = if self.peek() == Some('[') {
             match self.index()? {
                 Some(index) => Some(index),
                 None => return Ok(None),
@@ -220,7 +239,7 @@ impl Scan<'_> {
                 return Ok(false);
             };
             self.take(n.saturating_add(1))?;
-            if self.peek() == Some(b'\'') {
+            if self.peek() == Some('\'') {
                 self.take(1)?;
             } else {
                 return Ok(true);
@@ -228,21 +247,25 @@ impl Scan<'_> {
         }
     }
 
-    /// `[`, white space, digits, white space, `]`: the row number of a cell written as `DirX[7]`. `None` for anything else, the bytes up to the one that did not
-    /// fit passed over.
+    /// `[`, white space, digits, white space, `]`: the row number of a cell written as `DirX[7]`. `None` for anything else. An index by a name written bare is passed over whole, as a
+    /// quote in it opens nothing (`Pages[Bob's]`); one by a name in quotes up to its quote, which the pass reads as it reads any quoted name.
     fn index(&mut self) -> Result<Option<Index>, RowRefError> {
         self.take(1)?;
         self.skip_white()?;
+        if self.peek() == Some('\'') {
+            return Ok(None);
+        }
         let first = self.at;
-        let n = self.run_of(|b| b.is_ascii_digit());
+        let n = self.run_of(|c| c != ']');
+        let digits = self.text.get(first..first.saturating_add(n)).unwrap_or_default().trim_end().len();
         self.take(n)?;
-        let digits = (first, self.at);
-        self.skip_white()?;
-        if n == 0 || self.peek() != Some(b']') {
+        if self.peek().is_none() {
             return Ok(None);
         }
         self.take(1)?;
-        Ok(Some(Index { digits, end: self.at }))
+        let digits = (first, first.saturating_add(digits));
+        let is_number = self.bytes.get(digits.0..digits.1).is_some_and(|text| !text.is_empty() && text.iter().all(u8::is_ascii_digit));
+        Ok(is_number.then_some(Index { digits, end: self.at }))
     }
 
     /// The `ID` that a path `Sheet.<id>` names: the word `Sheet` in any case, one name of digits that fit an `ID`, and nothing else.
@@ -254,11 +277,7 @@ impl Scan<'_> {
         if !self.text.get(word.start..word.end)?.eq_ignore_ascii_case("sheet") {
             return None;
         }
-        let digits = self.bytes.get(id.start..id.end)?;
-        if digits.len() > MAX_SHEET_DIGITS {
-            return None;
-        }
-        digits_value(digits)
+        digits_value(self.bytes.get(id.start..id.end)?)
     }
 
     /// Keeps the target if it is a reference to a row of the section on the sheet the qualifiers name.
@@ -343,36 +362,17 @@ impl Scan<'_> {
     }
 }
 
-/// The value of a text of ASCII digits: `None` for no digits, a byte that is no digit, and a number that does not fit a `u32`. Leading zeros are allowed. No
-/// wrap: every step is checked.
-pub fn digits_value(digits: &[u8]) -> Option<u32> {
-    if digits.is_empty() {
-        return None;
-    }
-    let mut value: u32 = 0;
-    for byte in digits {
-        let digit = byte.checked_sub(b'0').filter(|d| *d <= 9)?;
-        value = value.checked_mul(10)?.checked_add(u32::from(digit))?;
-    }
-    Some(value)
-}
-
 /// Whether a word is a comparison written as a word (`GT`, `_GE_`), which ends an operand and is no part of a name.
 fn is_word_operator(word: &[u8]) -> bool {
     WORD_OPERATORS.iter().any(|op| op.eq_ignore_ascii_case(word))
 }
 
-/// A byte of a name: a letter, a digit, `_` or a byte of a character that is not ASCII (a name may hold any letter).
-fn is_ident_byte(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'_' || b >= 0x80
+/// A character of a name: a letter, a digit, `_` or one that is not ASCII and no white space (a name may hold any letter).
+fn is_ident(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_' || (!c.is_ascii() && !c.is_whitespace())
 }
 
-/// A byte a name may start with, in the first part of a path.
-fn is_ident_start(b: u8) -> bool {
-    b.is_ascii_alphabetic() || b == b'_' || b >= 0x80
-}
-
-/// A byte that, right before a name, makes it the middle or the end of something else and not the start of a path.
-fn is_joiner(b: u8) -> bool {
-    is_ident_byte(b) || matches!(b, b'.' | b'[' | b']' | b'\'' | b'"')
+/// A character a name may start with, in the first part of a path.
+fn is_ident_start(c: char) -> bool {
+    is_ident(c) && !c.is_ascii_digit()
 }

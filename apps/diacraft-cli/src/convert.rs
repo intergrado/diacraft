@@ -26,9 +26,12 @@ pub(crate) const MOST_WORDS: usize = 1_000;
 /// The most warnings a line lists, as the engine's answers do. `warning_count` counts them all.
 const MOST_WARNINGS: usize = 20;
 
+/// The type of a BPMN process model, the last of [`drawing_types`].
+const BPMN_TYPE: &str = "bpmn";
+
 /// Every type a drawing is written as, by the extension that names it (lower case, no dot), in the order the help lists them: the three kinds of `.diacraft` file (the formats' own words, `nativefile`),
 /// the six types of a VSDX package (each kind with and without macros, `diacraft_vsdx::Variant`), the OpenDocument drawing and template, `.odg` and `.otg` (the engine's own list,
-/// `diacraft_engine::odgfile::SAVE_TYPES`), and a draw.io file (`diacraft_engine::file::DRAWIO_SAVE_TYPES`).
+/// `diacraft_engine::odgfile::SAVE_TYPES`), a draw.io file (`diacraft_engine::file::DRAWIO_SAVE_TYPES`) and a BPMN process model.
 pub fn drawing_types() -> Vec<&'static str> {
     let mut types: Vec<&'static str> = nativefile::Kind::ALL.into_iter().map(nativefile::variant_word).collect();
     for kind in [Kind::Drawing, Kind::Stencil, Kind::Template] {
@@ -38,6 +41,7 @@ pub fn drawing_types() -> Vec<&'static str> {
     }
     types.extend(diacraft_engine::odgfile::SAVE_TYPES);
     types.extend(DRAWIO_SAVE_TYPES);
+    types.push(BPMN_TYPE);
     types
 }
 
@@ -60,7 +64,7 @@ pub fn drawing_type(path: &str) -> Option<&'static str> {
 pub fn type_words() -> String {
     let mut names: Vec<String> = drawing_types()
         .into_iter()
-        .chain(["png", "svg", "pdf", "pptx"])
+        .chain(["png", "jpg", "gif", "tif", "bmp", "emf", "emz", "wmf", "wmz", "svg", "svgz", "pdf", "pptx", "mmd", "mermaid"])
         .chain(diacraft_engine::file::ExcalidrawExport::ALL.map(diacraft_engine::file::ExcalidrawExport::extension))
         .map(|name| format!(".{name}"))
         .collect();
@@ -79,7 +83,10 @@ pub fn run(args: ConvertArgs) -> Result<(), Failure> {
             said.extend_from_slice(notes.sentences());
             (line, said)
         }
-        ConvertTo::Drawing(extension) => drawing(&args.file, &args.out, extension, (args.drop_macros, args.drop_objects, args.compressed))?,
+        ConvertTo::Drawing(extension) => {
+            let leave = (args.drop_macros, args.drop_objects, args.compressed, args.drop_unread);
+            drawing(&args.file, &args.out, extension, leave)?
+        }
     };
     write_answer(&line)?;
     for sentence in said {
@@ -97,8 +104,10 @@ pub(crate) fn engine_words(error: &EngineError) -> String {
         | EngineError::CannotOpen { msg, .. }
         | EngineError::ChangedOnDisk { msg, .. }
         | EngineError::MacrosNotAllowed { msg, .. }
+        | EngineError::RemovesUnread { msg, .. }
         | EngineError::StencilUnavailable { msg, .. }
-        | EngineError::NotLoaded { msg, .. } => shown(msg, MOST_WORDS),
+        | EngineError::NotLoaded { msg, .. }
+        | EngineError::FlowForbidden { msg, .. } => shown(msg, MOST_WORDS),
         EngineError::Disabled { reason, .. } => shown(reason, MOST_WORDS),
         EngineError::UnknownCommand(_) | EngineError::Internal { .. } => shown(&error.to_string(), MOST_WORDS),
     }
@@ -110,16 +119,18 @@ pub(crate) fn drawing(
     file: &str,
     out: &str,
     extension: &'static str,
-    (drop_macros, drop_objects, compressed): (bool, bool, bool),
+    (drop_macros, drop_objects, compressed, drop_unread): (bool, bool, bool, bool),
 ) -> Result<(Value, Vec<String>), Failure> {
-    export::refuse_the_same_file(file, out, "--out is the drawing itself: it would be written over")?;
+    export::refuse_the_drawing_itself(file, out)?;
     let mut session = crate::new_session();
     // A template is the file itself, as `roundtrip` opens one: the file is what is converted, and not a new drawing made from it.
     let opened = session
         .execute("file.open", &json!({ "path": file, "edit_template": true }))
         .map_err(|e| Failure::Message(format!("cannot open the drawing: {}", engine_words(&e))))?;
+    let choices =
+        json!({ "path": out, "drop_macros": drop_macros, "drop_objects": drop_objects, "compressed": compressed, "drop_unread": drop_unread });
     let saved = session
-        .execute("file.save_as", &json!({ "path": out, "drop_macros": drop_macros, "drop_objects": drop_objects, "compressed": compressed }))
+        .execute("file.save_as", &choices)
         .map_err(|e| Failure::Message(format!("cannot save the drawing as .{extension}: {}", engine_words(&e))))?;
     // The save's own fields, picked: a warning is told by its class and in words (`warning_class`: the engine's own sentence where it holds words and numbers only, a sentence of the class where it
     // may name a part), and `other` is only a warning no class knows.
@@ -137,6 +148,10 @@ pub(crate) fn drawing(
     }
     warnings.truncate(MOST_WARNINGS);
     let mut said = export::summary(&saved);
+    // The save is done, and the file holds the drawing: a person is told, a program reads `flushed` in the save's own answer.
+    if saved.get("flushed") == Some(&Value::Bool(false)) {
+        said.push("This folder does not confirm that the file is on the disk.".to_owned());
+    }
     let mut line = json!({
         "in": opened["file"]["variant"],
         "out": out,
@@ -153,6 +168,12 @@ pub(crate) fn drawing(
         "warning_count": count,
         "warnings": warnings,
     });
+    // What a process model does not hold is in the line too.
+    if extension == BPMN_TYPE
+        && let Some(fields) = line.as_object_mut()
+    {
+        fields.insert("written".to_owned(), saved["written"].clone());
+    }
     said.extend_from_slice(notes.sentences());
     notes.put_into(&mut line);
     Ok((line, said))
@@ -162,3 +183,7 @@ pub(crate) fn drawing(
 fn legacy_warnings(imported: &Imported) -> Vec<Value> {
     imported.notes.iter().zip(what_changed(imported)).map(|(note, words)| json!({ "class": note.class, "words": words })).collect()
 }
+
+#[cfg(test)]
+#[path = "../../../unit-tests/apps/diacraft-cli/src/convert/tests.rs"]
+mod tests;

@@ -238,22 +238,22 @@ fn a_dash_of_more_marks_than_a_pattern_has_makes_no_runs() {
             .read()
     };
     let (doc, report) = dash(r#"draw:dots1="10000000""#);
-    assert_eq!(text(cell(only(&doc), "LinePattern")), "2", "the stand-in");
+    assert_eq!(text(cell(only(&doc), "LinePattern")), "9", "the stand-in");
     assert_eq!(report.work.path_units, 0);
     let (doc, report) = dash(r#"draw:dots1="0""#);
-    assert_eq!(text(cell(only(&doc), "LinePattern")), "2", "no marks: the stand-in");
+    assert_eq!(text(cell(only(&doc), "LinePattern")), "9", "a count of 0 beside a length counts as 1");
     assert_eq!(report.work.path_units, 0);
     // One mark: its two runs, a mark and a gap, walked.
     let (doc, report) = dash(r#"draw:dots1="1""#);
     assert_eq!(text(cell(only(&doc), "LinePattern")), "9");
     assert_eq!(report.work.path_units, 2);
-    // Lengths in points on a line of no weight cannot be weights: no runs, and the stand-in.
+    // Lengths in points on a line of no weight: no runs; the stand-in takes them over the 0.25 pt that a weight of 0 is drawn with (1).
     let (doc, report) = Drawing::a4()
         .common(r#"<draw:stroke-dash draw:name="D" draw:dots1="1" draw:dots1-length="3pt" draw:distance="3pt"/>"#)
         .auto(r#"<style:style style:name="gr1" style:family="graphic"><style:graphic-properties draw:stroke="dash" draw:stroke-dash="D" svg:stroke-width="0cm"/></style:style>"#)
         .page(r#"<draw:rect draw:style-name="gr1" svg:width="1cm" svg:height="1cm"/>"#)
         .read();
-    assert_eq!(text(cell(only(&doc), "LinePattern")), "2");
+    assert_eq!(text(cell(only(&doc), "LinePattern")), "16");
     assert_eq!(report.work.path_units, 0);
 }
 
@@ -408,7 +408,8 @@ fn a_line_is_charged_its_shape_its_cells_and_its_six_rows() {
     // And its `.odg` data: the slot of the shape, the ends it was read with (a value and a list of four attributes) and its element (a value and a one-element list).
     let held = (size_of::<diacraft_doc::Held>() as u64).div_ceil(64);
     let odf = (16 + size_of::<diacraft_doc::ExtData<diacraft_doc::OdfShape>>()).div_ceil(64) as u64 + 2 * held + (2 * 4 + 1) + (3 + 1);
-    let extra = line.work.items - empty.work.items - 4 * cells - (shape + 2 * section + 6 * row_items() + odf);
+    // A line that names no cap is given one (4): that is held (a value and a list of one attribute), and the cell is a second node of cells.
+    let extra = line.work.items - empty.work.items - 4 * cells - (shape + 2 * section + 6 * row_items() + odf + held + (2 + 1) + items(node));
     assert!(parsed > 0 && (2 * parsed..=2 * parsed + 24).contains(&extra), "{parsed} nodes, {extra} items");
 }
 
@@ -976,13 +977,12 @@ fn a_dash_gradient_marker_and_link_are_found_by_the_index_their_style_kept() {
     assert_eq!(text(cell(at(0), "LinePattern")), "9", "the dash D");
     assert_eq!(text(cell(at(0), "EndArrow")), "13", "DiaCraft's own marker");
     assert_eq!(text(cell(at(0), "BeginArrow")), "4", "another marker: the stand-in");
-    assert_eq!(text(cell(at(1), "LinePattern")), "2", "a dash nobody declared: the stand-in");
+    assert_eq!(text(cell(at(1), "LinePattern")), "10", "a dash nobody declared: the stand-in");
     assert_eq!(text(cell(at(1), "EndArrow")), "0");
     assert_eq!(text(cell(at(1), "BeginArrow")), "0", "an empty marker name: no line end");
     assert_eq!(text(cell(at(2), "FillGradientEnabled")), "1", "the gradient G");
     assert_eq!(report.warned("marker_not_found"), 1);
-    assert_eq!(report.kept("marker"), 1);
-    assert_eq!(report.kept("dash"), 1);
+    assert_eq!((report.kept("marker"), report.kept("dash")), (1, 2), "`D` names no cap, so its round form is no exact match either");
 }
 
 #[test]

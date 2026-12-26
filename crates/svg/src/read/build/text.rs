@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, Row, Section, Sheet, Text, TextPart, Value, root_text};
+use diacraft_doc::{Cell, Row, Section, Sheet, Text, TextPart, Value, breaks_kept, root_text};
 use kurbo::{Affine, Point, Vec2};
 
 use super::cells::colour;
@@ -105,7 +105,9 @@ impl Builder<'_> {
             .iter()
             .map(|(_, spacing)| paragraphs.row(ParaKey { align, right_to_left: item.right_to_left, spacing: spacing.to_bits() }))
             .collect();
-        let text = Text { parts: parts(&runs, &named, chars.keys.len() > 1, paragraphs.keys.len() > 1), ..Text::default() };
+        let parts = parts(&runs, &named, chars.keys.len() > 1, paragraphs.keys.len() > 1);
+        // Each line is drawn, though a blank in another look or nothing but blanks ends it: they are no indentation of the picture's file.
+        let text = Text { parts: breaks_kept(parts, |_| false), ..Text::default() };
         sheet.sections.push(Arc::new(character_section(&chars.keys)));
         sheet.sections.push(Arc::new(paragraph_section(&paragraphs.keys)));
         let mut shape = Builder::finish(id, sheet, &item.alt);

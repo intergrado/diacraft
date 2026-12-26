@@ -35,7 +35,14 @@ fn numbers_compare_as_numbers_and_blank_cells_come_last_both_ways() {
 #[test]
 fn texts_compare_without_regard_to_case_and_equal_rows_keep_their_order() {
     assert_eq!(arranged(ColumnType::String, &["b", "A", "a", "C"], true), ["A", "a", "b", "C"]);
-    assert_eq!(arranged(ColumnType::String, &["b", "A", "a", "C"], false), ["C", "b", "A", "a"]);
+    assert_eq!(arranged(ColumnType::String, &["b", "A", "a", "C"], false), ["C", "b", "a", "A"]);
+}
+
+#[test]
+fn accented_words_sort_beside_their_plain_ones_both_ways() {
+    let values = ["Zoë", "Emile", "Émile", "eve"];
+    assert_eq!(arranged(ColumnType::String, &values, true), ["Emile", "Émile", "eve", "Zoë"]);
+    assert_eq!(arranged(ColumnType::String, &values, false), ["Zoë", "eve", "Émile", "Emile"]);
 }
 
 #[test]

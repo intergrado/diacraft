@@ -1,0 +1,63 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English topic, by the style note in docs/translating.md and the glossary
+# in i18n/app/locales/pt-br/glossary.tsv. No other program's translation was consulted; see ATTRIBUTION.md.
+title	Format and arrange from the mini toolbar	Formatar e organizar na minibarra de ferramentas
+summary	Right-click the drawing, or the text you are typing, to see a strip of the commands you use most above the menu.	Clique com o botão direito no desenho, ou no texto que você digita, para ver acima do menu uma faixa com os comandos que você mais usa.
+keywords	mini toolbar, floating toolbar, right click, context menu, drawing tools, format painter, change shape, quick styles, align text, bring to front, send to back, connector, font, font color, fill, line, selected words	minibarra de ferramentas, barra flutuante, botão direito, menu de contexto, ferramentas de desenho, copiar formatação, pincel, trocar forma, estilos rápidos, alinhar texto, trazer para a frente, enviar para trás, conector, fonte, cor da fonte, preenchimento, linha, palavras selecionadas
+para	The mini toolbar is a strip of the ribbon's own buttons. It opens above the menu when you right-click the drawing or the text you are typing, so the commands you use most are next to your pointer.	A minibarra de ferramentas é uma faixa com botões da própria barra de comandos. Ela abre acima do menu quando você clica com o botão direito no desenho ou no texto que está digitando, para que os comandos mais usados fiquem perto do ponteiro.
+heading	Open and close it	Abrir e fechar
+item	Right-click a shape, a connector, a lane or a blank part of the page. The strip opens above the menu.	Clique com o botão direito em uma forma, um conector, uma raia ou uma parte vazia da página. A faixa abre acima do menu.
+item	Press a button of the strip. The menu closes and the strip stays, so you can press several buttons in a row.	Pressione um botão da faixa. O menu fecha e a faixa continua, então você pode pressionar vários botões em seguida.
+item	Press [Esc](key:Escape), click outside, or choose a row of the menu. Both close.	Pressione [Esc](key:Escape), clique fora ou escolha uma linha do menu. Os dois fecham.
+item	Right-click somewhere else to open a new menu and strip there.	Clique com o botão direito em outro lugar para abrir ali um novo menu e uma nova faixa.
+para	The strip also closes when you start a drawing tool, turn on Format Painter, pick a style or choose a shape in Change Shape. It closes when you change the selection another way, or scroll, zoom or change the page.	A faixa também fecha quando você inicia uma ferramenta de desenho, ativa Copiar formatação, escolhe um estilo ou uma forma em Trocar forma. Ela fecha quando você muda a seleção de outra maneira, rola, muda o zoom ou troca de página.
+para	Press [Shift+F10](key:Shift+F10) to open the menu alone, with no strip. Every button of the strip is also on the ribbon.	Pressione [Shift+F10](key:Shift+F10) para abrir só o menu, sem a faixa. Todos os botões da faixa também estão na barra de comandos.
+para	On a touch screen, hold a finger on a shape and lift it to open the menu with the strip. A second tap on a selected shape opens the strip alone: see [Use a touch screen](topic:touch-screens#tap).	Em uma tela sensível ao toque, mantenha um dedo em uma forma e levante-o para abrir o menu com a faixa. Um segundo toque em uma forma selecionada abre só a faixa: veja [Usar uma tela sensível ao toque](topic:touch-screens#tap).
+heading	What the buttons do	O que os botões fazem
+cell	Button	Botão
+cell	What it does	O que faz
+cell	[Drawing Tools](ctl:DrawingToolsMenu)	[Ferramentas de desenho](ctl:DrawingToolsMenu)
+cell	Picks the tool you used last. The arrow lists the six drawing tools.	Ativa a última ferramenta que você usou. A seta lista as seis ferramentas de desenho.
+cell	[Increase Font Size](ctl:FontSizeIncrease), [Decrease Font Size](ctl:FontSizeDecrease)	[Aumentar tamanho da fonte](ctl:FontSizeIncrease), [Diminuir tamanho da fonte](ctl:FontSizeDecrease)
+cell	Make the text one size bigger or smaller.	Deixam o texto um tamanho maior ou menor.
+cell	[Bold](ctl:Bold), [Italic](ctl:Italic)	[Negrito](ctl:Bold), [Itálico](ctl:Italic)
+cell	Switch the text style.	Ativam ou desativam o estilo do texto.
+cell	[Format Painter](ctl:FormatPainter)	[Copiar formatação](ctl:FormatPainter)
+cell	Copies the look of the shape to the next shape you click.	Copia o visual da forma para a próxima forma em que você clicar.
+cell	[Change Shape](ctl:ReplaceShape)	[Trocar forma](ctl:ReplaceShape)
+cell	Replaces the shapes with another master.	Troca as formas por outro mestre.
+cell	Styles	Estilos
+cell	Gives the shapes a Quick Style of the page's theme.	Dá às formas um estilo rápido do tema da página.
+cell	[Connector](ctl:ConnectorTool)	[Conector](ctl:ConnectorTool)
+cell	Turns on the Connector tool.	Ativa a ferramenta Conector.
+cell	Align Text	Alinhar texto
+cell	Sets where the text sits in its shape: top, middle or bottom, left, center, right or justified.	Define onde o texto fica na forma: em cima, no meio ou embaixo, à esquerda, no centro, à direita ou justificado.
+cell	Align	Alinhar
+cell	Lines up the shapes you selected, as [Align](ctl:AlignGallery) does on the ribbon.	Alinha as formas selecionadas, como [Alinhar](ctl:AlignGallery) faz na barra de comandos.
+cell	Bring to Front, Send to Back	Trazer para a frente, Enviar para trás
+cell	Change the drawing order. The arrow also lists one step forward or back.	Mudam a ordem no desenho. A seta também oferece avançar ou recuar um nível.
+heading	The words of an open text	As palavras de um texto aberto
+para	Right-click the text you are typing. The menu of the text opens, with the text toolbar above it, and the text stays open with the same words selected. A right-click on selected words keeps them selected; elsewhere in the text it moves the caret there.	Clique com o botão direito no texto que você está digitando. O menu do texto abre, com a barra de ferramentas de texto acima dele, e o texto continua aberto com as mesmas palavras selecionadas. Um clique com o botão direito em palavras selecionadas mantém a seleção; em outro lugar do texto, move o cursor para lá.
+para	The menu has [Cut](ctl:CanvasCut), [Copy](ctl:CanvasCopy), [Paste](ctl:CanvasPaste), [Font...](ctl:TextFont), [Paragraph...](ctl:TextParagraph), [Bullets](ctl:TextBullets) and [Insert Field...](ctl:TextInsertField). Text Ruler and Reconvert are gray: DiaCraft does not have them. In the web app, Paste is gray too: press [Ctrl+V](key:Ctrl+V) in the text. On a [misspelled word](topic:edit-text#spelling), the menu starts with suggestions, **Ignore All** and **Add to Dictionary**.	O menu tem [Recortar](ctl:CanvasCut), [Copiar](ctl:CanvasCopy), [Colar](ctl:CanvasPaste), [Fonte...](ctl:TextFont), [Parágrafo...](ctl:TextParagraph), [Marcadores](ctl:TextBullets) e [Inserir campo...](ctl:TextInsertField). Régua de texto e Reconverter ficam esmaecidos: o DiaCraft não os tem. Na versão web, Colar também fica esmaecido: pressione [Ctrl+V](key:Ctrl+V) no texto. Em uma [palavra errada](topic:edit-text#spelling), o menu começa com sugestões, **Ignorar todas** e **Adicionar ao dicionário**.
+cell	What it changes	O que muda
+cell	[Font](ctl:Font), [Font Size](ctl:FontSize), [Increase Font Size](ctl:FontSizeIncrease), [Decrease Font Size](ctl:FontSizeDecrease)	[Fonte](ctl:Font), [Tamanho da fonte](ctl:FontSize), [Aumentar tamanho da fonte](ctl:FontSizeIncrease), [Diminuir tamanho da fonte](ctl:FontSizeDecrease)
+cell	The words selected.	As palavras selecionadas.
+cell	[Bold](ctl:Bold), [Italic](ctl:Italic), [Font Color](ctl:FontColorGallery)	[Negrito](ctl:Bold), [Itálico](ctl:Italic), [Cor da fonte](ctl:FontColorGallery)
+cell	[Align Left](ctl:AlignLeft), [Center](ctl:AlignCenter), [Align Right](ctl:AlignRight)	[Alinhar à esquerda](ctl:AlignLeft), [Centralizar](ctl:AlignCenter), [Alinhar à direita](ctl:AlignRight)
+cell	The paragraphs of the words selected.	Os parágrafos das palavras selecionadas.
+cell	[Fill](ctl:FillColorGallery), [Line](ctl:LineColorGallery), [Format Painter](ctl:FormatPainter)	[Preenchimento](ctl:FillColorGallery), [Linha](ctl:LineColorGallery), [Copiar formatação](ctl:FormatPainter)
+cell	The shape whose text is open.	A forma cujo texto está aberto.
+cell	Bring Forward, Send Backward	Avançar um nível, Recuar um nível
+cell	The order of that shape. They are gray while no other shape stands beside it.	A ordem dessa forma. Ficam esmaecidos enquanto não há outra forma ao lado dela.
+para	The left part of [Font Color](ctl:FontColorGallery), [Fill](ctl:FillColorGallery) and [Line](ctl:LineColorGallery) gives the color on its bar. That is red, yellow and blue at first, then the color you picked last from that button's arrow. The text strip keeps these colors apart from the Font Color button on the ribbon.	A parte esquerda de [Cor da fonte](ctl:FontColorGallery), [Preenchimento](ctl:FillColorGallery) e [Linha](ctl:LineColorGallery) aplica a cor da barra dela. No início, as cores são vermelho, amarelo e azul e, depois, a última que você escolheu na seta de cada botão. A faixa de texto guarda essas cores separadas das do botão Cor da fonte na barra de comandos.
+para	Over a new text box, which is not a shape yet, the buttons change the box's text. Format Painter, Bring Forward and Send Backward are gray there, and Fill and Line say that the box is not made yet.	Em uma nova caixa de texto, que ainda não é uma forma, os botões mudam o texto da caixa. Copiar formatação, Avançar um nível e Recuar um nível ficam esmaecidos ali, e Preenchimento e Linha avisam que a caixa ainda não foi criada.
+para	Press [Shift+F10](key:Shift+F10) in the text to open the menu alone, with no strip. [Esc](key:Escape) closes the menu or the strip and keeps the text open.	Pressione [Shift+F10](key:Shift+F10) no texto para abrir só o menu, sem a faixa. [Esc](key:Escape) fecha o menu ou a faixa e deixa o texto aberto.
+heading	When a button is gray	Quando um botão fica esmaecido
+item	On a blank part of the page, Change Shape, Format Painter, Bring to Front and Send to Back wait for a shape. The other buttons set what the next shape you draw takes.	Em uma parte vazia da página, Trocar forma, Copiar formatação, Trazer para a frente e Enviar para trás esperam por uma forma. Os outros botões definem o que a próxima forma desenhada vai receber.
+item	Bring to Front and Send to Back wait until another shape stands beside the selected ones on the page or in the group.	Trazer para a frente e Enviar para trás esperam até haver outra forma ao lado das selecionadas, na página ou no grupo.
+item	The rows of Align are gray until two shapes are selected.	As linhas de Alinhar ficam esmaecidas até duas formas estarem selecionadas.
+para	The tip of a gray button says why.	A dica de um botão esmaecido diz por quê.
+heading	With the keyboard	Com o teclado
+item	Press Tab in the menu to go to the strip, at its first button. Tab and Shift+Tab move along it, and leave it at its ends.	Pressione Tab no menu para ir à faixa, no primeiro botão. Tab e Shift+Tab percorrem a faixa e saem dela nas pontas.
+item	The arrow keys move between buttons. Down opens a menu.	As teclas de seta passam de um botão a outro. A seta para baixo abre um menu.
+item	Press Enter or Space to press the button, and [Esc](key:Escape) to close the strip and the menu.	Pressione Enter ou a barra de espaço para acionar o botão, e [Esc](key:Escape) para fechar a faixa e o menu.

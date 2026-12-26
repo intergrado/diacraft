@@ -690,6 +690,26 @@ fn a_stencil_opened_into_the_room_a_closed_one_left_scrolls_nothing() {
     assert_eq!(w.state().ui_panics(), 0);
 }
 
+/// With no stencil open: the strip's list holds Quick Shapes alone and keeps that one row's height, so a stencil opened from the menu has its row in view in it,
+/// and the rows below the list stay where they were.
+#[test]
+fn a_stencil_opened_from_the_strips_menu_with_none_open_has_its_row() {
+    let mut w = edit_window(SIZE);
+    for id in engine_open(&mut w) {
+        run_command(&mut w, "stencil.close", json!({ "id": id }));
+    }
+    assert!(engine_open(&mut w).is_empty());
+    hit(&mut w, "shapes.collapse");
+    hit(&mut w, "shapes.stripMore");
+    let below = rect_of(&w, "shapes.moreMenu.myShapes").min.y;
+    hit(&mut w, "shapes.category.General");
+    hit(&mut w, "shapes.more.Basic Shapes");
+    let row = rect_of(&w, "shapes.stripMenu.Basic Shapes");
+    assert!(row.height() > 10.0 && row.max.y <= below + 0.5, "the row {row:?} is in view above the rows that follow the list at {below}");
+    assert_eq!(rect_of(&w, "shapes.moreMenu.myShapes").min.y, below, "the rows below the list stay where they were");
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
 /// Pictures of the minimised strip's More Shapes menu with a submenu open, before a stencil is opened from it, while the menu stays open after the click and after the second click closes
 /// the stencil again, for an open and a closed stencil, at a wide and a narrow window, written to the folder `STRIPMENU_SHOTS` names. Not a test of anything.
 #[test]

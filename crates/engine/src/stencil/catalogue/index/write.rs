@@ -198,6 +198,8 @@ fn does(behaviour: Behaviour) -> Does {
         Behaviour::Open(dialog) => Does::Open(opens(dialog)),
         Behaviour::Run(handler) => Does::Run(handler.key.to_owned()),
         Behaviour::Make(maker) => Does::Make(maker.key.to_owned()),
+        // The words a teller has are of the program, so the index keeps only its key: the registry finds it among the tellers.
+        Behaviour::Tell(teller) => Does::Run(teller.key.to_owned()),
     }
 }
 

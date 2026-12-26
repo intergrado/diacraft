@@ -12,6 +12,7 @@ mod parts;
 
 use std::sync::Arc;
 
+use diacraft_doc::standin::Original;
 use diacraft_doc::{Connect, Connects, ForeignData, Kept, Media, RawAttrs, RawNode, Shape, ShapeList, Sheet, Text, TextPart};
 use diacraft_opc::xml::{El, Node};
 
@@ -20,9 +21,10 @@ use diacraft_sheetxml::price::{self, arc_str, kept_bytes};
 use crate::error::VsdxError;
 use crate::ns::{IMAGE, Scope, ScopeExt};
 use crate::passthrough::{all_attrs, canonical_u32, element_cost, raw_element, read_u32};
+use crate::read::children::Children;
 use crate::read::cost::{self, FOREIGN_BYTES, TEXT_BYTES};
 use crate::read::held::Derived;
-use crate::read::reader::{Parsed, Reader, RelMap};
+use crate::read::reader::{KnownFallback, Parsed, Reader, RelMap};
 
 static EMPTY_IDS: std::sync::LazyLock<std::collections::HashSet<u32>> = std::sync::LazyLock::new(std::collections::HashSet::new);
 
@@ -46,13 +48,14 @@ pub(crate) struct PartState<'a> {
 }
 
 impl Reader<'_> {
-    /// Reads a part's `Shapes` element: the shapes it holds, at depth 1, and what it makes of them. `master_scope` is the master a
-    /// shape's `MasterShape` is looked up in, as the index of that master in the document's list. **What the element holds besides its shapes** (its attributes,
+    /// Reads a `Shapes` element: the shapes it holds, at `depth`, and what it makes of them. `el` gives its attributes and `children` what stands in it, whole or one child at a time.
+    /// `master_scope` is the master a shape's `MasterShape` is looked up in, as the index of that master in the document's list. **What the element holds besides its shapes** (its attributes,
     /// its comments and text, and every child that is no shape, each after the shapes before it) comes back as a [`Kept`], for the owner of the element to hold.
-    pub(crate) fn read_shapes(
+    pub(super) fn read_shapes(
         &mut self,
         ps: &mut PartState<'_>,
         el: &El,
+        children: &mut Children<'_, '_>,
         sc: &Scope,
         depth: usize,
         master_scope: Option<usize>,
@@ -61,7 +64,7 @@ impl Reader<'_> {
         let mut shapes: Vec<Arc<Shape>> = Vec::new();
         let mut kept = Kept::default();
         self.hold_attrs(el, &mut kept, |_| false, false)?;
-        for node in &el.children {
+        while let Some(node) = children.next(self)? {
             let Node::El(child) = node else {
                 self.pass_other(&mut kept.kept, shapes.len(), node)?;
                 continue;
@@ -70,6 +73,7 @@ impl Reader<'_> {
             if csc.ns_of(child).is_ours() && child.is("Shape") {
                 let shape = self.read_shape(ps, child, &csc, depth, master_scope, shapes.len())?;
                 shapes.push(Arc::new(shape));
+                children.share_run(self, &mut shapes);
             } else {
                 self.pass_element(&mut kept.kept, shapes.len(), child)?;
             }
@@ -97,6 +101,10 @@ impl Reader<'_> {
         let (has_id, id_is_a_number) = self.shape_attrs(ps, el, &mut shape, &mut sheet);
         if !has_id {
             self.notes.warn("shape_without_id", || format!("a shape in {} has no ID and is read as ID 0", ps.name.escape_debug()));
+            // A master's shape numbered 0 is given another number by a save, and one with no number is not (`write/master_numbers.rs`).
+            if ps.is_master {
+                self.put_mark(&mut shape.ext, "NoID", Kept::default())?;
+            }
         } else if id_is_a_number && !shape.del && !ps.ids.insert(shape.id) {
             // (`ID="007"` is the number 7 with its text kept, and 7 again is a repeat; `ID="x"` is no number, was warned of, and is not tracked.)
             // An `ID` used twice in a part: a reference to it finds the first shape, in document order (a shape before its children, a
@@ -281,9 +289,9 @@ impl Reader<'_> {
             self.notes.warn("picture_unresolved", || format!("a picture in {} names a target that is not a part", ps.name.escape_debug()));
             return Ok(None);
         };
-        // The target of an `image` relationship is a picture when it is of a format a viewer draws. A relationship of that type to a part of
-        // another kind (the document part, say) is no picture, and is treated as the unsupported target it is: its own fallback, if it has one.
-        if rel.ty == IMAGE && self.is_supported_picture(&target) {
+        // The target of an `image` relationship is a picture when it is of a format a viewer draws, or an SVG or a WebP, which DiaCraft draws a PNG for. A relationship of
+        // that type to a part of another kind (the document part, say) is no picture, and is treated as the unsupported target it is: its own fallback, if it has one.
+        if rel.ty == IMAGE && self.is_shown_picture(&target) {
             let media = self.load_image(ps.name, &target);
             // A picture that was loaded is the shape's: the row that says so is the picture's too when it says no more than its fields do (`held.rs`).
             if media.is_some() && crate::write::relative_target(ps.name, &target) == rel.target_raw {
@@ -292,8 +300,11 @@ impl Reader<'_> {
             return Ok(media);
         }
         let key = diacraft_opc::name::fold(&target);
-        if let Some(found) = self.media.fallback(&key) {
-            return Ok(found.clone());
+        match self.media.fallback(&key) {
+            Some(KnownFallback::Is(found)) => return Ok(found),
+            // The object was looked at with an earlier master: what is known of it is known, and its picture is loaded again.
+            Some(KnownFallback::Part(name)) => return Ok(self.load_image(ps.name, &name)),
+            None => {}
         }
         let fallback = match self.rels_of(&target) {
             Ok(rels) => {
@@ -315,6 +326,11 @@ impl Reader<'_> {
         self.pkg.content_type(name).is_some_and(is_picture_type)
     }
 
+    /// Whether the part `name` is a picture that an `image` relationship shows: one of the formats R45 lists, or an SVG or a WebP.
+    fn is_shown_picture(&self, name: &str) -> bool {
+        self.pkg.content_type(name).is_some_and(|content_type| is_picture_type(content_type) || is_original_type(content_type))
+    }
+
     /// Takes from the pool what a picture of `len` bytes held under `name` costs, the bytes and the rest, all of it or nothing: what is taken for the bytes is given back
     /// when the rest does not fit.
     fn take_picture(&mut self, len: usize, name: &str) -> bool {
@@ -333,48 +349,54 @@ impl Reader<'_> {
     fn load_image(&mut self, in_part: &str, name: &str) -> Option<Arc<Media>> {
         let key = diacraft_opc::name::fold(name);
         if let Some(found) = self.media.image(&key) {
-            return found.clone();
+            return found;
         }
-        let loaded = match self.pkg.part(name) {
-            None => {
-                self.notes.warn("picture_unresolved", || format!("a picture in {} names a part that is not in the package", in_part.escape_debug()));
-                None
-            }
-            Some(bytes) => {
-                let size = bytes.len() as u64;
-                if self.media.bytes.saturating_add(size) > self.limits.max_media_bytes {
-                    self.notes.warn("media_over_budget", || {
-                        format!(
-                            "a picture in {} is not loaded: the pictures would pass {} bytes",
-                            in_part.escape_debug(),
-                            self.limits.max_media_bytes
-                        )
-                    });
-                    None
-                } else if !self.take_picture(bytes.len(), name) {
-                    // A picture is the one thing the pool can leave out: the shape shows nothing, and the report says so.
-                    self.notes.warn("media_over_budget", || {
-                        format!("a picture in {} is not loaded: there is no memory left for it", in_part.escape_debug())
-                    });
-                    None
-                } else {
-                    self.media.bytes += size;
-                    let content_type = self.pkg.content_type(name).unwrap_or("application/octet-stream");
-                    Some(Arc::new(Media { part: Arc::from(name), content_type: Arc::from(content_type), bytes: Arc::from(bytes) }))
-                }
-            }
-        };
+        let loaded = self.load_part(in_part, name, &key);
         self.media.put_image(key, loaded.clone());
         loaded
     }
 
-    /// A `Connects` element: its `Connect` rows. A row with no readable `FromSheet` or `ToSheet` is not a connection and is skipped.
-    pub(crate) fn read_connects(&mut self, el: &El, sc: &Scope) -> Result<(Connects, Kept), VsdxError> {
+    /// The part `name`, whose folded name is `key`, as a picture. One that was loaded before and let go of with the master that showed it is counted already, and is now charged for as long as the
+    /// read lasts. One that somebody holds is charged as any other, and is not inflated again.
+    fn load_part(&mut self, in_part: &str, name: &str, key: &str) -> Option<Arc<Media>> {
+        let again = self.media.was_let_go(key);
+        if !self.has_part(name) {
+            self.notes.warn("picture_unresolved", || format!("a picture in {} names a part that is not in the package", in_part.escape_debug()));
+            return None;
+        }
+        let len = self.len_of(name);
+        let counted = if again { 0 } else { len as u64 };
+        if self.media.bytes.saturating_add(counted) > self.limits.max_media_bytes {
+            self.notes.warn("media_over_budget", || {
+                format!("a picture in {} is not loaded: the pictures would pass {} bytes", in_part.escape_debug(), self.limits.max_media_bytes)
+            });
+            return None;
+        }
+        let paid = if again { self.staying(|reader| reader.take_picture(len, name)) } else { self.take_picture(len, name) };
+        if !paid {
+            // A picture is the one thing the pool can leave out: the shape shows nothing, and the report says so.
+            self.notes.warn("media_over_budget", || format!("a picture in {} is not loaded: there is no memory left for it", in_part.escape_debug()));
+            return None;
+        }
+        if let Some(held) = self.media.held(key) {
+            self.media.bytes += counted;
+            return Some(held);
+        }
+        let bytes = self.bytes_of(name)?;
+        self.media.bytes += counted;
+        let content_type = self.pkg.content_type(name).unwrap_or("application/octet-stream");
+        let media = Arc::new(Media { part: Arc::from(name), content_type: Arc::from(content_type), bytes: Arc::from(&*bytes) });
+        Some(self.media.one_of(|| key.to_owned(), media))
+    }
+
+    /// A `Connects` element, its attributes in `el` and what stands in it from `children`: its `Connect` rows. A row with no readable `FromSheet` or `ToSheet` is not a connection and is
+    /// skipped.
+    pub(super) fn read_connects(&mut self, el: &El, children: &mut Children<'_, '_>, sc: &Scope) -> Result<(Connects, Kept), VsdxError> {
         self.take_items(1 + el.attrs.len())?;
         let mut kept = Kept::default();
         self.hold_attrs(el, &mut kept, |_| false, false)?;
         let mut list = Vec::new();
-        for node in &el.children {
+        while let Some(node) = children.next(self)? {
             let Node::El(child) = node else {
                 self.pass_other(&mut kept.kept, list.len(), node)?;
                 continue;
@@ -483,6 +505,13 @@ fn connect(el: &El) -> Option<Connect> {
     }
     c.raw = raw;
     (from && to).then_some(c)
+}
+
+/// Whether `content_type` is an SVG's or a WebP's (`diacraft_doc::standin::Original`). A list apart from [`is_picture_type`], which a writer types a picture part by: a writer
+/// gives such a picture as its PNG, with the original in a part of DiaCraft's own.
+fn is_original_type(content_type: &str) -> bool {
+    let content_type = content_type.split(';').next().unwrap_or_default().trim();
+    [Original::Svg, Original::Webp].iter().any(|kind| content_type.eq_ignore_ascii_case(kind.media_type()))
 }
 
 /// Whether `content_type` is one of the types R45 lists as a picture a viewer draws (BMP, EMF, GIF, JPEG, PNG and TIFF, and the spellings seen of them): the reader finds a picture, and an

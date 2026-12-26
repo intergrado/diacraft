@@ -9,9 +9,8 @@ use super::held::Held;
 use super::part::scanned;
 use super::scale::Scale;
 use super::scopes::{Scopes, text};
-use crate::read::document::settings_scale;
+use crate::read::document::settings_scale::{self, MOST_NUMBER_BYTES};
 use crate::read::values::names::Ns;
-use crate::read::values::units;
 use crate::{Limits, OdgError};
 
 /// The set of items that holds the two.
@@ -31,20 +30,24 @@ struct OpenItem {
     start: usize,
 }
 
+/// An item that is held: where its content is, and the number it is, if it is one. **The number is found once**, when the item is noted: what follows asks for it here, and reads no text again.
+#[derive(Clone, Copy, Debug)]
+struct Noted {
+    content: (usize, usize),
+    number: Option<f64>,
+}
+
 /// Where a part says the scale, and where it may.
 #[derive(Debug, Default)]
 struct Found {
-    /// The content of each item and the number it is: of the first that is a number, as the read takes it, or else of the first.
-    items: [Option<Item>; 2],
+    /// Each item: the first of its name that is a number, as the read takes it, or else the first of its name.
+    items: [Option<Noted>; 2],
     /// The set of items, with the prefix of its attributes.
     set: Option<(Held, String)>,
     settings: Option<Held>,
     meta: Option<Held>,
     root: Option<Held>,
 }
-
-/// The content of an item and the number it is.
-type Item = ((usize, usize), Option<f64>);
 
 impl Found {
     /// Looks through `part`.
@@ -102,13 +105,12 @@ impl Found {
         Ok(found)
     }
 
-    /// Notes the content of an item, that at `at` of the two.
+    /// Notes the content of an item, that at `at` of the two. Nothing after an item that is a number is read. `work` counts the parse of a content that has markup.
     fn item(&mut self, part: &[u8], at: usize, content: (usize, usize), limits: &Limits, work: &mut Work) {
-        let number = number(part, content, limits, work);
-        if let Some(place) = self.items.get_mut(at)
-            && place.is_none_or(|(_, held)| held.is_none() && number.is_some())
-        {
-            *place = Some((content, number));
+        let Some(place) = self.items.get_mut(at).filter(|place| place.and_then(|held| held.number).is_none()) else { return };
+        let noted = Noted { content, number: number(part, content, limits, work) };
+        if place.is_none() || noted.number.is_some() {
+            *place = Some(noted);
         }
     }
 
@@ -150,7 +152,7 @@ impl Found {
 
 /// The scale `part` says, a `settings.xml` or a flat drawing: `None` for 1 to 1, for no scale, and for one that is not two numbers above 0, of which the read tells.
 pub(super) fn scale_in(part: &[u8], limits: &Limits, work: &mut Work) -> Option<Scale> {
-    let [paper, drawing] = Found::of(part, limits, work).ok()?.items.map(|item| item?.1.filter(|n| *n > 0.0));
+    let [paper, drawing] = Found::of(part, limits, work).ok()?.items.map(|item| item?.number.filter(|n| *n > 0.0));
     Scale::of(paper?, drawing?)
 }
 
@@ -160,13 +162,19 @@ pub(super) fn scale_of_settings(part: &[u8], limits: &Limits) -> Option<Scale> {
     Scale::of(paper, drawing)
 }
 
-/// The number that the content of an item is, as the read takes it: the text without the markup and the references in it.
+/// The number that the content of an item is, as the read takes it: the text without the markup and the references in it, its line ends made one byte each.
 fn number(part: &[u8], content: (usize, usize), limits: &Limits, work: &mut Work) -> Option<f64> {
     let raw = text(part, content);
-    if !raw.contains(['<', '&']) {
-        return units::number_any(raw.trim());
+    // More bytes than a number may have, with no markup, reference or carriage return among them: the read's text is no shorter, so it is none, and no more of it is looked at.
+    let plain_too_long = raw.as_bytes().get(..=MOST_NUMBER_BYTES).is_some_and(|start| !start.iter().any(|byte| matches!(byte, b'<' | b'&' | b'\r')));
+    crate::test_support::scale_reads::note(if plain_too_long { MOST_NUMBER_BYTES + 1 } else { raw.len() });
+    if plain_too_long {
+        return None;
     }
-    units::number_any(xml::parse_counted(format!("<i>{raw}</i>").as_bytes(), &limits.container.xml, work).ok()?.text().trim())
+    if !raw.contains(['<', '&', '\r']) {
+        return settings_scale::number_of(raw);
+    }
+    settings_scale::number_of(&xml::parse_counted(format!("<i>{raw}</i>").as_bytes(), &limits.container.xml, work).ok()?.text())
 }
 
 /// `part` saying `scale`, or 1 to 1 for none where it says a scale. `None` when that changes nothing.
@@ -178,7 +186,7 @@ pub(super) fn saying(part: &[u8], scale: Option<Scale>, limits: &Limits, work: &
     let numbers = scale.map_or([1, 1], |scale| [scale.paper, scale.drawing]);
     let mut edits = Edits::of(part, limits);
     for (item, number) in found.items.iter().zip(numbers) {
-        if let Some((place, _)) = item.filter(|(place, _)| text(part, *place) != number.to_string()) {
+        if let Some(place) = item.map(|item| item.content).filter(|place| text(part, *place) != number.to_string()) {
             edits.put(place, number.to_string());
         }
     }

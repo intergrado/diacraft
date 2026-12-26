@@ -34,7 +34,7 @@ pub(crate) fn reads(ns: Ns, local: &str, text: &str) -> bool {
         (Ns::Draw, "glue-point-leaving-directions") => text.split_ascii_whitespace().all(|t| units::angle_degrees(t).is_some()),
         (Ns::Draw, "enhanced-path") => text
             .split_ascii_whitespace()
-            .all(|t| units::number_any(t).is_some() || t.starts_with(['?', '$']) || (t.len() == 1 && "MLCQZNFSTUABVWGXY".contains(t))),
+            .all(|t| units::number_any(t).is_some() || t.starts_with(['?', '$']) || (t.len() == 1 && "MLCQZNFSTUABVWGXYHIJK".contains(t))),
         (Ns::Draw, "transform") => shapes::transform_reads(text),
         (Ns::Draw, "z-index") => units::integer(text).is_some(),
         (Ns::Draw, "start-glue-point" | "end-glue-point") => units::integer(text).and_then(|n| u32::try_from(n).ok()).is_some(),

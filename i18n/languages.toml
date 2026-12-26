@@ -6,8 +6,12 @@
 #   name           the language's name in itself, as the Options list shows it
 #   scripts        the scripts the language is written in, as ISO 15924 codes
 #   rtl            true when the language is written from right to left; such a language is not offered yet
-#   app            "offered" (built in and listed in Options > Language) or "none"
+#   app            "offered" (built in and listed in Options > Language) or "none"; a language with "none" still
+#                  has its scripts known to the window, which takes the faces of them
 #   site           "published" or "none": whether the website has pages in the language
+#   help           "translated" or "none": whether Help is translated into the language (its topics' catalogs are
+#                  i18n/help/<code>/<topic id>.tsv); "none" shows Help in English with a line that says so
+#   og_locale      the language and region that social cards name, as "de_DE"; needed for a published language
 #   model          the model that wrote the translation; present for an AI translation, and it is what turns on
 #                  the line "Translated with AI; corrections welcome" under the list
 #   translated_on  the date of the translation, YYYY-MM-DD
@@ -18,35 +22,42 @@ scripts = ["Latn"]
 rtl = false
 app = "offered"
 site = "none"
+help = "none"
 model = "AI-assisted"
-translated_on = "2026-12-15"
+translated_on = "2026-12-25"
 
 [de]
 name = "Deutsch"
 scripts = ["Latn"]
 rtl = false
 app = "offered"
-site = "none"
+site = "published"
+help = "translated"
+og_locale = "de_DE"
 model = "AI-assisted"
-translated_on = "2026-12-15"
+translated_on = "2026-12-25"
 
 [es]
 name = "Español"
 scripts = ["Latn"]
 rtl = false
 app = "offered"
-site = "none"
+site = "published"
+help = "translated"
+og_locale = "es_ES"
 model = "AI-assisted"
-translated_on = "2026-12-15"
+translated_on = "2026-12-25"
 
 [fr]
 name = "Français"
 scripts = ["Latn"]
 rtl = false
 app = "offered"
-site = "none"
+site = "published"
+help = "translated"
+og_locale = "fr_FR"
 model = "AI-assisted"
-translated_on = "2026-12-15"
+translated_on = "2026-12-25"
 
 [it]
 name = "Italiano"
@@ -54,17 +65,30 @@ scripts = ["Latn"]
 rtl = false
 app = "offered"
 site = "none"
+help = "none"
 model = "AI-assisted"
-translated_on = "2026-12-15"
+translated_on = "2026-12-25"
+
+[ja]
+name = "日本語"
+scripts = ["Jpan"]
+rtl = false
+app = "offered"
+site = "none"
+help = "none"
+model = "AI-assisted"
+translated_on = "2026-12-25"
 
 [pt-br]
 name = "Português (Brasil)"
 scripts = ["Latn"]
 rtl = false
 app = "offered"
-site = "none"
+site = "published"
+help = "translated"
+og_locale = "pt_BR"
 model = "AI-assisted"
-translated_on = "2026-12-15"
+translated_on = "2026-12-25"
 
 [sv]
 name = "Svenska"
@@ -72,5 +96,16 @@ scripts = ["Latn"]
 rtl = false
 app = "offered"
 site = "none"
+help = "none"
 model = "AI-assisted"
-translated_on = "2026-12-15"
+translated_on = "2026-12-25"
+
+[zh-hans]
+name = "简体中文"
+scripts = ["Hans"]
+rtl = false
+app = "offered"
+site = "none"
+help = "none"
+model = "AI-assisted"
+translated_on = "2026-12-25"

@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use super::{ParamWords, execute_args, only_keys};
 
 /// Words that are neither the window's nor the headless server's, so that a text built from anything else is seen.
-const WORDS: ParamWords = ParamWords { command_type: "made-up", takes_none: "wants none" };
+const WORDS: ParamWords = ParamWords { execute_keys: &["command", "params"], command_type: "made-up", takes_none: "wants none" };
 
 fn refusal(params: Value) -> String {
     execute_args(params.as_object().unwrap(), &WORDS).map(|_| ()).unwrap_err()

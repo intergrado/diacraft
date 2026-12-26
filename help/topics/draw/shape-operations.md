@@ -27,7 +27,9 @@ When an operation cannot be done, the status bar says why and nothing changes.
 ## Operations on lines {#lines}
 
 - [Join](ctl:ShapesObjectJoin) makes one shape of lines whose ends meet: each chain of joined lines is one path of the new shape.
-- [Trim](ctl:ShapesObjectTrim) cuts lines and outlines where they cross, touch or meet themselves, into a new shape for each piece, so that you can delete the pieces you do not want.
+- [Trim](ctl:ShapesObjectTrim) cuts lines and outlines into a new shape for each piece, so that you can delete the pieces you do not want. It cuts them where they cross, touch or meet themselves, and where the ends of others lie on them.
+  - Where two lines run along each other, each keeps its own copy of the shared stretch.
+  - A closed outline that is cut anywhere is also cut where it begins.
 
 ## Offset {#offset}
 

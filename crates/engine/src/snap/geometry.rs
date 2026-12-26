@@ -14,8 +14,9 @@ use kurbo::{Affine, BezPath, Size};
 
 use crate::draw::Reader;
 
-/// The most `Geometry` sections of a shape that are read.
-pub(crate) const MAX_SECTIONS: usize = 8;
+/// The most `Geometry` sections of a shape that are read: as many as it may hold to be listed at all ([`MAX_RAW_SECTIONS`]), the number the built-in masters
+/// reach. Each is charged to the query's [`Budget`] before it is built, so the work stays bounded.
+pub(crate) const MAX_SECTIONS: usize = MAX_RAW_SECTIONS;
 
 /// The most rows a section may have (over the shape, its master and the styles) to be read.
 pub(crate) const MAX_ROWS: usize = 400;

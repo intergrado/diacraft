@@ -72,6 +72,8 @@ fn a_clipboard_clone_shares_what_it_holds_and_counts_its_own_pastes() {
         taken: None,
         links: vec![],
         objects: Default::default(),
+        holds: Vec::new(),
+        in_master_window: false,
     };
     let clip = Clipboard { contents: Arc::new(contents), pastes: 0, last: None, source: None };
     let again = clip.pasted_at((1.0, -1.0));

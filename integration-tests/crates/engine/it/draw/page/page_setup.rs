@@ -515,7 +515,7 @@ fn a_shape_dropped_past_the_left_or_bottom_edge_carries_the_drawing_to_the_right
     let mut s = borderless_session();
     let a = drop_at(&mut s, 3.0, 4.0);
     let b = drop_at(&mut s, 7.0, 4.0);
-    let joiner = u32::try_from(run(&mut s, "connector.add", json!({"from": {"id": a}, "to": {"id": b}}))["id"].as_u64().unwrap()).unwrap();
+    let joiner = u32::try_from(crate::support::facing::join_points(&mut s, 1, a, b)["id"].as_u64().unwrap()).unwrap();
     auto_size_on(&mut s);
     let ends_before = {
         let d = s.document().unwrap();
@@ -608,7 +608,7 @@ fn every_command_that_puts_or_moves_a_shape_grows_the_page() {
     run(&mut s, "shape.move", json!({"ids": [a], "dx": -8.5, "dy": 0}));
     // shape.resize
     run(&mut s, "shape.resize", json!({"id": a, "x": 2.0, "y": 3.0, "width": 21.0, "height": 1.0}));
-    assert_eq!(width(&s).as_deref(), Some("33"), "resize: a box to 23 needs a second sheet");
+    assert_eq!(width(&s).as_deref(), Some("33"), "resize: a box to 23 needs three sheets");
     run(&mut s, "shape.resize", json!({"id": a, "x": 2.0, "y": 3.0, "width": 1.5, "height": 1.0}));
     // shape.rotate: the wide shape (x 3 to 7, y 7.4 to 8.4) turned a quarter reaches y 9.9, past the top at 8.5.
     run(&mut s, "shape.rotate", json!({"ids": [wide], "by": 90}));
@@ -616,7 +616,7 @@ fn every_command_that_puts_or_moves_a_shape_grows_the_page() {
     // edit.paste and shape.duplicate
     run(&mut s, "edit.copy", json!({"ids": [a]}));
     run(&mut s, "edit.paste", json!({"x": 40.0, "y": 4.0}));
-    assert_eq!(width(&s).as_deref(), Some("44"), "paste: 40 centred reaches 40.75, 7.75 past 33: one more sheet");
+    assert_eq!(width(&s).as_deref(), Some("44"), "paste: 40 centred reaches 40.75: four sheets");
     let before_duplicate = width(&s);
     run(&mut s, "shape.duplicate", json!({"ids": [a], "dx": 50.0, "dy": 0.0}));
     assert_ne!(width(&s), before_duplicate, "duplicate: a copy at 52.75 reaches 53.5");
@@ -717,7 +717,7 @@ fn a_new_page_can_copy_the_setup_of_the_page_on_view() {
     run(&mut s, "page.orientation", json!({"orientation": "portrait"}));
     run(&mut s, "page.scale", json!({"preset": "metric_1_20"}));
     let plain = u32::try_from(run(&mut s, "page.add", json!({}))["id"].as_u64().unwrap()).unwrap();
-    assert_eq!(cell(&s, plain, "PageWidth").as_deref(), Some("11"), "without `like` the page is the default one");
+    assert_eq!(cell(&s, plain, "PageWidth"), cell(&s, 1, "PageWidth"), "without `like` the page takes the measure of the first page");
     let r = run(&mut s, "page.add", json!({"name": "Plan", "like": 1}));
     let id = u32::try_from(r["id"].as_u64().unwrap()).unwrap();
     let setup = run(&mut s, "page.setup", json!({"page": id}));
@@ -855,9 +855,9 @@ fn a_saved_drawing_keeps_the_setup_and_the_order_of_its_pages() {
     );
     assert_eq!((first["auto_size"].as_bool(), first["paper"]["name"].as_str()), (Some(true), Some("A4")));
     close(&first["width"], 210.0 / 25.4);
-    // The page `Three` was added after the first, with the default setup.
+    // The page `Three` was added after the first: it has the first page's measure, and no Auto Size.
     let three = run(&mut again, "page.setup", json!({"page": 3}));
-    assert_eq!((three["orientation"].as_str(), three["auto_size"].as_bool()), (Some("landscape"), Some(false)));
+    assert_eq!((three["orientation"].as_str(), three["auto_size"].as_bool()), (Some("portrait"), Some(false)));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -975,6 +975,7 @@ fn a_member_of_a_turned_group_grows_the_page_by_where_its_box_is_on_the_page() {
     let b = drop_at(&mut s, 5.0, 4.0);
     let group = u32::try_from(run(&mut s, "shape.group", json!({"ids": [a, b]}))["id"].as_u64().unwrap()).unwrap();
     run(&mut s, "shape.rotate", json!({"ids": [group], "by": 90}));
+    drop_at(&mut s, 2.0, 1.0); // holds the first sheet
     auto_size_on(&mut s);
     // The group moved 12 inches right: both boxes, which the group's turn carries, pass the edge at 11.
     run(&mut s, "shape.move", json!({"ids": [group], "dx": 12.0, "dy": 0.0}));
@@ -982,8 +983,7 @@ fn a_member_of_a_turned_group_grows_the_page_by_where_its_box_is_on_the_page() {
     assert!(on_the_page(&s, a) && on_the_page(&s, b));
     // One member moved on its own, along the page's x axis (a quarter turn makes that its group's y): its box is found through the group too.
     run(&mut s, "shape.move", json!({"ids": [a], "dx": 30.0, "dy": 0.0}));
-    assert!(on_the_page(&s, a), "the page grew for the member");
-    assert!(on_the_page(&s, b));
+    assert!(on_the_page(&s, a) && on_the_page(&s, b), "the page grew for the member");
     assert_eq!(check_session(&s), Ok(()));
 }
 
@@ -1180,7 +1180,7 @@ fn resizing_paper_left_and_bottom_carries_the_page_on_a_scale_in_one_undo_step()
             "commands": [
                 {"command": "page.auto_size", "params": {"page": 1, "on": false}},
                 {"command": "page.size", "params": {"page": 1, "width": 9, "height": 5, "origin_x": -1, "origin_y": 1}}
-            ], "label": "Resize page"
+            ], "label": "Change Page Dimensions"
         }),
     );
     let setup = run(&mut s, "page.setup", json!({"page": 1}));

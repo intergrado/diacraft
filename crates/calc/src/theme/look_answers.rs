@@ -1,5 +1,7 @@
 //! The answers of a `THEMEVAL()` with no argument, kept by the look of the sheet that asks (`look.rs`).
 //!
+//! **The colour of words on a theme of DiaCraft's is asked of the look and then of the sheet** (`readable.rs`): what the lists give is the look's, and the fill and the text block are the sheet's.
+//!
 //! A shape under a theme holds the call in some forty cells, and each is answered from the same few cells of the shape, at 25 to 60 steps an answer. A page of ten thousand boxes
 //! of one style asks the theme the same forty questions for each of them. So a sheet's look is read once, and each question is worked out once for a look.
 
@@ -12,9 +14,11 @@ use diacraft_formula::Expr;
 use crate::eval::reading::cells::is_action_cell;
 use crate::eval::values::value::Value;
 use crate::eval::{CellAddress, Evaluator};
+use crate::functions::color::theme_selected;
 use crate::rules::{KEY_BYTES, LOOP_ERROR, MAX_LOOK_ANSWERS};
 use crate::theme::look::Look;
 use crate::theme::names::{P, host_property, other_host_cell, root_cell};
+use crate::theme::readable::{ThemeWords, is_words, ours};
 
 /// What an evaluator keeps of the theme's answers.
 #[derive(Debug)]
@@ -24,10 +28,23 @@ pub(crate) struct LookAnswers {
     /// The looks met, each by a number.
     looks: HashMap<Look, usize>,
     answers: HashMap<Question, Value>,
+    /// What each look says of the colour of words, for the looks that were asked.
+    words: HashMap<usize, Words>,
     /// The most looks and the most answers kept.
     most: usize,
     /// Whether something was not kept for want of room.
     full: bool,
+}
+
+/// What a look says of the colour of the words of its shapes.
+#[derive(Clone, Debug)]
+enum Words {
+    /// One colour for them all, as for any other cell: the theme is none of DiaCraft's.
+    Alike,
+    /// The lists give no plain colour, so each shape is worked out alone.
+    Apart,
+    /// The lists give this, and the fill and the text block of each shape decide.
+    ByGround(Arc<ThemeWords>),
 }
 
 /// A question of a look: the number of the look, the cell, and the unit the cell holds (a bare number takes it).
@@ -49,6 +66,16 @@ impl Evaluator<'_, '_> {
         let Some(look) = self.number_of_look(&at.sheet) else { return Some(self.evaluate(at)) };
         if !self.steps(1) {
             return Some(Value::Error(LOOP_ERROR));
+        }
+        if is_words(&at.addr) {
+            match self.words_of_look(look, &at.sheet) {
+                Words::Alike => {}
+                Words::Apart => return Some(self.evaluate(at)),
+                Words::ByGround(words) => {
+                    let shown = self.words_on(&at.sheet, &words);
+                    return Some(if self.exhausted() { Value::Error(LOOP_ERROR) } else { Value::Color(shown) });
+                }
+            }
         }
         let question = (look, at.addr.clone(), unit);
         if let Some(kept) = self.looks.answers.get(&question) {
@@ -97,6 +124,37 @@ impl Evaluator<'_, '_> {
         Some(number)
     }
 
+    /// What the look numbered `look`, which `sheet` has, says of the colour of words: found once for the look.
+    fn words_of_look(&mut self, look: usize, sheet: &SheetRef) -> Words {
+        if let Some(known) = self.looks.words.get(&look) {
+            return known.clone();
+        }
+        let found = self.find_words(sheet);
+        if self.exhausted() {
+            return Words::Apart;
+        }
+        if self.has_room(self.looks.words.len()) {
+            self.looks.words.insert(look, found.clone());
+        }
+        found
+    }
+
+    fn find_words(&mut self, sheet: &SheetRef) -> Words {
+        let cells = self.scheme_cells(sheet);
+        if !theme_selected(cells) {
+            return Words::Alike;
+        }
+        let Ok(sel) = self.select(sheet, cells) else { return Words::Alike };
+        // A scheme of 0 for the lists is no list.
+        if !ours(&sel) || cells[if sel.connector { 3 } else { 2 }] == 0.0 {
+            return Words::Alike;
+        }
+        match self.stepped(&sel, P::TextColour) {
+            Ok(Value::Color(own)) => Words::ByGround(Arc::new(self.theme_words(&sel, own))),
+            _ => Words::Apart,
+        }
+    }
+
     fn keep_answer(&mut self, question: Question, answer: &Value) {
         if self.has_room(self.looks.answers.len()) && self.ctx.hold_bytes(answer.heap_bytes()) {
             self.looks.answers.insert(question, answer.clone());
@@ -126,12 +184,12 @@ impl Evaluator<'_, '_> {
 
 impl Default for LookAnswers {
     fn default() -> LookAnswers {
-        LookAnswers { last: None, looks: HashMap::new(), answers: HashMap::new(), most: MAX_LOOK_ANSWERS, full: false }
+        LookAnswers { last: None, looks: HashMap::new(), answers: HashMap::new(), words: HashMap::new(), most: MAX_LOOK_ANSWERS, full: false }
     }
 }
 
-/// Whether the formula found is a `THEMEVAL()` that names no property and gives no default.
-fn names_no_property(found: &Resolved<'_>) -> bool {
+/// Whether the formula found is a `THEMEVAL()` that names no property and gives no default: the cell shows what the theme gives a cell of its name, and nothing that a person chose.
+pub fn names_no_property(found: &Resolved<'_>) -> bool {
     let Some(FormulaSlot::Local(formula)) = found.formula.cell.map(|cell| &cell.formula) else { return false };
     matches!(&formula.ast, Ok(Expr::Call(call)) if call.is("THEMEVAL") && call.qualifiers.is_empty() && call.args.is_empty())
 }

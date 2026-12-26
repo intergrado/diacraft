@@ -73,6 +73,32 @@ fn a_gradient_is_the_same_share_at_the_same_place() {
     assert_eq!((c.rgb.r, c.rgb.b), (0, 255));
 }
 
+/// A shape has no fill that follows its outline, so a gradient by its boundary is the radial one nearest to it, as told as that one is.
+#[test]
+fn a_gradient_by_a_boundary_is_the_nearest_radial_one() {
+    let stops: std::sync::Arc<[(f64, [u8; 4])]> = std::sync::Arc::from([(0.0, [255, 0, 0, 255]), (1.0, [0, 0, 255, 255])]);
+    let nearest = mf::RadialPaint { center: [5.0, 5.0], basis: [5.0, 0.0, 0.0, 5.0], stops: stops.clone() };
+    let boundary = mf::Boundary {
+        points: vec![[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]],
+        colors: vec![[0, 0, 255, 255], [0, 255, 0, 255], [0, 0, 255, 255], [0, 255, 0, 255]],
+        nearest: nearest.clone(),
+        center_color: [255, 0, 0, 255],
+        focus: [0.5, 0.5],
+        blend: Some(std::sync::Arc::from([(0.0, 0.0), (1.0, 1.0)])),
+    };
+    let basis = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+    let paint = mf::Paint::Boundary(std::sync::Arc::new(mf::BoundaryPaint { boundary: std::sync::Arc::new(boundary), basis }));
+    assert!(shows(&paint));
+    let mut told = Vec::new();
+    for paint in [paint, mf::Paint::Radial(std::sync::Arc::new(nearest))] {
+        let mut notes = Notes::default();
+        let Some(Ink::Radial { stops: made }) = ink(&paint, &map(), &mut notes) else { panic!("a radial gradient") };
+        assert_eq!(made.iter().map(|(at, c)| (*at, c.rgb.r, c.rgb.b)).collect::<Vec<_>>(), [(0.0, 255, 0), (1.0, 0, 255)]);
+        told.push(notes.lines().collect::<Vec<_>>());
+    }
+    assert_eq!((told[0].len(), &told[0]), (1, &told[1]));
+}
+
 #[test]
 fn a_line_is_as_wide_as_the_smaller_way_makes_it_and_its_gradient_is_one_colour() {
     let stops = std::sync::Arc::from([(0.0, [0, 255, 0, 255]), (1.0, [0, 0, 255, 255])]);
@@ -92,6 +118,6 @@ fn a_line_is_as_wide_as_the_smaller_way_makes_it_and_its_gradient_is_one_colour(
     assert!(matches!(made.ink, Ink::Solid(c) if c.rgb.g == 255));
     assert_eq!(
         notes.lines().collect::<Vec<_>>(),
-        ["some dashed lines use the nearest dash pattern (1)", "a line with a gradient has its first colour (1)"]
+        ["some dashed lines use the nearest dash pattern (1)", "a line with a gradient has its first color (1)"]
     );
 }

@@ -69,18 +69,22 @@ pub(crate) fn copy_of_opened(cmd: &str, stencil: &OpenedStencil, units: Units) -
     let mut doc = blank(cmd, units)?;
     let (mut masters, mut left_out) = (0_usize, 0_usize);
     let mut copying = Copying::of_masters();
-    for entry in stencil.entries() {
+    // Every master of the stencil is read once, and the masters one of them names by `USE()` are among them.
+    let (from, places) = stencil.whole_source().map_err(|why| failed(cmd, why))?;
+    for (entry, place) in stencil.entries().iter().zip(places) {
         if entry.hidden {
             left_out = left_out.saturating_add(1);
             continue;
         }
-        let (from, position) = stencil.source(entry).map_err(|why| failed(cmd, why))?;
+        let position = place.ok_or_else(|| failed(cmd, format!("{} cannot be read", shown(&entry.name))))?;
         let brought = copying
             .bring(&mut doc, &from, position, stencil.identity(entry))
             .map_err(|why| failed(cmd, format!("{} cannot be copied: {why}", shown(&entry.name))))?;
-        if brought.added {
-            masters = masters.saturating_add(1);
-        }
+        // A master that a formula of an earlier one named came with it, and is found here and not added again.
+        masters = masters.saturating_add(usize::from(brought.added)).saturating_add(brought.with.len());
+    }
+    if doc.masters.len() > MAX_STENCIL_MASTERS {
+        return Err(failed(cmd, format!("{} holds more masters than a stencil may hold here (4,096): no copy was made", shown(stencil.name()))));
     }
     Ok(Copied { doc, masters, left_out })
 }

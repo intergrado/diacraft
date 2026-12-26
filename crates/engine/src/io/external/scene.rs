@@ -32,6 +32,9 @@ pub(super) fn read(text: &str) -> Result<Option<Read>, String> {
     if text.len() > MAX_SCENE_BYTES {
         return Err(format!("the scene is larger than the {} MiB a paste takes", MAX_SCENE_BYTES / (1024 * 1024)));
     }
+    if let Some(waits) = super::waits_for_rows() {
+        return Ok(Some(waits));
+    }
     let reservation = crate::memory::reserve_read_brief();
     let (doc, mut imported) = match crate::scenejsonfile::read_pasted(text.as_bytes(), reservation.bytes()) {
         Ok(Some(found)) => found,

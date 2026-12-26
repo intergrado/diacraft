@@ -31,6 +31,8 @@ diacraft-calc = { workspace = true }
 diacraft-geom = { workspace = true }
 # The in-app help (`cmd/help.rs`): the help tree and its ranking, for the `help.*` queries agents use.
 diacraft-help = { workspace = true }
+# A template's texts in a language of the window (`template/words.rs`): the lookup the window itself uses, standalone and with no window type.
+diacraft-i18n = { workspace = true }
 # Re-Layout Page: the placement of a diagram's shapes by its connectors, as a graph layout (`draw/relayout`).
 diacraft-layout = { workspace = true }
 # The kept routing scene (`draw/route_scene.rs`): the obstacles and the wires of a page are held as the router's `Obstacles` and `Wires`, within its `Work` budget.
@@ -43,7 +45,10 @@ diacraft-formula = { workspace = true }
 # `file.export`: the page drawn by the renderer's own walk, written as PNG, SVG or PDF.
 diacraft-fonts = { workspace = true }
 diacraft-pdf = { workspace = true }
+diacraft-picture = { workspace = true }
 diacraft-render = { workspace = true }
+# The neutral blocks of a documentation, read as Markdown (`solutions/process/documentation.rs`).
+diacraft-report = { workspace = true, features = ["markdown"] }
 diacraft-svg = { workspace = true }
 # The EMF picture of a copy: the same walk written as an Enhanced Metafile, for the Windows clipboard.
 diacraft-emf = { workspace = true }
@@ -65,18 +70,21 @@ diacraft-dot = { workspace = true }
 diacraft-text = { workspace = true }
 # GraphML graphs: `file.open` reads one by its name and opens it as a new drawing (`graphmlfile`).
 diacraft-graphml = { workspace = true }
-# BPMN process models: `file.open` reads one by its name and opens it as a new drawing (`bpmnfile`).
+# BPMN and XPDL process models: `file.open` reads one and opens it as a new drawing (`bpmnfile`).
 diacraft-bpmn = { workspace = true }
+# BPSim, the data of a process simulation: the scenarios a drawing holds and the values of its shapes in them (`solutions/process/simulation`).
+diacraft-bpsim = { workspace = true }
+# The values a simulation run reads, as plain values.
+diacraft-sim = { workspace = true }
 # Mermaid flowcharts: `file.open` reads one by its name, and a paste by its first line, and makes a drawing of it (`mermaidfile`).
 diacraft-mermaid = { workspace = true }
 # Legacy XML drawings, stencils and templates (`legacyxmlfile`): `file.open` reads one by its root and opens it with no file; nothing writes them.
 diacraft-vdx = { workspace = true }
 # Data another program put on the system clipboard (`external/`): a metafile is read whole before it is pasted and a device-independent bitmap
-# decoded by the metafile reader; a TIFF is decoded and both are kept as PNG; HTML's embedded picture is a base64 `data:` address.
+# decoded by the metafile reader; a TIFF is decoded by the renderer's reader and both are kept as PNG; HTML's embedded picture is a base64 `data:` address.
 diacraft-metafile = { workspace = true }
 base64 = { workspace = true }
 png = { workspace = true }
-tiff = { workspace = true }
 # The pixels of a WebP picture for the PNG stand-in of a save (`picture_standin.rs`).
 image-webp = { workspace = true }
 # The object snaps (`snap/osnap.rs`) work on kurbo paths, which the geometry crate builds a shape's rows into.
@@ -123,6 +131,8 @@ flate2 = { version = "1.1.11", default-features = false, features = ["rust_backe
 # zone files, and `tzdb-bundle-platform` gives Windows, which has none, jiff's own copy of the time zone database (`jiff-tzdb`).
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 jiff = { workspace = true, features = ["tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
+# The Word document of a process report (`solutions/process_doc/word.rs`): the web module writes none.
+diacraft-docx = { workspace = true }
 
 # In the browser the zone is the browser's: its offset from UTC at the moment of the print, from JavaScript's `Date`, so the web build carries no zone database.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
@@ -159,10 +169,20 @@ diacraft-fonts = { workspace = true, features = ["test-support"] }
 diacraft-testkit = { workspace = true }
 # The TSV vector tables of the draw tests (`integration-tests/crates/engine/it/draw/`).
 diacraft-testkit-base = { workspace = true }
+# The Word document of a process report, read back by the shared reader and model, which know nothing of the writer (`integration-tests/crates/engine/it/solutions/process_doc/process_document_word.rs`).
+craft-docx = { workspace = true }
+craft-wordmodel = { workspace = true }
 # The PDF of a copy's picture is read back with the shared reader and interpreter, which know nothing of the writer (`integration-tests/crates/engine/it/draw/copy/clip_picture.rs`).
 craft-pdf = { workspace = true, features = ["write", "interpret"] }
 # The random chains of saves of `integration-tests/crates/engine/it/io/disk/resave_sweep.rs`.
 proptest = { workspace = true }
+# The JPG and GIF files `file.export` writes, read back by readers that know nothing of the writer
+# (`integration-tests/crates/engine/it/io/export/picture_types.rs`).
+zune-core = { workspace = true }
+zune-jpeg = { workspace = true }
+gif = { version = "0.14", default-features = false, features = ["std", "raii_no_panic"] }
+# The TIFF files the picture tests make (`integration-tests/crates/engine/it/draw/pictures/gif_tiff.rs`, `io/clipboard/external_paste.rs`).
+tiff = { workspace = true }
 
 [[test]]
 name = "it"

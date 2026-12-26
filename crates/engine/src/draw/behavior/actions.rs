@@ -20,7 +20,7 @@ pub(crate) mod set_cells;
 pub use crate::test_support::actions as testing;
 pub use item::Item;
 pub use label::AccessKey;
-pub use own::{Behaviour, Bound, Dialog, Handler, Literal, Local, MAX_STEP, Maker, RowBehaviour, drop_dialog, own_dialog_names, row_dialog};
+pub use own::{Behaviour, Bound, Dialog, Handler, Literal, Local, MAX_STEP, Maker, RowBehaviour, Teller, drop_dialog, own_dialog_names, row_dialog};
 pub use reason::Reason;
 
 use diacraft_doc::{Document, FormulaSlot, Resolver, RowKey, SectionKey, SheetRef};
@@ -29,7 +29,7 @@ use diacraft_sort::SharedSort as _;
 
 use crate::draw::worked::{RowView, Worked};
 use crate::draw::{Problem, require_shape};
-pub(crate) use own::{declared_rows_of, row_of};
+pub(crate) use own::{builtin_at, declared_rows_of, row_of};
 
 /// The most `Actions` rows a shape's menu is read from.
 pub const MAX_ACTIONS: usize = 256;
@@ -298,7 +298,7 @@ pub(crate) fn restoring_row(doc: &Document, page: u32, id: u32) -> Result<(&'sta
     if let Some(item) = rows(doc, page, id)?.into_iter().map(|r| r.item).find(|item| item.row.eq_ignore_ascii_case(row)) {
         let why = match (&item.why, item.own) {
             (Some(why), _) => Some(why.words()),
-            (None, None) => Some("the row holds a command of its own".to_owned()),
+            (None, None) => Some(crate::said!("the row holds a command of its own").to_owned()),
             (None, Some(_)) => None,
         };
         if let Some(why) = why {

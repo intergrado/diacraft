@@ -151,7 +151,7 @@ fn a_cell_that_names_a_page_the_save_renamed_names_its_new_name_keeps_its_value_
         let after = crate::draw::page::page_readers::full(session, 1, id, "Width");
         assert_eq!(after["error"], serde_json::Value::Null, "{what}: no `#REF!` for the page the save renamed: {after}");
         assert_eq!(after["value"], before["value"], "{what}: the value is kept");
-        assert_eq!(after["formula"], json!("Pages[Page-1]!PageWidth*0+1"), "{what}: the formula names the page by its new name");
+        assert_eq!(after["formula"], json!("Pages[Page-1]!ThePage!PageWidth*0+1"), "{what}: the formula names the page by its new name");
         crate::sheetview::sheet_cross_pages::settled(session.document().unwrap());
     }
 }

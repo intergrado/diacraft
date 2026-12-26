@@ -43,3 +43,22 @@ fn a_drawing_that_ends_within_the_rounding_of_a_tile_edge_is_on_that_tile() {
     assert_eq!(grid(850.0, 1.0, -0.05, 100.0), (17.0, -850.0));
     assert_eq!(grid(85.0, 10.0, 0.0, 850.1), (8.5, 0.0), "a scale widens the slack with the drawing");
 }
+
+/// A scale of the file is a custom one (`DrawingScaleType` 3), which says to a drop that the page has a scale; a page of 1 to 1 has none to name.
+#[test]
+fn a_page_scale_is_written_with_the_type_of_a_custom_one() {
+    let sheet = |scale: f64| page_sheet(&Sheet::default(), &Layout { origin: Pt { x: 0.0, y: 0.0 }, width: 8.5, height: 11.0, scale, printed: None });
+    let number = |sheet: &Sheet, name: &str| sheet.cell(name).and_then(|cell| cell.value.as_ref()?.number());
+    let scaled = sheet(20.0);
+    assert_eq!(["PageScale", "DrawingScale", "DrawingScaleType"].map(|name| number(&scaled, name)), [Some(1.0), Some(20.0), Some(3.0)]);
+    let plain = sheet(1.0);
+    assert_eq!(["PageScale", "DrawingScale", "DrawingScaleType"].map(|name| number(&plain, name)), [None, None, None]);
+}
+
+#[test]
+fn a_tile_number_keeps_the_last_one_below_9e15_and_none_at_it() {
+    assert_eq!(whole(8_999_999_999_999_998.0), Some(8_999_999_999_999_998));
+    assert_eq!(whole(-8_999_999_999_999_998.0), Some(-8_999_999_999_999_998));
+    assert_eq!(whole(9.0e15), None);
+    assert_eq!(whole(-9.0e15), None);
+}

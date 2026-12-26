@@ -414,7 +414,7 @@ pub fn rotate_diagram(doc: &mut Document, page: u32, ids: Option<&[u32]>, way: W
     if !touched.is_empty() {
         let again = turned_wires(&scope, &written, &places);
         // No end is glued again: the connectors only lose a hand edit of their route, and are routed again by the settling below.
-        write_connectors(doc, page, &again, None, None, None)?;
+        write_connectors(doc, page, &again, None, None)?;
         // The connectors glued to the shapes that moved are routed again, and those whose shapes turned about each other are forced to choose their sides again.
         let forced: Vec<u32> = again.iter().map(|w| w.id).collect();
         settle_forced(doc, &before, page, &touched, &[], &forced)?;

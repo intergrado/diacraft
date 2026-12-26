@@ -22,6 +22,7 @@ mod scopes;
 mod shared;
 
 pub use save::write_counted;
+pub use shared::drawing_inches_per_paper_inch;
 
 use std::borrow::Cow;
 
@@ -31,7 +32,7 @@ use diacraft_container::zip::ArchiveWriter;
 use self::change::Change;
 use crate::package::read_archive;
 use crate::{Form, Limits, OdgError};
-pub(crate) use in_force::{InForce, of_paper, on_paper, on_paper_read, steps_in_a_hundredth};
+pub(crate) use in_force::{InForce, made_has_a_scale, of_paper, of_paper_made, on_paper, on_paper_read, steps_in_a_hundredth};
 pub(crate) use scale::{Scale, Way};
 
 /// The part that says the scale.

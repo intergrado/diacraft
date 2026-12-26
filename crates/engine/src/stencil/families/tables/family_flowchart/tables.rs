@@ -6,7 +6,7 @@ use super::controls::{Axis, Handle};
 use super::draw::{at, text};
 use super::{Extra, arrow_figures, groups, idef0_figures, looks, misc_figures, sdl_figures, step_figures};
 use crate::draw::actions::{Behaviour, Dialog, Literal, Local};
-use crate::stencil::meta::{ActionRow, Catalog, Points, Sizes, UserRow, UserValue, mm};
+use crate::stencil::meta::{ActionRow, Catalog, Points, Size, Sizes, UserRow, UserValue, mm};
 use crate::stencil::{CharRow, Dress, FieldDef, FieldKind, Flag, MasterSpec, More, Outline, Point, TextSpec, names};
 
 static DATA_FLOWCHART_MISC_ROUNDED_PROCESS: [FieldDef; 3] = [
@@ -46,7 +46,7 @@ static DRESS_FLOWCHART_MISC_ROUNDED_PROCESS: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_ROUNDED_PROCESS: More = More { dress: Some(&DRESS_FLOWCHART_MISC_ROUNDED_PROCESS), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_ROUNDED_PROCESS: [Point; 4] =
-    [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+    [at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0)];
 static DATA_FLOWCHART_MISC_PROCESS_CIRCLE: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -85,14 +85,14 @@ static DRESS_FLOWCHART_MISC_PROCESS_CIRCLE: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_PROCESS_CIRCLE: More = More { dress: Some(&DRESS_FLOWCHART_MISC_PROCESS_CIRCLE), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_PROCESS_CIRCLE: [Point; 8] = [
-    at(0.146, 0.854, -1.0, 0.0),
-    at(0.146, 0.146, -1.0, 0.0),
-    at(0.854, 0.854, 1.0, 0.0),
-    at(0.854, 0.146, 0.0, -1.0),
-    at(0.0, 0.5, -1.0, 0.0),
-    at(0.5, 0.0, 0.0, -1.0),
-    at(0.5, 1.0, 0.0, 1.0),
-    at(1.0, 0.5, 1.0, 0.0),
+    at(0.146, 0.854, 1.0, 0.0),
+    at(0.146, 0.146, 1.0, 0.0),
+    at(0.854, 0.854, -1.0, 0.0),
+    at(0.854, 0.146, 0.0, 1.0),
+    at(0.0, 0.5, 1.0, 0.0),
+    at(0.5, 0.0, 0.0, 1.0),
+    at(0.5, 1.0, 0.0, -1.0),
+    at(1.0, 0.5, -1.0, 0.0),
 ];
 static DATA_FLOWCHART_MISC_DIVIDED_PROCESS_2: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
@@ -132,7 +132,7 @@ static DRESS_FLOWCHART_MISC_DIVIDED_PROCESS_2: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_DIVIDED_PROCESS_2: More = More { dress: Some(&DRESS_FLOWCHART_MISC_DIVIDED_PROCESS_2), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_DIVIDED_PROCESS_2: [Point; 4] =
-    [at(0.5, 0.0, 0.0, -1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 1.0, 0.0, 1.0)];
+    [at(0.5, 0.0, 0.0, 1.0), at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 1.0, 0.0, -1.0)];
 static DATA_FLOWCHART_MISC_TAGGED_PROCESS: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -174,7 +174,7 @@ static DRESS_FLOWCHART_MISC_TAGGED_PROCESS: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_TAGGED_PROCESS: More = More { dress: Some(&DRESS_FLOWCHART_MISC_TAGGED_PROCESS), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_TAGGED_PROCESS: [Point; 4] =
-    [at(0.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 1.0, 0.0, 1.0)];
+    [at(0.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 1.0, 0.0, -1.0)];
 static DATA_FLOWCHART_MISC_LINED_SHADED_PROCESS: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -217,7 +217,7 @@ static DRESS_FLOWCHART_MISC_LINED_SHADED_PROCESS: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_LINED_SHADED_PROCESS: More = More { dress: Some(&DRESS_FLOWCHART_MISC_LINED_SHADED_PROCESS), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_LINED_SHADED_PROCESS: [Point; 4] =
-    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+    [at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0), at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0)];
 static DATA_FLOWCHART_MISC_BORDERED_RECTANGLE: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -255,7 +255,7 @@ static DRESS_FLOWCHART_MISC_BORDERED_RECTANGLE: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_BORDERED_RECTANGLE: More = More { dress: Some(&DRESS_FLOWCHART_MISC_BORDERED_RECTANGLE), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_BORDERED_RECTANGLE: [Point; 4] =
-    [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+    [at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0)];
 static DATA_FLOWCHART_MISC_FRAMED_RECTANGLE: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -293,7 +293,7 @@ static DRESS_FLOWCHART_MISC_FRAMED_RECTANGLE: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_FRAMED_RECTANGLE: More = More { dress: Some(&DRESS_FLOWCHART_MISC_FRAMED_RECTANGLE), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_FRAMED_RECTANGLE: [Point; 4] =
-    [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+    [at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0)];
 static DATA_FLOWCHART_MISC_OPEN_RECTANGLE: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -329,7 +329,7 @@ static DRESS_FLOWCHART_MISC_OPEN_RECTANGLE: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_OPEN_RECTANGLE: More = More { dress: Some(&DRESS_FLOWCHART_MISC_OPEN_RECTANGLE), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_OPEN_RECTANGLE: [Point; 4] =
-    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+    [at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0), at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0)];
 static DATA_FLOWCHART_MISC_CREATE_REQUEST: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -368,7 +368,7 @@ static DRESS_FLOWCHART_MISC_CREATE_REQUEST: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_CREATE_REQUEST: More = More { dress: Some(&DRESS_FLOWCHART_MISC_CREATE_REQUEST), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_CREATE_REQUEST: [Point; 4] =
-    [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+    [at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0)];
 static DATA_FLOWCHART_MISC_VARIABLE_START: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -413,7 +413,7 @@ static DRESS_FLOWCHART_MISC_VARIABLE_START: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_VARIABLE_START: More = More { dress: Some(&DRESS_FLOWCHART_MISC_VARIABLE_START), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_VARIABLE_START: [Point; 4] =
-    [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+    [at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0)];
 static DATA_FLOWCHART_MISC_VARIABLE_PROCEDURE: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -457,7 +457,7 @@ static DRESS_FLOWCHART_MISC_VARIABLE_PROCEDURE: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_VARIABLE_PROCEDURE: More = More { dress: Some(&DRESS_FLOWCHART_MISC_VARIABLE_PROCEDURE), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_VARIABLE_PROCEDURE: [Point; 4] =
-    [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+    [at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0)];
 static DATA_FLOWCHART_MISC_OUTPUT: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -492,7 +492,7 @@ static DRESS_FLOWCHART_MISC_OUTPUT: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_FLOWCHART_MISC_OUTPUT: More = More { dress: Some(&DRESS_FLOWCHART_MISC_OUTPUT), hidden: false, brings: &[] };
-static POINTS_FLOWCHART_MISC_OUTPUT: [Point; 4] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static POINTS_FLOWCHART_MISC_OUTPUT: [Point; 4] = [at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0)];
 static DATA_FLOWCHART_MISC_TAGGED_DOCUMENT: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -534,7 +534,7 @@ static DRESS_FLOWCHART_MISC_TAGGED_DOCUMENT: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_TAGGED_DOCUMENT: More = More { dress: Some(&DRESS_FLOWCHART_MISC_TAGGED_DOCUMENT), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_TAGGED_DOCUMENT: [Point; 4] =
-    [at(0.5, 0.125, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(1.0, 0.5, 1.0, 0.0), at(0.0, 0.5, -1.0, 0.0)];
+    [at(0.5, 0.125, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0), at(1.0, 0.5, -1.0, 0.0), at(0.0, 0.5, 1.0, 0.0)];
 static DATA_FLOWCHART_MISC_LINED_DOCUMENT: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -570,7 +570,7 @@ static DRESS_FLOWCHART_MISC_LINED_DOCUMENT: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_LINED_DOCUMENT: More = More { dress: Some(&DRESS_FLOWCHART_MISC_LINED_DOCUMENT), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_LINED_DOCUMENT: [Point; 4] =
-    [at(0.0, 0.5, -1.0, 0.0), at(0.5, 1.0, 0.0, 1.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.104, 0.0, -1.0)];
+    [at(0.0, 0.5, 1.0, 0.0), at(0.5, 1.0, 0.0, -1.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 0.104, 0.0, 1.0)];
 static DATA_FLOWCHART_MISC_DUPLICATING: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -606,7 +606,7 @@ static DRESS_FLOWCHART_MISC_DUPLICATING: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_DUPLICATING: More = More { dress: Some(&DRESS_FLOWCHART_MISC_DUPLICATING), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_DUPLICATING: [Point; 4] =
-    [at(0.5, 0.174, 0.0, -1.0), at(0.5, 0.832, 0.0, 1.0), at(1.0, 0.5, 1.0, 0.0), at(0.0, 0.5, -1.0, 0.0)];
+    [at(0.5, 0.174, 0.0, 1.0), at(0.5, 0.832, 0.0, -1.0), at(1.0, 0.5, -1.0, 0.0), at(0.0, 0.5, 1.0, 0.0)];
 static DATA_FLOWCHART_MISC_DATA_STORE: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -641,7 +641,7 @@ static DRESS_FLOWCHART_MISC_DATA_STORE: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_FLOWCHART_MISC_DATA_STORE: More = More { dress: Some(&DRESS_FLOWCHART_MISC_DATA_STORE), hidden: false, brings: &[] };
-static POINTS_FLOWCHART_MISC_DATA_STORE: [Point; 2] = [at(0.167, 0.5, -1.0, 0.0), at(0.0, 0.5, -1.0, 0.0)];
+static POINTS_FLOWCHART_MISC_DATA_STORE: [Point; 2] = [at(0.167, 0.5, 1.0, 0.0), at(0.0, 0.5, 1.0, 0.0)];
 static DATA_FLOWCHART_MISC_DATA_STORE_3: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -679,7 +679,7 @@ static DRESS_FLOWCHART_MISC_DATA_STORE_3: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_DATA_STORE_3: More = More { dress: Some(&DRESS_FLOWCHART_MISC_DATA_STORE_3), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_DATA_STORE_3: [Point; 4] =
-    [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+    [at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0)];
 static DATA_FLOWCHART_MISC_DATABASE: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -715,7 +715,7 @@ static DRESS_FLOWCHART_MISC_DATABASE: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_DATABASE: More = More { dress: Some(&DRESS_FLOWCHART_MISC_DATABASE), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_DATABASE: [Point; 4] =
-    [at(1.0, 0.5, 1.0, 0.0), at(0.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+    [at(1.0, 0.5, -1.0, 0.0), at(0.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0)];
 static DATA_FLOWCHART_MISC_DRUM_STORAGE: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -754,7 +754,7 @@ static DRESS_FLOWCHART_MISC_DRUM_STORAGE: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_DRUM_STORAGE: More = More { dress: Some(&DRESS_FLOWCHART_MISC_DRUM_STORAGE), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_DRUM_STORAGE: [Point; 4] =
-    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+    [at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0), at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0)];
 static DATA_FLOWCHART_MISC_OFF_LINE_STORAGE: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -791,7 +791,7 @@ static DRESS_FLOWCHART_MISC_OFF_LINE_STORAGE: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_OFF_LINE_STORAGE: More = More { dress: Some(&DRESS_FLOWCHART_MISC_OFF_LINE_STORAGE), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_OFF_LINE_STORAGE: [Point; 4] =
-    [at(0.5, 1.0, 0.0, 1.0), at(0.25, 0.5, -1.0, 0.0), at(0.75, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0)];
+    [at(0.5, 1.0, 0.0, -1.0), at(0.25, 0.5, 1.0, 0.0), at(0.75, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, 1.0)];
 static DATA_FLOWCHART_MISC_DECK_OF_CARDS: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -829,7 +829,7 @@ static DRESS_FLOWCHART_MISC_DECK_OF_CARDS: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_DECK_OF_CARDS: More = More { dress: Some(&DRESS_FLOWCHART_MISC_DECK_OF_CARDS), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_DECK_OF_CARDS: [Point; 4] =
-    [at(0.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 1.0, 0.0, 1.0)];
+    [at(0.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 1.0, 0.0, -1.0)];
 static DATA_FLOWCHART_MISC_FILE_OF_CARDS: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -867,7 +867,7 @@ static DRESS_FLOWCHART_MISC_FILE_OF_CARDS: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_FILE_OF_CARDS: More = More { dress: Some(&DRESS_FLOWCHART_MISC_FILE_OF_CARDS), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_FILE_OF_CARDS: [Point; 4] =
-    [at(0.923, 0.429, 1.0, 0.0), at(0.0, 0.429, -1.0, 0.0), at(0.538, 0.0, 0.0, -1.0), at(0.538, 0.857, 0.0, 1.0)];
+    [at(0.923, 0.429, -1.0, 0.0), at(0.0, 0.429, 1.0, 0.0), at(0.538, 0.0, 0.0, 1.0), at(0.538, 0.857, 0.0, -1.0)];
 static DATA_FLOWCHART_MISC_TRANSMITTAL_TAPE: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -906,7 +906,7 @@ static DRESS_FLOWCHART_MISC_TRANSMITTAL_TAPE: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_TRANSMITTAL_TAPE: More = More { dress: Some(&DRESS_FLOWCHART_MISC_TRANSMITTAL_TAPE), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_TRANSMITTAL_TAPE: [Point; 4] =
-    [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+    [at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0)];
 static DATA_FLOWCHART_MISC_MICROFORM: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -944,7 +944,7 @@ static DRESS_FLOWCHART_MISC_MICROFORM: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_MICROFORM: More = More { dress: Some(&DRESS_FLOWCHART_MISC_MICROFORM), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_MICROFORM: [Point; 4] =
-    [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.925, 0.0, 1.0), at(0.5, 0.075, 0.0, -1.0)];
+    [at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 0.925, 0.0, -1.0), at(0.5, 0.075, 0.0, 1.0)];
 static DATA_FLOWCHART_MISC_MICROFORM_RECORDING: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -980,7 +980,7 @@ static DRESS_FLOWCHART_MISC_MICROFORM_RECORDING: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_MICROFORM_RECORDING: More = More { dress: Some(&DRESS_FLOWCHART_MISC_MICROFORM_RECORDING), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_MICROFORM_RECORDING: [Point; 4] =
-    [at(0.5, 0.141, 0.0, -1.0), at(0.5, 0.859, 0.0, 1.0), at(1.0, 0.5, 1.0, 0.0), at(0.0, 0.5, -1.0, 0.0)];
+    [at(0.5, 0.141, 0.0, 1.0), at(0.5, 0.859, 0.0, -1.0), at(1.0, 0.5, -1.0, 0.0), at(0.0, 0.5, 1.0, 0.0)];
 static DATA_FLOWCHART_MISC_MICROFORM_PROCESSING: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -1016,7 +1016,7 @@ static DRESS_FLOWCHART_MISC_MICROFORM_PROCESSING: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_MICROFORM_PROCESSING: More = More { dress: Some(&DRESS_FLOWCHART_MISC_MICROFORM_PROCESSING), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_MICROFORM_PROCESSING: [Point; 4] =
-    [at(0.5, 0.25, 0.0, -1.0), at(0.5, 0.75, 0.0, 1.0), at(1.0, 0.5, 1.0, 0.0), at(0.0, 0.5, -1.0, 0.0)];
+    [at(0.5, 0.25, 0.0, 1.0), at(0.5, 0.75, 0.0, -1.0), at(1.0, 0.5, -1.0, 0.0), at(0.0, 0.5, 1.0, 0.0)];
 static DATA_FLOWCHART_MISC_EXTERNAL_ENTITY_1: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -1052,7 +1052,7 @@ static DRESS_FLOWCHART_MISC_EXTERNAL_ENTITY_1: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_EXTERNAL_ENTITY_1: More = More { dress: Some(&DRESS_FLOWCHART_MISC_EXTERNAL_ENTITY_1), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_EXTERNAL_ENTITY_1: [Point; 4] =
-    [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+    [at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0)];
 pub(super) static CATALOG_FLOWCHART_MISC_EXTERNAL_ENTITY_2: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 20.0)) },
     layers: &["Flowchart"],
@@ -1112,7 +1112,7 @@ static DRESS_FLOWCHART_MISC_COLLATE: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_FLOWCHART_MISC_COLLATE: More = More { dress: Some(&DRESS_FLOWCHART_MISC_COLLATE), hidden: false, brings: &[] };
-static POINTS_FLOWCHART_MISC_COLLATE: [Point; 3] = [at(0.5, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static POINTS_FLOWCHART_MISC_COLLATE: [Point; 3] = [at(0.5, 0.5, 0.0, 1.0), at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0)];
 static DATA_FLOWCHART_MISC_EXTRACT: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -1149,7 +1149,7 @@ static DRESS_FLOWCHART_MISC_EXTRACT: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_EXTRACT: More = More { dress: Some(&DRESS_FLOWCHART_MISC_EXTRACT), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_EXTRACT: [Point; 4] =
-    [at(0.5, 0.0, 0.0, -1.0), at(0.75, 0.5, 1.0, 0.0), at(0.25, 0.5, -1.0, 0.0), at(0.5, 1.0, 0.0, 1.0)];
+    [at(0.5, 0.0, 0.0, 1.0), at(0.75, 0.5, -1.0, 0.0), at(0.25, 0.5, 1.0, 0.0), at(0.5, 1.0, 0.0, -1.0)];
 static DATA_FLOWCHART_MISC_MERGE: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -1185,7 +1185,7 @@ static DRESS_FLOWCHART_MISC_MERGE: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_FLOWCHART_MISC_MERGE: More = More { dress: Some(&DRESS_FLOWCHART_MISC_MERGE), hidden: false, brings: &[] };
-static POINTS_FLOWCHART_MISC_MERGE: [Point; 4] = [at(0.5, 1.0, 0.0, 1.0), at(0.25, 0.5, -1.0, 0.0), at(0.75, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0)];
+static POINTS_FLOWCHART_MISC_MERGE: [Point; 4] = [at(0.5, 1.0, 0.0, -1.0), at(0.25, 0.5, 1.0, 0.0), at(0.75, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, 1.0)];
 static DATA_FLOWCHART_MISC_SORT: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -1221,7 +1221,7 @@ static DRESS_FLOWCHART_MISC_SORT: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_FLOWCHART_MISC_SORT: More = More { dress: Some(&DRESS_FLOWCHART_MISC_SORT), hidden: false, brings: &[] };
-static POINTS_FLOWCHART_MISC_SORT: [Point; 4] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static POINTS_FLOWCHART_MISC_SORT: [Point; 4] = [at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0)];
 static DATA_FLOWCHART_MISC_SORT_2: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -1257,7 +1257,7 @@ static DRESS_FLOWCHART_MISC_SORT_2: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_FLOWCHART_MISC_SORT_2: More = More { dress: Some(&DRESS_FLOWCHART_MISC_SORT_2), hidden: false, brings: &[] };
-static POINTS_FLOWCHART_MISC_SORT_2: [Point; 4] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static POINTS_FLOWCHART_MISC_SORT_2: [Point; 4] = [at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0)];
 static DATA_FLOWCHART_MISC_DELAY: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -1292,7 +1292,7 @@ static DRESS_FLOWCHART_MISC_DELAY: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_FLOWCHART_MISC_DELAY: More = More { dress: Some(&DRESS_FLOWCHART_MISC_DELAY), hidden: false, brings: &[] };
-static POINTS_FLOWCHART_MISC_DELAY: [Point; 4] = [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+static POINTS_FLOWCHART_MISC_DELAY: [Point; 4] = [at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0), at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0)];
 static DATA_FLOWCHART_MISC_FEEDBACK: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -1327,7 +1327,7 @@ static DRESS_FLOWCHART_MISC_FEEDBACK: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_FLOWCHART_MISC_FEEDBACK: More = More { dress: Some(&DRESS_FLOWCHART_MISC_FEEDBACK), hidden: false, brings: &[] };
-static POINTS_FLOWCHART_MISC_FEEDBACK: [Point; 2] = [at(1.0, 0.5, 1.0, 0.0), at(0.0, 0.5, -1.0, 0.0)];
+static POINTS_FLOWCHART_MISC_FEEDBACK: [Point; 2] = [at(1.0, 0.5, -1.0, 0.0), at(0.0, 0.5, 1.0, 0.0)];
 static DATA_FLOWCHART_MISC_CHECK: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -1363,7 +1363,7 @@ static DRESS_FLOWCHART_MISC_CHECK: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_FLOWCHART_MISC_CHECK: More = More { dress: Some(&DRESS_FLOWCHART_MISC_CHECK), hidden: false, brings: &[] };
-static POINTS_FLOWCHART_MISC_CHECK: [Point; 4] = [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+static POINTS_FLOWCHART_MISC_CHECK: [Point; 4] = [at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0), at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0)];
 static DATA_FLOWCHART_MISC_CHECK_2: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -1399,7 +1399,7 @@ static DRESS_FLOWCHART_MISC_CHECK_2: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_FLOWCHART_MISC_CHECK_2: More = More { dress: Some(&DRESS_FLOWCHART_MISC_CHECK_2), hidden: false, brings: &[] };
-static POINTS_FLOWCHART_MISC_CHECK_2: [Point; 4] = [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+static POINTS_FLOWCHART_MISC_CHECK_2: [Point; 4] = [at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0), at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0)];
 static DATA_FLOWCHART_MISC_SUMMING_JUNCTION: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -1436,14 +1436,14 @@ static DRESS_FLOWCHART_MISC_SUMMING_JUNCTION: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_SUMMING_JUNCTION: More = More { dress: Some(&DRESS_FLOWCHART_MISC_SUMMING_JUNCTION), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_SUMMING_JUNCTION: [Point; 8] = [
-    at(0.146, 0.854, -1.0, 0.0),
-    at(0.854, 0.146, 0.0, -1.0),
-    at(0.146, 0.146, -1.0, 0.0),
-    at(0.854, 0.854, 1.0, 0.0),
-    at(0.5, 0.0, 0.0, -1.0),
-    at(0.5, 1.0, 0.0, 1.0),
-    at(0.0, 0.5, -1.0, 0.0),
-    at(1.0, 0.5, 1.0, 0.0),
+    at(0.146, 0.854, 1.0, 0.0),
+    at(0.854, 0.146, 0.0, 1.0),
+    at(0.146, 0.146, 1.0, 0.0),
+    at(0.854, 0.854, -1.0, 0.0),
+    at(0.5, 0.0, 0.0, 1.0),
+    at(0.5, 1.0, 0.0, -1.0),
+    at(0.0, 0.5, 1.0, 0.0),
+    at(1.0, 0.5, -1.0, 0.0),
 ];
 static DATA_FLOWCHART_MISC_OR: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
@@ -1481,14 +1481,14 @@ static DRESS_FLOWCHART_MISC_OR: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_OR: More = More { dress: Some(&DRESS_FLOWCHART_MISC_OR), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_OR: [Point; 8] = [
-    at(0.5, 1.0, 0.0, 1.0),
-    at(0.5, 0.0, 0.0, -1.0),
-    at(0.0, 0.5, -1.0, 0.0),
-    at(1.0, 0.5, 1.0, 0.0),
-    at(0.5, 0.0, 0.0, -1.0),
-    at(0.5, 1.0, 0.0, 1.0),
-    at(0.0, 0.5, -1.0, 0.0),
-    at(1.0, 0.5, 1.0, 0.0),
+    at(0.5, 1.0, 0.0, -1.0),
+    at(0.5, 0.0, 0.0, 1.0),
+    at(0.0, 0.5, 1.0, 0.0),
+    at(1.0, 0.5, -1.0, 0.0),
+    at(0.5, 0.0, 0.0, 1.0),
+    at(0.5, 1.0, 0.0, -1.0),
+    at(0.0, 0.5, 1.0, 0.0),
+    at(1.0, 0.5, -1.0, 0.0),
 ];
 static DATA_FLOWCHART_MISC_AND_GATE: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
@@ -1526,7 +1526,7 @@ static DRESS_FLOWCHART_MISC_AND_GATE: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_AND_GATE: More = More { dress: Some(&DRESS_FLOWCHART_MISC_AND_GATE), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_AND_GATE: [Point; 5] =
-    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(1.0, 0.5, 1.0, 0.0), at(0.0, 0.25, -1.0, 0.0), at(0.0, 0.75, -1.0, 0.0)];
+    [at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0), at(1.0, 0.5, -1.0, 0.0), at(0.0, 0.25, 1.0, 0.0), at(0.0, 0.75, 1.0, 0.0)];
 static DATA_FLOWCHART_MISC_OR_GATE: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -1563,7 +1563,7 @@ static DRESS_FLOWCHART_MISC_OR_GATE: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_OR_GATE: More = More { dress: Some(&DRESS_FLOWCHART_MISC_OR_GATE), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_OR_GATE: [Point; 5] =
-    [at(0.438, 0.0, 0.0, -1.0), at(0.438, 1.0, 0.0, 1.0), at(1.0, 0.5, 1.0, 0.0), at(0.062, 0.25, -1.0, 0.0), at(0.062, 0.75, -1.0, 0.0)];
+    [at(0.438, 0.0, 0.0, 1.0), at(0.438, 1.0, 0.0, -1.0), at(1.0, 0.5, -1.0, 0.0), at(0.062, 0.25, 1.0, 0.0), at(0.062, 0.75, 1.0, 0.0)];
 static DATA_FLOWCHART_MISC_XOR: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -1600,7 +1600,7 @@ static DRESS_FLOWCHART_MISC_XOR: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_XOR: More = More { dress: Some(&DRESS_FLOWCHART_MISC_XOR), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_XOR: [Point; 5] =
-    [at(0.52, 0.0, 0.0, -1.0), at(0.52, 1.0, 0.0, 1.0), at(1.0, 0.5, 1.0, 0.0), at(0.053, 0.25, -1.0, 0.0), at(0.053, 0.75, -1.0, 0.0)];
+    [at(0.52, 0.0, 0.0, 1.0), at(0.52, 1.0, 0.0, -1.0), at(1.0, 0.5, -1.0, 0.0), at(0.053, 0.25, 1.0, 0.0), at(0.053, 0.75, 1.0, 0.0)];
 static DATA_FLOWCHART_MISC_VERTICAL_XOR: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -1637,7 +1637,7 @@ static DRESS_FLOWCHART_MISC_VERTICAL_XOR: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_VERTICAL_XOR: More = More { dress: Some(&DRESS_FLOWCHART_MISC_VERTICAL_XOR), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_VERTICAL_XOR: [Point; 5] =
-    [at(0.75, 0.0, 0.0, -1.0), at(0.24, 0.0, 0.0, -1.0), at(1.0, 0.5, 1.0, 0.0), at(0.0, 0.5, -1.0, 0.0), at(0.5, 1.0, 0.0, 1.0)];
+    [at(0.75, 0.0, 0.0, 1.0), at(0.24, 0.0, 0.0, 1.0), at(1.0, 0.5, -1.0, 0.0), at(0.0, 0.5, 1.0, 0.0), at(0.5, 1.0, 0.0, -1.0)];
 static DATA_FLOWCHART_MISC_VERTICAL_P_AND: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -1674,7 +1674,7 @@ static DRESS_FLOWCHART_MISC_VERTICAL_P_AND: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_VERTICAL_P_AND: More = More { dress: Some(&DRESS_FLOWCHART_MISC_VERTICAL_P_AND), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_VERTICAL_P_AND: [Point; 5] =
-    [at(0.667, 0.088, 0.0, -1.0), at(0.333, 0.088, 0.0, -1.0), at(1.0, 0.412, 1.0, 0.0), at(0.0, 0.412, -1.0, 0.0), at(0.5, 1.0, 0.0, 1.0)];
+    [at(0.667, 0.088, 0.0, 1.0), at(0.333, 0.088, 0.0, 1.0), at(1.0, 0.412, -1.0, 0.0), at(0.0, 0.412, 1.0, 0.0), at(0.5, 1.0, 0.0, -1.0)];
 static DATA_FLOWCHART_MISC_MESSAGE_FROM_USER: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -1710,7 +1710,7 @@ static DRESS_FLOWCHART_MISC_MESSAGE_FROM_USER: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_MESSAGE_FROM_USER: More = More { dress: Some(&DRESS_FLOWCHART_MISC_MESSAGE_FROM_USER), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_MESSAGE_FROM_USER: [Point; 4] =
-    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.9, 0.5, 1.0, 0.0), at(0.0, 0.5, -1.0, 0.0)];
+    [at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0), at(0.9, 0.5, -1.0, 0.0), at(0.0, 0.5, 1.0, 0.0)];
 static DATA_FLOWCHART_MISC_MESSAGE_TO_USER: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -1746,7 +1746,7 @@ static DRESS_FLOWCHART_MISC_MESSAGE_TO_USER: Dress = Dress {
 };
 static MORE_FLOWCHART_MISC_MESSAGE_TO_USER: More = More { dress: Some(&DRESS_FLOWCHART_MISC_MESSAGE_TO_USER), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_MESSAGE_TO_USER: [Point; 4] =
-    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+    [at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0), at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0)];
 static DATA_FLOWCHART_MISC_PRIMITIVE_FROM_CALL_CONTROL: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -1785,7 +1785,7 @@ static DRESS_FLOWCHART_MISC_PRIMITIVE_FROM_CALL_CONTROL: Dress = Dress {
 static MORE_FLOWCHART_MISC_PRIMITIVE_FROM_CALL_CONTROL: More =
     More { dress: Some(&DRESS_FLOWCHART_MISC_PRIMITIVE_FROM_CALL_CONTROL), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_PRIMITIVE_FROM_CALL_CONTROL: [Point; 4] =
-    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.9, 0.5, 1.0, 0.0), at(0.0, 0.5, -1.0, 0.0)];
+    [at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0), at(0.9, 0.5, -1.0, 0.0), at(0.0, 0.5, 1.0, 0.0)];
 static DATA_FLOWCHART_MISC_PRIMITIVE_TO_CALL_CONTROL: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -1822,7 +1822,7 @@ static DRESS_FLOWCHART_MISC_PRIMITIVE_TO_CALL_CONTROL: Dress = Dress {
 static MORE_FLOWCHART_MISC_PRIMITIVE_TO_CALL_CONTROL: More =
     More { dress: Some(&DRESS_FLOWCHART_MISC_PRIMITIVE_TO_CALL_CONTROL), hidden: false, brings: &[] };
 static POINTS_FLOWCHART_MISC_PRIMITIVE_TO_CALL_CONTROL: [Point; 4] =
-    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+    [at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0), at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0)];
 static USER_FLOWCHART_MISC_REFINEMENT: [UserRow; 1] = [UserRow { name: "ScaleFactor", value: UserValue::Formula("1") }];
 pub(super) static CATALOG_FLOWCHART_MISC_REFINEMENT: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(50.0, 10.0)) },
@@ -2080,58 +2080,58 @@ static DRESS_IDEF0_ACTIVITY_BOX: Dress = Dress {
 };
 static MORE_IDEF0_ACTIVITY_BOX: More = More { dress: Some(&DRESS_IDEF0_ACTIVITY_BOX), hidden: false, brings: &[] };
 static POINTS_IDEF0_ACTIVITY_BOX: [Point; 52] = [
-    at(0.0, 0.833, -1.0, 0.0),
-    at(0.0, 0.833, -1.0, 0.0),
-    at(0.0, 0.833, -1.0, 0.0),
-    at(0.0, 0.667, -1.0, 0.0),
-    at(0.0, 0.667, -1.0, 0.0),
-    at(0.0, 0.5, -1.0, 0.0),
-    at(0.0, 0.5, -1.0, 0.0),
-    at(0.0, 0.333, -1.0, 0.0),
-    at(0.0, 0.333, -1.0, 0.0),
-    at(0.0, 0.167, -1.0, 0.0),
-    at(0.0, 0.167, -1.0, 0.0),
-    at(1.0, 0.833, 1.0, 0.0),
-    at(1.0, 0.833, 1.0, 0.0),
-    at(1.0, 0.833, 1.0, 0.0),
-    at(1.0, 0.667, 1.0, 0.0),
-    at(1.0, 0.667, 1.0, 0.0),
-    at(1.0, 0.5, 1.0, 0.0),
-    at(1.0, 0.5, 1.0, 0.0),
-    at(1.0, 0.333, 1.0, 0.0),
-    at(1.0, 0.333, 1.0, 0.0),
-    at(1.0, 0.167, 1.0, 0.0),
-    at(1.0, 0.167, 1.0, 0.0),
-    at(0.125, 1.0, 0.0, 1.0),
-    at(0.125, 1.0, 0.0, 1.0),
-    at(0.125, 1.0, 0.0, 1.0),
-    at(0.25, 1.0, 0.0, 1.0),
-    at(0.25, 1.0, 0.0, 1.0),
-    at(0.375, 1.0, 0.0, 1.0),
-    at(0.375, 1.0, 0.0, 1.0),
-    at(0.5, 1.0, 0.0, 1.0),
-    at(0.5, 1.0, 0.0, 1.0),
-    at(0.625, 1.0, 0.0, 1.0),
-    at(0.625, 1.0, 0.0, 1.0),
-    at(0.75, 1.0, 0.0, 1.0),
-    at(0.75, 1.0, 0.0, 1.0),
-    at(0.875, 1.0, 0.0, 1.0),
-    at(0.875, 1.0, 0.0, 1.0),
-    at(0.125, 0.0, 0.0, -1.0),
-    at(0.125, 0.0, 0.0, -1.0),
-    at(0.125, 0.0, 0.0, -1.0),
-    at(0.25, 0.0, 0.0, -1.0),
-    at(0.25, 0.0, 0.0, -1.0),
-    at(0.375, 0.0, 0.0, -1.0),
-    at(0.375, 0.0, 0.0, -1.0),
-    at(0.5, 0.0, 0.0, -1.0),
-    at(0.5, 0.0, 0.0, -1.0),
-    at(0.625, 0.0, 0.0, -1.0),
-    at(0.625, 0.0, 0.0, -1.0),
-    at(0.75, 0.0, 0.0, -1.0),
-    at(0.75, 0.0, 0.0, -1.0),
-    at(0.875, 0.0, 0.0, -1.0),
-    at(0.875, 0.0, 0.0, -1.0),
+    at(0.0, 0.833, 1.0, 0.0),
+    at(0.0, 0.833, 1.0, 0.0),
+    at(0.0, 0.833, 1.0, 0.0),
+    at(0.0, 0.667, 1.0, 0.0),
+    at(0.0, 0.667, 1.0, 0.0),
+    at(0.0, 0.5, 1.0, 0.0),
+    at(0.0, 0.5, 1.0, 0.0),
+    at(0.0, 0.333, 1.0, 0.0),
+    at(0.0, 0.333, 1.0, 0.0),
+    at(0.0, 0.167, 1.0, 0.0),
+    at(0.0, 0.167, 1.0, 0.0),
+    at(1.0, 0.833, -1.0, 0.0),
+    at(1.0, 0.833, -1.0, 0.0),
+    at(1.0, 0.833, -1.0, 0.0),
+    at(1.0, 0.667, -1.0, 0.0),
+    at(1.0, 0.667, -1.0, 0.0),
+    at(1.0, 0.5, -1.0, 0.0),
+    at(1.0, 0.5, -1.0, 0.0),
+    at(1.0, 0.333, -1.0, 0.0),
+    at(1.0, 0.333, -1.0, 0.0),
+    at(1.0, 0.167, -1.0, 0.0),
+    at(1.0, 0.167, -1.0, 0.0),
+    at(0.125, 1.0, 0.0, -1.0),
+    at(0.125, 1.0, 0.0, -1.0),
+    at(0.125, 1.0, 0.0, -1.0),
+    at(0.25, 1.0, 0.0, -1.0),
+    at(0.25, 1.0, 0.0, -1.0),
+    at(0.375, 1.0, 0.0, -1.0),
+    at(0.375, 1.0, 0.0, -1.0),
+    at(0.5, 1.0, 0.0, -1.0),
+    at(0.5, 1.0, 0.0, -1.0),
+    at(0.625, 1.0, 0.0, -1.0),
+    at(0.625, 1.0, 0.0, -1.0),
+    at(0.75, 1.0, 0.0, -1.0),
+    at(0.75, 1.0, 0.0, -1.0),
+    at(0.875, 1.0, 0.0, -1.0),
+    at(0.875, 1.0, 0.0, -1.0),
+    at(0.125, 0.0, 0.0, 1.0),
+    at(0.125, 0.0, 0.0, 1.0),
+    at(0.125, 0.0, 0.0, 1.0),
+    at(0.25, 0.0, 0.0, 1.0),
+    at(0.25, 0.0, 0.0, 1.0),
+    at(0.375, 0.0, 0.0, 1.0),
+    at(0.375, 0.0, 0.0, 1.0),
+    at(0.5, 0.0, 0.0, 1.0),
+    at(0.5, 0.0, 0.0, 1.0),
+    at(0.625, 0.0, 0.0, 1.0),
+    at(0.625, 0.0, 0.0, 1.0),
+    at(0.75, 0.0, 0.0, 1.0),
+    at(0.75, 0.0, 0.0, 1.0),
+    at(0.875, 0.0, 0.0, 1.0),
+    at(0.875, 0.0, 0.0, 1.0),
 ];
 static ACTIONS_IDEF0_IDEF0_CONNECTOR: [ActionRow; 2] = [
     ActionRow::new("Row_1", "Tunnel In").does(Behaviour::Toggle { cell: Local::User("TunnelIn") }),
@@ -2300,7 +2300,7 @@ static DRESS_IDEF0_NODE: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_IDEF0_NODE: More = More { dress: Some(&DRESS_IDEF0_NODE), hidden: false, brings: &[] };
-static POINTS_IDEF0_NODE: [Point; 1] = [at(0.5, 0.5, -1.0, 0.0)];
+static POINTS_IDEF0_NODE: [Point; 1] = [at(0.5, 0.5, 0.0, 1.0)];
 pub(super) static CATALOG_IDEF0_TEXT_BLOCK_8PT: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(22.5, 7.5)) },
     points: Points::Observed(0),
@@ -2379,7 +2379,7 @@ static DRESS_IDEF0_TITLE_BLOCK: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_IDEF0_TITLE_BLOCK: More = More { dress: Some(&DRESS_IDEF0_TITLE_BLOCK), hidden: false, brings: &[] };
-static POINTS_IDEF0_TITLE_BLOCK: [Point; 4] = [at(0.0, 1.0, -1.0, 0.0), at(1.0, 1.0, 1.0, 0.0), at(1.0, 0.0, 1.0, 0.0), at(0.0, 0.0, -1.0, 0.0)];
+static POINTS_IDEF0_TITLE_BLOCK: [Point; 4] = [at(0.0, 1.0, 1.0, 0.0), at(1.0, 1.0, -1.0, 0.0), at(1.0, 0.0, -1.0, 0.0), at(0.0, 0.0, 1.0, 0.0)];
 static DATA_SDL_START: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -2421,7 +2421,7 @@ static DRESS_SDL_START: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_SDL_START: More = More { dress: Some(&DRESS_SDL_START), hidden: false, brings: &[] };
-static POINTS_SDL_START: [Point; 4] = [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(1.0, 0.5, 1.0, 0.0), at(0.0, 0.5, -1.0, 0.0)];
+static POINTS_SDL_START: [Point; 4] = [at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0), at(1.0, 0.5, -1.0, 0.0), at(0.0, 0.5, 1.0, 0.0)];
 static DATA_SDL_START_N: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -2468,7 +2468,7 @@ static DRESS_SDL_START_N: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_SDL_START_N: More = More { dress: Some(&DRESS_SDL_START_N), hidden: false, brings: &[] };
-static POINTS_SDL_START_N: [Point; 4] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static POINTS_SDL_START_N: [Point; 4] = [at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0)];
 static DATA_SDL_START_X: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -2515,7 +2515,7 @@ static DRESS_SDL_START_X: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_SDL_START_X: More = More { dress: Some(&DRESS_SDL_START_X), hidden: false, brings: &[] };
-static POINTS_SDL_START_X: [Point; 4] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static POINTS_SDL_START_X: [Point; 4] = [at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0)];
 static DATA_SDL_INPUT_FROM_USER: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -2550,7 +2550,7 @@ static DRESS_SDL_INPUT_FROM_USER: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_SDL_INPUT_FROM_USER: More = More { dress: Some(&DRESS_SDL_INPUT_FROM_USER), hidden: false, brings: &[] };
-static POINTS_SDL_INPUT_FROM_USER: [Point; 4] = [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.925, 0.5, 1.0, 0.0), at(0.0, 0.5, -1.0, 0.0)];
+static POINTS_SDL_INPUT_FROM_USER: [Point; 4] = [at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0), at(0.925, 0.5, -1.0, 0.0), at(0.0, 0.5, 1.0, 0.0)];
 static DATA_SDL_INPUT_FROM_CALL_CONTROL: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -2589,7 +2589,7 @@ static DRESS_SDL_INPUT_FROM_CALL_CONTROL: Dress = Dress {
 };
 static MORE_SDL_INPUT_FROM_CALL_CONTROL: More = More { dress: Some(&DRESS_SDL_INPUT_FROM_CALL_CONTROL), hidden: false, brings: &[] };
 static POINTS_SDL_INPUT_FROM_CALL_CONTROL: [Point; 4] =
-    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.925, 0.5, 1.0, 0.0), at(0.0, 0.5, -1.0, 0.0)];
+    [at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0), at(0.925, 0.5, -1.0, 0.0), at(0.0, 0.5, 1.0, 0.0)];
 static DATA_SDL_OUTPUT_TO_USER: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -2626,7 +2626,7 @@ static DRESS_SDL_OUTPUT_TO_USER: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_SDL_OUTPUT_TO_USER: More = More { dress: Some(&DRESS_SDL_OUTPUT_TO_USER), hidden: false, brings: &[] };
-static POINTS_SDL_OUTPUT_TO_USER: [Point; 4] = [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+static POINTS_SDL_OUTPUT_TO_USER: [Point; 4] = [at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0), at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0)];
 static DATA_SDL_OUTPUT_TO_CALL_CONTROL: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -2662,7 +2662,7 @@ static DRESS_SDL_OUTPUT_TO_CALL_CONTROL: Dress = Dress {
 };
 static MORE_SDL_OUTPUT_TO_CALL_CONTROL: More = More { dress: Some(&DRESS_SDL_OUTPUT_TO_CALL_CONTROL), hidden: false, brings: &[] };
 static POINTS_SDL_OUTPUT_TO_CALL_CONTROL: [Point; 4] =
-    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+    [at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0), at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0)];
 static DATA_SDL_DECISION_1: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -2699,7 +2699,7 @@ static DRESS_SDL_DECISION_1: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_SDL_DECISION_1: More = More { dress: Some(&DRESS_SDL_DECISION_1), hidden: false, brings: &[] };
-static POINTS_SDL_DECISION_1: [Point; 4] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static POINTS_SDL_DECISION_1: [Point; 4] = [at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0)];
 static DATA_SDL_DECISION_2: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -2734,7 +2734,7 @@ static DRESS_SDL_DECISION_2: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_SDL_DECISION_2: More = More { dress: Some(&DRESS_SDL_DECISION_2), hidden: false, brings: &[] };
-static POINTS_SDL_DECISION_2: [Point; 4] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 1.0, 0.0, 1.0), at(0.5, 0.0, 0.0, -1.0)];
+static POINTS_SDL_DECISION_2: [Point; 4] = [at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 1.0, 0.0, -1.0), at(0.5, 0.0, 0.0, 1.0)];
 static DATA_SDL_ALTERNATIVE: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -2770,12 +2770,12 @@ static DRESS_SDL_ALTERNATIVE: Dress = Dress {
 };
 static MORE_SDL_ALTERNATIVE: More = More { dress: Some(&DRESS_SDL_ALTERNATIVE), hidden: false, brings: &[] };
 static POINTS_SDL_ALTERNATIVE: [Point; 6] = [
-    at(0.5, 1.0, 0.0, 1.0),
-    at(0.25, 0.5, -1.0, 0.0),
-    at(0.75, 0.5, 1.0, 0.0),
-    at(0.5, 0.0, 0.0, -1.0),
-    at(0.0, 0.0, -1.0, 0.0),
-    at(1.0, 0.0, 1.0, 0.0),
+    at(0.5, 1.0, 0.0, -1.0),
+    at(0.25, 0.5, 1.0, 0.0),
+    at(0.75, 0.5, -1.0, 0.0),
+    at(0.5, 0.0, 0.0, 1.0),
+    at(0.0, 0.0, 1.0, 0.0),
+    at(1.0, 0.0, -1.0, 0.0),
 ];
 static DATA_SDL_SAVE: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
@@ -2811,7 +2811,7 @@ static DRESS_SDL_SAVE: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_SDL_SAVE: More = More { dress: Some(&DRESS_SDL_SAVE), hidden: false, brings: &[] };
-static POINTS_SDL_SAVE: [Point; 4] = [at(0.062, 0.5, -1.0, 0.0), at(0.938, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static POINTS_SDL_SAVE: [Point; 4] = [at(0.062, 0.5, 1.0, 0.0), at(0.938, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0)];
 static DATA_SDL_CREATE_REQUEST: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -2849,7 +2849,7 @@ static DRESS_SDL_CREATE_REQUEST: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_SDL_CREATE_REQUEST: More = More { dress: Some(&DRESS_SDL_CREATE_REQUEST), hidden: false, brings: &[] };
-static POINTS_SDL_CREATE_REQUEST: [Point; 4] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static POINTS_SDL_CREATE_REQUEST: [Point; 4] = [at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0)];
 static DATA_SDL_PROCEDURE: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -2890,7 +2890,7 @@ static DRESS_SDL_PROCEDURE: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_SDL_PROCEDURE: More = More { dress: Some(&DRESS_SDL_PROCEDURE), hidden: false, brings: &[] };
-static POINTS_SDL_PROCEDURE: [Point; 4] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static POINTS_SDL_PROCEDURE: [Point; 4] = [at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0)];
 static DATA_SDL_PROCEDURE_N: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -2936,7 +2936,7 @@ static DRESS_SDL_PROCEDURE_N: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_SDL_PROCEDURE_N: More = More { dress: Some(&DRESS_SDL_PROCEDURE_N), hidden: false, brings: &[] };
-static POINTS_SDL_PROCEDURE_N: [Point; 4] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static POINTS_SDL_PROCEDURE_N: [Point; 4] = [at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0)];
 static DATA_SDL_PROCEDURE_X: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -2982,7 +2982,7 @@ static DRESS_SDL_PROCEDURE_X: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_SDL_PROCEDURE_X: More = More { dress: Some(&DRESS_SDL_PROCEDURE_X), hidden: false, brings: &[] };
-static POINTS_SDL_PROCEDURE_X: [Point; 4] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static POINTS_SDL_PROCEDURE_X: [Point; 4] = [at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0)];
 static DATA_SDL_RETURN: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -3019,14 +3019,14 @@ static DRESS_SDL_RETURN: Dress = Dress {
 };
 static MORE_SDL_RETURN: More = More { dress: Some(&DRESS_SDL_RETURN), hidden: false, brings: &[] };
 static POINTS_SDL_RETURN: [Point; 8] = [
-    at(0.146, 0.854, -1.0, 0.0),
-    at(0.854, 0.146, 0.0, -1.0),
-    at(0.146, 0.146, -1.0, 0.0),
-    at(0.854, 0.854, 1.0, 0.0),
-    at(0.5, 0.0, 0.0, -1.0),
-    at(0.5, 1.0, 0.0, 1.0),
-    at(0.0, 0.5, -1.0, 0.0),
-    at(1.0, 0.5, 1.0, 0.0),
+    at(0.146, 0.854, 1.0, 0.0),
+    at(0.854, 0.146, 0.0, 1.0),
+    at(0.146, 0.146, 1.0, 0.0),
+    at(0.854, 0.854, -1.0, 0.0),
+    at(0.5, 0.0, 0.0, 1.0),
+    at(0.5, 1.0, 0.0, -1.0),
+    at(0.0, 0.5, 1.0, 0.0),
+    at(1.0, 0.5, -1.0, 0.0),
 ];
 static DATA_SDL_TERMINATOR: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
@@ -3062,7 +3062,7 @@ static DRESS_SDL_TERMINATOR: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_SDL_TERMINATOR: More = More { dress: Some(&DRESS_SDL_TERMINATOR), hidden: false, brings: &[] };
-static POINTS_SDL_TERMINATOR: [Point; 4] = [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+static POINTS_SDL_TERMINATOR: [Point; 4] = [at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0), at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0)];
 static DATA_SDL_IN_CONNECTOR: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -3098,7 +3098,7 @@ static DRESS_SDL_IN_CONNECTOR: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_SDL_IN_CONNECTOR: More = More { dress: Some(&DRESS_SDL_IN_CONNECTOR), hidden: false, brings: &[] };
-static POINTS_SDL_IN_CONNECTOR: [Point; 4] = [at(0.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 1.0, 0.0, 1.0)];
+static POINTS_SDL_IN_CONNECTOR: [Point; 4] = [at(0.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 1.0, 0.0, -1.0)];
 static DATA_SDL_OFF_PAGE_CONNECTOR: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -3179,7 +3179,7 @@ static DRESS_SDL_DOCUMENT: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_SDL_DOCUMENT: More = More { dress: Some(&DRESS_SDL_DOCUMENT), hidden: false, brings: &[] };
-static POINTS_SDL_DOCUMENT: [Point; 4] = [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 1.0, 0.0, 1.0), at(0.5, 0.125, 0.0, -1.0)];
+static POINTS_SDL_DOCUMENT: [Point; 4] = [at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 1.0, 0.0, -1.0), at(0.5, 0.125, 0.0, 1.0)];
 static DATA_SDL_MULTI_DOCUMENT: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -3219,14 +3219,14 @@ static DRESS_SDL_MULTI_DOCUMENT: Dress = Dress {
 };
 static MORE_SDL_MULTI_DOCUMENT: More = More { dress: Some(&DRESS_SDL_MULTI_DOCUMENT), hidden: false, brings: &[] };
 static POINTS_SDL_MULTI_DOCUMENT: [Point; 8] = [
-    at(1.0, 0.5, 1.0, 0.0),
-    at(0.5, 1.0, 0.0, 1.0),
-    at(0.0, 0.5, -1.0, 0.0),
-    at(0.5, 0.125, 0.0, -1.0),
-    at(0.5, 1.333, 0.0, 1.0),
-    at(0.5, 1.667, -1.0, 0.0),
-    at(1.2, 0.5, 1.0, 0.0),
-    at(1.4, 0.5, 1.0, 0.0),
+    at(1.0, 0.5, -1.0, 0.0),
+    at(0.5, 1.0, 0.0, -1.0),
+    at(0.0, 0.5, 1.0, 0.0),
+    at(0.5, 0.125, 0.0, 1.0),
+    at(0.5, 1.333, 0.0, -1.0),
+    at(0.5, 1.667, 1.0, 0.0),
+    at(1.2, 0.5, -1.0, 0.0),
+    at(1.4, 0.5, -1.0, 0.0),
 ];
 static DATA_SDL_DISK_STORAGE: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
@@ -3262,7 +3262,7 @@ static DRESS_SDL_DISK_STORAGE: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_SDL_DISK_STORAGE: More = More { dress: Some(&DRESS_SDL_DISK_STORAGE), hidden: false, brings: &[] };
-static POINTS_SDL_DISK_STORAGE: [Point; 4] = [at(1.0, 0.5, 1.0, 0.0), at(0.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+static POINTS_SDL_DISK_STORAGE: [Point; 4] = [at(1.0, 0.5, -1.0, 0.0), at(0.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0)];
 static DATA_SDL_DIVIDED_PROCESS: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -3300,7 +3300,7 @@ static DRESS_SDL_DIVIDED_PROCESS: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_SDL_DIVIDED_PROCESS: More = More { dress: Some(&DRESS_SDL_DIVIDED_PROCESS), hidden: false, brings: &[] };
-static POINTS_SDL_DIVIDED_PROCESS: [Point; 4] = [at(0.5, 0.0, 0.0, -1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 1.0, 0.0, 1.0)];
+static POINTS_SDL_DIVIDED_PROCESS: [Point; 4] = [at(0.5, 0.0, 0.0, 1.0), at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 1.0, 0.0, -1.0)];
 static DATA_SDL_DIVIDED_EVENT: [FieldDef; 3] = [
     FieldDef { row: "Cost", label: "Cost", kind: FieldKind::Currency, value: "", prompt: "" },
     FieldDef { row: "Duration", label: "Duration", kind: FieldKind::Number, value: "", prompt: "" },
@@ -3338,7 +3338,7 @@ static DRESS_SDL_DIVIDED_EVENT: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_SDL_DIVIDED_EVENT: More = More { dress: Some(&DRESS_SDL_DIVIDED_EVENT), hidden: false, brings: &[] };
-static POINTS_SDL_DIVIDED_EVENT: [Point; 4] = [at(0.5, 0.0, 0.0, -1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 1.0, 0.0, 1.0)];
+static POINTS_SDL_DIVIDED_EVENT: [Point; 4] = [at(0.5, 0.0, 0.0, 1.0), at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 1.0, 0.0, -1.0)];
 static USER_SDL_LINE_CURVE_CONNECTOR: [UserRow; 1] = [UserRow { name: "ScaleFactor", value: UserValue::Formula("1") }];
 pub(super) static CATALOG_SDL_LINE_CURVE_CONNECTOR: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(28.28, 0.0)) },
@@ -5079,7 +5079,7 @@ static DRESS_PROCESS_STEPS_CHEVRON_STEP: Dress = Dress {
 };
 static MORE_PROCESS_STEPS_CHEVRON_STEP: More = More { dress: Some(&DRESS_PROCESS_STEPS_CHEVRON_STEP), hidden: false, brings: &[] };
 static POINTS_PROCESS_STEPS_CHEVRON_STEP: [Point; 4] =
-    [at(0.46, 0.0, 0.0, -1.0), at(0.46, 1.0, 0.0, 1.0), at(1.0, 0.5, 1.0, 0.0), at(0.081, 0.5, -1.0, 0.0)];
+    [at(0.46, 0.0, 0.0, 1.0), at(0.46, 1.0, 0.0, -1.0), at(1.0, 0.5, -1.0, 0.0), at(0.081, 0.5, 1.0, 0.0)];
 static USER_PROCESS_STEPS_CHEVRON_STEP_COLORED: [UserRow; 3] = [
     UserRow { name: "AccentColorID", value: UserValue::Formula("6") },
     UserRow { name: "Row_3", value: UserValue::Formula("6.2 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
@@ -5115,7 +5115,7 @@ static DRESS_PROCESS_STEPS_CHEVRON_STEP_COLORED: Dress = Dress {
 };
 static MORE_PROCESS_STEPS_CHEVRON_STEP_COLORED: More = More { dress: Some(&DRESS_PROCESS_STEPS_CHEVRON_STEP_COLORED), hidden: false, brings: &[] };
 static POINTS_PROCESS_STEPS_CHEVRON_STEP_COLORED: [Point; 4] =
-    [at(0.46, 0.0, 0.0, -1.0), at(0.46, 1.0, 0.0, 1.0), at(1.0, 0.5, 1.0, 0.0), at(0.081, 0.5, -1.0, 0.0)];
+    [at(0.46, 0.0, 0.0, 1.0), at(0.46, 1.0, 0.0, -1.0), at(1.0, 0.5, -1.0, 0.0), at(0.081, 0.5, 1.0, 0.0)];
 static USER_PROCESS_STEPS_VERTICAL_CHEVRON_STEP: [UserRow; 3] = [
     UserRow { name: "MidPoint", value: UserValue::Formula("22.175 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
     UserRow { name: "Row_3", value: UserValue::Formula("6.3764 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
@@ -5146,7 +5146,7 @@ static DRESS_PROCESS_STEPS_VERTICAL_CHEVRON_STEP: Dress = Dress {
 };
 static MORE_PROCESS_STEPS_VERTICAL_CHEVRON_STEP: More = More { dress: Some(&DRESS_PROCESS_STEPS_VERTICAL_CHEVRON_STEP), hidden: false, brings: &[] };
 static POINTS_PROCESS_STEPS_VERTICAL_CHEVRON_STEP: [Point; 4] =
-    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 0.833, 0.0, 1.0), at(0.0, 0.584, -1.0, 0.0), at(1.0, 0.584, 1.0, 0.0)];
+    [at(0.5, 0.0, 0.0, 1.0), at(0.5, 0.833, 0.0, -1.0), at(0.0, 0.584, 1.0, 0.0), at(1.0, 0.584, -1.0, 0.0)];
 static USER_PROCESS_STEPS_VERTICAL_CHEVRON_COLORED: [UserRow; 4] = [
     UserRow { name: "MidPoint", value: UserValue::Formula("22.175 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
     UserRow { name: "Row_3", value: UserValue::Formula("6.3764 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
@@ -5182,7 +5182,7 @@ static DRESS_PROCESS_STEPS_VERTICAL_CHEVRON_COLORED: Dress = Dress {
 static MORE_PROCESS_STEPS_VERTICAL_CHEVRON_COLORED: More =
     More { dress: Some(&DRESS_PROCESS_STEPS_VERTICAL_CHEVRON_COLORED), hidden: false, brings: &[] };
 static POINTS_PROCESS_STEPS_VERTICAL_CHEVRON_COLORED: [Point; 4] =
-    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 0.833, 0.0, 1.0), at(0.0, 0.584, -1.0, 0.0), at(1.0, 0.584, 1.0, 0.0)];
+    [at(0.5, 0.0, 0.0, 1.0), at(0.5, 0.833, 0.0, -1.0), at(0.0, 0.584, 1.0, 0.0), at(1.0, 0.584, -1.0, 0.0)];
 static USER_PROCESS_STEPS_BENDING_CHEVRON: [UserRow; 2] = [
     UserRow { name: "Row_2", value: UserValue::Formula("35.0562 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
     UserRow { name: "Row_3", value: UserValue::Formula("38.6334 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
@@ -5212,7 +5212,7 @@ static DRESS_PROCESS_STEPS_BENDING_CHEVRON: Dress = Dress {
 };
 static MORE_PROCESS_STEPS_BENDING_CHEVRON: More = More { dress: Some(&DRESS_PROCESS_STEPS_BENDING_CHEVRON), hidden: false, brings: &[] };
 static POINTS_PROCESS_STEPS_BENDING_CHEVRON: [Point; 4] =
-    [at(0.0, 0.165, -1.0, 0.0), at(0.088, 0.835, -1.0, 0.0), at(0.0, 1.0, -1.0, 0.0), at(0.0, 0.67, -1.0, 0.0)];
+    [at(0.0, 0.165, 1.0, 0.0), at(0.088, 0.835, 1.0, 0.0), at(0.0, 1.0, 1.0, 0.0), at(0.0, 0.67, 1.0, 0.0)];
 pub(super) static CATALOG_PROCESS_STEPS_CHEVRON_LIST: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(62.0, 64.0)) },
     points: Points::Observed(0),
@@ -5425,7 +5425,7 @@ static DRESS_PROCESS_STEPS_BENDING_ARROW: Dress = Dress {
 };
 static MORE_PROCESS_STEPS_BENDING_ARROW: More = More { dress: Some(&DRESS_PROCESS_STEPS_BENDING_ARROW), hidden: false, brings: &[] };
 static POINTS_PROCESS_STEPS_BENDING_ARROW: [Point; 4] =
-    [at(0.833, 1.0, 0.0, 1.0), at(0.119, 0.907, 0.0, 1.0), at(0.238, 1.0, 0.0, 1.0), at(0.0, 1.0, -1.0, 0.0)];
+    [at(0.71, 0.882, 0.0, -1.0), at(0.119, 0.907, 0.0, -1.0), at(0.238, 1.0, 0.0, -1.0), at(0.0, 1.0, 1.0, 0.0)];
 static USER_PROCESS_STEPS_BENDING_ARCH: [UserRow; 6] = [
     UserRow { name: "VerticalLength", value: UserValue::Formula("0 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
     UserRow { name: "HorizontalLength", value: UserValue::Formula("20 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
@@ -5566,7 +5566,7 @@ static DRESS_PROCESS_STEPS_PROCESS_LEVEL: Dress = Dress {
 };
 static MORE_PROCESS_STEPS_PROCESS_LEVEL: More = More { dress: Some(&DRESS_PROCESS_STEPS_PROCESS_LEVEL), hidden: false, brings: &[] };
 static POINTS_PROCESS_STEPS_PROCESS_LEVEL: [Point; 4] =
-    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+    [at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0), at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0)];
 pub(super) static CATALOG_PROCESS_STEPS_PROCESS_OUTLINE: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(57.0, 40.0)) },
     points: Points::Observed(4),
@@ -5591,7 +5591,7 @@ static DRESS_PROCESS_STEPS_PROCESS_OUTLINE: Dress = Dress {
 };
 static MORE_PROCESS_STEPS_PROCESS_OUTLINE: More = More { dress: Some(&DRESS_PROCESS_STEPS_PROCESS_OUTLINE), hidden: false, brings: &[] };
 static POINTS_PROCESS_STEPS_PROCESS_OUTLINE: [Point; 4] =
-    [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0)];
+    [at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0)];
 static USER_PROCESS_STEPS_VERTICAL_PROCESS_BLOCK: [UserRow; 1] = [UserRow { name: "Row_2", value: UserValue::Formula("0") }];
 pub(super) static CATALOG_PROCESS_STEPS_VERTICAL_PROCESS_BLOCK: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(50.0, 40.0)) },
@@ -5651,7 +5651,7 @@ static DRESS_PROCESS_STEPS_PROCESS_STEP: Dress = Dress {
     ..Dress::NONE
 };
 static MORE_PROCESS_STEPS_PROCESS_STEP: More = More { dress: Some(&DRESS_PROCESS_STEPS_PROCESS_STEP), hidden: false, brings: &[] };
-static POINTS_PROCESS_STEPS_PROCESS_STEP: [Point; 2] = [at(0.5, 0.0, 0.0, -1.0), at(0.566, 1.0, 0.0, 1.0)];
+static POINTS_PROCESS_STEPS_PROCESS_STEP: [Point; 2] = [at(0.5, 0.0, 0.0, 1.0), at(0.566, 1.0, 0.0, -1.0)];
 pub(super) static CATALOG_PROCESS_STEPS_STEPPED_PROCESS: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(98.0, 48.0)) },
     points: Points::Observed(0),
@@ -5708,7 +5708,7 @@ static DRESS_PROCESS_STEPS_NUMBERED_BLOCK: Dress = Dress {
 };
 static MORE_PROCESS_STEPS_NUMBERED_BLOCK: More = More { dress: Some(&DRESS_PROCESS_STEPS_NUMBERED_BLOCK), hidden: false, brings: &[] };
 static POINTS_PROCESS_STEPS_NUMBERED_BLOCK: [Point; 4] =
-    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(1.0, 0.5, 1.0, 0.0), at(0.0, 0.5, -1.0, 0.0)];
+    [at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0), at(1.0, 0.5, -1.0, 0.0), at(0.0, 0.5, 1.0, 0.0)];
 static USER_PROCESS_STEPS_NUMBERED_ARROW_BLOCK: [UserRow; 3] = [
     UserRow { name: "MasterID", value: UserValue::Formula("43") },
     UserRow { name: "minWidth", value: UserValue::Formula("31 pt*IF(DropOnPageScale>0,DropOnPageScale,1)") },
@@ -5741,7 +5741,7 @@ static DRESS_PROCESS_STEPS_NUMBERED_ARROW_BLOCK: Dress = Dress {
 };
 static MORE_PROCESS_STEPS_NUMBERED_ARROW_BLOCK: More = More { dress: Some(&DRESS_PROCESS_STEPS_NUMBERED_ARROW_BLOCK), hidden: false, brings: &[] };
 static POINTS_PROCESS_STEPS_NUMBERED_ARROW_BLOCK: [Point; 4] =
-    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(1.0, 0.5, 1.0, 0.0), at(0.0, 0.5, -1.0, 0.0)];
+    [at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0), at(1.0, 0.5, -1.0, 0.0), at(0.0, 0.5, 1.0, 0.0)];
 static USER_PROCESS_STEPS_4_STEP_ARROW_LIST: [UserRow; 2] = [
     UserRow { name: "Val", value: UserValue::Formula("1.3462 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
     UserRow { name: "minWidth", value: UserValue::Formula("16.8277 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
@@ -5801,7 +5801,7 @@ static DRESS_PROCESS_STEPS_NUMBERED_VERTICAL_LIST: Dress = Dress {
 static MORE_PROCESS_STEPS_NUMBERED_VERTICAL_LIST: More =
     More { dress: Some(&DRESS_PROCESS_STEPS_NUMBERED_VERTICAL_LIST), hidden: false, brings: &[] };
 static POINTS_PROCESS_STEPS_NUMBERED_VERTICAL_LIST: [Point; 4] =
-    [at(0.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(1.0, 0.5, 1.0, 0.0)];
+    [at(0.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0), at(1.0, 0.5, -1.0, 0.0)];
 static USER_PROCESS_STEPS_NUMBERED_HORIZONTAL_LIST: [UserRow; 2] = [
     UserRow { name: "minWidth", value: UserValue::Formula("14 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
     UserRow { name: "minHeight", value: UserValue::Formula("23 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
@@ -5833,7 +5833,7 @@ static DRESS_PROCESS_STEPS_NUMBERED_HORIZONTAL_LIST: Dress = Dress {
 };
 static MORE_PROCESS_STEPS_NUMBERED_HORIZONTAL_LIST: More =
     More { dress: Some(&DRESS_PROCESS_STEPS_NUMBERED_HORIZONTAL_LIST), hidden: false, brings: &[] };
-static POINTS_PROCESS_STEPS_NUMBERED_HORIZONTAL_LIST: [Point; 3] = [at(0.0, 0.5, -1.0, 0.0), at(0.5, 0.0, 0.0, -1.0), at(1.0, 0.5, 1.0, 0.0)];
+static POINTS_PROCESS_STEPS_NUMBERED_HORIZONTAL_LIST: [Point; 3] = [at(0.0, 0.5, 1.0, 0.0), at(0.5, 0.0, 0.0, 1.0), at(1.0, 0.5, -1.0, 0.0)];
 pub(super) static CATALOG_PROCESS_STEPS_NUMBERED_CAPTION: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(57.0, 57.0)) },
     points: Points::Observed(4),
@@ -5861,7 +5861,7 @@ static DRESS_PROCESS_STEPS_NUMBERED_CAPTION: Dress = Dress {
 };
 static MORE_PROCESS_STEPS_NUMBERED_CAPTION: More = More { dress: Some(&DRESS_PROCESS_STEPS_NUMBERED_CAPTION), hidden: false, brings: &[] };
 static POINTS_PROCESS_STEPS_NUMBERED_CAPTION: [Point; 4] =
-    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+    [at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0), at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0)];
 static USER_PROCESS_STEPS_CAPTION_STEP: [UserRow; 1] =
     [UserRow { name: "beakWidth", value: UserValue::Formula("4 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") }];
 pub(super) static CATALOG_PROCESS_STEPS_CAPTION_STEP: Catalog = Catalog {
@@ -5889,7 +5889,7 @@ static DRESS_PROCESS_STEPS_CAPTION_STEP: Dress = Dress {
 };
 static MORE_PROCESS_STEPS_CAPTION_STEP: More = More { dress: Some(&DRESS_PROCESS_STEPS_CAPTION_STEP), hidden: false, brings: &[] };
 static POINTS_PROCESS_STEPS_CAPTION_STEP: [Point; 4] =
-    [at(1.0, 0.5, 1.0, 0.0), at(0.0, 0.5, -1.0, 0.0), at(0.5, 1.0, 0.0, 1.0), at(0.75, -0.214, 0.0, -1.0)];
+    [at(1.0, 0.5, -1.0, 0.0), at(0.0, 0.5, 1.0, 0.0), at(0.5, 1.0, 0.0, -1.0), at(0.75, -0.214, 0.0, 1.0)];
 pub(super) static CATALOG_PROCESS_STEPS_VERTICAL_CAPTION_LIST: Catalog = Catalog {
     sizes: Sizes::Observed { us: None, metric: Some(mm(64.0, 80.0)) },
     points: Points::Observed(0),
@@ -7552,11 +7552,11 @@ static ACTIONS_ARROWS_SIMPLE: [ActionRow; 3] = [
 ];
 static USER_ARROWS_SIMPLE: [UserRow; 1] = [UserRow { name: "ArrowType", value: UserValue::Formula("2") }];
 pub(super) static CATALOG_ARROWS_SIMPLE: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(26.0, 0.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 0.0 }, metric: mm(26.0, 0.0) },
     actions: &ACTIONS_ARROWS_SIMPLE,
     user: &USER_ARROWS_SIMPLE,
     points: Points::Observed(0),
-    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    unknown: &["the US file's cells", "what each control handle's drag does, as read from its behaviour codes only"],
     ..Catalog::NONE
 };
 static DRESS_ARROWS_SIMPLE: Dress = Dress {
@@ -7591,11 +7591,11 @@ static ACTIONS_ARROWS_SIMPLE_DOUBLE: [ActionRow; 3] = [
 ];
 static USER_ARROWS_SIMPLE_DOUBLE: [UserRow; 1] = [UserRow { name: "ArrowType", value: UserValue::Formula("3") }];
 pub(super) static CATALOG_ARROWS_SIMPLE_DOUBLE: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(26.0, 0.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 0.0 }, metric: mm(26.0, 0.0) },
     actions: &ACTIONS_ARROWS_SIMPLE_DOUBLE,
     user: &USER_ARROWS_SIMPLE_DOUBLE,
     points: Points::Observed(0),
-    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    unknown: &["the US file's cells", "what each control handle's drag does, as read from its behaviour codes only"],
     ..Catalog::NONE
 };
 static DRESS_ARROWS_SIMPLE_DOUBLE: Dress = Dress {
@@ -7621,10 +7621,10 @@ pub(in crate::stencil) static MORE_ARROWS_SIMPLE_DOUBLE: More = More { dress: So
 pub(in crate::stencil) static POINTS_ARROWS_SIMPLE_DOUBLE: [Point; 0] = [];
 static USER_ARROWS_MODERN: [UserRow; 1] = [UserRow { name: "CtrlAngle", value: UserValue::Formula("45 deg") }];
 pub(super) static CATALOG_ARROWS_MODERN: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(26.0, 0.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 0.0 }, metric: mm(26.0, 0.0) },
     user: &USER_ARROWS_MODERN,
     points: Points::Observed(0),
-    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    unknown: &["the US file's cells", "what each control handle's drag does, as read from its behaviour codes only"],
     ..Catalog::NONE
 };
 static DRESS_ARROWS_MODERN: Dress = Dress {
@@ -7655,11 +7655,11 @@ static ACTIONS_ARROWS_FLEXIBLE: [ActionRow; 3] = [
 ];
 static USER_ARROWS_FLEXIBLE: [UserRow; 1] = [UserRow { name: "ArrowType", value: UserValue::Formula("1") }];
 pub(super) static CATALOG_ARROWS_FLEXIBLE: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(25.0, 0.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 0.0 }, metric: mm(25.0, 0.0) },
     actions: &ACTIONS_ARROWS_FLEXIBLE,
     user: &USER_ARROWS_FLEXIBLE,
     points: Points::Observed(0),
-    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    unknown: &["the US file's cells", "what each control handle's drag does, as read from its behaviour codes only"],
     ..Catalog::NONE
 };
 static DRESS_ARROWS_FLEXIBLE: Dress = Dress {
@@ -7694,11 +7694,11 @@ static ACTIONS_ARROWS_NOTCHED: [ActionRow; 3] = [
 ];
 static USER_ARROWS_NOTCHED: [UserRow; 1] = [UserRow { name: "ArrowType", value: UserValue::Formula("2") }];
 pub(super) static CATALOG_ARROWS_NOTCHED: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(26.0, 0.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 0.0 }, metric: mm(26.0, 0.0) },
     actions: &ACTIONS_ARROWS_NOTCHED,
     user: &USER_ARROWS_NOTCHED,
     points: Points::Observed(0),
-    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    unknown: &["the US file's cells", "what each control handle's drag does, as read from its behaviour codes only"],
     ..Catalog::NONE
 };
 static DRESS_ARROWS_NOTCHED: Dress = Dress {
@@ -7723,13 +7723,9 @@ static DRESS_ARROWS_NOTCHED: Dress = Dress {
 pub(in crate::stencil) static MORE_ARROWS_NOTCHED: More = More { dress: Some(&DRESS_ARROWS_NOTCHED), hidden: false, brings: &[] };
 pub(in crate::stencil) static POINTS_ARROWS_NOTCHED: [Point; 0] = [];
 pub(super) static CATALOG_ARROWS_STRIPED: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(26.0, 0.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 0.0 }, metric: mm(26.0, 0.0) },
     points: Points::Observed(4),
-    unknown: &[
-        "the US file's size and cells",
-        "what each control handle's drag does, as read from its behaviour codes only",
-        "the connection points' places",
-    ],
+    unknown: &["the US file's cells", "what each control handle's drag does, as read from its behaviour codes only", "the connection points' places"],
     ..Catalog::NONE
 };
 static DRESS_ARROWS_STRIPED: Dress = Dress {
@@ -8065,15 +8061,11 @@ static USER_ARROWS_MULTI_LINE: [UserRow; 25] = [
     UserRow { name: "Joint8_9Angle", value: UserValue::Formula("107.613 deg") },
 ];
 pub(super) static CATALOG_ARROWS_MULTI_LINE: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(28.64, 0.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.118034, height: 0.0 }, metric: mm(28.64, 0.0) },
     actions: &ACTIONS_ARROWS_MULTI_LINE,
     user: &USER_ARROWS_MULTI_LINE,
     points: Points::Observed(10),
-    unknown: &[
-        "the US file's size and cells",
-        "what each control handle's drag does, as read from its behaviour codes only",
-        "the connection points' places",
-    ],
+    unknown: &["the US file's cells", "what each control handle's drag does, as read from its behaviour codes only", "the connection points' places"],
     ..Catalog::NONE
 };
 static DRESS_ARROWS_MULTI_LINE: Dress = Dress {
@@ -8143,15 +8135,11 @@ static USER_ARROWS_MULTI_ARROW: [UserRow; 25] = [
     UserRow { name: "Joint8_9Angle", value: UserValue::Formula("107.613 deg") },
 ];
 pub(super) static CATALOG_ARROWS_MULTI_ARROW: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(28.64, 0.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.118034, height: 0.0 }, metric: mm(28.64, 0.0) },
     actions: &ACTIONS_ARROWS_MULTI_ARROW,
     user: &USER_ARROWS_MULTI_ARROW,
     points: Points::Observed(10),
-    unknown: &[
-        "the US file's size and cells",
-        "what each control handle's drag does, as read from its behaviour codes only",
-        "the connection points' places",
-    ],
+    unknown: &["the US file's cells", "what each control handle's drag does, as read from its behaviour codes only", "the connection points' places"],
     ..Catalog::NONE
 };
 static DRESS_ARROWS_MULTI_ARROW: Dress = Dress {
@@ -8221,15 +8209,11 @@ static USER_ARROWS_MULTI_LINE_2D: [UserRow; 25] = [
     UserRow { name: "Joint8_9Angle", value: UserValue::Formula("107.613 deg") },
 ];
 pub(super) static CATALOG_ARROWS_MULTI_LINE_2D: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(28.64, 0.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.118034, height: 0.0 }, metric: mm(28.64, 0.0) },
     actions: &ACTIONS_ARROWS_MULTI_LINE_2D,
     user: &USER_ARROWS_MULTI_LINE_2D,
     points: Points::Observed(10),
-    unknown: &[
-        "the US file's size and cells",
-        "what each control handle's drag does, as read from its behaviour codes only",
-        "the connection points' places",
-    ],
+    unknown: &["the US file's cells", "what each control handle's drag does, as read from its behaviour codes only", "the connection points' places"],
     ..Catalog::NONE
 };
 static DRESS_ARROWS_MULTI_LINE_2D: Dress = Dress {
@@ -8263,9 +8247,9 @@ pub(in crate::stencil) static POINTS_ARROWS_MULTI_LINE_2D: [Point; 10] = [
     at(1.0, 0.5, 1.0, 0.0),
 ];
 pub(super) static CATALOG_ARROWS_BLOCK: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(30.0, 30.0) },
     points: Points::Observed(4),
-    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    unknown: &["the US file's cells", "what each control handle's drag does, as read from its behaviour codes only"],
     ..Catalog::NONE
 };
 static DRESS_ARROWS_BLOCK: Dress = Dress {
@@ -8286,17 +8270,17 @@ static DRESS_ARROWS_BLOCK: Dress = Dress {
 };
 pub(in crate::stencil) static MORE_ARROWS_BLOCK: More = More { dress: Some(&DRESS_ARROWS_BLOCK), hidden: false, brings: &[] };
 pub(in crate::stencil) static POINTS_ARROWS_BLOCK: [Point; 4] =
-    [at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0), at(0.25, 0.0, 0.0, -1.0), at(0.25, 1.0, 0.0, 1.0)];
+    [at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0), at(0.25, 0.25, 0.0, 1.0), at(0.25, 0.75, 0.0, -1.0)];
 static USER_ARROWS_QUAD: [UserRow; 3] = [
     UserRow { name: "ArrowWidth", value: UserValue::Formula("10 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
     UserRow { name: "ArrowHeight", value: UserValue::Formula("5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
     UserRow { name: "BarWidth", value: UserValue::Formula("5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
 ];
 pub(super) static CATALOG_ARROWS_QUAD: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(30.0, 30.0) },
     user: &USER_ARROWS_QUAD,
     points: Points::Observed(4),
-    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    unknown: &["the US file's cells", "what each control handle's drag does, as read from its behaviour codes only"],
     ..Catalog::NONE
 };
 static DRESS_ARROWS_QUAD: Dress = Dress {
@@ -8317,7 +8301,7 @@ static DRESS_ARROWS_QUAD: Dress = Dress {
 };
 pub(in crate::stencil) static MORE_ARROWS_QUAD: More = More { dress: Some(&DRESS_ARROWS_QUAD), hidden: false, brings: &[] };
 pub(in crate::stencil) static POINTS_ARROWS_QUAD: [Point; 4] =
-    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+    [at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0), at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0)];
 static USER_ARROWS_QUAD_BLOCK: [UserRow; 5] = [
     UserRow { name: "ArrowWidth", value: UserValue::Formula("10 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
     UserRow { name: "ArrowHeight", value: UserValue::Formula("5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
@@ -8326,10 +8310,10 @@ static USER_ARROWS_QUAD_BLOCK: [UserRow; 5] = [
     UserRow { name: "BoxHeight", value: UserValue::Formula("14 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
 ];
 pub(super) static CATALOG_ARROWS_QUAD_BLOCK: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(30.0, 30.0) },
     user: &USER_ARROWS_QUAD_BLOCK,
     points: Points::Observed(4),
-    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    unknown: &["the US file's cells", "what each control handle's drag does, as read from its behaviour codes only"],
     ..Catalog::NONE
 };
 static DRESS_ARROWS_QUAD_BLOCK: Dress = Dress {
@@ -8350,7 +8334,7 @@ static DRESS_ARROWS_QUAD_BLOCK: Dress = Dress {
 };
 pub(in crate::stencil) static MORE_ARROWS_QUAD_BLOCK: More = More { dress: Some(&DRESS_ARROWS_QUAD_BLOCK), hidden: false, brings: &[] };
 pub(in crate::stencil) static POINTS_ARROWS_QUAD_BLOCK: [Point; 4] =
-    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+    [at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0), at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0)];
 static USER_ARROWS_LEFT_RIGHT_BLOCK: [UserRow; 4] = [
     UserRow { name: "ArrowWidth", value: UserValue::Formula("10 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
     UserRow { name: "ArrowHeight", value: UserValue::Formula("5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
@@ -8358,10 +8342,10 @@ static USER_ARROWS_LEFT_RIGHT_BLOCK: [UserRow; 4] = [
     UserRow { name: "BoxWidth", value: UserValue::Formula("10 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
 ];
 pub(super) static CATALOG_ARROWS_LEFT_RIGHT_BLOCK: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(30.0, 30.0) },
     user: &USER_ARROWS_LEFT_RIGHT_BLOCK,
     points: Points::Observed(4),
-    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    unknown: &["the US file's cells", "what each control handle's drag does, as read from its behaviour codes only"],
     ..Catalog::NONE
 };
 static DRESS_ARROWS_LEFT_RIGHT_BLOCK: Dress = Dress {
@@ -8382,17 +8366,17 @@ static DRESS_ARROWS_LEFT_RIGHT_BLOCK: Dress = Dress {
 };
 pub(in crate::stencil) static MORE_ARROWS_LEFT_RIGHT_BLOCK: More = More { dress: Some(&DRESS_ARROWS_LEFT_RIGHT_BLOCK), hidden: false, brings: &[] };
 pub(in crate::stencil) static POINTS_ARROWS_LEFT_RIGHT_BLOCK: [Point; 4] =
-    [at(0.5, 0.0, 0.0, -1.0), at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.5, -1.0, 0.0), at(1.0, 0.5, 1.0, 0.0)];
+    [at(0.5, 0.0, 0.0, 1.0), at(0.5, 1.0, 0.0, -1.0), at(0.0, 0.5, 1.0, 0.0), at(1.0, 0.5, -1.0, 0.0)];
 static USER_ARROWS_LEFT_RIGHT_UP: [UserRow; 3] = [
     UserRow { name: "ArrowWidth", value: UserValue::Formula("10 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
     UserRow { name: "ArrowHeight", value: UserValue::Formula("5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
     UserRow { name: "BarWidth", value: UserValue::Formula("6 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
 ];
 pub(super) static CATALOG_ARROWS_LEFT_RIGHT_UP: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(30.0, 30.0) },
     user: &USER_ARROWS_LEFT_RIGHT_UP,
     points: Points::Observed(3),
-    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    unknown: &["the US file's cells", "what each control handle's drag does, as read from its behaviour codes only"],
     ..Catalog::NONE
 };
 static DRESS_ARROWS_LEFT_RIGHT_UP: Dress = Dress {
@@ -8412,11 +8396,12 @@ static DRESS_ARROWS_LEFT_RIGHT_UP: Dress = Dress {
     ..Dress::NONE
 };
 pub(in crate::stencil) static MORE_ARROWS_LEFT_RIGHT_UP: More = More { dress: Some(&DRESS_ARROWS_LEFT_RIGHT_UP), hidden: false, brings: &[] };
-pub(in crate::stencil) static POINTS_ARROWS_LEFT_RIGHT_UP: [Point; 3] = [at(0.5, 1.0, 0.0, 1.0), at(0.0, 0.167, -1.0, 0.0), at(1.0, 0.167, 1.0, 0.0)];
+pub(in crate::stencil) static POINTS_ARROWS_LEFT_RIGHT_UP: [Point; 3] =
+    [at(0.5, 1.0, 0.0, -1.0), at(0.0, 0.167, 1.0, 0.0), at(1.0, 0.167, -1.0, 0.0)];
 pub(super) static CATALOG_ARROWS_BENT: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(30.0, 30.0) },
     points: Points::Observed(2),
-    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    unknown: &["the US file's cells", "what each control handle's drag does, as read from its behaviour codes only"],
     ..Catalog::NONE
 };
 static DRESS_ARROWS_BENT: Dress = Dress {
@@ -8436,16 +8421,16 @@ static DRESS_ARROWS_BENT: Dress = Dress {
     ..Dress::NONE
 };
 pub(in crate::stencil) static MORE_ARROWS_BENT: More = More { dress: Some(&DRESS_ARROWS_BENT), hidden: false, brings: &[] };
-pub(in crate::stencil) static POINTS_ARROWS_BENT: [Point; 2] = [at(0.083, 0.0, 0.0, -1.0), at(1.0, 0.833, 1.0, 0.0)];
+pub(in crate::stencil) static POINTS_ARROWS_BENT: [Point; 2] = [at(0.083, 0.0, 0.0, 1.0), at(1.0, 0.833, -1.0, 0.0)];
 static ACTIONS_ARROWS_SHARP_BENT: [ActionRow; 1] =
     [ActionRow::new("SingHeadTail", "Double Headed").does(Behaviour::Toggle { cell: Local::User("DblArrow") })];
 static USER_ARROWS_SHARP_BENT: [UserRow; 1] = [UserRow { name: "DblArrow", value: UserValue::Formula("FALSE") }];
 pub(super) static CATALOG_ARROWS_SHARP_BENT: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(30.0, 30.0) },
     actions: &ACTIONS_ARROWS_SHARP_BENT,
     user: &USER_ARROWS_SHARP_BENT,
     points: Points::Observed(2),
-    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    unknown: &["the US file's cells", "what each control handle's drag does, as read from its behaviour codes only"],
     ..Catalog::NONE
 };
 static DRESS_ARROWS_SHARP_BENT: Dress = Dress {
@@ -8465,16 +8450,16 @@ static DRESS_ARROWS_SHARP_BENT: Dress = Dress {
     ..Dress::NONE
 };
 pub(in crate::stencil) static MORE_ARROWS_SHARP_BENT: More = More { dress: Some(&DRESS_ARROWS_SHARP_BENT), hidden: false, brings: &[] };
-pub(in crate::stencil) static POINTS_ARROWS_SHARP_BENT: [Point; 2] = [at(0.833, 1.0, 0.0, 1.0), at(0.0, 0.083, -1.0, 0.0)];
+pub(in crate::stencil) static POINTS_ARROWS_SHARP_BENT: [Point; 2] = [at(0.833, 1.0, 0.0, -1.0), at(0.0, 0.083, 1.0, 0.0)];
 static USER_ARROWS_U_TURN: [UserRow; 2] = [
     UserRow { name: "ArrowWidth", value: UserValue::Formula("10 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
     UserRow { name: "BarWidth", value: UserValue::Formula("5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
 ];
 pub(super) static CATALOG_ARROWS_U_TURN: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(30.0, 30.0) },
     user: &USER_ARROWS_U_TURN,
     points: Points::Observed(2),
-    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    unknown: &["the US file's cells", "what each control handle's drag does, as read from its behaviour codes only"],
     ..Catalog::NONE
 };
 static DRESS_ARROWS_U_TURN: Dress = Dress {
@@ -8494,14 +8479,14 @@ static DRESS_ARROWS_U_TURN: Dress = Dress {
     ..Dress::NONE
 };
 pub(in crate::stencil) static MORE_ARROWS_U_TURN: More = More { dress: Some(&DRESS_ARROWS_U_TURN), hidden: false, brings: &[] };
-pub(in crate::stencil) static POINTS_ARROWS_U_TURN: [Point; 2] = [at(0.833, 0.167, 0.0, -1.0), at(0.083, 0.0, 0.0, -1.0)];
+pub(in crate::stencil) static POINTS_ARROWS_U_TURN: [Point; 2] = [at(0.833, 0.167, 0.0, 1.0), at(0.083, 0.0, 0.0, 1.0)];
 static USER_ARROWS_CURVED_RIGHT: [UserRow; 1] =
     [UserRow { name: "ArcHeight", value: UserValue::Formula("22.5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") }];
 pub(super) static CATALOG_ARROWS_CURVED_RIGHT: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(30.0, 30.0) },
     user: &USER_ARROWS_CURVED_RIGHT,
     points: Points::Observed(2),
-    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    unknown: &["the US file's cells", "what each control handle's drag does, as read from its behaviour codes only"],
     ..Catalog::NONE
 };
 static DRESS_ARROWS_CURVED_RIGHT: Dress = Dress {
@@ -8521,17 +8506,17 @@ static DRESS_ARROWS_CURVED_RIGHT: Dress = Dress {
     ..Dress::NONE
 };
 pub(in crate::stencil) static MORE_ARROWS_CURVED_RIGHT: More = More { dress: Some(&DRESS_ARROWS_CURVED_RIGHT), hidden: false, brings: &[] };
-pub(in crate::stencil) static POINTS_ARROWS_CURVED_RIGHT: [Point; 2] = [at(1.0, 0.167, 1.0, 0.0), at(1.0, 0.917, 1.0, 0.0)];
+pub(in crate::stencil) static POINTS_ARROWS_CURVED_RIGHT: [Point; 2] = [at(1.0, 0.167, -1.0, 0.0), at(1.0, 0.917, -1.0, 0.0)];
 static USER_ARROWS_CURVED_LEFT: [UserRow; 3] = [
     UserRow { name: "BarWidth", value: UserValue::Formula("5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
     UserRow { name: "ArrowTipY", value: UserValue::Formula("5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
     UserRow { name: "ArcHeight", value: UserValue::Formula("22.5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
 ];
 pub(super) static CATALOG_ARROWS_CURVED_LEFT: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(30.0, 30.0) },
     user: &USER_ARROWS_CURVED_LEFT,
     points: Points::Observed(2),
-    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    unknown: &["the US file's cells", "what each control handle's drag does, as read from its behaviour codes only"],
     ..Catalog::NONE
 };
 static DRESS_ARROWS_CURVED_LEFT: Dress = Dress {
@@ -8551,7 +8536,7 @@ static DRESS_ARROWS_CURVED_LEFT: Dress = Dress {
     ..Dress::NONE
 };
 pub(in crate::stencil) static MORE_ARROWS_CURVED_LEFT: More = More { dress: Some(&DRESS_ARROWS_CURVED_LEFT), hidden: false, brings: &[] };
-pub(in crate::stencil) static POINTS_ARROWS_CURVED_LEFT: [Point; 2] = [at(0.0, 0.167, -1.0, 0.0), at(0.0, 0.917, -1.0, 0.0)];
+pub(in crate::stencil) static POINTS_ARROWS_CURVED_LEFT: [Point; 2] = [at(0.0, 0.167, 1.0, 0.0), at(0.0, 0.917, 1.0, 0.0)];
 static USER_ARROWS_CIRCULAR: [UserRow; 9] = [
     UserRow { name: "CtrlAng1", value: UserValue::Formula("315 deg") },
     UserRow { name: "CtrlAng2", value: UserValue::Formula("180 deg") },
@@ -8564,10 +8549,10 @@ static USER_ARROWS_CIRCULAR: [UserRow; 9] = [
     UserRow { name: "MaxMinBarRad", value: UserValue::Formula("13.5 mm*IF(DropOnPageScale>0,DropOnPageScale,1)") },
 ];
 pub(super) static CATALOG_ARROWS_CIRCULAR: Catalog = Catalog {
-    sizes: Sizes::Observed { us: None, metric: Some(mm(30.0, 30.0)) },
+    sizes: Sizes::Variants { us: Size { width: 1.0, height: 1.0 }, metric: mm(30.0, 30.0) },
     user: &USER_ARROWS_CIRCULAR,
     points: Points::Observed(2),
-    unknown: &["the US file's size and cells", "what each control handle's drag does, as read from its behaviour codes only"],
+    unknown: &["the US file's cells", "what each control handle's drag does, as read from its behaviour codes only"],
     ..Catalog::NONE
 };
 static DRESS_ARROWS_CIRCULAR: Dress = Dress {
@@ -8587,7 +8572,7 @@ static DRESS_ARROWS_CIRCULAR: Dress = Dress {
     ..Dress::NONE
 };
 pub(in crate::stencil) static MORE_ARROWS_CIRCULAR: More = More { dress: Some(&DRESS_ARROWS_CIRCULAR), hidden: false, brings: &[] };
-pub(in crate::stencil) static POINTS_ARROWS_CIRCULAR: [Point; 2] = [at(0.75, 0.25, 1.0, 0.0), at(0.146, 0.5, -1.0, 0.0)];
+pub(in crate::stencil) static POINTS_ARROWS_CIRCULAR: [Point; 2] = [at(0.75, 0.25, -1.0, 0.0), at(0.146, 0.5, 1.0, 0.0)];
 pub(in crate::stencil) static NAMES: [(&str, &str); 183] = [
     ("flowchart-misc.rounded-process", "Rounded process"),
     ("flowchart-misc.process-circle", "Process (circle)"),

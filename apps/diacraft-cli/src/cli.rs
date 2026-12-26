@@ -14,6 +14,7 @@ use clap::builder::{PossibleValue, TypedValueParser};
 use clap::error::ErrorKind;
 use clap::{Arg, ArgAction, Command, ValueHint};
 
+use crate::args::{COLOR_WORDS, COMPRESSION_WORDS, FLIP_WORDS, PART_WORDS, REDUCTION_WORDS, ROTATE_WORDS};
 use crate::help::{describe, summary};
 use crate::term::When;
 
@@ -24,13 +25,28 @@ pub const PROGRAM: &str = "diacraft-cli";
 pub const APP: &str = "diacraft";
 
 /// The commands, in the order the help lists them.
-pub const COMMANDS: [&str; 11] = ["mcp", "run", "commands", "oracle", "export", "report", "convert", "roundtrip", "compare", "completions", "man"];
+pub const COMMANDS: [&str; 14] = [
+    "mcp",
+    "run",
+    "commands",
+    "oracle",
+    "export",
+    "stencil-sheet",
+    "report",
+    "simulate",
+    "document",
+    "convert",
+    "roundtrip",
+    "compare",
+    "completions",
+    "man",
+];
 
 /// The shells the completions are written for, in the order the help names them.
 pub const SHELLS: [&str; 5] = ["bash", "zsh", "fish", "powershell", "elvish"];
 
 /// The types of drawing, stencil and template that `file.open` reads.
-pub const DRAWINGS: [&str; 27] = [
+pub const DRAWINGS: [&str; 28] = [
     "diacraft",
     "diacraft-stencil",
     "diacraft-template",
@@ -53,6 +69,7 @@ pub const DRAWINGS: [&str; 27] = [
     "gv",
     "graphml",
     "bpmn",
+    "xpdl",
     "mmd",
     "mermaid",
     "vdx",
@@ -63,16 +80,47 @@ pub const DRAWINGS: [&str; 27] = [
 /// The types `roundtrip` reads: the VSDX packages and the OpenDocument drawings. It writes the type it reads, so it takes no other format.
 pub const ROUNDTRIP_DRAWINGS: [&str; 9] = ["vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm", "odg", "otg", "fodg"];
 
-/// The types `export` writes: the pictures, the presentation and the scenes `convert` writes too (the first seven), and a web page (`.html` or `.htm`), which `convert` does not write.
-pub const EXPORT_TYPES: [&str; 9] = ["png", "svg", "pdf", "pptx", "excalidraw", "excalidraw.png", "excalidraw.svg", "html", "htm"];
+/// The types `export` writes: the pictures, the presentation, the scenes and the flowcharts `convert` writes too (the first twenty), a web page (`.html` or `.htm`), which `convert` does not write,
+/// and a BPMN process model, which `convert` writes as a drawing type.
+pub const EXPORT_TYPES: [&str; 23] = [
+    "png",
+    "svg",
+    "svgz",
+    "pdf",
+    "jpg",
+    "jpeg",
+    "gif",
+    "tif",
+    "tiff",
+    "bmp",
+    "emf",
+    "emz",
+    "wmf",
+    "wmz",
+    "pptx",
+    "excalidraw",
+    "excalidraw.png",
+    "excalidraw.svg",
+    "mmd",
+    "mermaid",
+    "html",
+    "htm",
+    "bpmn",
+];
 
 /// What a completion script offers where a command takes a file, by the type of file, as (command, argument, extensions in lower case without the dot). The arguments of no row
 /// complete every file: a script of steps, which can be called anything. A drawing is any type [`DRAWINGS`] names; `oracle` and `compare` read the types their help says.
 pub const FILE_TYPES: &[(&str, &str, &[&str])] = &[
     ("export", "file", &DRAWINGS),
     ("export", "out", &EXPORT_TYPES),
+    ("stencil-sheet", "file", &["vssx", "vssm", "vsx", "diacraft-stencil"]),
+    ("stencil-sheet", "out", &["png"]),
     ("report", "file", &DRAWINGS),
     ("report", "out", &["csv"]),
+    ("simulate", "file", &DRAWINGS),
+    ("simulate", "out", &["xlsx", "csv", "tsv"]),
+    ("document", "file", &DRAWINGS),
+    ("document", "out", &["html", "htm", "pdf"]),
     ("convert", "file", &DRAWINGS),
     (
         "convert",
@@ -90,13 +138,27 @@ pub const FILE_TYPES: &[(&str, &str, &[&str])] = &[
             "odg",
             "otg",
             "drawio",
+            "bpmn",
             "png",
             "svg",
+            "svgz",
             "pdf",
+            "jpg",
+            "jpeg",
+            "gif",
+            "tif",
+            "tiff",
+            "bmp",
+            "emf",
+            "emz",
+            "wmf",
+            "wmz",
             "pptx",
             "excalidraw",
             "excalidraw.png",
             "excalidraw.svg",
+            "mmd",
+            "mermaid",
         ],
     ),
     ("roundtrip", "file", &ROUNDTRIP_DRAWINGS),
@@ -247,7 +309,10 @@ pub fn command(registry: Option<&[CommandId]>) -> Command {
         .subcommand(commands_command())
         .subcommand(oracle_command())
         .subcommand(export_command())
+        .subcommand(stencil_sheet_command())
         .subcommand(report_command())
+        .subcommand(simulate_command())
+        .subcommand(document_command())
         .subcommand(convert_command())
         .subcommand(roundtrip_command())
         .subcommand(compare_command())
@@ -291,15 +356,61 @@ fn oracle_command() -> Command {
         .arg(option("oracle", "cap", "N").help("with --aggregate, the most files one source adds to the capped figure (5 by default)"))
 }
 
+/// The options of a picture that `export` and `convert` share, described by the rows of `export`.
+fn picture_args(command: Command) -> Command {
+    let listed = |id: &'static str, name: &'static str, words: &[&'static str]| option("export", id, name).value_parser(Suggest::words(words));
+    command
+        .arg(listed("part", "PART", &PART_WORDS))
+        .arg(option("export", "shapes", "IDS"))
+        .arg(option("export", "size", "SIZE"))
+        .arg(listed("colors", "WORD", &COLOR_WORDS))
+        .arg(listed("reduction", "WORD", &REDUCTION_WORDS))
+        .arg(listed("compression", "WORD", &COMPRESSION_WORDS))
+        .arg(option("export", "quality", "N"))
+        .arg(flag("export", "interlace"))
+        .arg(flag("export", "no-interlace"))
+        .arg(flag("export", "progressive"))
+        .arg(option("export", "background", "COLOR"))
+        .arg(option("export", "transparent-color", "COLOR"))
+        .arg(listed("rotate", "SIDE", &ROTATE_WORDS))
+        .arg(listed("flip", "WAY", &FLIP_WORDS))
+        .arg(listed("pages", "PAGES", &["all"]).hide_possible_values(true))
+        .arg(option("export", "view", "AREA"))
+        .arg(flag("export", "color-as-black"))
+        .arg(flag("export", "no-background"))
+        .arg(flag("export", "no-properties"))
+        .arg(flag("export", "no-tags"))
+        .arg(flag("export", "pdf-a"))
+        .arg(flag("export", "minimum-size"))
+        .arg(option("export", "contents-name", "TEXT"))
+}
+
 fn export_command() -> Command {
-    sub("export", "Write a page as a picture, or every page as a web page or a presentation")
+    let command = sub("export", "Write a page as a picture, or every page as a web page or a presentation")
         .arg(file_arg(words("file", "FILE", "the drawing to read")))
         .arg(option("export", "out", "PATH").value_hint(ValueHint::FilePath))
         .arg(option("export", "page", "N"))
         .arg(option("export", "dpi", "N").value_parser(Suggest::words(&["96", "150", "300", "600"])).hide_possible_values(true))
         .arg(option("export", "text", "MODE").value_parser(Suggest::words(&["text", "outlines"])))
         .arg(flag("export", "transparent"))
-        .arg(bundled_fonts("export"))
+        .arg(flag("export", "no-simulation"))
+        .arg(flag("export", "no-details"))
+        .arg(flag("export", "drop-unread"))
+        .arg(bundled_fonts("export"));
+    picture_args(command)
+}
+
+fn stencil_sheet_command() -> Command {
+    sub("stencil-sheet", "Draw all the shapes of a stencil, with their names, in one picture")
+        .arg(file_arg(words("file", "STENCIL", "a built-in stencil's id, or a stencil file")))
+        .arg(option("stencil-sheet", "out", "PATH").value_hint(ValueHint::FilePath))
+        .arg(option("stencil-sheet", "columns", "N"))
+        .arg(option("stencil-sheet", "tile", "N"))
+        .arg(option("stencil-sheet", "scale", "N"))
+        .arg(option("stencil-sheet", "units", "UNITS").value_parser(Suggest::words(&["us", "metric"])))
+        .arg(flag("stencil-sheet", "no-names"))
+        .arg(flag("stencil-sheet", "transparent"))
+        .arg(bundled_fonts("stencil-sheet"))
 }
 
 fn report_command() -> Command {
@@ -313,18 +424,50 @@ fn report_command() -> Command {
         .arg(option("report", "separator", "WORD").value_parser(Suggest::words(&["comma", "semicolon", "tab"])))
 }
 
+fn simulate_command() -> Command {
+    sub("simulate", "Run the process on a page of a drawing and print or write its tables, or list its scenarios")
+        .arg(file_arg(words("file", "FILE", "the drawing to read")))
+        .arg(option("simulate", "scenario", "NAME|ID"))
+        .arg(option("simulate", "level", "N").value_parser(Suggest::words(&["1", "2", "3"])).hide_possible_values(true))
+        .arg(option("simulate", "page", "N"))
+        .arg(option("simulate", "table", "WORD").value_parser(Suggest::words(&["processes", "elements", "resources", "run"])))
+        .arg(option("simulate", "out", "PATH").value_hint(ValueHint::FilePath))
+        .arg(flag("simulate", "list"))
+}
+
+fn document_command() -> Command {
+    sub("document", "Write the documentation of a drawing's processes as a web page, a PDF or a Word document")
+        .arg(file_arg(words("file", "FILE", "the drawing to read")))
+        .arg(option("document", "out", "PATH").value_hint(ValueHint::FilePath))
+        .arg(repeated("document", "page", "N"))
+        .arg(option("document", "title", "TEXT"))
+        .arg(option("document", "subtitle", "TEXT"))
+        .arg(option("document", "order", "WORD").value_parser(Suggest::words(&["flow", "name", "drawing"])))
+        .arg(option("document", "kinds", "LIST"))
+        .arg(flag("document", "portrait"))
+        .arg(flag("document", "no-notes"))
+        .arg(flag("document", "black-and-white"))
+        .arg(flag("document", "no-contents"))
+        .arg(flag("document", "no-shape-data"))
+        .arg(flag("document", "used-resources"))
+        .arg(option("document", "paper", "WORD").value_parser(Suggest::words(&["a4", "letter"])))
+        .arg(flag("document", "no-saved"))
+}
+
 fn convert_command() -> Command {
-    sub("convert", "Write a drawing as another type, a picture or a presentation")
+    let command = sub("convert", "Write a drawing as another type, a picture or a presentation")
         .arg(file_arg(words("file", "FILE", "the drawing, stencil or template to read")))
         .arg(option("convert", "out", "PATH").value_hint(ValueHint::FilePath))
         .arg(flag("convert", "drop-macros"))
         .arg(flag("convert", "drop-objects"))
         .arg(flag("convert", "compressed"))
+        .arg(flag("convert", "drop-unread"))
         .arg(option("convert", "page", "N"))
         .arg(option("convert", "dpi", "N").value_parser(Suggest::words(&["96", "150", "300", "600"])).hide_possible_values(true))
         .arg(option("convert", "text", "MODE").value_parser(Suggest::words(&["text", "outlines"])))
         .arg(flag("convert", "transparent"))
-        .arg(bundled_fonts("convert"))
+        .arg(bundled_fonts("convert"));
+    picture_args(command)
 }
 
 fn roundtrip_command() -> Command {
@@ -420,6 +563,12 @@ pub fn app_command() -> Command {
                 .help(
                     "Show the window in this language for this start: auto (the system's preferred languages) or a code that Options > Language lists, such as en or de (or DIACRAFT_LANG); it is not saved",
                 ),
+        )
+        .arg(
+            Arg::new("new-window")
+                .long("new-window")
+                .action(ArgAction::SetTrue)
+                .help("Open a window of its own, even if a window of DiaCraft is open that would open FILE in a tab"),
         )
         .arg(
             Arg::new("reset-graphics")

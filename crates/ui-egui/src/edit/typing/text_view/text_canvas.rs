@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use diacraft_engine::Session;
 use diacraft_engine::doc::Document;
-use diacraft_engine::draw::{set_text_range, shown_text_view};
+use diacraft_engine::draw::{apply_text_edits, shown_text_view};
 use diacraft_engine::measure::SharedFonts;
 use diacraft_render::{Laid, Limits, Renderer, View};
 use egui::text::{LayoutJob, TextFormat};
@@ -16,7 +16,8 @@ use kurbo::{Affine, Rect as PaperRect};
 
 use super::{Board, Drawn, Key, PagePatch, Placed, Target, Under, extent, texture_pixels, upload, upright};
 use crate::edit::typing::bidi_text::{self, EditorLook};
-use crate::edit::typing::text::{changed_range, is_storable, storable};
+use crate::edit::typing::text::is_storable;
+use crate::edit::typing::text::typed::Changes;
 use crate::window::proof::squiggles;
 
 /// The time the page under the editor is drawn in, on the window's own thread: a page too large for it is drawn as far as it gets, and a window is never held for long.
@@ -104,6 +105,11 @@ pub(in crate::edit) struct Marks<'a> {
 }
 
 impl TextCanvas {
+    /// The shared faces have changed: the next look at the renderer makes it again, with them.
+    pub(in crate::edit) fn change_faces(&mut self) {
+        self.renderer = None;
+    }
+
     /// The renderer, with the shared faces once they are read. It is made when first needed and never waits for the faces.
     pub(in crate::edit) fn renderer(&mut self, fonts: Option<&SharedFonts>) -> &mut Renderer {
         let shared = fonts.and_then(SharedFonts::try_get);
@@ -129,9 +135,9 @@ impl TextCanvas {
         renderer
     }
 
-    /// The layout of `text` typed into `target`, made when what it comes from has changed.
-    pub fn lay_out(&mut self, source: &Source, target: Target, text: &str) -> Option<&Placed> {
-        let key = Key { generation: source.generation, revision: source.session.revision(), target, text: text.to_owned() };
+    /// The layout of what was `typed` into `target`, made when what it comes from has changed.
+    pub fn lay_out(&mut self, source: &Source, target: Target, typed: &Arc<Changes>) -> Option<&Placed> {
+        let key = Key { generation: source.generation, revision: source.session.revision(), target, typed: Some(Arc::clone(typed)) };
         // The faces come first: a renderer made again forgets the layouts of the one before.
         self.renderer(source.fonts);
         if self.placed.as_ref().is_none_or(|(of, _)| *of != key) {
@@ -140,7 +146,7 @@ impl TextCanvas {
                 .as_ref()
                 .filter(|(of, _)| of.generation == key.generation && of.revision == key.revision && of.target == target)
                 .and_then(|(_, placed)| placed.as_ref()?.original);
-            let made = preview(source.session, target, text).and_then(|(doc, id)| {
+            let made = preview(source.session, target, typed).and_then(|(doc, id)| {
                 let renderer = self.renderer(source.fonts);
                 let text = renderer.shape_text(&doc, target.page(), id)?;
                 let upright = upright(text.to_paper, text.size);
@@ -207,7 +213,7 @@ impl TextCanvas {
         let Some((key, Some(placed))) = self.placed.clone() else { return };
         let Some((_, renderer)) = &mut self.renderer else { return };
         // The page under changes with the drawing and the view, and not with each character typed (a block that grows covers more, and so is drawn again).
-        let under = Under { doc: &placed.doc, key: Key { text: String::new(), ..key.clone() }, covered: placed.covered(), omit: Some(&placed.text) };
+        let under = Under { doc: &placed.doc, key: Key { typed: None, ..key.clone() }, covered: placed.covered(), omit: Some(&placed.text) };
         self.patch.paint(board, &under, renderer);
         let selection = marks.selection.map(|range| selected(marks.galley, marks.light, range)).unwrap_or_default();
         let on_screen = |rect: Rect| rect.translate(marks.at.to_vec2());
@@ -234,7 +240,7 @@ impl TextCanvas {
             // A background of the text's own lies under the selection, and the letters over it: they are two pictures.
             if let Some(background) = laid.background {
                 if self.background.as_ref().is_none_or(|drawn| drawn.of != of) {
-                    let alone = Laid { lines: Vec::new(), size: laid.size, overflow: laid.overflow, background: Some(background), notes: Vec::new() };
+                    let alone = Laid { lines: Vec::new(), background: Some(background), notes: Vec::new(), ..**laid };
                     let rendered = renderer.render_text(&placed.doc, &alone, &view);
                     upload(ctx, &mut self.background, "shape-text-background", of.clone(), rect, rendered);
                 }
@@ -299,29 +305,31 @@ impl TextCanvas {
             }
         };
         let (target, covered) = (Target::Shape { page: linger.page, id: linger.id }, linger.covered);
-        let key = Key { generation: source.generation, revision, target, text: String::new() };
+        let key = Key { generation: source.generation, revision, target, typed: None };
         linger.patch.paint(board, &Under { doc: &doc, key, covered, omit: None }, renderer);
     }
 }
 
-/// The drawing as it will be once `text` is sent, and the shape that holds it there: the session's drawing itself when the text changes nothing. `None` when there is no drawing, or
+/// The drawing as it will be once what was `typed` is sent, and the shape that holds it there: the session's drawing itself when that changes nothing. `None` when there is no drawing, or
 /// the drawing cannot take the text.
-fn preview<'a>(session: &'a Session, target: Target, text: &str) -> Option<(Cow<'a, Document>, u32)> {
+fn preview<'a>(session: &'a Session, target: Target, typed: &Changes) -> Option<(Cow<'a, Document>, u32)> {
     let doc = session.document()?;
     match target {
         Target::Shape { page, id } => {
             let view = shown_text_view(doc, page, id)?;
-            if let Some((start, end, change)) = changed_range(&view.chars, &storable(text)) {
+            let (edits, formats) = typed.on(&view.chars);
+            if !(edits.is_empty() && formats.is_empty()) {
                 let mut copy = doc.clone();
                 // A refused change displays the committed drawing.
-                if set_text_range(&mut copy, page, id, start, end, &change).is_ok() {
+                if apply_text_edits(&mut copy, page, id, &edits, formats).is_ok() {
                     return Some((Cow::Owned(copy), id));
                 }
             }
             Some((Cow::Borrowed(doc), id))
         }
         Target::New { page, new } => {
-            let (copy, id) = session.preview_text_box(page, (new.x, new.y), (new.width, new.height), &storable(text), new.vertical)?;
+            let formats = (typed.formats(), typed.box_formats());
+            let (copy, id) = session.preview_text_box(page, (new.x, new.y), (new.width, new.height), typed.text(), new.vertical, formats).ok()?;
             Some((Cow::Owned(copy), id))
         }
     }
@@ -492,7 +500,9 @@ pub(in crate::edit) fn galley(ui: &Ui, text: &str, placed: &Placed, look: Option
         }
         size = vec2(size.x.max(right), size.y.max(placed_row.pos.y + row.size.y));
     }
-    galley.rect = Rect::from_min_size(Pos2::ZERO, size);
+    // The text edit is as wide as the block and its lines ([`Placed::text_area`]), and takes a negative left for what stands out there.
+    let (left, right) = placed.sides();
+    galley.rect = Rect::from_min_max(pos2(left as f32 * ppi, 0.0), pos2(size.x.max(right as f32 * ppi), size.y));
     Layout { galley: Arc::new(galley), light: light.into() }
 }
 

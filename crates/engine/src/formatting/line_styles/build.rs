@@ -12,6 +12,7 @@ use std::sync::Arc;
 use diacraft_doc::{Cell, CellName, DocError, Document, Links, Master, Row, Section, Shape, ShapeList, ShapeType, Sheet, Value};
 
 use super::designs::{EndDesign, Part, Shape as Figure, Step};
+use crate::stencil::store::taken_names::TakenNames;
 use crate::stencil::{Identity, find_same_master, length, length_formula, number_text, plain, prefix_key, renewed, unique_id_for};
 
 /// The side of the alignment box, in inches: its `Width` and its `Height`, the `h`.
@@ -242,18 +243,6 @@ fn master(design: &EndDesign, id: u32, name_u: &str, unique: &str) -> Master {
     master
 }
 
-/// A universal name no master of `doc` has: the design's, else the design's with a suffix.
-fn free_name(doc: &Document, wanted: &str) -> String {
-    let taken = |name: &str| doc.masters.iter().any(|m| m.name_u.as_deref() == Some(name) || m.name.as_deref() == Some(name));
-    if !taken(wanted) {
-        return wanted.to_owned();
-    }
-    (1_u64..)
-        .map(|n| if n == 1 { format!("{wanted} (DiaCraft)") } else { format!("{wanted} (DiaCraft {n})") })
-        .find(|name| !taken(name))
-        .unwrap_or_else(|| wanted.to_owned())
-}
-
 /// A unique id no master of `doc` has in its first three groups: the design's, else a hashed one of ours.
 fn free_unique_id(doc: &Document, wanted: &str) -> String {
     let held: std::collections::HashSet<String> = doc.masters.iter().filter_map(|m| m.unique_id.as_deref()).map(prefix_key).collect();
@@ -275,7 +264,7 @@ pub(crate) fn ensure_master(doc: &mut Document, design: &EndDesign) -> Result<u3
         return Ok(found);
     }
     let id = doc.masters.iter().map(|m| m.id).max().map_or(Some(1), |highest| highest.checked_add(1)).ok_or(DocError::IdsExhausted)?;
-    let name = free_name(doc, design.name);
+    let name = TakenNames::of(doc).apart(design.name);
     let unique = free_unique_id(doc, &wanted);
     doc.add_master(master(design, id, &name, &unique))?;
     Ok(id)
@@ -285,9 +274,8 @@ pub(crate) fn ensure_master(doc: &mut Document, design: &EndDesign) -> Result<u3
 /// `USE(<UniqueID>)`. `None` when the master has neither.
 pub(crate) fn use_formula(doc: &Document, id: u32) -> Option<String> {
     let found = doc.masters.iter().find(|m| m.id == id)?;
-    let first = |name: &str| doc.masters.iter().find(|m| m.name_u.as_deref() == Some(name) || m.unique_id.as_deref() == Some(name)).map(|m| m.id);
     if let Some(name) = found.name_u.as_deref()
-        && first(name) == Some(id)
+        && doc.master_by_use(name).is_some_and(|first| first.id == id)
         && !name.contains('"')
     {
         return Some(format!("USE(\"{name}\")"));

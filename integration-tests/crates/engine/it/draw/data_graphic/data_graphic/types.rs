@@ -38,6 +38,8 @@ const OFFSET_US: f64 = 0.125;
 /// How far a Callout Offset moves its item on a metric drawing, in inches: 3 mm.
 const OFFSET_METRIC: f64 = 3.0 / 25.4;
 
+const PAGE_OF_A_MASTER: [&str; 6] = ["PageWidth", "PageHeight", "PageScale", "DrawingScale", "DrawingSizeType", "DrawingScaleType"];
+
 fn undo_steps(s: &Session) -> usize {
     snapshot(s).undo_steps
 }
@@ -672,4 +674,68 @@ fn a_reopened_drawing_still_redraws_its_items() {
     assert_eq!(prop(&again, icon_shape(&all[1]), "DisplayIcon"), "2", "the icon follows");
     assert_eq!(shown_text(&the_part(&all[0], "tag")), "50");
     check_session(&again).unwrap();
+}
+
+// ---- the page of a data graphic's master in a metric drawing -----------------------------------------------------------
+
+/// The cells of the page sheet of the master called `name`, in order, each with its value and unit.
+fn page_cells(s: &Session, name: &str, cells: &[&str]) -> Vec<(String, Option<String>)> {
+    let master = doc(s).masters.iter().find(|m| m.name_u.as_deref() == Some(name)).unwrap_or_else(|| panic!("no master {name}"));
+    cells
+        .iter()
+        .map(|cell| {
+            let held = master.sheet.cell(cell).unwrap_or_else(|| panic!("{name} has no {cell}"));
+            (held.value.as_ref().map(|v| v.text().to_owned()).unwrap_or_default(), held.unit.as_deref().map(str::to_owned))
+        })
+        .collect()
+}
+
+fn held(value: &str, unit: Option<&str>) -> (String, Option<String>) {
+    (value.to_owned(), unit.map(str::to_owned))
+}
+
+/// The gap row of the page sheet of the data graphic's master: 1/16 inch whatever the drawing's units.
+fn gap_row(s: &Session, name: &str) -> String {
+    let master = doc(s).masters.iter().find(|m| m.name_u.as_deref() == Some(name)).unwrap();
+    let section = master.sheet.section(&diacraft_doc::SectionKey::new("User", None)).unwrap();
+    let cell = section.row(&RowKey::name("msvDGCalloutGap")).and_then(|r| r.cells.get("Value")).unwrap();
+    cell.value.as_ref().map(|v| v.text().to_owned()).unwrap_or_default()
+}
+
+fn us_page() -> Vec<(String, Option<String>)> {
+    let us = [("8.5", Some("IN")), ("11", Some("IN")), ("1", Some("IN")), ("1", Some("IN")), ("0", None), ("0", None)];
+    us.into_iter().map(|(v, u)| held(v, u)).collect()
+}
+
+#[test]
+fn a_data_graphic_master_of_a_metric_drawing_is_on_an_a4_page_of_millimetres_and_of_a_us_drawing_on_a_letter_page() {
+    let items = json!([{"type": "data_bar", "field": "{Progress}"}]);
+    let mut us = blank_session();
+    define(&mut us, "Plan", items.clone());
+    assert_eq!(page_cells(&us, "Plan", &PAGE_OF_A_MASTER), us_page());
+    assert_eq!(gap_row(&us, "Plan"), "0.0625");
+
+    let mut metric = metric_session();
+    define(&mut metric, "Plan", items);
+    let a4 = [
+        ("8.26771653543307", None),
+        ("11.69291338582677", None),
+        ("0.03937007874015748", Some("MM")),
+        ("0.03937007874015748", Some("MM")),
+        ("0", None),
+        ("0", None),
+    ];
+    assert_eq!(page_cells(&metric, "Plan", &PAGE_OF_A_MASTER), a4.into_iter().map(|(v, u)| held(v, u)).collect::<Vec<_>>());
+    assert_eq!(gap_row(&metric, "Plan"), "0.0625");
+    check_session(&metric).unwrap();
+}
+
+#[test]
+fn a_master_that_was_made_before_keeps_its_page_when_the_drawing_turns_metric() {
+    let mut s = blank_session();
+    define(&mut s, "Plan", json!([{"type": "data_bar", "field": "{Progress}"}]));
+    run(&mut s, "page.scale", json!({"page": 1, "paper": 1, "paper_unit": "mm", "drawing": 1, "drawing_unit": "mm"}));
+    run(&mut s, "data_graphic.item", json!({"name": "Plan", "item": {"type": "text", "field": "{Status}"}}));
+    assert_eq!(page_cells(&s, "Plan", &PAGE_OF_A_MASTER), us_page(), "a master keeps its cells");
+    check_session(&s).unwrap();
 }

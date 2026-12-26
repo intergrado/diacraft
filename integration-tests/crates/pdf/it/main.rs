@@ -13,12 +13,21 @@
 )]
 
 mod arrow_shadows;
+mod built_letters;
+mod catalog;
 mod custom_patterns;
 mod effects;
 mod hostile;
 mod independent;
 mod line_end_fill;
+mod line_gradient;
 mod pdf;
 mod print;
+mod prose;
+mod prose_pdf;
+mod publish;
+mod publish_archive;
+mod publish_small;
+mod publish_tags;
 mod readback;
 mod support;

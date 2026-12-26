@@ -247,6 +247,21 @@ fn a_file_with_no_theme_part_reads_the_root_style_for_a_marker_and_not_the_table
     assert!(pic.r.count(SkipKind::ThemeUnanswered) >= 2, "{:?}", pic.r.skipped);
 }
 
+#[test]
+fn the_two_other_faces_of_a_run_report_nothing_where_a_theme_has_no_answer_for_them() {
+    // Scheme cells above 0 and no part. The faces are the root style's, so only the fill, a colour the theme lacks, is unanswered.
+    let face = |name: &str| CellAddr::in_row("Character", None, RowKey::Ix(0), name);
+    let sb = on_scheme(rect(1, 1.0, 1.0, 2.0, 2.0), 40, &[]).cell("LineWeight", "0.1").cell("LinePattern", "1").text("A");
+    let sb = themed(sb, &["FillForegnd"]).set(face("AsianFont"), marker()).set(face("ComplexScriptFont"), marker());
+    let root = base().root(|r| {
+        [("AsianFont", "Asia Face"), ("ComplexScriptFont", "Complex Face")]
+            .iter()
+            .fold(r, |r, (name, value)| r.row_cell("Character", None, RowKey::Ix(0), name, value))
+    });
+    let pic = draw(&root.page(1, page(4.0, 4.0).shape(sb)).build());
+    assert_eq!(pic.r.count(SkipKind::ThemeUnanswered), 1, "{:?}", pic.r.skipped);
+}
+
 /// The root style of `base()` with these cells of its own: a fill and a line that no fixed white or black can match.
 fn coloured_root() -> diacraft_testkit::build::DocBuilder {
     base().root(|r| r.cell("FillForegnd", "#3C5A78").cell("FillBkgnd", "#A04000").cell("LineColor", "#007F00"))

@@ -6,8 +6,7 @@ impl Pic {
     pub(in crate::stencil::families::tables::family_software_icons) fn definitions(&self) -> Vec<&'static IconDef> {
         match *self {
             Pic::Tabler(def) | Pic::Over(def, _) => vec![def],
-            Pic::Pair(pair) => vec![pair.first, pair.second],
-            Pic::Own(_) => Vec::new(),
+            Pic::Own(_) | Pic::Drawing => Vec::new(),
         }
     }
 }

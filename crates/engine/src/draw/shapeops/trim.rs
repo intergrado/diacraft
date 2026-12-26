@@ -1,10 +1,10 @@
-//! Trim's pieces (SHAPEOPS-TRIM): every path cut where it crosses, touches or meets itself, and which pieces stay closed.
+//! Trim's pieces (SHAPEOPS-TRIM): every path cut where it crosses, touches or meets itself or another, and at the ends of the others that lie on it.
 //!
-//! The cutting is the library's ([`ops::trim_pieces`]), in order, a stretch two paths share kept once in the earlier's place. Where paths touch
-//! and do not cross, the place is found first and cut by [`touch`]. Every cut piece is open with `NoFill` 1, and a closed path nothing cuts stays
-//! closed with `NoFill` 0. The two come back alike, so they are told apart by the place: a closed piece is whole when no touch cuts it and no other
-//! piece has an end where it starts. At most [`MAX_PRODUCED`] shapes are made, refused in words past it; the ends at a place are found by a hash of
-//! cells [`MERGE`] wide, each entry looked at charged a step and the command refused past [`STEPS`].
+//! Nothing is merged: a stretch that two paths run along stays once for each of them, in its own direction, and a closed path cut anywhere is cut at its start too.
+//! The library ([`ops::trim_pieces`]) finds where paths cross, and [`touch`] where they touch and do not cross; [`meeting`] takes those places, and the ends of the open
+//! paths, to each path, and [`split`] cuts it there. Every cut piece is open with `NoFill` 1, and a closed path nothing cuts stays closed with `NoFill` 0.
+//! At most [`MAX_PRODUCED`] shapes are made, refused in words past it; the ends at a place are found by a hash of cells [`MERGE`] wide, each entry looked at
+//! charged a step and the command refused past [`STEPS`].
 
 use std::collections::HashMap;
 
@@ -12,7 +12,7 @@ use kurbo::Point;
 
 use super::runs::Run;
 use super::touch::Track;
-use super::{MAX_PRODUCED, MERGE, cell_of, ops, snap, touch};
+use super::{MAX_PRODUCED, MERGE, cell_of, meeting, ops, snap, split, touch};
 use crate::draw::Problem;
 
 /// The most entries of the hash of ends that a Trim looks at: each is a few nanoseconds.
@@ -73,17 +73,50 @@ pub(super) fn met_at(grid: &Ends, k: usize, at: Point, steps: &mut u64) -> Resul
     Ok(false)
 }
 
-/// The pieces of the paths `runs`, in the order of R35, each with whether it is a closed path that nothing cut. Refused in words when the library cannot cut them in its
-/// bounds, when it gives nothing for paths that draw something, and when it gives more than [`MAX_PRODUCED`].
+/// The pieces of the paths `runs`, in the order of R35: the paths in the order of `runs`, and each path's pieces from its start, each with whether it is a closed path that
+/// nothing cut. Refused in words when the library cannot cut them in its bounds, when it gives nothing for paths that draw something, and when there would be more than
+/// [`MAX_PRODUCED`].
 pub(super) fn cuts(runs: &mut [Run]) -> Result<Vec<Cut>, Problem> {
-    // Each path comes back as a piece at least, unless every stretch of it lies along an earlier path's (which the library refuses past its limits on stacked copies): more paths
-    // than a command makes shapes of are refused before the library is asked, which costs nothing.
+    // Each path comes back as a piece at least: more paths than a command makes shapes of are refused before the library is asked, which costs nothing.
     if runs.len() > MAX_PRODUCED {
         return Err(too_many());
     }
     // The end of an open path within the tolerance of another path touches it: it is moved onto it, and the library then finds the touch.
     let mut snap_steps = snap::STEPS;
     snap::snap_ends(runs, &mut snap_steps)?;
+    let ends = ends_to_cut_at(runs)?;
+    let tracks: Vec<Track> = runs.iter().map(Track::of).collect();
+    let places = meeting::places(&tracks, &ends)?;
+    let mut made = Vec::new();
+    for ((run, track), places) in runs.iter().zip(&tracks).zip(places) {
+        made.extend(split::pieces(run, track, places));
+        if made.len() > MAX_PRODUCED {
+            return Err(too_many());
+        }
+    }
+    Ok(made)
+}
+
+/// The places the paths are cut at: the ends of the open paths, and of the pieces the library makes of them all, each with whether it counts as it is (an end of a path,
+/// or a cut a touch makes) and not only where the paths through it part.
+fn ends_to_cut_at(runs: &[Run]) -> Result<Vec<(Point, bool)>, Problem> {
+    let (pieces, touched) = library_pieces(runs)?;
+    let grid = ends_of(&pieces);
+    let mut steps = STEPS;
+    let mut ends: Vec<(Point, bool)> = runs.iter().filter(|run| !run.closed()).flat_map(|run| [(run.start, true), (run.end(), true)]).collect();
+    for (k, (run, touched)) in pieces.iter().zip(touched).enumerate() {
+        // A closed piece that no touch cuts and nothing meets is a path nothing cut: it has no cut at its start.
+        let whole = run.closed() && !touched && !met_at(&grid, k, run.start, &mut steps)?;
+        if !whole {
+            ends.extend([(run.start, touched), (run.end(), touched)]);
+        }
+    }
+    Ok(ends)
+}
+
+/// The pieces the library makes of the paths, a stretch two share kept once, each with whether a touch cuts it.
+fn library_pieces(runs: &[Run]) -> Result<(Vec<Run>, Vec<bool>), Problem> {
+    // A curve drawn again is one path to the library: it cuts two copies where nothing meets them.
     let runs = touch::distinct(runs)?;
     // Where two paths touch and do not cross the library may see no place, one or two: the touches are found from the curves, and cut each path once.
     let tracks: Vec<Track> = runs.iter().map(Track::of).collect();
@@ -99,11 +132,5 @@ pub(super) fn cuts(runs: &mut [Run]) -> Result<Vec<Cut>, Problem> {
     if pieces.len() > MAX_PRODUCED {
         return Err(too_many());
     }
-    let grid = ends_of(&pieces);
-    let mut steps = STEPS;
-    let mut wholes = Vec::with_capacity(pieces.len());
-    for (k, (run, touched)) in pieces.iter().zip(touched).enumerate() {
-        wholes.push(run.closed() && !touched && !met_at(&grid, k, run.start, &mut steps)?);
-    }
-    Ok(pieces.into_iter().zip(wholes).map(|(run, whole)| Cut { run, whole }).collect())
+    Ok((pieces, touched))
 }

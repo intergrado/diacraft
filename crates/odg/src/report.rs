@@ -6,8 +6,10 @@
 //! hold) stays in the file's bytes, which the caller keeps, and is counted here by kind ([`ReadReport::kept`]), so that a test can hold every
 //! kind of markup to "in the model, or counted".
 mod read_work;
+mod unrouted;
 
 pub use read_work::ReadWork;
+pub use unrouted::{Skew, Unrouted};
 
 use std::collections::BTreeMap;
 
@@ -25,7 +27,7 @@ pub const NOT_KEPT_HEAD: &str = "What DiaCraft does not hold of this file: a sav
                                  made from it, is without it";
 
 /// What each class of [`ReadReport::not_kept`] is, for one and for many, in the order the note names them.
-const NOT_KEPT_CLASSES: [(&str, &str, &str); 4] = [
+const NOT_KEPT_CLASSES: [(&str, &str, &str); 5] = [
     (
         "element_kind",
         "form control, which DiaCraft keeps only as a placeholder and a copy writes as a plain shape",
@@ -42,6 +44,7 @@ const NOT_KEPT_CLASSES: [(&str, &str, &str); 4] = [
         "piece of the file's markup that no part of the drawing holds",
         "pieces of the file's markup that no part of the drawing holds",
     ),
+    ("empty_group", "group with nothing in it, which stands nowhere on its page", "groups with nothing in them, which stand nowhere on their pages"),
 ];
 
 /// The longest line of the note, in characters: what a line of the window's list shows whole.
@@ -80,6 +83,8 @@ pub struct CarryReport {
     pub left_out: u64,
     /// Parts kept.
     pub parts_kept: u64,
+    /// The element that holds the items of a flat drawing is of a version this build does not read: a save keeps it as it is and puts none beside it.
+    pub other_version: bool,
 }
 
 /// What a read made of a drawing. See the [module documentation](self).
@@ -108,6 +113,8 @@ pub struct ReadReport {
     /// what `unknown_shape_type` says once for the document. A `rectangle`, which is that box exactly, is not among them. **Not in [`ReadReport::kept`]**, where
     /// each is already counted under `shape_type`.
     pub boxed_shapes: u64,
+    /// The connectors the file holds no path of, which the drawing has as the straight line between their ends: the engine routes them as it routes a connector of its kind.
+    pub unrouted: Vec<Unrouted>,
     /// Whether the package holds a signature file. Nothing is verified.
     pub signed: bool,
     /// Whether the package holds macros or scripts. Nothing is run.
@@ -116,7 +123,7 @@ pub struct ReadReport {
     /// drawing (a `.diacraft` file, or a file of another format) is without it, while a save into this file keeps its bytes. Counted as the read meets each, never by a walk of its own:
     /// `element_kind` (a form control, which the model keeps only as a placeholder and a copy writes as a plain shape: a callout, a dimension line and a 3-D scene are written again as their own elements), `font_declaration` (a font declaration the one font table of the
     /// model cannot hold apart: a repeat within one part, or a name the two parts declare differently), `style_property` (a property a cell reads and no copy writes: a default tab
-    /// distance) and `container_markup` (what the containers of a flat drawing hold that no field reads, and what stands among the font declarations of either form and is none). [`ReadReport::not_kept_note`] says each in a line, which the read puts first
+    /// distance), `empty_group` (a `draw:g` with no shape in it and no frame in DiaCraft's data) and `container_markup` (what the containers of a flat drawing hold that no field reads, and what stands among the font declarations of either form and is none). [`ReadReport::not_kept_note`] says each in a line, which the read puts first
     /// among its warnings.
     pub not_kept: BTreeMap<&'static str, u64>,
     /// Warnings by class, counted.
@@ -132,6 +139,8 @@ pub struct ReadReport {
     pub(crate) native: crate::ext::docfile::Native,
     /// The master pages of `styles.xml`, in its order: what a save plans the background pages' master pages from. Bookkeeping as `native` is.
     pub(crate) masters: crate::read::FileMasters,
+    /// The parts (`office:document` for a flat drawing) whose names use DiaCraft's prefix where nothing declares it: the first save that writes the file declares it on their roots.
+    pub(crate) undeclared: Vec<String>,
 }
 
 impl ReadReport {
@@ -148,6 +157,12 @@ impl ReadReport {
     /// How many of `class` the drawing does not hold ([`ReadReport::not_kept`]).
     pub fn not_kept(&self, class: &str) -> u64 {
         self.not_kept.get(class).copied().unwrap_or(0)
+    }
+
+    /// The report with the connectors that its index noted as having no path in the file.
+    pub(crate) fn with_unrouted(mut self) -> ReadReport {
+        self.unrouted = self.index.take_unrouted();
+        self
     }
 
     /// **The open's words for what the drawing does not hold**: a first line that says what it means, then a line for each class with its count, whatever the count; none

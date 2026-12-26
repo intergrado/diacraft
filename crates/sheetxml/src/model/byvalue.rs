@@ -12,8 +12,9 @@ use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
-use diacraft_doc::{Cells, Row, Section, ShapeList, Sheet};
+use diacraft_doc::{CellPlace, Cells, Row, Section, ShapeList, Sheet};
 
+use super::one_copy::written_alike;
 use super::share::BUCKET_MAX;
 
 /// A sheet met before: the address that names its class, the sheet, and the classes of its sections.
@@ -141,13 +142,18 @@ impl<'a> Classifier<'a> {
 /// Whether two sheets are equal and written alike: everything but their sections by `==`, their cells read in the same order, and their sections by class (which is equal sections written
 /// alike: the same number of them, each in the class of the one in its place).
 pub(crate) fn equal_sheets(a: &Sheet, a_sections: &[usize], b: &Sheet, b_sections: &[usize]) -> bool {
-    a_sections == b_sections
-        && a.links == b.links
-        && a.cells == b.cells
-        && a.cells.same_read_order(&b.cells)
-        && a.raw == b.raw
-        && a.passthrough == b.passthrough
-        && a.ext == b.ext
+    a.cells.same_read_order(&b.cells) && equal_in_any_order(a, a_sections, b, b_sections)
+}
+
+/// [`equal_sheets`] for a sheet that may be a drawing's own, in the place of the one that was read ([`super::one_copy`]): the cells of the two are written in the same order, whatever each says of
+/// the order it was read in.
+pub(crate) fn sheets_written_alike(a: &Sheet, a_sections: &[usize], b: &Sheet, b_sections: &[usize]) -> bool {
+    equal_in_any_order(a, a_sections, b, b_sections) && written_alike(&a.cells, &b.cells, CellPlace::Sheet)
+}
+
+/// Whether two sheets are equal in all but the order of their cells: their sections by class, and everything else by `==`.
+fn equal_in_any_order(a: &Sheet, a_sections: &[usize], b: &Sheet, b_sections: &[usize]) -> bool {
+    a_sections == b_sections && a.links == b.links && a.cells == b.cells && a.raw == b.raw && a.passthrough == b.passthrough && a.ext == b.ext
 }
 
 fn hash_cells(cells: &Cells, h: &mut DefaultHasher) {

@@ -1,0 +1,5 @@
+{"command":"file.new","params":{"units":"metric"}}
+{"command":"shape.drop","params":{"page":1,"master":"tqm.result","x":3.0,"y":6.0}}
+{"command":"shape.drop","params":{"page":1,"master":"tqm.no-result","x":5.0,"y":6.0}}
+{"command":"shape.set_text","params":{"page":1,"id":1,"text":"Yes"}}
+{"command":"shape.set_text","params":{"page":1,"id":2,"text":"No"}}

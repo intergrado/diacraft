@@ -1,0 +1,11 @@
+<svg data-goes="family" data-line="drawn" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 76.18 80.00">
+  <path class="outline" d="M 11 4 L 26 8 C 19 24 17 38 21 49 C 24 59 30 63 38 63 C 46 63 52 59 55 49 C 59 38 57 24 50 8 L 65 4 C 73 23 77 44 68 61 C 61 74 51 78 38 78 C 25 78 15 74 8 61 C -1 44 3 23 11 4 Z" fill="white" stroke="black" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="solid" d="M 12.9 18 A 2.1 2.4 0 1 1 17.1 18 A 2.1 2.4 0 1 1 12.9 18 Z" fill="black" stroke="none"/>
+  <path class="solid" d="M 8.9 35 A 2.1 2.4 0 1 1 13.1 35 A 2.1 2.4 0 1 1 8.9 35 Z" fill="black" stroke="none"/>
+  <path class="solid" d="M 11.9 52 A 2.1 2.4 0 1 1 16.1 52 A 2.1 2.4 0 1 1 11.9 52 Z" fill="black" stroke="none"/>
+  <path class="solid" d="M 20.9 66 A 2.1 2.4 0 1 1 25.1 66 A 2.1 2.4 0 1 1 20.9 66 Z" fill="black" stroke="none"/>
+  <path class="solid" d="M 50.9 66 A 2.1 2.4 0 1 1 55.1 66 A 2.1 2.4 0 1 1 50.9 66 Z" fill="black" stroke="none"/>
+  <path class="solid" d="M 59.9 52 A 2.1 2.4 0 1 1 64.1 52 A 2.1 2.4 0 1 1 59.9 52 Z" fill="black" stroke="none"/>
+  <path class="solid" d="M 62.9 35 A 2.1 2.4 0 1 1 67.1 35 A 2.1 2.4 0 1 1 62.9 35 Z" fill="black" stroke="none"/>
+  <path class="solid" d="M 58.9 18 A 2.1 2.4 0 1 1 63.1 18 A 2.1 2.4 0 1 1 58.9 18 Z" fill="black" stroke="none"/>
+</svg>

@@ -11,30 +11,30 @@ Each choice is one step of Undo. A shape locked against formatting is left as it
 
 ## Quick Styles {#quick-styles}
 
-A Quick Style is a fill, a line and a shadow that the page's theme defines, in one of the theme's colours. Choose [Quick Styles](ctl:ShapeStylesGallery) to open its two grids:
+A Quick Style is a fill, a line and a shadow that the page's theme defines, in one of the theme's colors. Choose [Quick Styles](ctl:ShapeStylesGallery) to open its two grids:
 
 - **Variant Styles**, the four styles of the page's theme variant.
-- **Theme Styles**, six rows of styles from plain to bold, each in the seven colours of the theme.
+- **Theme Styles**, six rows of styles from plain to bold, each in the seven colors of the theme.
 
 Each tile shows the first shape you selected in that style, and the style it has now is marked. Click a tile to give it to every shape selected. Rest the pointer on a tile to [see it on the page](topic:align-and-space-shapes#preview) first.
 
 Some things to know:
 
-- A Quick Style needs a theme. On a page with no theme, choose one on the Design tab first.
-- A Quick Style replaces a fill or line colour you gave the shapes yourself. From then on the shapes follow the theme: when the page gets another theme or variant, they change with it.
+- A Quick Style needs a theme. On a page with no theme, the menu shows no styles: choose a theme on the Design tab first.
+- A Quick Style replaces a fill or line color you gave the shapes yourself. From then on the shapes follow the theme: when the page gets another theme or variant, they change with it.
 - The font is not changed.
-- On a page with no theme, Quick Styles is greyed.
+- With nothing selected, Quick Styles is grayed. On a page with no theme, select a shape to open the menu for [Allow Themes](#allow-themes).
 
 ## Allow Themes {#allow-themes}
 
-**Allow Themes**, at the foot of the [Quick Styles](ctl:ShapeStylesGallery) menu, is ticked while a shape follows the theme of its page.
+**Allow Themes**, at the foot of the [Quick Styles](ctl:ShapeStylesGallery) menu, is ticked while a shape follows the theme of its page. With several shapes selected, it shows the state of the shape you selected first, and a click gives every selected shape the other state.
 
-Clear it for the shapes selected to keep them as they are. Each keeps the theme it shows now and looks the same. A theme, a variant or a set of colours that you choose later changes the other shapes of the page and not these.
+Clear it for the shapes selected to keep them as they are. Each keeps the theme it shows now and looks the same. A theme, a variant or a set of colors that you choose later changes the other shapes of the page and not these.
 
 - Clearing it is one step of Undo, named **Allow Themes**. The five boxes From theme colors, From theme effects, From theme connectors, From theme fonts and From theme index of [Protection](topic:locked-shapes#dialog) read ticked for the shapes afterwards.
 - Choose it again to tick it: the shapes follow the page's theme again, and take its look at once.
 - A shape locked against formatting is left as it is.
-- Allow Themes is greyed with nothing selected. It works on a page with no theme too: the shapes then keep their own look when a theme is chosen later.
+- Allow Themes is grayed with nothing selected. It works on a page with no theme too: the shapes then keep their own look when a theme is chosen later.
 
 ## Remove Theme {#remove-theme}
 
@@ -43,15 +43,15 @@ Clear it for the shapes selected to keep them as they are. Each keeps the theme 
 - It is one step of Undo, named **Remove Theme**.
 - The shapes keep their line weight.
 - The theme is not shut out for good. Choose a theme, a variant, effects or connectors for the page, and the shapes follow the page again.
-- A set of colours does not bring the theme back to them. They stay plain until you choose one of those.
+- A set of colors does not bring the theme back to them. They stay plain until you choose one of those.
 - To keep shapes as they look while the page changes its theme, clear [Allow Themes](#allow-themes) instead.
 - A shape locked against formatting is left as it is.
-- Remove Theme is greyed when no shape selected has a theme to take off: after you used it, and while Allow Themes is cleared.
+- Remove Theme is grayed when no shape selected has a theme to take off: after you used it, and while Allow Themes is cleared.
 
 ## Fill, Line and Effects {#parts}
 
-- [Fill](ctl:FillColorGallery) sets the inside of the shapes: a colour, a gradient, a pattern or a transparency. See [Fill shapes with colour, gradients and patterns](topic:fill-shapes).
-- [Line](ctl:LineColorGallery) sets the outline, and the line of a connector: a colour, a weight, dashes and arrows. See [Format lines and arrows](topic:format-lines).
+- [Fill](ctl:FillColorGallery) sets the inside of the shapes: a color, a gradient, a pattern or a transparency. See [Fill shapes with color, gradients and patterns](topic:fill-shapes).
+- [Line](ctl:LineColorGallery) sets the outline, and the line of a connector: a color, a weight, dashes and arrows. See [Format lines and arrows](topic:format-lines).
 - [Effects](ctl:ShapeEffectsMenu) adds a shadow, a reflection, a glow, soft edges, a bevel or a 3-D rotation. See [Shape effects](topic:shape-effects).
 
 To copy the whole look of one shape to others, use [Copy a shape's look with Format Painter](topic:format-painter).
@@ -62,8 +62,8 @@ The small button in the corner of the group, [Format Object](ctl:ObjectFormatDia
 
 The pane holds every setting of the menus, and more:
 
-- **Fill:** no fill, a solid colour, a gradient with up to ten stops of its own, or a pattern. A pattern has the colour of its marks and of the ground between them. Each has its transparency.
-- **Line:** no line, a solid line or a gradient line, with its colour, transparency, width, compound type, dashes, cap, rounded corners and ends.
+- **Fill:** no fill, a solid color, a gradient with up to ten stops of its own, or a pattern. A pattern has the color of its marks and of the ground between them. Each has its transparency.
+- **Line:** no line, a solid line or a gradient line, with its color, transparency, width, compound type, dashes, cap, rounded corners and ends.
 - **Effects:** the settings of each effect.
 
 A slider shows its value on the page while you drag it, and the whole drag is one step of Undo. The rows at the foot of the Fill, Line and Effects menus and their sub-menus open the pane at the right place. Examples are **Fill Options...**, **More Arrows...** and **Shadow Options...**.

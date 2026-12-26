@@ -4,9 +4,9 @@
 //! ([`place_code`]). The layout is `diacraft-layout`'s ([`diacraft_layout`]):
 //! the reference application publishes no algorithm. The routing style is written (`route_style.rs`), the
 //! connectors are routed again once within ([`MAX_CONNECTORS`]), and a page over a count ([`MAX_NODES`], [`MAX_PAGE_SHAPES`],
-//! [`MAX_GLUE_ROWS`]) is refused in words before anything is made. A connector glued at both ends to shapes of the scope is glued again at the points
-//! that face each other; Rotate Diagram (`turn.rs`) glues no end again. Auto Space is in `spacing.rs`, the page breaks in
-//! `breaks.rs`, Auto Align in `align.rs`.
+//! [`MAX_GLUE_ROWS`]) is refused in words before anything is made. Every glued end is left as it is, as Rotate Diagram (`turn.rs`)
+//! leaves it; only an org chart, which owns its connectors, glues them again ([`org`]). Auto Space is in `spacing.rs`, the
+//! page breaks in `breaks.rs`, Auto Align in `align.rs`.
 
 pub mod org;
 pub mod org_family;
@@ -16,6 +16,7 @@ pub mod org_style;
 
 mod align;
 mod breaks;
+mod ends;
 mod lanes;
 mod left;
 mod moving;
@@ -97,9 +98,8 @@ pub struct Request {
     /// `Some` writes `ResizePage`; the page is enlarged to take in the drawing when the cell says so.
     pub resize_page: Option<bool>,
     /// The shapes are laid out as an org chart (`org.rs`): the style must be a hierarchy or a compact tree, and each shape's own `ShapePlaceStyle` says how its reports sit.
+    /// The chart owns its connectors and glues them again at the sides its flow takes; every other layout leaves each glued end as it is.
     pub org: bool,
-    /// The connectors stay glued where they are (the glue an importer took from its file). Else they are glued again at the points that face each other.
-    pub keep_glue: bool,
     /// A straight connector bends where it comes to and leaves its kept lane, where one straight piece would meet a shape (DOT). Else straight ([`STRAIGHT_BENDS_AT_LANES`]).
     pub straight_bends: bool,
 }
@@ -115,7 +115,7 @@ pub struct Done {
     pub moved: usize,
     /// The connectors that were routed again.
     pub routed: usize,
-    /// Connectors of the scope not glued again at the facing points (no points, no glue by the layers, or more points than one call reads). They keep theirs.
+    /// Connectors of an org chart not glued again at the sides of its flow (no points, no glue by the layers, or more points than one call reads). They keep theirs. 0 for any other layout.
     pub not_reglued: usize,
     /// The shapes on a locked layer that were left where they are (the first [`MAX_LISTED`]).
     pub locked: Vec<u32>,
@@ -133,9 +133,6 @@ pub struct Done {
     /// Whether anything in the document differs from before.
     pub changed: bool,
 }
-
-/// How the connectors of a layout are glued again: a function of the document, the page and the connectors ([`connectors::reglue_all`]).
-type GlueFn = fn(&mut Document, u32, &[connectors::Reglue]) -> Result<connectors::Reglued, Problem>;
 
 /// The layout `PlaceStyle` code of a style (the table).
 pub fn place_code(style: Style) -> u8 {
@@ -338,12 +335,14 @@ pub fn current(doc: &Document, page: u32) -> Result<Current, Problem> {
     })
 }
 
-/// The graph of a scope: its shapes, and the connectors glued at both ends to two of them (a shape joined to itself is left out by the layout), with the `ID` of each.
-fn graph_of(scope: &Scope) -> (Graph, Vec<u32>) {
+/// The graph of a scope: its shapes, and the connectors glued at both ends to two of them (a shape joined to itself is left out by the layout, and so is a `dotted` line of an org
+/// chart), with the `ID` of each.
+fn graph_of(scope: &Scope, dotted: &HashSet<u32>) -> (Graph, Vec<u32>) {
     let nodes: Vec<Node> = scope.nodes.iter().map(|n| Node { width: n.size.0, height: n.size.1, x: n.centre.0, y: n.centre.1 }).collect();
     let (edges, ids): (Vec<(u32, u32)>, Vec<u32>) = scope
         .wires
         .iter()
+        .filter(|w| !dotted.contains(&w.id))
         .filter_map(|w| match w.ends {
             [Some(a), Some(b)] if a != b => Some(((u32::try_from(a).ok()?, u32::try_from(b).ok()?), w.id)),
             _ => None,
@@ -356,11 +355,12 @@ fn graph_of(scope: &Scope) -> (Graph, Vec<u32>) {
 pub fn relayout(doc: &mut Document, page: u32, ids: Option<&[u32]>, req: &Request) -> Result<Done, Problem> {
     let before = doc.clone();
     let scope = scope::read(doc, page, ids)?;
-    let (graph, edge_ids) = graph_of(&scope);
+    let dotted = org::dotted_among(doc, page, scope.wires.iter().map(|w| w.id))?;
+    let (graph, edge_ids) = graph_of(&scope, &dotted);
     let joins = edge_ids.len();
     let mut work = Work::new();
     let settings = Settings { style: req.style, gap_x: req.avenue.0, gap_y: req.avenue.1 };
-    let plan = if req.org { Some(org::plan(doc, &scope, req)?) } else { None };
+    let plan = if req.org { Some(org::plan(doc, &scope, req, dotted)?) } else { None };
     let (places, lanes) = if let Some(plan) = &plan {
         (org::places(&graph, plan, req, &mut work)?, Lanes::default())
     } else {
@@ -387,13 +387,13 @@ pub fn relayout(doc: &mut Document, page: u32, ids: Option<&[u32]>, req: &Reques
     done.locked_connectors = locked_connectors;
     let wires: Vec<u32> = written.iter().map(|w| w.id).collect();
     let touched = move_all(doc, page, &paths, false)?;
-    done.passed = arrive(doc, page, &paths)?;
-    // The connectors: their style, a hand edit taken off, and both ends glued again at the points that face each other; then every connector of the scope is routed
-    // again, whatever its own setting. A route is made once.
+    done.passed = arrive(doc, &before, page, &paths)?;
+    // The connectors: their style and a hand edit taken off; an org chart's are glued again. Then every connector of the scope is routed again, whatever its own
+    // setting. A route is made once.
     if !wires.is_empty() {
-        let glue: Option<GlueFn> = if req.keep_glue { None } else { Some(connectors::reglue_all) };
         let cells = route_style::connector_cells(req.routing, ids, &written);
-        done.not_reglued = write_connectors(doc, page, &written, Some(&cells), plan.as_ref(), glue)?;
+        done.not_reglued = write_connectors(doc, page, &written, Some(&cells), plan.as_ref())?;
+        ends::put_back(doc, page, &written, &touched)?;
     }
     if !touched.is_empty() || !wires.is_empty() || done.cells > 0 {
         // The connectors go along the lanes the layout kept for them (`lanes.rs`).
@@ -435,18 +435,16 @@ fn write_settings(doc: &mut Document, page: u32, req: &Request, selection: bool)
     Ok(n)
 }
 
-/// The connectors' own cells: the style and appearance `routing` gives each by its `ID` (a connector with no entry keeps what it holds), the hand edit taken off a route that has one
-/// (`ConFixedCode` 3 becomes 0), as the Connectors menu does (`style.rs`), and ours: a connector glued at both ends to two shapes of the scope is **glued again at
-/// the pair of connection points that face each other**, as a new connector between them would be, so that a flow down the page leaves a shape by its bottom and comes to the next by its
-/// top (the reference application's connectors choose their sides again when a page is laid out again). Rotate Diagram gives it the connectors whose shapes turned about each other, with
-/// `glue` `None`: **it glues no end again**, only the hand edit is taken off. `glue` glues the others ([`connectors::reglue_all`] for a layout). → how many were not.
+/// The connectors' own cells: the style and appearance `routing` gives each by its `ID` (a connector with no entry keeps what it holds), and the hand edit taken off a route that has
+/// one (`ConFixedCode` 3 becomes 0), as the Connectors menu does (`style.rs`). **No end is glued again** (for Rotate Diagram), but those of an org chart,
+/// whose `plan` says the sides its connectors take: each connector glued at both ends to two shapes of the scope is glued at those sides ([`connectors::reglue_all`]).
+/// → how many of them were not.
 fn write_connectors(
     doc: &mut Document,
     page: u32,
     wires: &[scope::Wire],
     routing: Option<&HashMap<u32, (f64, f64)>>,
     plan: Option<&org::Plan>,
-    glue: Option<GlueFn>,
 ) -> Result<usize, Problem> {
     if wires.is_empty() {
         return Ok(0);
@@ -473,17 +471,15 @@ fn write_connectors(
         write_cells(doc, writes)?;
     }
     let mut plans: Vec<connectors::Reglue> = Vec::new();
-    for wire in wires.iter().filter(|_| glue.is_some()) {
-        let (Some(at), [Some(from), Some(to)]) = (found.get(&wire.id), wire.raw) else { continue };
-        if matches!(wire.ends, [Some(_), Some(_)]) && from != to {
-            let sides = plan.zip(wire.ends[0]).map(|(plan, manager)| org::sides(plan, manager));
-            plans.push(connectors::Reglue { id: wire.id, at: at.clone(), from, to, sides });
+    if let Some(plan) = plan {
+        for wire in wires.iter().filter(|w| !plan.dotted.contains(&w.id)) {
+            let (Some(at), [Some(from), Some(to)], [Some(manager), Some(_)]) = (found.get(&wire.id), wire.raw, wire.ends) else { continue };
+            if from != to {
+                plans.push(connectors::Reglue { id: wire.id, at: at.clone(), from, to, sides: Some(org::sides(plan, manager)) });
+            }
         }
     }
-    let reglued = match glue {
-        Some(glue) => glue(doc, page, &plans)?,
-        None => connectors::Reglued::default(),
-    };
+    let reglued = connectors::reglue_all(doc, page, &plans)?;
     // A hand edit of a route that was not glued again is taken off too: a route made by hand for places that are no more cannot be kept.
     let mut resets: Vec<(SheetRef, CellAddr, CellEdit)> = Vec::new();
     {

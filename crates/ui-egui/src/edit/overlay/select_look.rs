@@ -224,6 +224,14 @@ pub(in crate::edit) fn paint_selection(painter: &Painter, t: &Tokens, cx: &Cx, i
     }
 }
 
+/// The thin line round a box given by its corners on the page, in the look of the box of one shape selected.
+pub(in crate::edit) fn paint_box(painter: &Painter, t: &Tokens, cx: &Cx, corners: [P; 4]) {
+    let points = corners.map(|p| cx.screen_at(p));
+    if points.iter().all(|p| p.x.is_finite() && p.y.is_finite()) {
+        paint_outline(painter, points, Stroke::new(select::BOX_LINE, t.select_box));
+    }
+}
+
 /// One shape: no frame and no primary mark; the box on its own box, the eight handles and the rotation handle. A connector has its two ends.
 fn paint_single(painter: &Painter, t: &Tokens, cx: &Cx, item: &Item, handles: bool) {
     if item.kind == Kind::Connector {

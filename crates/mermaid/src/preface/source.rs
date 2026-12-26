@@ -40,9 +40,23 @@ impl<'a> Source<'a> {
         refusal.placed_at(self.lines.get(at).or(self.lines.last()).copied().unwrap_or(1))
     }
 
+    /// The value of the front matter's title.
+    pub(crate) fn title(&self) -> Option<&'a str> {
+        self.preface.title
+    }
+
     /// Counts what was taken away: a key of the front matter and a directive each once.
     pub(crate) fn count(&self, notes: &mut Notes) {
-        self.preface.keys.iter().for_each(|key| notes.add(class::CONFIG_IGNORED, key));
+        self.count_where(notes, |_| true);
+    }
+
+    /// As [`Source::count`] for a diagram that keeps the front matter's title, which is then not counted.
+    pub(crate) fn count_beside_title(&self, notes: &mut Notes) {
+        self.count_where(notes, |key| key != "title");
+    }
+
+    fn count_where(&self, notes: &mut Notes, is_counted: impl Fn(&str) -> bool) {
+        self.preface.keys.iter().filter(|key| is_counted(key)).for_each(|key| notes.add(class::CONFIG_IGNORED, key));
         self.preface.directives.iter().for_each(|word| notes.add(class::DIRECTIVE_IGNORED, word));
     }
 }

@@ -12,16 +12,20 @@
 use diacraft_engine::doc::MAX_NAME_CHARS;
 use diacraft_engine::doc::data_sets::{DataSet, LinkReplace, Source, SourceKind};
 use diacraft_engine::{EngineError, Result};
-use egui::{Context, Id, Key, Modifiers, Sense, TextEdit, Ui, WidgetInfo, vec2};
+use diacraft_i18n::{n_, text, tl};
+use egui::{Context, Id, Key, Sense, TextEdit, Ui, WidgetInfo, vec2};
 use serde_json::{Value, json};
 
 use super::data_source::{name_refusal, words};
+use super::refusal::Refusal;
 use crate::app::DiacraftApp;
-use crate::dialogs::shape_data::words as refusal_words;
+use crate::commands::refusal::refusal_words;
 use crate::window::theme::{self, Tokens, size};
 
 /// The title of the dialog.
-const TITLE: &str = "Source Properties";
+const TITLE: &str = n_!("Source Properties");
+/// What the Refreshed line says of a data set with no time, in the English the window state gives.
+const NEVER: &str = n_!("Never");
 /// The name of the dialog's step of Undo when it changes both the name and the rule: the name of the rule's own.
 const STEP: &str = "Data Properties";
 /// The most characters of a location the dialog writes before it cuts the middle out; the whole path is in the tooltip.
@@ -46,7 +50,7 @@ pub(super) struct SourceProperties {
     name: String,
     was_rule: LinkReplace,
     rule: LinkReplace,
-    error: Option<String>,
+    error: Option<Refusal>,
 }
 
 type Seen = Vec<(String, egui::Rect, bool)>;
@@ -63,7 +67,7 @@ impl SourceProperties {
             "totalRows": self.total,
             "linkedRows": self.linked,
             "replace": self.rule.word(),
-            "error": self.error,
+            "error": self.error.as_ref().map(Refusal::english),
         })
     }
 }
@@ -73,9 +77,11 @@ impl DiacraftApp {
     pub(crate) fn open_source_properties(&mut self, set: Option<u32>) -> Result<()> {
         const ID: &str = "window.sourceProperties";
         let bad = |msg: String| EngineError::BadParams { cmd: ID.to_owned(), msg };
+        // i18n: A data set is a table of data that shapes are linked to.
         let id = set.or_else(|| self.external_data_front()).ok_or_else(|| bad("the drawing holds no data set".to_owned()))?;
         let zone = self.time_zone();
         let doc = self.session.document().ok_or_else(|| bad("no document open".to_owned()))?;
+        // i18n: A data set is a table of data that shapes are linked to.
         let data = doc.data_sets.get(id).ok_or_else(|| bad(format!("no data set has id {id}")))?;
         self.ui.external_data.properties = Some(opened_for(data, &zone));
         Ok(())
@@ -123,7 +129,7 @@ impl DiacraftApp {
         match sent {
             Ok(_) => None,
             Err(e) => {
-                d.error = Some(refusal_words(&e));
+                d.error = Some(Refusal::Command(refusal_words(&e)));
                 Some(d)
             }
         }
@@ -131,16 +137,16 @@ impl DiacraftApp {
 
     /// Draws Source Properties. → what was pressed in it.
     fn source_properties_card(&mut self, ctx: &Context, t: Tokens, d: &mut SourceProperties) -> Option<Press> {
-        let width = (ctx.content_rect().width() - 60.0).clamp(340.0, 480.0);
+        let width = (crate::dialog_room(ctx).width() - 60.0).clamp(340.0, 480.0);
         let mut pressed = None;
         let mut seen = Seen::new();
-        let modal = egui::Modal::new(Id::unique("source_properties_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("source_properties_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
-            ui.label(words(TITLE).font(theme::font(size::TAB + 1.0)).color(t.text));
+            ui.label(words(text(TITLE)).font(theme::font(size::TAB + 1.0)).color(t.text));
             ui.add_space(8.0);
             property_lines(ui, &t, d, &mut seen);
             ui.add_space(8.0);
-            ui.label(words("Source display name").color(t.text_dim));
+            ui.label(words(tl!("Source display name")).color(t.text_dim));
             if name_box(ui, &t, d, &mut seen) {
                 pressed = Some(Press::Ok);
             }
@@ -148,7 +154,7 @@ impl DiacraftApp {
             replace_choices(ui, &t, d, &mut seen);
             if let Some(error) = &d.error {
                 ui.add_space(4.0);
-                let said = ui.add(egui::Label::new(words(error.as_str()).color(t.notice_text)).wrap());
+                let said = ui.add(egui::Label::new(words(error.shown()).color(t.notice_text)).wrap());
                 seen.push(("externaldata.source.error".to_owned(), said.rect, true));
             }
             ui.add_space(10.0);
@@ -159,11 +165,10 @@ impl DiacraftApp {
             self.note(name, rect, enabled);
         }
         // Enter with the keyboard on the card and in no box is OK, and Escape is Cancel.
-        let idle = !egui::Popup::is_any_open(ctx) && ctx.memory(|m| m.focused().is_none());
-        if pressed.is_none() && idle && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) {
+        if pressed.is_none() && crate::window::widgets::take_default_enter(ctx, self.ui.menu_was_open) {
             pressed = Some(Press::Ok);
         }
-        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        if crate::window::widgets::take_escape(ctx, self.ui.menu_was_open) {
             pressed = Some(Press::Cancel);
         }
         pressed
@@ -173,8 +178,8 @@ impl DiacraftApp {
 /// The words for the kind of source a data set was read from; none for a data set that holds no source.
 fn kind_words(source: Option<&Source>) -> &'static str {
     match source.map(|s| s.kind) {
-        Some(SourceKind::Csv) => "Delimited text (.csv)",
-        Some(SourceKind::Xlsx) => "Workbook (.xlsx)",
+        Some(SourceKind::Csv) => n_!("Delimited text (.csv)"),
+        Some(SourceKind::Xlsx) => n_!("Workbook (.xlsx)"),
         None => "",
     }
 }
@@ -182,7 +187,7 @@ fn kind_words(source: Option<&Source>) -> &'static str {
 /// The time the rows were last read, as the stored text gives it (UTC, `2026-12-11T08:30:00`), told in `zone` as `2026-12-11 08:30`; Never for a data set with none. A text that is
 /// no time is shown as it is, cut short.
 fn refreshed_words(stored: Option<&str>, zone: &jiff::tz::TimeZone) -> String {
-    let Some(stored) = stored.map(str::trim).filter(|text| !text.is_empty()) else { return "Never".to_owned() };
+    let Some(stored) = stored.map(str::trim).filter(|text| !text.is_empty()) else { return NEVER.to_owned() };
     let at = stored.parse::<jiff::Timestamp>().or_else(|_| format!("{stored}Z").parse::<jiff::Timestamp>());
     match at {
         Ok(at) => {
@@ -228,13 +233,19 @@ fn opened_for(data: &DataSet, zone: &jiff::tz::TimeZone) -> SourceProperties {
 fn property_lines(ui: &mut Ui, t: &Tokens, d: &SourceProperties, seen: &mut Seen) {
     let location = middle_cut(&d.location, LOCATION_CHARS);
     let (total, linked) = (d.total.to_string(), d.linked.to_string());
+    // The window state gives these in English: they are looked up where they are drawn.
+    let kind = if d.kind.is_empty() { "" } else { text(d.kind) };
+    let refreshed = if d.refreshed == NEVER { text(NEVER) } else { &d.refreshed };
     egui::Grid::new("external_data_source_lines").num_columns(2).spacing([14.0, 4.0]).show(ui, |ui| {
         for (label, value, name, whole) in [
-            ("Type", d.kind, "type", None),
-            ("Location", location.as_str(), "location", Some(d.location.as_str())),
-            ("Refreshed", d.refreshed.as_str(), "refreshed", None),
-            ("Total Rows", total.as_str(), "total", None),
-            ("Linked Rows", linked.as_str(), "linked", None),
+            (tl!("Type"), kind, "type", None),
+            // i18n: where the file of a data source is, a line of Source Properties
+            (tl!("Location"), location.as_str(), "location", Some(d.location.as_str())),
+            // i18n: when the rows were last read from the file, a line of Source Properties
+            (tl!("Refreshed"), refreshed, "refreshed", None),
+            (tl!("Total Rows"), total.as_str(), "total", None),
+            // i18n: how many rows are linked to at least one shape, a line of Source Properties
+            (tl!("Linked Rows"), linked.as_str(), "linked", None),
         ] {
             ui.label(words(label).color(t.text_dim));
             let said = ui.add(egui::Label::new(words(value).color(t.text)).sense(Sense::hover()));
@@ -257,7 +268,7 @@ fn name_box(ui: &mut Ui, t: &Tokens, d: &mut SourceProperties, seen: &mut Seen) 
         .char_limit(MAX_NAME_CHARS)
         .show(ui)
         .response;
-    typed.widget_info(|| WidgetInfo::labeled(egui::Role::TextInput, true, "Source display name"));
+    typed.widget_info(|| WidgetInfo::labeled(egui::Role::TextInput, true, tl!("Source display name")));
     seen.push(("externaldata.source.name".to_owned(), typed.rect, true));
     typed.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter))
 }
@@ -265,9 +276,9 @@ fn name_box(ui: &mut Ui, t: &Tokens, d: &mut SourceProperties, seen: &mut Seen) 
 /// The three choices for linking a row to a shape that holds another row of the data set.
 fn replace_choices(ui: &mut Ui, t: &Tokens, d: &mut SourceProperties, seen: &mut Seen) {
     for (rule, label, name) in [
-        (LinkReplace::Prompt, "Prompt on existing link", "prompt"),
-        (LinkReplace::Always, "Always replace existing links", "always"),
-        (LinkReplace::Never, "Never replace existing links", "never"),
+        (LinkReplace::Prompt, tl!("Prompt on existing link"), "prompt"),
+        (LinkReplace::Always, tl!("Always replace existing links"), "always"),
+        (LinkReplace::Never, tl!("Never replace existing links"), "never"),
     ] {
         let on = d.rule == rule;
         let choice = ui.add(egui::RadioButton::new(on, words(label).color(t.text)));
@@ -284,7 +295,7 @@ fn buttons(ui: &mut Ui, seen: &mut Seen) -> Option<Press> {
     let mut pressed = None;
     ui.horizontal(|ui| {
         crate::window::widgets::dialog_help(ui, "source_properties", None);
-        for (label, name, press) in [("OK", "externaldata.source.ok", Press::Ok), ("Cancel", "externaldata.source.cancel", Press::Cancel)] {
+        for (label, name, press) in [(tl!("OK"), "externaldata.source.ok", Press::Ok), (tl!("Cancel"), "externaldata.source.cancel", Press::Cancel)] {
             let button = ui.add(egui::Button::new(words(label)).min_size(vec2(84.0, 26.0)));
             seen.push((name.to_owned(), button.rect, true));
             if button.clicked() {

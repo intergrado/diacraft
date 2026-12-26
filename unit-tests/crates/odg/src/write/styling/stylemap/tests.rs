@@ -3,7 +3,7 @@ use diacraft_doc::Value;
 use super::*;
 
 pub(super) fn val(text: &str) -> CellVal {
-    CellVal { text: text.to_owned(), number: text.parse().ok(), unit: None }
+    CellVal { text: text.to_owned(), number: text.parse().ok(), unit: None, automatic: false }
 }
 
 #[test]
@@ -25,7 +25,7 @@ fn a_line_pattern_of_the_table_is_a_dash_in_the_form_the_cap_draws_and_no_other_
     for bad in ["24", "254", "2.5", "-1", "1e9"] {
         assert!(named(bad, None).unwrap_err().contains("not 0 to 23"), "{bad}");
     }
-    let words = CellVal { text: "x".to_owned(), number: None, unit: None };
+    let words = CellVal { text: "x".to_owned(), number: None, unit: None, automatic: false };
     assert!(ops_for("LinePattern", Some(&words), &StyleEdit::default()).unwrap_err().contains("not a number"));
 }
 
@@ -56,7 +56,7 @@ fn each_page_cell_is_its_own_attribute_of_the_layout_and_an_orientation_is_one_o
 /// The shadow: visible or hidden, its colour, opacity and offset (y down in the file, up in the cell); a type of 1 only beside a visible shadow, any other is carried.
 #[test]
 fn the_cells_of_a_shadow_are_its_attributes() {
-    let val = |text: &str| CellVal { text: text.to_owned(), number: text.parse().ok(), unit: None };
+    let val = |text: &str| CellVal { text: text.to_owned(), number: text.parse().ok(), unit: None, automatic: false };
     let edit = StyleEdit::default();
     let one =
         |cell: &'static str, v: &str| ops_for(cell, Some(&val(v)), &edit).map(|ops| ops.into_iter().map(|o| (o.local, o.val)).collect::<Vec<_>>());

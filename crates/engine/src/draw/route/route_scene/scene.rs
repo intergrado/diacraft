@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use diacraft_doc::{Connect, Document, Shape};
-use diacraft_route::{Obstacles, Overlap, Point, Rect, Separate, Settings, Wires, Work};
+use diacraft_route::{Dir, Obstacles, Overlap, Point, Rect, Separate, Settings, Wires, Work};
 
 use super::price;
 use super::{Caps, Cut, Inputs, MAX_SCENE_SHAPES, Mark};
@@ -13,10 +13,11 @@ use crate::draw::reroute::Reroute;
 use crate::draw::routing::{DEFAULT_BETWEEN_SHAPES, DEFAULT_LINE_TO_LINE, DEFAULT_LINE_TO_NODE};
 use crate::draw::style::PathStyle;
 
-/// The costs of a route (item 6), in paper inches: a bend, a crossing of a wire's leg. The near cost is per unit of length. The cost of a lean
-/// is not built.
+/// The costs of a route (item 6), in paper inches: a bend, a crossing of a wire's leg, a first leg against the flow of a style that has one. The near cost is
+/// per unit of length.
 const BEND_INCHES: f64 = 0.5;
 const CROSS_INCHES: f64 = 0.25;
+const LEAN_INCHES: f64 = 0.5;
 const NEAR_PER_UNIT: f64 = 1.0;
 
 /// The most changes of obstacles a scene keeps for the end of an edit: past it the landings of the edit are not looked for.
@@ -190,8 +191,8 @@ pub(crate) struct Scene {
     pub(super) wires: Wires,
     pub(super) epoch: u64,
     pub(super) cut: Cut,
-    #[cfg_attr(not(test), expect(dead_code, reason = "read by the scene's tests"))]
-    notified: Cut,
+    /// What was last said of this scene's page, which the session keeps (`kept/notices.rs`) and puts here before it asks what is to be said.
+    pub(super) notified: Cut,
     /// A repeated `ID` was met: the first shape holds it, and every put right reads the page whole, which is always right.
     pub(super) collided: bool,
     /// The work ran out in a put right: the scene is not the drawing's.
@@ -309,7 +310,7 @@ impl Scene {
 
     /// The settings the router is given for this page (item 6): the clearances and spacings clamped, the costs in
     /// drawing units (paper inches times the page's scale), the two cells that say which wires a route keeps apart from, and the first area's margin
-    /// of one paper inch. No lean: is not built.
+    /// of one paper inch. The page's connectors lean by their own styles, which [`Scene::settings_leaning`] adds.
     pub(crate) fn settings(&self) -> Settings {
         let k = self.cells.per_inch;
         Settings {
@@ -324,6 +325,12 @@ impl Scene {
             overlap: self.cells.overlap,
             margin: k,
         }
+    }
+
+    /// [`Scene::settings`] for a connector that leans `way`: a first leg against that flow costs half a paper inch more, in drawing units. `None` for one that leans
+    /// no way.
+    pub(crate) fn settings_leaning(&self, way: Option<Dir>) -> Settings {
+        Settings { lean: way.map(|way| (way, LEAN_INCHES * self.cells.per_inch)), ..self.settings() }
     }
 
     /// What the scene holds of connector `id` (a one-dimensional top-level shape, a connector or a plain line).
@@ -343,7 +350,6 @@ impl Scene {
     }
 
     /// What could not be read in full, the first time it is asked after it arose (and again after it was put right and arose again, or grew): `None` for nothing, and for what was said.
-    #[cfg_attr(not(test), expect(dead_code, reason = "read by the scene's tests"))]
     pub(crate) fn take_notice(&mut self) -> Option<Cut> {
         if !self.cut.any() {
             self.notified = Cut::default();

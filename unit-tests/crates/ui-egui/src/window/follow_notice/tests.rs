@@ -1,3 +1,4 @@
+use diacraft_engine::Session;
 use serde_json::json;
 
 use super::*;
@@ -32,4 +33,16 @@ fn a_long_note_is_cut_and_the_count_stays() {
     // A later one that does not fit whole is counted, not cut.
     let said = words(&json!({"follow_notes": ["a".repeat(200), "b".repeat(200)]})).unwrap();
     assert!(said.starts_with(&"a".repeat(200)) && !said.contains('b') && said.ends_with("(and 1 more)"), "{said}");
+}
+
+#[test]
+fn the_words_held_for_a_card_come_after_what_the_card_said() {
+    let mut app = DiacraftApp::new(Session::new(), None);
+    app.ui.held_follow = Some("The rule's words.".to_owned());
+    app.set_notice("The card's words.");
+
+    app.release_follow_note();
+
+    assert_eq!(app.notice(), Some("The card's words. The rule's words."));
+    assert_eq!(app.ui.held_follow, None, "they are said once");
 }

@@ -6,7 +6,9 @@
 //! What every test holds to: **the drawing does not change**. The effective rows of a member (its master's put together with its own)
 //! are the same before and after, and so are the pixels of the page.
 
-use diacraft_doc::{CellAddr, CellEdit, Document, FormulaSlot, Lookup, Owner, Resolver, Section, ShapeRef, SheetRef, Value, WriteOrigin};
+use diacraft_doc::{
+    Cell, CellAddr, CellEdit, CellName, Document, FormulaSlot, Lookup, Owner, Resolver, Section, ShapeRef, SheetRef, Value, WriteOrigin,
+};
 use diacraft_engine::Session;
 use diacraft_render::{Rendered, View};
 use diacraft_testkit::package::{MasterSpec, PageSpec, VsdxBuilder, shape, shape_with};
@@ -58,6 +60,20 @@ pub(crate) fn local_dump(d: &Document, id: u32) -> Vec<String> {
 /// What a shape holds itself directly under it, by name.
 pub(crate) fn cells_dump(d: &Document, id: u32) -> Vec<String> {
     shape_of(d, id).sheet.cells.iter().map(|(n, c)| format!("{} {}", n.as_str(), cell_text(c))).collect()
+}
+
+/// What a `.vsdx` holds directly under shape `id`, a member that comes from a master: the cells of `d`, and each local pin the member leaves to its master as an
+/// inherited cell with the value and the unit it has there (`docs/commands/shapes.md`, "A save as VSDX writes the local pin of a grouped instance").
+pub(crate) fn cells_dump_as_saved(d: &Document, id: u32) -> Vec<String> {
+    let mut cells = shape_of(d, id).sheet.cells.clone();
+    let res = Resolver::new(d);
+    let sheet = SheetRef::Shape(at(d, id));
+    for name in ["LocPinX", "LocPinY"].into_iter().filter(|name| own(d, id, name).is_none()) {
+        let held = res.resolve(&sheet, &CellAddr::direct(name)).and_then(|r| r.value.cell).unwrap_or_else(|| panic!("{name} of shape {id}"));
+        let pin = Cell { formula: FormulaSlot::Inherit, value: held.value.clone(), unit: held.unit.clone(), ..Cell::default() };
+        cells.insert(CellName::new(name), pin);
+    }
+    cells.iter().map(|(n, c)| format!("{} {}", n.as_str(), cell_text(c))).collect()
 }
 
 /// Two sizes are the same size when they are equal within a millionth of the larger, or within 1E-6 when both are under 1 (the
@@ -516,7 +532,7 @@ fn a_saved_drawing_reads_back_with_the_same_copy_the_same_rows_and_the_same_pict
     for id in 1..=3 {
         assert!(!local_dump(doc(&s), id).is_empty(), "shape {id} holds the copy");
         assert_eq!(local_dump(doc(&t), id), local_dump(doc(&s), id), "shape {id} as saved");
-        assert_eq!(cells_dump(doc(&t), id), cells_dump(doc(&s), id), "shape {id} as saved: the formulas of its group");
+        assert_eq!(cells_dump(doc(&t), id), cells_dump_as_saved(doc(&s), id), "shape {id} as saved: the formulas of its group");
         assert_eq!(effective(doc(&t), id), effective(doc(&s), id), "shape {id}: the rows");
     }
     assert_same_picture(&t, &picture, "reopened");
@@ -929,7 +945,10 @@ fn a_connector_sized_by_its_ends_runs_between_them_when_it_comes_out_of_a_turned
         let route = route_on_page(doc(s), connector);
         let apart = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).hypot(a.1 - b.1);
         let (begin, end) = (end_on_page(doc(s), connector, "Begin"), end_on_page(doc(s), connector, "End"));
-        apart(route[0], begin).max(apart(route[route.len() - 1], end))
+        let (at_begin, at_end) = (apart(route[0], begin), apart(route[route.len() - 1], end));
+        // `max` would drop a distance that is not a number.
+        assert!(at_begin.is_finite() && at_end.is_finite(), "the ends are {at_begin} and {at_end} inches off the path");
+        at_begin.max(at_end)
     };
     let group = group(&mut s, &[shape, connector]);
     run(&mut s, "shape.rotate", json!({"ids": [group], "by": 90.0}));

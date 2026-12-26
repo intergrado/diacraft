@@ -113,5 +113,5 @@ fn a_digest_is_sixty_four_hexadecimal_digits_and_nothing_else() {
 fn the_words_for_a_damaged_download_name_the_asset_and_the_difference() {
     assert_eq!(wrong_length(Asset::Cover, 10, 12), "the cover picture came longer than the manifest says (12 bytes, not 10)");
     assert!(wrong_length(Asset::Splash, 10, 3).contains("shorter"));
-    assert!(wrong_digest(Asset::Licenses).contains("the list of third-party licences") && wrong_digest(Asset::Licenses).contains("damaged"));
+    assert!(wrong_digest(Asset::Licenses).contains("the list of third-party licenses") && wrong_digest(Asset::Licenses).contains("damaged"));
 }

@@ -1,6 +1,7 @@
 //! The stand-ins of a document, by the picture each stands for.
 
-use crate::parts::shape::Media;
+use super::Original;
+use crate::parts::shape::{Media, ShapeList};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -38,6 +39,12 @@ impl StandIns {
         self.entry(original).map(|e| &e.png)
     }
 
+    /// The PNG that a VSDX file shows in place of `original`: none for a picture that such a file holds as it is
+    /// ([`Original::drawn_from_its_bytes`]).
+    pub fn png_for_vsdx(&self, original: &Arc<Media>) -> Option<&Arc<Media>> {
+        self.png(original).filter(|_| !Original::of_bytes(&original.bytes).is_some_and(Original::drawn_from_its_bytes))
+    }
+
     /// Whether the PNG of `original` is the one a file held, which a save writes again as it is.
     pub fn from_file(&self, original: &Arc<Media>) -> bool {
         self.entry(original).is_some_and(|e| e.from_file)
@@ -46,6 +53,25 @@ impl StandIns {
     /// Keeps `png` as the stand-in of `original`: `from_file` when a file held it. Past 65,536 pictures or 512 MiB of PNGs nothing more is kept.
     pub fn insert(&mut self, original: Arc<Media>, png: Arc<Media>, from_file: bool) {
         self.insert_within(original, png, from_file, (MAX_STAND_INS, MAX_STAND_IN_BYTES));
+    }
+
+    /// Keeps the stand-in that `from` has for `other` as the one of `own`, a picture that shows what `other` shows, where `own` has none.
+    pub fn take_from(&mut self, own: &Arc<Media>, from: &StandIns, other: &Arc<Media>) {
+        if self.png(own).is_none()
+            && let Some(png) = from.png(other)
+        {
+            self.insert(Arc::clone(own), Arc::clone(png), from.from_file(other));
+        }
+    }
+
+    /// [`StandIns::take_from`] for each picture that `shapes` and their members show, where the shapes keep the pictures of where `from` came from.
+    pub fn take_for(&mut self, from: &StandIns, shapes: &ShapeList) {
+        if from.is_empty() {
+            return;
+        }
+        for picture in shapes.walk().filter_map(|(shape, _)| shape.foreign.as_ref()?.picture.as_ref()) {
+            self.take_from(picture, from, picture);
+        }
     }
 
     fn insert_within(&mut self, original: Arc<Media>, png: Arc<Media>, from_file: bool, (most, most_bytes): (usize, u64)) {

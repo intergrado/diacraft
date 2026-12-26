@@ -2,12 +2,15 @@
 
 use diacraft_doc::{Document, MAX_SHAPES_PER_PAGE, Shape};
 
-use super::super::lists::{Dir, MIN_INCHES, Screen, Structure, direction, mirrored_side, outline_of, right_to_left};
+use super::super::lists::{
+    Dir, MIN_INCHES, Screen, Structure, band_beside, direction, first_start, mirrored_side, near_edge, outline_of, right_to_left,
+};
 use super::super::membership::Graph;
+use super::super::outline::calls::is_all_from_before;
 use super::super::page::{Page, Rect};
 use super::{BAND_INCHES, MAX_NEW, Place, after_all, checked, insert_at, not_part, page_stats, part, phase_side, side_beside, write_box};
 use crate::draw::{Problem, layers};
-use crate::stencil::swimlane::{keep_strip, phase_shape};
+use crate::stencil::swimlane::{Part, keep_strip, phase_shape};
 
 /// What a split is asked for.
 pub(super) struct SplitRequest<'a> {
@@ -54,31 +57,37 @@ pub(super) fn plan_split(doc: &Document, page: u32, s: &Structure, req: &SplitRe
     };
     let index_of = order.iter().position(|m| *m == reference).unwrap_or(0);
     let now = seen(p.bounds(reference)?.map(Screen::of).ok_or_else(|| Problem::failed(format!("phase {reference} has no box")))?);
+    let lanes = p.bounds(s.lanes)?.map(Screen::of).map(seen).ok_or_else(|| Problem::failed("the list of lanes has no box"))?;
     let least = MIN_INCHES * p.k;
     // The phase is `width` wide along the lanes, beginning at `start`.
     let (start, width) = match dir {
         Dir::Down => (now.l, now.width()),
         Dir::Across => (now.t, now.height()),
     };
-    let first = match req.at {
+    // The first phase begins after the lanes' titles, but its line is found from the lanes' edge: the titles count.
+    let edge = near_edge(lanes, dir);
+    let from = if index_of == 0 { edge } else { start };
+    let line = match req.at {
         Some(a) => {
             let a = checked("at", a)?;
-            let along = match dir {
+            match dir {
                 Dir::Down if mirrored => -a,
                 Dir::Down => a,
                 Dir::Across => -a,
-            };
-            along - start
+            }
         }
-        None => width / 2.0,
+        None => from.midpoint(start + width),
     };
-    if first < least || width - first < least {
+    if line - from < least || start + width - line < least {
         return Err(Problem::bad(format!("a phase is at least {MIN_INCHES} inch wide, and splitting it there leaves a part thinner than that")));
     }
-    // `Before` gives the first part to the new phase and the second to the one split; `After` the other way round.
+    // The part before the line begins where the phase does, and the first phase's no nearer to the line than the least. `Before` gives it to the new phase and the part behind the line to the one
+    // split; `After` the other way round.
+    let begins = if index_of == 0 { edge + first_start(start - edge, line - edge, least) } else { start };
+    let (before, after) = ((begins, line), (line, start + width));
     let (reference_part, new_part) = match req.place {
-        Place::After => ((start, start + first), (start + first, start + width)),
-        Place::Before => ((start + first, start + width), (start, start + first)),
+        Place::After => (before, after),
+        Place::Before => (after, before),
     };
     let boxed = |(a, b): (f64, f64)| {
         seen(match dir {
@@ -93,10 +102,18 @@ pub(super) fn plan_split(doc: &Document, page: u32, s: &Structure, req: &SplitRe
         return Err(Problem::failed(format!("a page holds at most {MAX_SHAPES_PER_PAGE} shapes")));
     }
     let new = highest.max(req.above).checked_add(1).ok_or_else(|| Problem::failed("no shape ids are left on the page"))?;
-    // Its title strip is as deep as the one beside it, which a structure with a band of its own keeps on its phases.
+    // Its title strip is as deep as the one beside it, and no deeper than the band.
     let usual = BAND_INCHES * p.k;
-    let strip = outline_of(&p, reference)?.map_or(usual, |(_, _, _, deep)| deep);
-    let mut shape = phase_shape(&part(new, boxed(new_part), side, (strip, 0.0, p.k), req.label));
+    let mut boxes = Vec::with_capacity(order.len());
+    for id in &order {
+        if let Some(b) = p.bounds(*id)? {
+            boxes.push((*id, seen(Screen::of(b))));
+        }
+    }
+    let band = band_beside(&p, list_id, dir, lanes, &boxes)?;
+    let strip = outline_of(&p, reference)?.map_or(usual, |(_, _, _, deep)| deep).min(band);
+    let before = is_all_from_before(&p, s)?;
+    let mut shape = phase_shape(&Part { before, ..part(new, boxed(new_part), side, (strip, 0.0, p.k), req.label) });
     if (strip - usual).abs() > 1.0e-9 {
         keep_strip(&mut shape, strip);
     }

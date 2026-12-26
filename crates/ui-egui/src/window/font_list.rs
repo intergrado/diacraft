@@ -1,4 +1,4 @@
-//! The font families the Font box lists: the machine's, found on a thread of their own.
+//! The font families the Font box lists: the machine's, found on a thread of their own. A window with a host for its files lists the handwriting face before it has fetched it.
 //!
 //! Scanning the machine's font folders reads thousands of files on a crowded machine, so it never runs on the window's thread (gap U8 tells
 //! the same story for the page's pictures): the first time the box is opened the scan starts, the box says "Loading fonts" until the list
@@ -7,6 +7,8 @@
 
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
+
+use diacraft_fonts::{FontDb, HANDWRITING_FAMILY};
 
 /// The most families the box keeps: a machine with more than this has more than a person scrolls.
 const MAX_FAMILIES: usize = 10_000;
@@ -97,6 +99,20 @@ fn system_scan() -> Scan {
             diacraft_fonts::FontDb::system_and_bundled().families()
         }
     })
+}
+
+/// `scan` with the handwriting face listed too: a window with a host for its files has it in the Font box before it has fetched it (`hand-drawn.md`).
+pub(crate) fn with_handwriting(scan: Scan) -> Scan {
+    Arc::new(move || {
+        let mut families = scan();
+        families.push(HANDWRITING_FAMILY.to_owned());
+        families
+    })
+}
+
+/// The scan of a window with a host for its files before it has fetched any face: the faces the web module holds, and the handwriting face.
+pub(crate) fn module_scan() -> Scan {
+    with_handwriting(Arc::new(|| FontDb::bundled_without_handwriting().families()))
 }
 
 /// The scan that lists the families of the faces the application found once and shares (`DiacraftApp::with_fonts`): no folder is read again.

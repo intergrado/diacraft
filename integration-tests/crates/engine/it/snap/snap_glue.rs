@@ -267,7 +267,7 @@ fn a_shape_whose_pin_is_not_in_its_middle_stays_where_it_is_when_held() {
     let mut s = guides_only();
     let g = guide(&mut s, "vertical", 3.0);
     let id = box_at(&mut s, 6.0, 4.0);
-    run(&mut s, "shape.pin", json!({"ids": [id], "at": "bottom-left"}));
+    run(&mut s, "shape.pin", json!({"ids": [id], "at": "bottom-left", "shape_stays": true}));
     assert!(near(value(&s, id, "PinX"), 5.0) && near(value(&s, id, "PinY"), 3.5));
     let out = run(&mut s, "shape.move", json!({"ids": [id], "dx": -1.97, "dy": 0.0, "snap": true}));
     assert_eq!(out["snap"]["held"], json!([id]), "{out}");
@@ -1109,7 +1109,7 @@ fn a_half_turned_shape_whose_pin_is_off_its_middle_is_released() {
     // written again), then turned a half turn about that pin: its box is now x 1 to 3, its right edge on the guide, which `AlignLeft` and `FromPart` 1
     // would not say. It is released, and stays where the turn put it.
     let (mut s, g, id) = held_by_its_left_edge();
-    run(&mut s, "shape.pin", json!({"ids": [id], "at": "bottom-left"}));
+    run(&mut s, "shape.pin", json!({"ids": [id], "at": "bottom-left", "shape_stays": true}));
     assert_eq!(rows_from(&s, id).len(), 1, "re-pinned on its line, still held");
     assert!(near(value(&s, id, "PinX"), 3.0));
     run(&mut s, "shape.rotate", json!({"ids": [id], "angle": 180.0}));

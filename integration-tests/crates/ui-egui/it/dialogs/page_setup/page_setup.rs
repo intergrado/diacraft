@@ -8,7 +8,9 @@ use egui::{Event, Key, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButto
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::{Value, json};
 
+use crate::dialogs::page_setup::page_setup_rest::{is_enabled, rect_of};
 use crate::edit::text::editing::{at, click_at, drag_tile_to, drag_with, edit_window, frame_of, key, shape_ids, type_text};
+use crate::panes::panes::undo;
 use crate::support::{Rest, Window, click, drag, elements_named, input, move_to, press, run_command};
 
 fn near(a: f64, b: f64) -> bool {
@@ -22,10 +24,6 @@ fn number(v: &Value) -> f64 {
 /// The ids of the drawing's pages, in the order the file lists them.
 fn page_ids(w: &Window) -> Vec<u32> {
     w.state().session().document().unwrap().pages.iter().map(|p| p.id).collect()
-}
-
-fn undo(w: &mut Window) {
-    run_command(w, "edit.undo", json!({}));
 }
 
 /// `page.setup` of the first page (a query: it changes and journals nothing).
@@ -60,10 +58,6 @@ fn right_click(w: &mut Window, pos: Pos2) {
     w.step();
 }
 
-fn rect_of(w: &Window, name: &str) -> Rect {
-    w.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).rect
-}
-
 /// A right click in the middle of the control named `name`.
 fn right_click_on(w: &mut Window, name: &str) {
     let at = rect_of(w, name).center();
@@ -74,10 +68,6 @@ fn right_click_on(w: &mut Window, name: &str) {
 fn click_on(w: &mut Window, name: &str) {
     let at = rect_of(w, name).center();
     click(w, at);
-}
-
-fn is_enabled(w: &Window, name: &str) -> bool {
-    w.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).enabled
 }
 
 /// Rolls the list `list` until the row `name` is inside it, where a click lands on it.
@@ -607,12 +597,16 @@ fn dragging_a_tab_moves_the_page() {
     w.rest();
     assert_eq!(order(&w), ["Three", "Page-1", "Two"], "the third tab went first");
     assert_eq!(w.state().session().revision(), revision + 1, "one command");
-    // A drag that ends where it began moves nothing.
-    let revision = w.state().session().revision();
+    // A drag that ends where it began moves nothing. It is a click on the tab, which shows its page: a step of its own, Go To Page.
+    let (revision, shown) = (w.state().session().revision(), w.state_mut().current_page());
     let tab = rect_of(&w, "page-tab.2").center();
     drag(&mut w, tab, vec2(6.0, 0.0));
     w.rest();
-    assert_eq!(w.state().session().revision(), revision, "a tab let go in its own place sends nothing");
+    assert_eq!(w.state().session().revision(), revision, "a tab let go in its own place moves nothing");
+    assert_eq!(w.state_mut().current_page(), Some(2), "and shows its page");
+    undo(&mut w);
+    assert_eq!(w.state_mut().current_page(), shown, "the page on view goes back first");
+    assert_eq!(order(&w), ["Three", "Page-1", "Two"], "and the tabs stay");
     undo(&mut w);
     assert_eq!(order(&w), ["Page-1", "Two", "Three"]);
 }
@@ -844,8 +838,12 @@ fn the_page_setup_commands_refuse_hostile_input_and_a_page_taken_away_under_a_di
     right_click_on(&mut w, "page-tab.2");
     click_on(&mut w, "page-menu.Rename");
     w.rest();
+    assert!(w.state().element("page-tab.rename").is_some(), "the name is in a box over the tab");
+    // The right click showed the page, which is a step of its own: the second Undo takes the page out, with no frame between the two.
+    w.state_mut().execute("edit.undo", &json!({})).unwrap();
     w.state_mut().execute("edit.undo", &json!({})).unwrap();
     w.rest();
+    assert!(w.state().element("page-tab.2").is_none(), "the page is taken out");
     assert!(w.state().element("page-tab.rename").is_none(), "no box is left over a tab that is gone");
     assert_eq!(w.state().ui_panics(), 0);
 }

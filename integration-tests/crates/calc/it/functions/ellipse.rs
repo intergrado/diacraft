@@ -20,6 +20,14 @@ use crate::{E, check_table, check_table_on, probe_addr};
 
 const TABLE: &str = include_str!("ellipse.tsv");
 
+/// The three sets of arguments of ask 220, the six of each call of two drawn arcs: the first as drawn, the first with its shape twice as wide, the
+/// second (a ratio of exactly 1) stretched.
+const ASK_220: [&str; 3] = [
+    "-0.46364760900081,2,2.2360679774998,0.37048387306744,2.2360679774998,0.37048387306744",
+    "-0.46364760900081,2,2.2360679774998,0.37048387306744,4.1231056256177,0.37048387306744",
+    "-0.78539816339745,1,1.4142135623731,0.29289321881345,2.2360679774998,0.29289321881345",
+];
+
 // ---- the oracle compares the cells by the curve ----------------------------------------------------------------------------
 
 /// One `EllipticalArcTo` row: the formulas of its `C` and `D` and the values the file saved for them.
@@ -124,6 +132,20 @@ fn theta_the_direction_of_the_resized_ellipses_longer_axis() {
     assert!(!near(number("_ELLIPSE_THETA(0.3,0.5,1,1,3,3)"), -2.8415926536, 1e-6));
 }
 
+/// Both calls for an arc in a group that is made wider: the arc's box grows by 1.754116045333 in width and not at all in height, and its two numbers follow that box. The arguments stay the ones of
+/// the arc as it was drawn, so its first box still gives its first numbers.
+#[test]
+fn both_numbers_of_an_arc_follow_its_box_when_its_group_is_made_wider() {
+    let (wide, high) = (1.8027756300567_f64, 0.34464651502394_f64);
+    for (stretch, angle, ratio) in [(1.0, -0.58800260354757, 1.5), (1.754116045333, -0.217524164246, 2.266408881956)] {
+        let boxes = format!("{wide},{high},{},{high}", wide * stretch);
+        let theta = number(&format!("_ELLIPSE_THETA(-0.58800260354757,1.5,{boxes})"));
+        assert!(near(theta, angle, 1e-9), "the angle at {stretch}: {theta}");
+        let ecc = number(&format!("_ELLIPSE_ECC(-0.58800260354757,1.5,{boxes},{theta})"));
+        assert!(near(ecc, ratio, 1e-9), "the ratio at {stretch}: {ecc}");
+    }
+}
+
 /// The answer is between -pi and 0. Naive: an answer in [0, pi) gives 0.7; reducing by whole turns only gives 0.7168146928.
 #[test]
 fn theta_the_answer_lies_from_minus_pi_to_zero() {
@@ -166,6 +188,16 @@ fn theta_the_pose_of_the_shape_is_not_read() {
 #[test]
 fn theta_invalid_arguments() {
     check_table(&vectors("theta_invalid_arguments"));
+}
+
+/// V10, within 1E-9. Naive: keeping the old angle gives -0.4636476090 for the second.
+#[test]
+fn theta_the_two_drawn_arcs_of_ask_220_before_and_after_the_stretch() {
+    for (args, want) in ASK_220.iter().zip([-0.463_647_609_0, -0.209_058_281_0, 0.0]) {
+        let formula = format!("_ELLIPSE_THETA({args})");
+        let got = number(&formula);
+        assert!(near(got, want, 1e-9), "`{formula}` gives {got} for {want}");
+    }
 }
 
 // ---- _ELLIPSE_THETA's edge cases -------------------------------------------------------------------------------------------------
@@ -263,6 +295,15 @@ fn ecc_a_collapsed_size_is_one_along_zero() {
     ecc_is("ELLIPSE_ECC", "_ELLIPSE_ECC(0.2,1.5,1,1,0,2,0)", 1.0, 1e-12);
     ecc_is("ELLIPSE_ECC", "_ELLIPSE_ECC(0.2,1.5,1,1,2,0,0)", 1.0, 1e-12);
     check_table(&vectors("ecc_a_collapsed_size_is_one_along_zero"));
+}
+
+/// The same three sets, each with its own angle as the seventh argument, within 1E-9. Naive: the old ratio unchanged gives
+/// 2, 2 and 1.
+#[test]
+fn ecc_the_two_drawn_arcs_of_ask_220_before_and_after_the_stretch() {
+    for (args, want) in ASK_220.iter().zip([2.0, 3.261_939_999_8, 1.581_138_830_1]) {
+        ecc_is("ELLIPSE_ECC", &format!("_ELLIPSE_ECC({args},_ELLIPSE_THETA({args}))"), want, 1e-9);
+    }
 }
 
 /// An `EllipticalArcTo` row on a shape 1.5 by 2 whose `C` holds `_ELLIPSE_THETA(2.5,4,3,1,Width,Height)` and whose `D` holds

@@ -1,0 +1,49 @@
+# DiaCraft's Help in Spanish: the topic `save-process-models`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the Spanish style note of docs/translating.md
+# and by i18n/app/locales/es/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Save a drawing as a BPMN process model	Guardar un dibujo como modelo de proceso BPMN
+summary	Save or export the BPMN shapes and flows of a drawing as a .bpmn file that other modeling tools open, and read what the file does not hold.	Guarde o exporte las formas y los flujos BPMN de un dibujo como archivo .bpmn que abren otras herramientas de modelado, y lea qué no contiene el archivo.
+keywords	bpmn, process model, save as, export, model, business process, pool, lane, flow, simulation, shape data, pages, interchange, modeler	bpmn, modelo de proceso, guardar como, exportar, modelo, proceso de negocio, pool, carril, flujo, simulación, datos de forma, páginas, intercambio, modelador
+para	A `.bpmn` file holds the processes of a drawing as a model that other modeling tools open. DiaCraft writes the BPMN shapes and flows with their places, names, colors and shape data.	Un archivo `.bpmn` contiene los procesos de un dibujo como un modelo que abren otras herramientas de modelado. DiaCraft escribe las formas y los flujos BPMN con sus lugares, nombres, colores y datos de forma.
+heading	Save or export	Guardar o exportar
+item	[Save As](cmd:file.save_as) offers **BPMN process model (.bpmn)** after the `.drawio` types. The new file is the drawing's own, and [Save](cmd:file.save) writes to it from then on.	[Guardar como](cmd:file.save_as) ofrece **Modelo de proceso BPMN (.bpmn)** después de los tipos `.drawio`. El archivo nuevo es el propio del dibujo, y [Guardar](cmd:file.save) escribe en él desde entonces.
+item	**Export** in the File view writes a copy, and the drawing and its own file stay as they were.	**Exportar**, en la vista Archivo, escribe una copia, y el dibujo y su propio archivo se quedan como estaban.
+para	A drawing you opened from a `.bpmn` file is saved as a process model first, under the file's name and in its folder.	Para un dibujo que abrió desde un archivo `.bpmn`, el primer tipo que se ofrece es el modelo de proceso, con el nombre del archivo y en su carpeta.
+para	Save writes every page that holds a BPMN shape. A drawing with no BPMN shape is refused in words, and nothing is written.	Guardar escribe todas las páginas que contienen una forma BPMN. Un dibujo sin formas BPMN se rechaza con una explicación, y no se escribe nada.
+heading	The Export Process Model card	La tarjeta Exportar modelo de proceso
+para	Once you have given the name, DiaCraft asks on a card what to write.	Cuando ha dado el nombre, DiaCraft pregunta en una tarjeta qué escribir.
+cell	Choice	Opción
+cell	What it does	Qué hace
+cell	**All pages with BPMN shapes**	**Todas las páginas con formas BPMN**
+cell	Every page that holds a BPMN shape. This is the choice at first.	Todas las páginas que contienen una forma BPMN. Es la opción elegida al principio.
+cell	**Current page**	**Página actual**
+cell	The page on view alone. It is grayed when the page holds no BPMN shape.	Solo la página que se ve. Está atenuada cuando la página no contiene ninguna forma BPMN.
+cell	**From** and **To**	**De** y **a**
+cell	A range of pages, by the numbers on the page tabs.	Un intervalo de páginas, por los números de las pestañas de página.
+cell	**Include shape data**	**Incluir datos de forma**
+cell	The shape data of the BPMN shapes goes into the file. Ticked at first.	Los datos de forma de las formas BPMN van en el archivo. La casilla está marcada al principio.
+cell	**Simulation scenarios**	**Escenarios de simulación**
+cell	The scenarios of a [simulation](topic:process-simulation#bpmn-files) go into the file. Ticked at first: clear it to leave them out. Grayed when the drawing has none.	Los escenarios de una [simulación](topic:process-simulation#bpmn-files) van en el archivo. La casilla está marcada al principio: desmárquela para dejarlos fuera. Está atenuada cuando el dibujo no tiene ninguno.
+para	Choose **OK** to write the file, or **Cancel** to write nothing. The card keeps your choices until you close DiaCraft.	Elija **Aceptar** para escribir el archivo, o **Cancelar** para no escribir nada. La tarjeta conserva lo que eligió hasta que cierre DiaCraft.
+para	Tab moves through the choices, Escape is **Cancel**, and Enter is **OK** while you are not typing in a box.	Tab pasa de una opción a otra, Escape es **Cancelar**, y Entrar es **Aceptar** mientras no escribe en un cuadro.
+heading	Before you hand a drawing on	Antes de entregar un dibujo
+para	A drawing opened from a `.bpmn` file can hold settings of the program that made it, and technical details such as the date of a timer. A save writes them back. A drawing handed on holds them too. No page shows them, and they may hold a password.	Un dibujo que se abrió desde un archivo `.bpmn` puede contener configuración del programa que lo creó, y detalles técnicos como la fecha de un temporizador. Al guardar se vuelven a escribir. Un dibujo que entrega a otra persona también los contiene. Ninguna página los muestra, y puede haber en ellos una contraseña.
+item	**To take them out,** open the File view, choose **Info**, and use the button under **From a BPMN file**.	**Para quitarlos,** abra la vista Archivo, elija **Información** y use el botón que hay en **De un archivo BPMN**.
+item	**An agent or a program** can use [Remove Settings of Other Programs](cmd:document.remove_bpmn_settings) and [Remove Technical Details of BPMN Files](cmd:document.remove_bpmn_details).	**Un agente o un programa** puede usar [Quitar la configuración de otros programas](cmd:document.remove_bpmn_settings) y [Quitar los detalles técnicos de los archivos BPMN](cmd:document.remove_bpmn_details).
+item	**To leave the settings out of one exported `.bpmn` file only,** clear **Include shape data** on the card. The technical details stay in that file, because the process would say something else without them.	**Para dejar la configuración fuera de un solo archivo `.bpmn` exportado,** desmarque **Incluir datos de forma** en la tarjeta. Los detalles técnicos se quedan en ese archivo, porque sin ellos el proceso diría otra cosa.
+para	Pictures, PDF files and web pages never hold either.	Las imágenes, los archivos PDF y las páginas web nunca contienen ninguna de las dos cosas.
+heading	Replace the Model?	¿Reemplazar el modelo?
+para	A `.bpmn` file from another tool can hold things that the new file would not have. Examples are a nested lane, an element that no diagram shows and a setting that you took out.	Un archivo `.bpmn` de otra herramienta puede contener cosas que el archivo nuevo no tendría. Son ejemplos un carril dentro de otro, un elemento que ningún diagrama muestra y una configuración que quitó usted.
+para	Before a save or an export replaces such a file of the same model, DiaCraft lists those things and asks:	Antes de reemplazar un archivo así, del mismo modelo, al guardar o exportar, DiaCraft enumera esas cosas y pregunta:
+item	**Save Under Another Name...** (what Enter does) asks for a new name, and the old file stays as it is.	**Guardar con otro nombre...** (lo que hace Entrar) pide un nombre nuevo, y el archivo anterior se queda como está.
+item	**Replace** writes the file, and the listed things are gone.	**Reemplazar** escribe el archivo, y las cosas enumeradas desaparecen.
+item	**Cancel** (or Escape) writes nothing.	**Cancelar** (o Escape) no escribe nada.
+para	Settings and technical details that came through to the new file are not listed, so a file you open, change and save raises no question for them. DiaCraft does not ask again for the file you have saved to, and it does not ask for a file of another model.	La configuración y los detalles técnicos que pasaron al archivo nuevo no se enumeran, así que un archivo que abre, cambia y guarda no da lugar a ninguna pregunta por ellos. DiaCraft no vuelve a preguntar por el archivo en el que ya guardó, ni pregunta por un archivo de otro modelo.
+heading	What the file does not hold	Qué no contiene el archivo
+para	After a save or an export, a card over the drawing says what the file holds. Its first sentence always says that fonts, line styles, effects, themes, layers, comments and links are not in it.	Después de guardar o exportar, una tarjeta sobre el dibujo dice qué contiene el archivo. Su primera frase dice siempre que no contiene fuentes, estilos de línea, efectos, temas, capas, comentarios ni vínculos.
+para	Then it has a sentence for each thing that did not go into the file. Examples are a shape that is not a BPMN shape, and a line with a loose end.	Luego tiene una frase por cada cosa que no entró en el archivo. Son ejemplos una forma que no es una forma BPMN y una línea con un extremo suelto.
+para	When the file lacks something you drew, the drawing stays unsaved. Closing it then says *Some of this drawing is not in its file.* Save it as a `.diacraft` drawing to keep all of it: see [DiaCraft's own files](topic:diacraft-files).	Cuando al archivo le falta algo que dibujó, el dibujo sigue sin guardar. Al cerrarlo se dice entonces *Una parte de este dibujo no está en su archivo.* Guárdelo como dibujo `.diacraft` para conservarlo todo: vea [Los archivos propios de DiaCraft](topic:diacraft-files).
+para	See also:	Vea también:
+item	[Save in another format](topic:save-across-formats) and [Export a drawing](topic:export-a-drawing);	[Guardar en otro formato](topic:save-across-formats) y [Exportar un dibujo](topic:export-a-drawing);
+item	[Open a BPMN or XPDL process model](topic:open-process-models).	[Abrir un modelo de proceso BPMN o XPDL](topic:open-process-models).

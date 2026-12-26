@@ -3,6 +3,7 @@
 use serde_json::{Map, Value, json};
 
 use super::SUMMARY;
+use super::from_bpmn::FromBpmn;
 
 /// The Info page: the summary fields as the drawing has them and as they are typed.
 #[derive(Debug, Default)]
@@ -19,6 +20,8 @@ pub(crate) struct InfoPage {
     pub(super) held: bool,
     /// An Escape ended the edit of a field, or closed the dialog, in this frame: it is not the File view's, which does not close for it.
     pub(crate) escaped: bool,
+    /// The block "From a BPMN file".
+    pub(super) from_bpmn: FromBpmn,
 }
 
 impl InfoPage {

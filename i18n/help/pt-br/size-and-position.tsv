@@ -1,0 +1,49 @@
+# The help topic in Brazilian Portuguese: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the style note in
+# docs/translating.md and the glossary beside the window's catalog. No other program's translation was consulted; see ATTRIBUTION.md.
+title	Place and size shapes by number	Posicionar e dimensionar formas por números
+summary	The Size & Position pane shows where the shapes selected are and how big, and moves, sizes and turns them to the numbers you type.	O painel Tamanho e posição mostra onde estão as formas selecionadas e o tamanho delas, e as move, dimensiona e gira conforme os números que você digita.
+keywords	size & position, size and position, position, x, y, width, height, angle, pin, pin pos, begin x, begin y, end x, end y, length, line, guide, orientation, measurements, units, arithmetic, exact size	tamanho e posição, posição, x, y, largura, altura, ângulo, pino, x inicial, y inicial, x final, y final, comprimento, linha, guia, orientação, medidas, unidades, cálculo, tamanho exato
+description	Use DiaCraft's Size & Position pane to read and type the exact place, width, height and angle of the shapes you select, or the ends and length of a line.	Leia e digite no painel Tamanho e posição do DiaCraft o lugar exato, a largura, a altura e o ângulo das formas selecionadas, ou os extremos de uma linha.
+para	Size & Position shows the place, size and angle of the shapes selected, and changes them to the numbers you type. Use it when a drag is not exact enough.	Tamanho e posição mostra o lugar, o tamanho e o ângulo das formas selecionadas e os muda para os números que você digita. Use o painel quando arrastar não for exato o bastante.
+heading	Open the pane	Abrir o painel
+para	On the View tab, in the Show group, choose **Task Panes**, then [Size & Position](ctl:SizeAndPositionWindow). The pane's title names the shape selected, such as **Size & Position - Rectangle**. With nothing selected, it says to select a shape. See [Open and arrange the task panes](topic:task-panes).	Na aba Exibir, no grupo Mostrar, escolha **Painéis de tarefas** e depois [Tamanho e posição](ctl:SizeAndPositionWindow). O título do painel traz o nome da forma selecionada, como **Tamanho e posição - Rectangle**. Sem nada selecionado, ele pede que você selecione uma forma. Veja [Abrir e organizar os painéis de tarefas](topic:task-panes).
+heading	A shape	Uma forma
+cell	Box	Caixa
+cell	What it is	O que é
+cell	X, Y	X, Y
+cell	Where the shape's pin is on the page, from the ruler's zero	Onde está o pino da forma na página, a partir do zero da régua
+cell	Width, Height	Largura, Altura
+cell	The shape's size along its own sides	O tamanho da forma ao longo dos lados dela
+cell	Angle	Ângulo
+cell	How far the shape is turned	Quanto a forma está girada
+cell	Pin Pos	Pino
+cell	Nine buttons: which point of the shape is its pin, a corner, the middle of a side or the center	Nove botões: qual ponto da forma é o pino dela, um canto, o meio de um lado ou o centro
+para	The pin is the point a shape turns about and is placed by. **Pin Pos** keeps X and Y as they are and moves the shape, so that the point you choose lands where the pin was. Text, connection points and glued ends go with the shape. A shape locked against moving stays.	O pino é o ponto em torno do qual uma forma gira e pelo qual é posicionada. **Pino** mantém X e Y como estão e move a forma, para que o ponto que você escolhe fique onde estava o pino. O texto, os pontos de conexão e as extremidades presas vão com a forma. Uma forma protegida contra movimento fica onde está.
+para	To move the pin and keep the shape still, drag the pin on the shape: see [Rotate and flip shapes](topic:rotate-and-flip-shapes#pin).	Para mover o pino e manter a forma parada, arraste o pino na forma: veja [Girar e espelhar formas](topic:rotate-and-flip-shapes#pin).
+heading	A line	Uma linha
+para	A line or a connector has **Begin X**, **Begin Y**, **End X** and **End Y**, the places of its two ends, then **Length** and **Angle**. An end glued to a shape follows that shape, so its boxes are grayed: move the shape, or take the glue off first. With both ends glued, Length and Angle are grayed too.	Uma linha ou um conector tem **X inicial**, **Y inicial**, **X final** e **Y final**, os lugares das duas extremidades, e depois **Comprimento** e **Ângulo**. Uma extremidade presa a uma forma acompanha essa forma, então as caixas dela ficam esmaecidas: mova a forma ou solte primeiro a extremidade. Com as duas extremidades presas, Comprimento e Ângulo também ficam esmaecidas.
+para	A connector drawn as a wide arrow or as two lines side by side also has **Width**, how wide it is. A drag of its yellow handle changes the width too.	Um conector desenhado como uma seta larga ou como duas linhas lado a lado também tem **Largura**, que diz quanto ele tem de largura. Arrastar a alça amarela dele também muda a largura.
+heading	A guide	Uma guia
+para	With one [guide](topic:show-and-hide#guides) selected, the pane shows **X**, **Y**, **Angle** and **Orientation**, and no size. X and Y are the guide's pin.	Com uma [guia](topic:show-and-hide#guides) selecionada, o painel mostra **X**, **Y**, **Ângulo** e **Orientação**, e nenhum tamanho. X e Y são o pino da guia.
+para	A typed Y moves a level guide and a typed X an upright one, and shapes glued to the guide go with it. The other box changes the pin and moves nothing you see. A guide between the outer two of a distribution is locked, so a typed place does not move it.	Um Y digitado move uma guia horizontal, e um X digitado, uma vertical, e as formas presas à guia vão com ela. A outra caixa muda o pino e não move nada que você veja. Uma guia entre as duas externas de uma distribuição está bloqueada, então um lugar digitado não a move.
+para	**Orientation** offers **Horizontal**, **Vertical** and **Rotated**. Horizontal and Vertical turn the guide about its pin, and shapes glued to it are let go where they stand. DiaCraft's guides are level or upright, so Angle takes only 0 or 90.	**Orientação** oferece **Horizontal**, **Vertical** e **Girada**. Horizontal e Vertical giram a guia em torno do pino, e as formas presas a ela são soltas onde estão. As guias do DiaCraft são horizontais ou verticais, então Ângulo só aceita 0 ou 90.
+heading	A guide point	Um ponto de guia
+para	With one [guide point](topic:show-and-hide#guide-points) selected, the pane shows where it is, and typing X or Y moves it. A guide point has no size and no angle. With several guides selected, the boxes are grayed.	Com um [ponto de guia](topic:show-and-hide#guide-points) selecionado, o painel mostra onde ele está, e digitar X ou Y o move. Um ponto de guia não tem tamanho nem ângulo. Com várias guias selecionadas, as caixas ficam esmaecidas.
+heading	Type a value	Digitar um valor
+para	Click a box, type, then press [Enter](key:Enter) or move to another box. [Esc](key:Escape) puts the old value back.	Clique em uma caixa, digite e pressione [Enter](key:Enter) ou passe para outra caixa. [Esc](key:Escape) traz de volta o valor antigo.
+item	Lengths are in the page's measurement units, at its drawing scale: the units the rulers show. You can type another unit, such as `25 mm` or `2 in`, and arithmetic, such as `3 in + 1 cm`.	Os comprimentos estão nas unidades de medida da página, na escala do desenho dela: as unidades que as réguas mostram. Você pode digitar outra unidade, como `25 mm` ou `2 in`, e um cálculo, como `3 in + 1 cm`.
+item	An angle is in degrees.	Um ângulo é em graus.
+item	A comma is refused: write decimals with a point.	Uma vírgula é recusada: escreva os decimais com um ponto.
+item	A value too large for the page is refused in words, and nothing changes.	Um valor grande demais para a página é recusado com uma explicação, e nada muda.
+para	Each value you type is one step that [Undo](cmd:edit.undo) takes back.	Cada valor que você digita é uma etapa, que [Desfazer](cmd:edit.undo) reverte.
+heading	Several shapes	Várias formas
+para	With several shapes selected, a box shows a value only when every shape has it, and is empty where they differ. What you type goes to every shape:	Com várias formas selecionadas, uma caixa só mostra um valor quando todas as formas o têm e fica vazia onde elas diferem. O que você digita vai para todas as formas:
+item	X or Y puts each shape's pin at that place;	X ou Y põe o pino de cada forma nesse lugar;
+item	Width or Height gives each shape that size, keeping its pin;	Largura ou Altura dá esse tamanho a cada forma, sem mover o pino dela;
+item	Angle turns each to that angle.	Ângulo gira cada uma até esse ângulo.
+para	A value goes to the shapes the box showed when you clicked it, even if the selection changes before you press Enter.	Um valor vai para as formas que a caixa mostrava quando você clicou nela, mesmo que a seleção mude antes de você pressionar Enter.
+heading	Grayed boxes	Caixas esmaecidas
+para	A box that cannot be used is grayed, and its tip says why. That is so for Width and Height when a line is among the shapes, and for the boxes of a shape that cannot move or turn by itself. It is so for Pin Pos for a line, which has no pin of its own.	Uma caixa que não pode ser usada fica esmaecida, e a dica diz por quê. É o caso de Largura e Altura quando há uma linha entre as formas, e das caixas de uma forma que não pode se mover nem girar sozinha. Também é o caso de Pino para uma linha, que não tem um pino próprio.
+para	With more than 5,000 shapes selected, the boxes are grayed and say so.	Com mais de 5.000 formas selecionadas, as caixas ficam esmaecidas e dizem isso.
+para	A shape locked by Protection keeps what the lock holds: see [Lock and protect shapes](topic:locked-shapes).	Uma forma bloqueada por Proteção mantém o que o bloqueio segura: veja [Bloquear e proteger formas](topic:locked-shapes).

@@ -16,7 +16,7 @@ On the Developer tab, choose [Drawing Explorer](ctl:DrawingExplorer). When the D
 The first row is the drawing, by its name, such as Drawing1. Under it, a branch for each of:
 
 - **Foreground Pages** and **Background Pages**. Each page has a **Shapes** folder and a **Layers** folder.
-- **Styles** and **Masters**.
+- **Styles** and **Masters**. A hidden master, such as one a data graphic keeps for its own use, is not listed; its shapes on a page are.
 - **Fill Patterns**, **Line Patterns** and **Line Ends**, the masters that draw a pattern or a line end.
 
 Click a branch or a folder to open or close it. A page and a group open with the arrow at their left, or with a double-click. A group has its own **Shapes** folder with its members.
@@ -28,11 +28,13 @@ Shapes, layers, styles and masters are listed by name, as text: `Sheet.10` stand
 - Click a page: the drawing area shows it, as a click on its page tab does.
 - Click a shape: DiaCraft shows its page, selects the shape alone and brings it into view. A member of a group is selected inside its group, also when the group is set to Group only.
 
-The row of a shape you select on the page is marked, when its folder is open. A shape locked against selection is not selected, and the status bar says so.
+The row of a shape you select on the page is marked, when its folder is open. A shape locked against selection, or on a layer that is locked or hidden, is not selected, and the status bar says so. This holds for a member of a group too.
 
 ## Rename with F2 {#rename}
 
-Click a page, a shape, a layer, a master or a style you made, and press F2. Type the name and press Enter, or press Esc to leave it.
+Click a page, a shape, a layer, a master or a style you made, or move to its row with Tab, and press F2. Type the name, then press Enter or Tab, or click elsewhere. Press Esc to leave the old name.
+
+When DiaCraft cannot take a name, such as one that another shape has, the box stays with what you typed and the status bar says why. Type another name, or press Esc. If you click elsewhere or press Tab without changing what is in the box, the box closes and the old name stays.
 
 - A shape takes a new name, not new text.
 - Formulas and links that read the shape by its old name read it by `Sheet.` and its ID, so no value changes.

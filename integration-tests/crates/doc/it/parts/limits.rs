@@ -59,7 +59,7 @@ fn a_sheet_a_place_and_a_colour_table_pass_at_their_cap_and_fail_one_past_it() {
     doc.colors = Arc::new((0..u32::try_from(MAX_COLOR_ENTRIES).unwrap()).map(entry).collect());
     assert_eq!(doc.check_limits(), Ok(()));
     Arc::make_mut(&mut doc.colors).push(entry(9_999));
-    assert_eq!(doc.check_limits(), Err(DocError::Limit { what: "colour table entries", max: MAX_COLOR_ENTRIES }));
+    assert_eq!(doc.check_limits(), Err(DocError::Limit { what: "color table entries", max: MAX_COLOR_ENTRIES }));
 }
 
 #[test]

@@ -1,7 +1,6 @@
 //! **A text row past the first is whole in every VSDX file DiaCraft saves**.
 //! A style holds row 0 alone, so a reader takes a cell that a `Character` or `Paragraph` row of `IX` 1 or more lacks from the master's row of that
-//! `IX` and from nowhere else, and reads the default of the cell's kind, 0, where there is none: a row that holds `Size` and `Style` alone reads
-//! `FontScale` 0 (letters of no width) and `Font` 0.
+//! `IX` only, and else reads the default of its kind, 0: a row with `Size` and `Style` alone reads `FontScale` 0 (no width) and `Font` 0.
 //!
 //! The vectors are the title row of each org chart position (the 12 cells of its section in `diacraft_doc::root_text::row_cells`, with the title's
 //! size and weight and the values the renderer assumes), the runs of a language sample in a file whose root states nothing, and the runs and
@@ -19,9 +18,8 @@ use diacraft_container::xml::{self, El};
 use diacraft_doc::root_text::{RootCell, row_cells};
 use diacraft_engine::Session;
 use diacraft_engine::stencil::all_masters;
-use serde_json::{Value, json};
-
 use diacraft_testkit::package::{MasterSpec, PageSpec, ROOT_STYLE, VsdxBuilder};
+use serde_json::{Value, json};
 
 use crate::draw::shapes::edit::id_of;
 use crate::io::check::save_check_splice::names_nothing;
@@ -319,6 +317,7 @@ sweep_per_stencil! {
     // Icons for Kubernetes.
     sweep_kubernetes => "kubernetes",
     sweep_residential_equipment => "residential-equipment",
+    sweep_dwv_fittings => "dwv-fittings",
     // The org chart family stencils.
     sweep_orgchart_compact => "orgchart-compact",
     sweep_orgchart_raised => "orgchart-raised",
@@ -722,7 +721,7 @@ fn title_row() -> BTreeMap<String, Held> {
     want
 }
 
-/// Checks the title row of the master of the position the shape `id` of page 1 is. A position is a group: where its group holds the title past the name (row 1: the Compact cards), that
+/// Checks the title row of the master of the position the shape `id` of page 1 is. A position is a group: where its group holds the title past the name (row 1), that
 /// row is whole, every cell of the table with `FontScale` 1 among them; where the name is a member's (the Outline family), the group holds the title alone, in row 0, which
 /// leans on the styles as the rows 0 of files do. Every row past the first of the file is whole and in range.
 fn check_title(saved: &Saved, id: u32, what: &str) {
@@ -767,8 +766,8 @@ fn the_title_row_of_each_org_chart_position_is_whole_in_a_file_it_is_dropped_int
 #[test]
 fn the_title_rows_cells_read_as_what_is_drawn_on_the_shapesheet() {
     let mut s = pinned();
-    // A Compact card: its group holds the name and the title (row 2 of the ShapeSheet's Character section, `IX` 1).
-    let id = id_of(&run(&mut s, "shape.drop", json!({"master": "orgchart-compact.manager", "page": 1, "x": 4.0, "y": 6.0})));
+    // A boundary of C4 shows its title and its kind, each in a row of its own (row 2 of the ShapeSheet's Character section, `IX` 1).
+    let id = id_of(&run(&mut s, "shape.drop", json!({"master": "c4.boundary", "page": 1, "x": 4.0, "y": 6.0})));
     let read = |s: &mut Session, cell: &str| {
         let answer = run(s, "sheet.cell", json!({"id": id, "page": 1, "cell": cell}));
         (answer["value"].as_f64(), answer["origin"].as_str().map(str::to_owned), answer.to_string())
@@ -832,7 +831,7 @@ fn the_runs_of_a_language_sample_are_whole_in_a_file_whose_root_states_no_text_c
 }
 
 /// **The vector, an `.odg` saved as VSDX**: the rows the `.odg` reader makes for the runs and the paragraph past the first hold what their styles say and every other cell of the table, so
-/// the bold run is 18 points at full width and the second paragraph is at the right with the line spacing of the others.
+/// the bold run is 18 points at full width and the second paragraph is at the right with the line spacing of the others: a single line, for the file says none.
 #[test]
 fn the_runs_and_paragraphs_of_an_odg_saved_as_vsdx_are_whole() {
     let dir = Dir::new();
@@ -844,7 +843,7 @@ fn the_runs_and_paragraphs_of_an_odg_saved_as_vsdx_are_whole() {
     assert_eq!((num(bold, "Style"), num(bold, "FontScale")), (Some(1.0), Some(1.0)));
     assert!(num(bold, "Size").is_some_and(|n| (n - 0.25).abs() < 1e-9), "{:?}", bold.cells.get("Size"));
     let second = shape.row("Paragraph", 1).expect("the second paragraph");
-    assert_eq!((num(second, "HorzAlign"), num(second, "SpLine")), (Some(2.0), Some(-1.2)));
+    assert_eq!((num(second, "HorzAlign"), num(second, "SpLine")), (Some(2.0), Some(-1.0)));
     sound(&saved, "an .odg saved as .vsdx");
     // The drawing becomes what the file reads as, and a save into it with no edit is the same bytes.
     let first = dir.read("text.vsdx");
@@ -962,9 +961,9 @@ fn sweep_whole_rows(stencil: &str) {
     sound(&Saved::read(&saved_as(&mut s, &dir, "all.vsdx")), &format!("{stencil}: the model writer"));
     run(&mut model, "file.save", json!({}));
     sound(&Saved::read(&dir.read("plan.vsdx")), &format!("{stencil}: the splice"));
-    // The `.odg` writer saves the drawing, or refuses in its own words what it cannot write yet (the stencils hold turned and flipped groups, which it refuses): no other failure.
+    // The `.odg` writer saves the drawing, or refuses in words a person can act on what it cannot write yet (the stencils hold turned and flipped groups, which it refuses): no other failure.
     if let Err(refused) = s.execute("file.save_as", &json!({"path": dir.path("all.odg")})) {
-        assert!(refused.to_string().contains("saving does not yet write this change"), "{stencil}: the .odg save: {refused}");
+        assert!(diacraft_odg::Say::ALL.iter().any(|say| refused.to_string().contains(say.words())), "{stencil}: the .odg save: {refused}");
     }
 }
 

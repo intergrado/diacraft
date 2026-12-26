@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellName, Row, Section, Sheet, Value};
 
-use super::super::Seg;
-use super::{draws_no_line, in_model, one_path, path_reads_back};
+use super::super::{Seg, of};
+use super::{draws_no_line, in_model, one_path, path_ends, path_of_other_rows, path_reads_back};
 use crate::read::Affine;
 
 /// A row of the type `kind` with the cells `cells`, each a number or a constructor.
@@ -189,7 +189,7 @@ fn the_route_a_save_writes_into_a_file_is_an_arc_but_no_line_with_a_hop() {
 #[test]
 fn only_lines_and_cubics_in_the_frame_of_the_reader_are_read_back_from_the_path() {
     let line = || row("LineTo", &[("X", "2"), ("Y", "3")]);
-    let curve = |e: &str| row("NURBSTo", &[("X", "2"), ("Y", "3"), ("A", "1"), ("B", "1"), ("C", "0"), ("D", "1"), ("E", e)]);
+    let curve = |e: &str| row("NURBSTo", &[("X", "2"), ("Y", "3"), ("A", "0"), ("B", "1"), ("C", "0"), ("D", "1"), ("E", e)]);
     let reads_back = |rows: Vec<Arc<Row>>, of_the_reader: bool| {
         let mut sheet = sheet(vec![section(0, &[], rows)]);
         if of_the_reader {
@@ -204,4 +204,111 @@ fn only_lines_and_cubics_in_the_frame_of_the_reader_are_read_back_from_the_path(
     assert!(!reads_back(vec![start(), curve("NURBS(1,2,1,1,0.5,1,0,1)")], true), "a curve of the second degree is written as a cubic");
     assert!(!reads_back(vec![start(), row("ArcTo", &[("X", "2"), ("Y", "3"), ("A", "0.5")])], true), "an arc is written as cubics");
     assert!(!reads_back(vec![start(), line()], false), "rows in a frame of the connector's own");
+}
+
+/// The path a new connector of `sheet` is written with.
+fn written(sheet: &Sheet) -> Option<Vec<Seg>> {
+    of(sheet, &Affine::IDENTITY).or_else(|| path_of_other_rows(sheet, &Affine::IDENTITY, &mut 0))
+}
+
+/// About `count` points of a path, as many on each of its curves and lines.
+fn sampled(path: &[Seg], count: usize) -> Vec<(f64, f64)> {
+    let pieces = u32::try_from(count / path.len().max(1)).unwrap().max(1);
+    let (mut pen, mut out) = ((0.0, 0.0), Vec::new());
+    for seg in path {
+        let (c1, c2, to) = match *seg {
+            Seg::Move(p) => (p, p, p),
+            Seg::Line(p) => (pen, p, p),
+            Seg::Curve(c1, c2, p) => (c1, c2, p),
+        };
+        if matches!(seg, Seg::Move(_)) {
+            pen = to;
+        }
+        for k in 0..=pieces {
+            let t = f64::from(k) / f64::from(pieces);
+            let u = 1.0 - t;
+            let at = |a: f64, b: f64, c: f64, d: f64| a * u * u * u + 3.0 * b * u * u * t + 3.0 * c * u * t * t + d * t * t * t;
+            out.push((at(pen.0, c1.0, c2.0, to.0), at(pen.1, c1.1, c2.1, to.1)));
+        }
+        pen = to;
+    }
+    out
+}
+
+/// How far the points of `a` lie from the nearest of `b`, at most.
+fn apart(a: &[(f64, f64)], b: &[(f64, f64)]) -> f64 {
+    a.iter().map(|p| b.iter().map(|q| (p.0 - q.0).hypot(p.1 - q.1)).fold(f64::INFINITY, f64::min)).fold(0.0, f64::max)
+}
+
+/// **What is written of a spline is what the renderer draws**, whatever its knots and weights say: a curve of other weights, one that begins off the pen, and none at all where a weight is 0. The spline
+/// stands alone and before a line.
+#[test]
+fn a_connector_of_any_spline_is_written_as_the_line_the_renderer_draws() {
+    let (mut plain, mut other, mut nothing) = (0, 0, 0);
+    let cells: Vec<[&str; 4]> = ["0", "0.5", "1"]
+        .into_iter()
+        .flat_map(|a| ["1", "0", "3"].into_iter().map(move |b| (a, b)))
+        .flat_map(|(a, b)| ["0", "-1"].into_iter().map(move |c| (a, b, c)))
+        .flat_map(|(a, b, c)| ["1", "0", "0.4"].into_iter().map(move |d| [a, b, c, d]))
+        .collect();
+    let constructors = [
+        "NURBS(1,3,1,1,1.5,0,0,1,0.5,3,0,1)",
+        "NURBS(1,3,1,1,1.5,0,0,0.3,0.5,3,0,0.3)",
+        "NURBS(1,3,1,1,1.5,0,0,0,0.5,3,0,1)",
+        "NURBS(1,3,1,1,1.5,0,0.25,1,0.5,3,0.5,1)",
+        "NURBS(1,2,1,1,1.5,0,0,1)",
+        "NURBS(2,3,1,1,1.5,0,0,1,0.5,3,0,1,1,1,0,1)",
+        "NURBS(1.5,3,1,1,0.5,0.75,0,1,1.5,2.25,0,1)",
+    ];
+    for e in constructors {
+        for [a, b, c, d] in &cells {
+            for tail in [false, true] {
+                let to = if tail { [("X", "1"), ("Y", "2")] } else { [("X", "2"), ("Y", "3")] };
+                let spline = row("NURBSTo", &[to[0], to[1], ("A", a), ("B", b), ("C", c), ("D", d), ("E", e)]);
+                let mut rows = vec![start(), spline];
+                rows.extend(tail.then(|| row("LineTo", &[("X", "2"), ("Y", "3")])));
+                let sheet = sheet(vec![section(0, &[], rows)]);
+                let what = format!("A {a} B {b} C {c} D {d} {e}, a line after it: {tail}");
+                let (written, drawn) = (written(&sheet), one_path(&sheet, &Affine::IDENTITY, &mut 0));
+                let (Some(written), Some(drawn)) = (&written, &drawn) else {
+                    assert_eq!(written, drawn, "{what}");
+                    nothing += 1;
+                    continue;
+                };
+                let near = |p: Option<&(f64, f64)>, q: Option<&(f64, f64)>| p.zip(q).is_some_and(|(p, q)| (p.0 - q.0).hypot(p.1 - q.1) < 1e-6);
+                assert!(near(ends(written).first(), ends(drawn).first()) && near(ends(written).last(), ends(drawn).last()), "{what}");
+                let off = apart(&sampled(written, 60), &sampled(drawn, 600)).max(apart(&sampled(drawn, 60), &sampled(written, 600)));
+                assert!(off < 0.05, "{what}: {off} apart: {written:?} for {drawn:?}");
+                let says_all = of(&sheet, &Affine::IDENTITY).is_some();
+                (plain, other) = (plain + u32::from(says_all), other + u32::from(!says_all));
+            }
+        }
+    }
+    assert!(plain == 2 && other > 100 && nothing > 20, "{plain} plain cubics, {other} others, {nothing} of nothing");
+}
+
+/// **The ends the reader judges a file's path by are those of the path that is written**, line jumps and all: a route that begins with a gap is written without it.
+#[test]
+fn the_ends_of_a_route_are_the_ends_of_the_path_that_is_written() {
+    let line = |x: &str, y: &str| row("LineTo", &[("X", x), ("Y", y)]);
+    let gap = |x: &str, y: &str| row("MoveTo", &[("X", x), ("Y", y)]);
+    let weightless = row("NURBSTo", &[("X", "1"), ("Y", "2"), ("E", "NURBS(1,3,1,1,1.5,0,0,1,0.5,3,0,1)")]);
+    for (what, rows, begin) in [
+        ("a line", vec![start(), line("2", "3")], (4.0, 5.0)),
+        ("a gap at its begin", vec![start(), gap("1", "1.5"), line("2", "3")], (4.0, 5.0)),
+        (
+            "an arc for a hop",
+            vec![start(), line("0", "1"), row("ArcTo", &[("X", "0"), ("Y", "1.2"), ("A", "0.1")]), line("0", "3"), line("2", "3")],
+            (4.0, 5.0),
+        ),
+        ("a curve with no weights", vec![start(), weightless, line("2", "3")], (5.0, 7.0)),
+    ] {
+        let sheet = sheet(vec![section(0, &[], rows)]);
+        let written = written(&sheet).unwrap_or_else(|| panic!("{what}: a path"));
+        let found = path_ends(&sheet, &Affine::IDENTITY, &mut 0).unwrap_or_else(|| panic!("{what}: ends"));
+        let round = |p: (f64, f64)| ((p.0 * 1e6).round() / 1e6, (p.1 * 1e6).round() / 1e6);
+        assert_eq!((round(found.0), round(found.1)), (begin, (6.0, 8.0)), "{what}: {written:?}");
+        assert_eq!((ends(&written).first(), ends(&written).last()), (Some(&round(found.0)), Some(&round(found.1))), "{what}");
+    }
+    assert_eq!(path_ends(&sheet(Vec::new()), &Affine::IDENTITY, &mut 0), None);
 }

@@ -207,7 +207,7 @@ fn a_linear_gradient_runs_from_its_first_stop_to_its_last_at_its_angle() {
 #[test]
 fn a_gradient_angle_a_hair_below_zero_is_written_as_zero_and_not_as_minus_zero() {
     // The angle in radians is rounded to nine places before the test for 0, so an angle below 0 by less than half a billionth of a radian is not
-    // written as -0 (gaps F39).
+    // written as -0, which a proof of the rounding found.
     let (mut s, id) = session_with_rectangle();
     run(&mut s, "shape.gradient", json!({"ids": [id], "kind": "linear", "angle": -1.0e-10, "stops": red_to_blue()}));
     assert_eq!(fv(&local(doc(&s), id, "FillGradientAngle").unwrap()), (None, "0".to_owned()));
@@ -266,7 +266,7 @@ fn a_gradient_refuses_the_wrong_number_of_stops_and_bad_values_in_words() {
     assert!(many.contains("from 2 to 10 stops") && many.contains("11"), "{many}");
     let bad_colour =
         refused(&mut s, "shape.gradient", json!({"ids": [id], "stops": [{"position": 0, "color": "red"}, {"position": 1, "color": "#000000"}]}));
-    assert!(bad_colour.contains("stop 0") && bad_colour.contains("colour"), "{bad_colour}");
+    assert!(bad_colour.contains("stop 0") && bad_colour.contains("must be a color"), "{bad_colour}");
     let bad_at = refused(
         &mut s,
         "shape.gradient",
@@ -463,7 +463,7 @@ fn a_shadow_is_refused_in_words_outside_its_ranges() {
         ("size", json!("big"), "must be a number"),
         ("blur", json!(true), "must be a number"),
         ("transparency", json!(120), "from 0 to 100 percent"),
-        ("color", json!("black"), "colour"),
+        ("color", json!("black"), "must be a color"),
         ("preset", json!("everywhere"), "bottom_right"),
         ("on", json!("yes"), "true or false"),
     ] {
@@ -557,7 +557,7 @@ fn the_variant_styles_are_the_first_to_fourth_style_of_the_pages_variant() {
 #[test]
 fn a_quick_style_of_a_place_at_the_end_of_the_whole_numbers_is_refused_in_words() {
     // `QuickStyle::at` and `variant` ask whether the place is one of the gallery's before they work the style's numbers out, so a column or a variant
-    // near the largest whole number is refused in words rather than overflowing (gaps F39).
+    // near the largest whole number is refused in words rather than overflowing, which a proof found it did.
     let (mut s, id) = themed_session();
     let msg = refused(&mut s, "shape.quick_style", json!({"ids": [id], "row": 1, "column": u32::MAX}));
     assert!(msg.contains("from 1 to 6") && msg.contains("from 1 to 7"), "{msg}");

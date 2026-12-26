@@ -2,6 +2,7 @@
 
 use diacraft_doc::RowKey;
 use diacraft_testkit::build::{DocBuilder, PageBuilder, ShapeBuilder};
+use diacraft_text::BlockFormat;
 
 use super::*;
 
@@ -21,6 +22,41 @@ fn a_layout_counts_for_the_glyphs_it_holds() {
     assert!(many - ten >= 10_000 * glyph, "ten thousand letters more: {ten} and {many} bytes");
     assert!(many <= 3 * 10_010 * glyph, "a list has at most twice the room it needs: {many} bytes");
     assert!((10 * glyph..=4_096).contains(&ten), "a label of ten letters: {ten} bytes");
+}
+
+/// The input of a layout of these runs.
+fn input(runs: Vec<Run>) -> LayoutInput {
+    LayoutInput { runs: Arc::new(runs), block: BlockFormat::default(), width: 1.0 }
+}
+
+#[test]
+fn a_kept_layout_takes_the_bytes_of_its_text_beside_its_glyphs() {
+    const LETTERS: usize = 100_000;
+    let mut renderer = crate::Renderer::new();
+    let laid = laid(&mut renderer, 10);
+    let input = input(vec![Run::new("a".repeat(LETTERS), Arc::default(), Arc::default())]);
+    // Room for the glyphs, for the place in the table and for most of the text, but not for all of it.
+    let room = laid_bytes(&laid) + LETTERS;
+    let mut tight = Caches::within(0, room);
+    tight.keep_layout(input.clone(), &laid);
+    assert!(tight.layout(&input).is_none(), "the text counts beside the glyphs");
+    let mut wide = Caches::within(0, room + 4_096);
+    wide.keep_layout(input.clone(), &laid);
+    assert!(wide.layout(&input).is_some(), "there is room for both");
+}
+
+/// A run keeps its formats behind an `Arc`, which other runs of the input may share: the key holds each once.
+#[test]
+fn a_format_that_two_runs_name_counts_once() {
+    const LONG: usize = 1_000;
+    let chars = Arc::new(CharFormat { font: "f".repeat(LONG), ..CharFormat::default() });
+    let para = Arc::new(ParaFormat { bullet_string: "b".repeat(LONG), ..ParaFormat::default() });
+    let run = |chars: &Arc<CharFormat>, para: &Arc<ParaFormat>| Run::new("a", Arc::clone(chars), Arc::clone(para));
+    let shared = input_bytes(&input(vec![run(&chars, &para), run(&chars, &para)]));
+    let own = input_bytes(&input(vec![run(&chars, &para), run(&Arc::new((*chars).clone()), &Arc::new((*para).clone()))]));
+    assert!(shared >= 2 * LONG, "the names of the formats count: {shared} bytes");
+    let formats = size_of::<CharFormat>() + size_of::<ParaFormat>() + 2 * LONG;
+    assert!(own >= shared + formats && own < shared + 2 * formats, "once for each format: {shared} and {own} bytes");
 }
 
 #[test]

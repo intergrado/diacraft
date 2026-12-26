@@ -19,15 +19,15 @@ fn the_two_sizes_are_the_two_the_samples_show_and_neither_is_the_other_rounded()
 fn each_size_has_its_own_identity_and_a_master_of_one_size_has_one() {
     let m = decision();
     let (us, metric) = (m.guid_for(Units::Us), m.guid_for(Units::Metric));
-    assert_eq!(us, "{D1AC0002-0001-4000-8000-000000000002}");
-    assert_eq!(metric, "{D1AC0002-0002-4000-8000-000000000002}");
+    assert_eq!(us, "{D1AC0002-0001-4000-8000-000000000029}");
+    assert_eq!(metric, "{D1AC0002-0002-4000-8000-000000000029}");
     assert_eq!(m.identities(), [us, metric.clone()]);
     let others: HashSet<String> = stencil::all_masters().flat_map(MasterSpec::identities).collect();
     let all: usize = stencil::all_masters().map(|m| m.identities().len()).sum();
     assert_eq!(others.len(), all, "no identity is two masters'");
-    let data = find_master("data").unwrap();
-    assert_eq!(data.guid_for(Units::Metric), data.guid(), "a master with one size has one identity");
-    assert_eq!(data.identities(), [data.guid()]);
+    let extra = find_master("multiple_documents").unwrap();
+    assert_eq!(extra.guid_for(Units::Metric), extra.guid(), "a master with one size has one identity");
+    assert_eq!(extra.identities(), [extra.guid()]);
     assert_eq!(stencil::stencil_of_guid(&metric), Some(stencil::FLOWCHART_ID));
 }
 

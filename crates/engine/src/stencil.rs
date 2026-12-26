@@ -1,7 +1,6 @@
 //! The built-in stencils and their masters. [`stencils`] is the one list a command, a query or a window reads: the shipped stencils
 //! (`StencilSpec::shipped`) of the first batches and of each family (`family.rs`), in the Shapes window's order. A shipped program holds the tables
-//! of the basic set alone; the others compile with the feature `stencil-tables`, and their stencils are descriptors of the stencil index
-//! (`docs/architecture.md`, "Built-in stencils").
+//! of the basic set alone; the others compile with the feature `stencil-tables`, and their stencils are descriptors of the stencil index (`docs/architecture.md`, "Built-in stencils").
 //!
 //! A master is data ([`MasterSpec`]): an outline, its connection points and its extras (`dress::More`), drawn in DiaCraft's own plain geometry after
 //! and the recipes of `docs/design/decorative-sets/0.2.6/MANIFEST.md`. A
@@ -27,8 +26,11 @@ mod scaled_macro {
     }
 }
 
+pub mod contact_sheet;
 pub mod store;
 
+#[cfg(feature = "stencil-tables")]
+mod art;
 mod build;
 pub(crate) mod catalogue;
 mod cell_values;
@@ -39,15 +41,14 @@ pub(crate) mod icon_data;
 mod master_parts;
 mod master_spec;
 mod model;
+mod packed;
 mod room;
 mod stencil_spec;
 mod text_box;
 
-pub use bring::{Identity, Refusal, find_same_master};
+pub use bring::{Identity, NotBrought, Refusal, find_same_master};
 pub use callout::{CalloutStyle, STYLES as CALLOUT_STYLES};
-pub use catalogue::index;
-pub use catalogue::quick;
-pub use catalogue::work;
+pub use catalogue::{index, quick, work};
 pub use cell_values::number_text;
 pub use master_spec::{MasterSpec, ensure_master, ensure_master_in, find_master};
 pub use meta::{Size, Units};
@@ -69,7 +70,7 @@ pub use store::files;
 pub use text_box::{text_box_click_offset, text_box_size};
 pub use tree::{Folder, MAX_FOLDER_DEPTH};
 
-pub(crate) use bring::{Brought, bring_master};
+pub(crate) use bring::{Brought, Companion, add_brought_with, bring_master};
 pub(crate) use cell_values::{length, length_cell, length_formula, plain, share, text_cell};
 pub(crate) use editable::NEW_STENCIL_TYPE;
 pub(crate) use families::drawn::xfunc;
@@ -81,13 +82,12 @@ pub(crate) use stencil_spec::{FLOWCHART_ID, STENCIL_ID};
 pub(crate) use text_box::TEXT_BOX_HEIGHT;
 
 use basic::MASTERS;
-pub(crate) use bring::{Copying, bring_shapes, guid_key, left_out_words, used_by};
+pub(crate) use bring::{Copying, MAX_PATTERNS, StyleSheets, bring_shapes, guid_key, left_out_words, masters_called, used_by};
 use build::put;
 pub(crate) use callout::find_style as find_callout_style;
-pub(crate) use callout::{CALLOUT_HEIGHT, CALLOUT_TEXT, CALLOUT_WIDTH, CalloutFrame, callout_shape, free_tip_cells, tied_tip_cells};
-use catalogue::records;
-use catalogue::search;
+pub(crate) use callout::{CALLOUT_HEIGHT, CALLOUT_TEXT, CALLOUT_WIDTH, CalloutFrame, TIP_X, callout_shape, free_tip_cells, tied_tip_cells};
 use catalogue::subject_words;
+use catalogue::{records, search};
 use diacraft_doc::{Cell, Document, Links, Master, Row, Section, Shape, Sheet, Value};
 pub(crate) use drawn::{DrawnFrame, drawn_line_shape, drawn_shape};
 pub(crate) use dress::{CharRow, Dress, FieldDef, FieldKind, FieldText, More, PartKind, Role, TextSpec, join_page_data};
@@ -116,6 +116,8 @@ use families::drawn::embellishments;
 use families::drawn::family_galleries;
 #[cfg(feature = "stencil-tables")]
 use families::drawn::family_garden;
+#[cfg(feature = "stencil-tables")]
+use families::drawn::family_plumbing;
 #[cfg(feature = "stencil-tables")]
 use families::drawn::family_residential;
 #[cfg(feature = "stencil-tables")]
@@ -156,6 +158,7 @@ use families::tables::family_engineering_process;
 #[cfg(feature = "stencil-tables")]
 use families::tables::family_extras;
 use families::tables::family_flowchart;
+pub(crate) use families::tables::family_flowchart::flow_line::dress_as_flow;
 use families::tables::family_general;
 #[cfg(feature = "stencil-tables")]
 use families::tables::family_icons;
@@ -188,14 +191,13 @@ use kit::SIDES;
 pub(crate) use look::{ConnectorLook, Flag, LineEnd, Route};
 use master_spec::MAX_BRING_DEPTH;
 pub(crate) use master_spec::{
-    builtin_master_id, builtin_of_master, builtin_of_shape, drops_as_group, drops_filled, find_any, is_builtin_guid, stencil_of_guid,
-    stencil_of_imported,
+    builtin_of_master, builtin_of_shape, drops_as_group, drops_filled, find_any, is_builtin_guid, known_master, stencil_of_guid, stencil_of_imported,
 };
 pub(crate) use meta::{ActionRow, Catalog, Points, Sizes, UserRow, UserValue, mm};
-use model::{bands, drawn, line_ends, meta, names, picture, pool_data, unique};
-pub(crate) use model::{dress, family, group_master, kit, look, maths, refs, scale};
+use model::{bands, drawn, flow_data, line_ends, meta, names, picture, unique};
+pub(crate) use model::{dress, family, group_master, kit, look, maths, pool_data, refs, scale, theme_call, word_places};
 pub(crate) use names::master as master_name;
-pub(crate) use opened::{Listing, Remade, note_model_parse};
+pub(crate) use opened::{LazyFile, Listing, Remade, note_model_parse};
 pub(crate) use picture::picture_shape;
 use room::Room;
 use stencil_spec::{ARROWS_ID, BASIC_STENCIL, FLOWCHART_STENCIL, shipped_stencils};
@@ -209,7 +211,7 @@ pub(crate) use store::link_frame;
 pub(crate) use store::master_add;
 use store::opened;
 use text_box::TextBox;
-pub(crate) use text_box::{text_box_shape, text_transform_cells};
+pub(crate) use text_box::{sides, text_box_shape, text_transform_cells};
 pub(crate) use unique::{prefix_key, renewed, unique_id_for};
 
 /// The `ID` of the one shape in each master's part. Shapes in master parts have an `ID` of at least 4 in
@@ -330,7 +332,7 @@ struct Co {
     rs: f64,
 }
 
-/// A connection point of a master: where it sits, and the way a connector leaves it.
+/// A connection point of a master: where it sits and the direction of its cells, into the shape (0, 0 for no direction), or out of it for a line, which has no inside.
 #[derive(Clone, Copy, Debug)]
 struct Point {
     x: Co,
@@ -476,20 +478,6 @@ impl Co {
     }
 }
 
-/// [`drops_filled`] as the tables answer it: what the generator writes into the index. No master of the basic set is one.
-#[cfg(feature = "stencil-tables")]
-fn tables_drop_filled(spec: &MasterSpec) -> bool {
-    family_extras::drops_filled(spec)
-        || family_network::drops_filled(spec)
-        || family_maps_site::drops_filled(spec)
-        || family_infographics::drops_filled(spec)
-}
-
-#[cfg(not(feature = "stencil-tables"))]
-fn tables_drop_filled(_: &MasterSpec) -> bool {
-    false
-}
-
 /// A share `w` of `Width`.
 const fn fw(w: f64) -> Co {
     Co { w, h: 0.0, min: 0.0, k: 0.0, rad: 0.0, rs: 0.0 }
@@ -554,8 +542,7 @@ pub fn all_masters() -> impl Iterator<Item = &'static MasterSpec> {
     catalogue::current().masters()
 }
 
-/// What `stencil.list` answers about the built-in stencils: `{stencils: [{id, name, builtin: true, masters: [{id, name, width, height,
-/// connection_points}]}]}`, the sizes in inches. The stencils a session has opened come after them: [`list_with`].
+/// What `stencil.list` answers about the built-in stencils, the sizes in inches. The stencils a session has opened come after them: [`list_with`].
 pub fn list() -> serde_json::Value {
     list_with(&OpenedStencils::new())
 }
@@ -603,6 +590,7 @@ fn open_builtin_json(s: &StencilSpec) -> serde_json::Value {
     let mut entry = builtin_json(s);
     if let Some(map) = entry.as_object_mut() {
         map.insert("masters".to_owned(), serde_json::Value::Array(masters));
+        s.say_awaited(map);
         if !patterns.is_empty() {
             map.insert("patterns".to_owned(), serde_json::Value::Array(patterns));
         }
@@ -612,9 +600,8 @@ fn open_builtin_json(s: &StencilSpec) -> serde_json::Value {
     entry
 }
 
-/// The title a list that shows no folder gives a built-in stencil (the open stencils of `stencil.list`, the groups of a search):
-/// its own, and where another shipped stencil has the same title, the name of the folder it stands in, in brackets after it (Common Icons (Software) and Common
-/// Icons (Wireframe)). The More Shapes menu shows the folders and keeps the title as it is.
+/// The title a list that shows no folder gives a built-in stencil (the open stencils of `stencil.list`, the groups of a search): its own, and where another
+/// shipped stencil has the same title, its folder in brackets after it (Common Icons (Software) and Common Icons (Wireframe)). The More Shapes menu shows the folders and keeps the title.
 pub(crate) fn title_in_list(s: &StencilSpec) -> String {
     if stencils().iter().any(|other| other.id != s.id && other.name == s.name) {
         format!("{} ({})", s.name, s.folder.name)

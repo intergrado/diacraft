@@ -20,6 +20,15 @@ fn markup_goes_and_what_ends_a_line_ends_a_paragraph() {
     }
 }
 
+/// The references of an HTML label are decoded as decodes a DOT label's, every name of HTML 4.01 among them.
+#[test]
+fn an_html_label_reads_the_names_of_html_401() {
+    assert_eq!(
+        text("<html>&copy; &rarr; &beta;&Dagger; &mdash; &unknown; &Copy; &amp;copy;"),
+        "\u{a9} \u{2192} \u{3b2}\u{2021} \u{2014} &unknown; &Copy; &copy;"
+    );
+}
+
 #[test]
 fn only_a_text_that_starts_as_a_page_is_markup() {
     assert!(is_html("\n <html>x"));

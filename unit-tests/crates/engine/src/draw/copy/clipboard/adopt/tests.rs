@@ -1,7 +1,7 @@
-use diacraft_doc::CellAddr;
+use diacraft_doc::{CellAddr, Media};
 
 use super::*;
-use crate::draw::{Clipboard, PasteRoute, Placement, copy_shapes, drop_shape, paste_shapes};
+use crate::draw::{Clipboard, PasteRoute, Placement, copy_shapes, drop_shape, paste_shapes, pictures};
 
 /// The copy `ids` of page 1 of `source` is in another drawing.
 fn carried(source: &Document, ids: &[u32]) -> Clipboard {
@@ -59,4 +59,32 @@ fn many_pictures_of_one_length_are_not_compared_each_with_each() {
     let compared = crate::tally::draw::pictures_compared();
     assert!(compared <= PICTURES as usize, "{compared} comparisons of {PICTURES} pictures with {PICTURES}");
     assert_eq!(pictures::distinct(&dest).unwrap().len(), 2 * PICTURES as usize);
+}
+
+/// A master of the drawing's own that a paste puts back keeps what each picture says of its file: an object that shows a picture is found by its relationship. A master of
+/// another file loses it.
+#[test]
+fn a_master_put_back_keeps_the_relationship_of_its_object_and_one_of_another_file_loses_it() {
+    let media = Arc::new(Media { part: Arc::from("/m/image1.png"), content_type: Arc::from("image/png"), bytes: Arc::from(vec![5; 64]) });
+    let mut shape = crate::stencil::picture_shape(5, (0.5, 0.5), (1.0, 1.0), "Object", media);
+    let mut object = (**shape.foreign.as_ref().unwrap()).clone();
+    object.rel_id = Some(Arc::from("rId7"));
+    object.ext.make_mut().native.raw.push("kept", "yes");
+    let object = Arc::new(object);
+    shape.foreign = Some(Arc::clone(&object));
+    shape.set_rel_source(Some("/m/master1.xml"));
+    let shape = Arc::new(shape);
+    let held =
+        Arc::new(Master { id: 3, name_u: Some(Arc::from("Lamp")), shapes: ShapeList::from_vec(vec![Arc::clone(&shape)]), ..Master::default() });
+    let from = Document::new_blank();
+    let mut doc = Document::new_blank();
+    let (map, _) = put_back(&mut doc, &from, &[], &[held]).unwrap();
+    let back = Arc::clone(doc.master(map[&3]).unwrap().shapes.get(0).unwrap());
+    let was = back.foreign.as_ref().unwrap();
+    assert_eq!((&was.rel_id, &was.ext, &was.attrs), (&object.rel_id, &object.ext, &object.attrs), "the object is found by its relationship");
+    assert_eq!(was.picture.as_ref().unwrap().bytes, object.picture.as_ref().unwrap().bytes);
+    assert_eq!(back.rel_source(), Some("/m/master1.xml"));
+    let cut = Pictures::of(&doc).unwrap().shape(&shape, FileTies::TakenOut, 0).unwrap();
+    let foreign = cut.foreign.as_ref().unwrap();
+    assert!(foreign.rel_id.is_none() && foreign.ext.get().is_none() && cut.rel_source().is_none(), "{foreign:?}");
 }

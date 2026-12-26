@@ -35,10 +35,15 @@ const WORKING_CONTROLS: &[&str] = &[
     "SnapToGrid",
     "ZoomDialog",
     "ThemesGallery",
+    // The Design tab's Hand-Drawn button switches the look of the drawing wherever there is a drawing.
+    "HandDrawn",
     // Design, Backgrounds: the Backgrounds and Borders & Titles galleries put a design on the page wherever there is a drawing.
     "BackgroundsGallery",
     "BordersAndTitlesGallery",
     "ConnectorsGallery",
+    // Home, Arrange, Position and View, Macros, Add-Ons hold Array Shapes and Move Shapes, which open wherever there is a drawing.
+    "PositionMenu",
+    "AddOnsMenu",
     "LassoSelect",
     "FindMenu",
     "LayersMenu",
@@ -64,6 +69,15 @@ const WORKING_CONTROLS: &[&str] = &[
     // Process, Diagram Validation, Check Diagram and Issues Window work wherever there is a drawing; the Ignore menu waits for an issue.
     "DiagramCheckMenu",
     "IssuesWindow",
+    // Process, BPMN, Process Properties opens its card wherever there is a drawing.
+    "ProcessProperties",
+    // Process, BPMN, Resources opens its card wherever there is a drawing.
+    "Resources",
+    // Process, Export, Process Document opens its card wherever there is a drawing, and Word opens it with Word chosen.
+    "ProcessDocument",
+    "ExportToWord",
+    // Process, Simulation, Simulation View opens the view wherever there is a drawing; Run, Stop and Results wait for the view.
+    "SimulationView",
     // View, Show, Page Breaks is a box of the drawing; the Position menu and Re-Layout Page wait for a shape.
     "ShowPageBreaks",
     // Review, Language: Set Proofing Language and Language Preferences open their windows.
@@ -145,6 +159,11 @@ pub(super) fn enabled_controls_seen(window: &mut Window) -> Vec<&'static str> {
                     assert!(!drawn.enabled, "{name}: the gallery waits for a shape");
                     continue;
                 }
+                // The Subprocess group waits for a shape selected, which its commands alone cannot say: `subprocess.rs` holds it.
+                if group.id == "GroupSubProcess" {
+                    assert!(!drawn.enabled, "{name}: the control waits for a shape");
+                    continue;
+                }
                 let wired = |c: &spec::Ctl| {
                     // A gallery follows its own command: its strip is its main action, and a menu row inside it may be about
                     // something else (the Variants menu's colour sets wait with the variants for a theme).
@@ -170,14 +189,14 @@ pub(super) fn controls_that_work_are_enabled(enabled_seen: &[&str]) {
     // Task Panes (it holds Shapes), Fit to Window, Page Width, New Page and Text Box (split buttons: their own parts add a page and turn the Text tool on), and the Design tab's
     // Orientation, Size, Auto Size and the launchers of Page Setup, and
     // the View tab's Dynamic Grid, Connection Points and the launcher of Visual Aids, the Snap & Glue dialog, and its Snap and Snap to Grid boxes
-    // and the Zoom dialog's button, and the Design tab's Themes gallery and Connectors menu; its Variants gallery waits for a theme, as its variants do,
+    // and the Zoom dialog's button, and the Design tab's Themes gallery, Hand-Drawn button and Connectors menu; its Variants gallery waits for a theme, as its variants do,
     // the Draw tab's Lasso Select, the Home tab's Find menu (it holds Find and Replace) and the Insert tab's Pictures menu (Link, Field and Symbol need a shape selected) and its Callout gallery.
     for &id in WORKING_CONTROLS {
         assert!(enabled_seen.contains(&id), "{id} should work: {enabled_seen:?}");
     }
 }
 
-pub(super) fn ninety_controls_are_enabled(enabled_seen: &[&str]) {
-    // 90 controls are enabled, the controls of the ribbon whose command can run now or whose menu holds one that can.
-    assert_eq!(enabled_seen.len(), 90, "{enabled_seen:?}");
+pub(super) fn ninety_eight_controls_are_enabled(enabled_seen: &[&str]) {
+    // 98 controls are enabled, the controls of the ribbon whose command can run now or whose menu holds one that can.
+    assert_eq!(enabled_seen.len(), 98, "{enabled_seen:?}");
 }

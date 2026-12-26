@@ -1,98 +1,75 @@
-//! The links in the text of a shape that a save into the drawing's own `.odg` wrote again: which of them the file is asked for, and which it lacks.
+//! The links in the text of a shape: how many of them the file lacks.
 //!
-//! The markup such a drawing holds is of the text as it was read, so a link is not asked for at the place the markup has for it. **It is asked for by its element, where the text still has a place for
-//! it**: where the writer's own rule ([`place_links`]) puts it, from the text at the last save to the text now. A link whose words were taken out, or are nowhere in the new text, is not asked for,
-//! now or later. The places are kept for the save after ([`super::super::Rewritten`]).
+//! **An `.odg` is asked for each link where the drawing has it**: in the same paragraph, on the same characters, with the same element. Both are told by the same reading of a text ([`links_of`]), so a
+//! link whose words a person took out, or that a save said it has no place for, is not asked for, now or later. A `.diacraft` and a `.vsdx` hold the paragraphs of an `.odg` as they were read, with
+//! their links (`runs`), and beside them the places that an edit gave those links: a file is asked for that list as it is.
 
-use std::collections::HashMap;
-use std::sync::Arc;
-
-use diacraft_doc::{Owner, RawElement, Shape, Text};
-use diacraft_odg::{LinkPlace, PlacedLink, TextLink, link_of, place_links, text_links};
+use diacraft_doc::{ELEMENT_IDS, OdfLinks, RawElement, Shape, Text};
+use diacraft_odg::{TextLink, link_of, links_of};
 
 use super::super::class::Class;
 use super::super::meter::Stop;
-use super::stretches::split;
-use super::{Compare, page_of_owner, text_bytes};
+use super::style_names::declares;
+use super::{Compare, text_bytes};
 
-/// What a link of a file is known by: the attributes of its element, but for the `xml:id`, which the second part of a link that was divided has none of, and the declarations of its prefixes, which
-/// the save writes only where the place lacks them.
-type Known<'a> = Vec<(&'a str, &'a str)>;
-
-impl Compare<'_> {
-    /// Counts the links that the file lacks of the shape in hand, which a save into the file wrote again or put there: `before` is the drawing's, held by `owner`, and `after` the file's.
-    pub(super) fn links_of_a_written_shape(&mut self, owner: Owner, before: &Shape, after: &Shape) -> Result<(), Stop> {
-        let written = self.rewritten_here || self.new_here;
-        let Some(splice) = self.splice.as_ref().filter(|_| written) else { return Ok(()) };
-        let key = (owner, before.id);
-        let was = splice.known.get(&key).copied();
-        let said = page_of_owner(owner).and_then(|page| splice.said.links_left_out.get(&(page, before.id)).copied()).unwrap_or(0);
-        let kept = splice.now.links.get(&key).map(Arc::clone);
-        let old = was.unwrap_or(before).text.as_deref();
-        if kept.is_none() && !old.is_some_and(holds_links) {
-            return Ok(());
-        }
-        let bytes = [old, before.text.as_deref()].into_iter().flatten().map(text_bytes).fold(0usize, usize::saturating_add);
-        self.step(bytes.saturating_add(runs_of(old)).saturating_add(runs_of(after.text.as_deref())))?;
-        let mut steps = 0u64;
-        let links = kept.unwrap_or_else(|| old.map(|text| text_links(text, &mut steps)).unwrap_or_default().into());
-        let (asked, lost) = match was {
-            Some(_) => moved(old, before.text.as_deref(), &links, &mut steps),
-            None => (links.to_vec(), 0),
-        };
-        self.step(usize::try_from(steps).unwrap_or(usize::MAX))?;
-        self.step(asked.iter().fold(0usize, |sum, link| sum.saturating_add(link.element.attrs.len()).saturating_add(1)))?;
-        let missing = missing(&asked, after.text.as_deref());
-        // The save said how many it left out: those the rule has no place for were not asked for.
-        let missing = missing.saturating_sub(said.saturating_sub(lost));
-        self.count(Class::Hyperlinks, u64::try_from(missing).unwrap_or(u64::MAX), || format!("{missing} links of the text are not in the file's"));
-        if let Some(splice) = self.splice.as_mut() {
-            splice.now.links.insert(key, asked.into());
-        }
+impl Compare<'_, '_> {
+    /// Counts the links that the file lacks of the text of the shape in hand: `before` is the drawing's, and `after` the file's.
+    pub(super) fn links_of_a_text(&mut self, before: &Shape, after: &Shape) -> Result<(), Stop> {
+        let Some(wanted) = before.text.as_deref().filter(|text| holds_links(text)) else { return Ok(()) };
+        let found = after.text.as_deref();
+        let missing = if self.reads_odg() { self.links_not_there(wanted, found)? } else { self.places_not_kept(wanted, found)? };
+        self.count(Class::Hyperlinks, u64::try_from(missing).unwrap_or(u64::MAX), || {
+            format!("{missing} links of the text do not stand in the file where they do in the drawing")
+        });
         Ok(())
     }
-}
 
-/// The links `links` of the text `old` where the text `now` has them, a link that was divided once for each part, and how many have no place because their words are not found.
-fn moved(old: Option<&Text>, now: Option<&Text>, links: &[TextLink], steps: &mut u64) -> (Vec<TextLink>, usize) {
-    let (old, now) = (old.map(split).unwrap_or_default(), now.map(split).unwrap_or_default());
-    let characters = |text: &[super::stretches::Paragraph]| -> Vec<String> { text.iter().map(|p| p.characters.clone()).collect() };
-    let (old, now) = (characters(&old), characters(&now));
-    let (old, now): (Vec<&str>, Vec<&str>) = (old.iter().map(String::as_str).collect(), now.iter().map(String::as_str).collect());
-    let places: Vec<LinkPlace> = links.iter().map(|link| link.at).collect();
-    // (No memory for the places: none is asked for.)
-    let Ok(placed) = place_links(&old, &now, &places, steps) else { return (Vec::new(), 0) };
-    let (mut out, mut lost) = (Vec::new(), 0usize);
-    for (link, placed) in links.iter().zip(placed) {
-        match placed {
-            PlacedLink::At(parts) => out.extend(parts.into_iter().map(|at| TextLink { at, element: Arc::clone(&link.element) })),
-            PlacedLink::Gone => {}
-            PlacedLink::Lost => lost = lost.saturating_add(1),
+    /// How many of the links of the text `wanted` the text `found` does not have on the same characters. The two texts are charged before they are read.
+    fn links_not_there(&mut self, wanted: &Text, found: Option<&Text>) -> Result<usize, Stop> {
+        let size = |text: &Text| text_bytes(text).saturating_add(runs_of(text));
+        self.step(size(wanted).saturating_add(found.map_or(0, size)))?;
+        let mut steps = 0u64;
+        let wanted = links_of(wanted, &mut steps);
+        let found = found.map(|text| links_of(text, &mut steps)).unwrap_or_default();
+        self.step(usize::try_from(steps).unwrap_or(usize::MAX))?;
+        self.step(wanted.iter().chain(&found).fold(0usize, |sum, link| sum.saturating_add(link.element.attrs.len()).saturating_add(1)))?;
+        // (Both are in the order they stand in, and none stands over another.)
+        let place = |link: &TextLink| (link.at.paragraph, link.at.from, link.at.to);
+        let mut found = found.iter().peekable();
+        let mut missing = 0usize;
+        for link in &wanted {
+            while found.next_if(|other| place(other) < place(link)).is_some() {}
+            let stands = found.peek().is_some_and(|other| place(other) == place(link) && is_the_same(&other.element, &link.element));
+            if !stands {
+                missing = missing.saturating_add(1);
+            }
         }
+        Ok(missing)
     }
-    (out, lost)
-}
 
-/// How many of the links `asked` the text `found` has none for, each of the file's standing for one.
-fn missing(asked: &[TextLink], found: Option<&Text>) -> usize {
-    let mut have: HashMap<Known<'_>, usize> = HashMap::new();
-    let paragraphs = found.and_then(|text| text.ext.get()).map_or(&[][..], |data| data.odf.paragraphs.as_slice());
-    for element in paragraphs.iter().flat_map(|paragraph| &paragraph.runs).filter_map(link_of) {
-        let many = have.entry(known(element)).or_default();
-        *many = many.saturating_add(1);
-    }
-    let mut missing = 0usize;
-    for link in asked {
-        match have.get_mut(&known(&link.element)).filter(|many| **many > 0) {
-            Some(many) => *many = many.saturating_sub(1),
-            None => missing = missing.saturating_add(1),
+    /// How many places of links that the text `wanted` holds beside its paragraphs are not the file's: at least one where the two lists differ.
+    fn places_not_kept(&mut self, wanted: &Text, found: Option<&Text>) -> Result<usize, Stop> {
+        let (wanted, found) = (listed(wanted), found.and_then(listed));
+        let places = |list: Option<&OdfLinks>| list.map_or(0, |list| list.places.len());
+        self.step(places(wanted).saturating_add(places(found)))?;
+        if wanted == found {
+            return Ok(0);
         }
+        let have = found.map_or(&[][..], |list| &list.places[..]);
+        let lost = |list: &OdfLinks| list.places.iter().enumerate().filter(|(at, place)| have.get(*at) != Some(*place)).count();
+        Ok(wanted.map_or(0, lost).max(1))
     }
-    missing
 }
 
-fn known(element: &RawElement) -> Known<'_> {
-    element.attrs.iter().filter(|(name, _)| *name != "xml:id" && *name != "xmlns" && !name.starts_with("xmlns:")).collect()
+fn listed(text: &Text) -> Option<&OdfLinks> {
+    text.ext.get()?.odf.links.as_deref()
+}
+
+/// Whether two links are one: by the attributes of their elements, but for the names of the element, which the later parts of a link that was divided have none of, and the declarations of its prefixes,
+/// which a save writes only where the place lacks them.
+fn is_the_same(a: &RawElement, b: &RawElement) -> bool {
+    let says = |(name, _): &(&str, &str)| !declares(name) && !ELEMENT_IDS.contains(name);
+    a.attrs.iter().filter(says).eq(b.attrs.iter().filter(says))
 }
 
 /// Whether the markup beside a text holds a link.
@@ -100,8 +77,11 @@ fn holds_links(text: &Text) -> bool {
     text.ext.get().is_some_and(|data| data.odf.paragraphs.iter().flat_map(|paragraph| &paragraph.runs).any(|run| link_of(run).is_some()))
 }
 
-/// How many runs the markup beside a text holds.
-fn runs_of(text: Option<&Text>) -> usize {
-    text.and_then(|text| text.ext.get())
-        .map_or(0, |data| data.odf.paragraphs.iter().fold(0usize, |sum, p| sum.saturating_add(p.runs.len()).saturating_add(1)))
+/// How many runs the markup beside a text holds, and paragraphs.
+fn runs_of(text: &Text) -> usize {
+    text.ext.get().map_or(0, |data| data.odf.paragraphs.iter().fold(0usize, |sum, p| sum.saturating_add(p.runs.len()).saturating_add(1)))
 }
+
+#[cfg(test)]
+#[path = "../../../../../../unit-tests/crates/engine/src/io/check/compare/links/tests.rs"]
+mod tests;

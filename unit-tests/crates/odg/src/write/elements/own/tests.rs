@@ -1,6 +1,7 @@
 use super::save_same::text_rows_same;
 use super::*;
 use crate::write::{paragraphs, styling};
+use diacraft_doc::ShapeType;
 
 pub(super) fn sheet(cells: &[(&str, f64)]) -> Sheet {
     let mut s = Sheet::default();
@@ -164,6 +165,8 @@ fn the_table_owns_what_the_writer_writes_and_refuses_the_rest() {
         "style:country-asian",
         "style:language-complex",
         "style:rfc-language-tag-complex",
+        // LibreOffice's own: the see-through of letters.
+        "loext:opacity",
     ] {
         assert_eq!(owns(owned), Some(Family::TextStyle), "{owned}");
     }
@@ -697,7 +700,7 @@ fn cells(list: &[(&str, &str)]) -> Sheet {
 }
 
 fn colour_edit(names: &[(&'static str, &str)]) -> styling::stylemap::StyleEdit {
-    let value = |v: &str| styling::stylemap::CellVal { text: v.to_owned(), number: v.parse().ok(), unit: None };
+    let value = |v: &str| styling::stylemap::CellVal { text: v.to_owned(), number: v.parse().ok(), unit: None, automatic: false };
     styling::stylemap::StyleEdit {
         changes: names.iter().map(|(n, v)| (*n, Some(value(v)))).collect(),
         margins: Vec::new(),
@@ -708,6 +711,10 @@ fn colour_edit(names: &[(&'static str, &str)]) -> styling::stylemap::StyleEdit {
         line: Vec::new(),
         diamonds: Vec::new(),
         parent: None,
+        flat_cap: false,
+        words_break: None,
+        down: false,
+        own_cap: false,
     }
 }
 

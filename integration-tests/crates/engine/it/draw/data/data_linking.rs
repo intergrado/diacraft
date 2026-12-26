@@ -1,9 +1,11 @@
 //! Linking rows to shapes (`data.link`, `data.unlink`, `data.autolink`, `data.create_shapes`), parts C and D, as the control channel,
 //! the CLI and MCP call them. The tests add their data sets to the model, as an import does; the last one imports a file.
 
+mod bpmn_events;
 mod clashed_column;
 mod create_cost;
 mod create_places;
+mod data_link;
 mod date_save;
 mod donor_graphic;
 mod drop_step;
@@ -297,6 +299,32 @@ fn a_second_data_set_with_the_same_headings_gets_fields_of_its_own() {
     run(&mut s, "data.unlink", json!({"shapes": [id], "set": second}));
     assert_eq!(linked_flag(&s, id, "_VisDM_Cost_2").as_deref(), Some("0"));
     assert_eq!(linked_flag(&s, id, "_VisDM_Cost").as_deref(), Some("1"), "the first set's stays linked");
+}
+
+#[test]
+fn data_sets_says_which_sets_may_be_written() {
+    let mut s = blank_session();
+    let kept = DataSet::new(DataSetParts {
+        id: 1,
+        name: Arc::from("kept"),
+        columns: vec![Column::new("Key", "_VisDM_Key")],
+        read_only: Some(ReadOnly::Query),
+        ..DataSetParts::default()
+    })
+    .unwrap();
+    let open =
+        DataSet::new(DataSetParts { id: 2, name: Arc::from("open"), columns: vec![Column::new("Key", "_VisDM_Key_2")], ..DataSetParts::default() })
+            .unwrap();
+    let sets = DataSets::from_parts(vec![kept, open], 3, WindowState::default()).unwrap();
+    s.edit("test: a read-only data set", |d| {
+        d.data_sets = Arc::new(sets);
+        Ok(())
+    })
+    .unwrap();
+    let listed = run(&mut s, "data.sets", json!({}));
+    let answered: Vec<(&str, &Json)> =
+        listed["sets"].as_array().unwrap().iter().map(|set| (set["name"].as_str().unwrap(), &set["read_only"])).collect();
+    assert_eq!(answered, [("kept", &json!(true)), ("open", &json!(false))]);
 }
 
 #[test]

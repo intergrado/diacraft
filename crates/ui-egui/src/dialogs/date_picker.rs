@@ -12,13 +12,14 @@
 use egui::{Align, Align2, CornerRadius, Id, Layout, Response, RichText, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use jiff::Span;
 use jiff::civil::{Date, DateTime, Time, Weekday};
-use serde_json::json;
 
 use diacraft_engine::doc::lang;
+use diacraft_i18n::{context_text, filled, n_, nc_, text, tl};
 use diacraft_units::Unit;
 
 use crate::app::DiacraftApp;
 use crate::help::ScreenTips as _;
+use crate::window::i18n::{month_and_year, month_name};
 use crate::window::theme::{self, Tokens, size};
 
 /// The room a date's box leaves at its right for the button, in points: the button and the space before it.
@@ -37,13 +38,23 @@ const FIRST_MONTH: Date = Date::constant(1899, 12, 1);
 const LAST_MONTH: Date = Date::constant(9999, 12, 1);
 
 /// The headers of the weekdays and their whole names, from Monday.
-const WEEKDAYS: [(&str, &str); WEEK] =
-    [("Mo", "Monday"), ("Tu", "Tuesday"), ("We", "Wednesday"), ("Th", "Thursday"), ("Fr", "Friday"), ("Sa", "Saturday"), ("Su", "Sunday")];
+const WEEKDAYS: [(&str, &str); WEEK] = [
+    (nc_!("dialog.date", "Mo"), n_!("Monday")),
+    (nc_!("dialog.date", "Tu"), n_!("Tuesday")),
+    (nc_!("dialog.date", "We"), n_!("Wednesday")),
+    (nc_!("dialog.date", "Th"), n_!("Thursday")),
+    (nc_!("dialog.date", "Fr"), n_!("Friday")),
+    (nc_!("dialog.date", "Sa"), n_!("Saturday")),
+    (nc_!("dialog.date", "Su"), n_!("Sunday")),
+];
 
 /// The date field a picker is for.
 pub(crate) struct DateValue<'a> {
     pub page: u32,
-    pub id: u32,
+    /// The shape whose value is shown, or none for a row of the page itself.
+    pub id: Option<u32>,
+    /// The shapes a day picked is written to: that of `id`, or all that are selected.
+    pub ids: &'a [u32],
     pub row: &'a str,
     /// The name of its box in `ui.elements` (`pane.data.<row>`).
     pub name: &'a str,
@@ -56,7 +67,7 @@ pub(crate) struct DateValue<'a> {
 #[derive(Default)]
 pub(crate) struct PickerState {
     /// The date value that has, or has just had, the keyboard (its page, shape and row): its button is drawn.
-    armed: Option<(u32, u32, String)>,
+    armed: Option<(u32, Option<u32>, String)>,
     /// The calendar that is open.
     open: Option<Calendar>,
 }
@@ -95,7 +106,7 @@ impl Held {
 
 impl DiacraftApp {
     /// Whether the date value of this row has, or has just had, the keyboard: its button is drawn, and its calendar may be open.
-    pub(crate) fn date_value_armed(&self, page: u32, id: u32, row: &str) -> bool {
+    pub(crate) fn date_value_armed(&self, page: u32, id: Option<u32>, row: &str) -> bool {
         matches!(&self.ui.panes.data.picker.armed, Some((p, i, r)) if (*p, *i) == (page, id) && r == row)
     }
 
@@ -105,8 +116,8 @@ impl DiacraftApp {
         weekday_of(lang::first_weekday(tag.as_ref()))
     }
 
-    /// Today's date: the session's clock in the machine's own time zone, which is UTC where the system gives none.
-    fn today_here(&self) -> Option<Date> {
+    /// Today's date: the session's clock in the window's time zone, which is UTC where the system gives none.
+    pub(crate) fn today_here(&self) -> Option<Date> {
         let now = jiff::Timestamp::from_second(self.session.now()?).ok()?;
         Some(self.time_zone().to_datetime(now).date())
     }
@@ -123,9 +134,9 @@ impl DiacraftApp {
             return;
         }
         let button = ui.add_enabled(enabled, egui::Button::new(RichText::new("...").font(theme::font(size::LABEL))).min_size(BUTTON));
-        crate::window::widgets::name_button(&button, enabled, "Pick a date");
+        crate::window::widgets::name_button(&button, enabled, tl!("Pick a date"));
         self.note(format!("{}.pick", field.name), button.rect, enabled);
-        let button = button.screen_tip("Pick a date");
+        let button = button.screen_tip(tl!("Pick a date"));
         let held = held(field.value, field.unit);
         if button.clicked() && !open {
             self.ui.panes.data.picker.open = Some(Calendar { month: held.month, week_start: self.week_start() });
@@ -148,6 +159,23 @@ impl DiacraftApp {
         if !held_on && self.ui.panes.data.picker.armed.as_ref() == Some(&key) {
             self.ui.panes.data.picker.armed = None;
         }
+    }
+
+    /// The calendar that a card's date box opens under `button`, over the day `chosen`. → the day that a click picked, which closes it.
+    pub(crate) fn date_popup(&mut self, ui: &mut Ui, t: &Tokens, button: &Response, popup: Id, chosen: Option<Date>) -> Option<Date> {
+        if button.clicked() && !egui::Popup::is_id_open(ui.ctx(), popup) {
+            let month = chosen.or_else(|| self.today_here()).unwrap_or(FIRST_MONTH).max(FIRST_DAY).first_of_month();
+            self.ui.panes.data.picker.open = Some(Calendar { month, week_start: self.week_start() });
+        }
+        let mut picked = None;
+        egui::Popup::from_toggle_button_response(button)
+            .id(popup)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| picked = self.calendar(ui, t, chosen));
+        if picked.is_some() {
+            egui::Popup::close_id(ui.ctx(), popup);
+        }
+        picked
     }
 
     /// What is in the calendar. Gives the day picked, when a day or Today was clicked. `chosen` is the day the value holds.
@@ -174,17 +202,17 @@ impl DiacraftApp {
     fn calendar_heading(&mut self, ui: &mut Ui, t: &Tokens, month: Date) -> Option<Date> {
         let mut turn = None;
         ui.horizontal(|ui| {
-            let heading = month_words(month);
+            let heading = month_and_year(month);
             self.note_shown("datepicker.month", &heading);
             ui.label(RichText::new(heading).font(theme::font_strong(size::LABEL)).color(t.text));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 // From the right: Next Month, then Previous Month at its left.
                 let after = month_turned(month, 1);
-                if self.month_button(ui, t, "datepicker.next", "Next Month", 1.0, after.is_some()) {
+                if self.month_button(ui, t, "datepicker.next", tl!("Next Month"), 1.0, after.is_some()) {
                     turn = after;
                 }
                 let before = month_turned(month, -1);
-                if self.month_button(ui, t, "datepicker.prev", "Previous Month", -1.0, before.is_some()) {
+                if self.month_button(ui, t, "datepicker.prev", tl!("Previous Month"), -1.0, before.is_some()) {
                     turn = before;
                 }
             });
@@ -197,6 +225,7 @@ impl DiacraftApp {
         ui.horizontal(|ui| {
             for column in 0..WEEK {
                 let (header, name) = weekday_column(week_start, column);
+                let (header, name) = (context_text("dialog.date", header), text(name));
                 self.note_shown(&format!("datepicker.weekday.{column}"), header);
                 let (rect, response) = ui.allocate_exact_size(vec2(CELL.x, 18.0), Sense::hover());
                 response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, name));
@@ -225,9 +254,11 @@ impl DiacraftApp {
         ui.add_space(4.0);
         let today = today.filter(|day| *day >= FIRST_DAY);
         let can = today.is_some();
-        let button =
-            ui.add_enabled(can, egui::Button::new(RichText::new("Today").font(theme::font(size::LABEL))).min_size(vec2(ui.available_width(), 22.0)));
-        crate::window::widgets::name_button(&button, can, "Today");
+        let button = ui.add_enabled(
+            can,
+            egui::Button::new(RichText::new(tl!("Today")).font(theme::font(size::LABEL))).min_size(vec2(ui.available_width(), 22.0)),
+        );
+        crate::window::widgets::name_button(&button, can, tl!("Today"));
         self.note("datepicker.today", button.rect, can);
         let day = today?;
         button.screen_tip(day_words(day)).clicked().then_some(day)
@@ -275,9 +306,9 @@ impl DiacraftApp {
     /// Writes `day` at `time` into the field: one `shapedata.set`, one undo step. A refusal is said under the field, as for a value typed in it.
     fn pick_date(&mut self, field: &DateValue<'_>, day: Date, time: Time) {
         let Some(value) = picked_value(day, time) else { return };
-        match self.execute("shapedata.set", &json!({"id": field.id, "page": field.page, "row": field.row, "value": value})) {
+        match self.set_data_row(field.page, field.ids, field.row, &value) {
             Ok(_) => self.field_accepted(),
-            Err(e) => self.field_refused(field.name, crate::dialogs::shape_data::words(&e), field.page, &[field.id]),
+            Err(e) => self.field_refused(field.name, crate::commands::refusal::refusal_words(&e), field.page, field.ids),
         }
     }
 }
@@ -316,19 +347,13 @@ fn month_turned(month: Date, step: i32) -> Option<Date> {
     (FIRST_MONTH..=LAST_MONTH).contains(&turned).then_some(turned)
 }
 
-/// `date` written by `format`.
-fn written(format: &str, date: Date) -> String {
-    jiff::fmt::strtime::format(format, date).unwrap_or_else(|_| date.to_string())
-}
-
-/// `March 2026`.
-fn month_words(month: Date) -> String {
-    written("%B %Y", month)
-}
-
-/// `Thursday, March 12, 2026`.
+/// `Thursday, March 12, 2026`, in the window's language.
 fn day_words(day: Date) -> String {
-    written("%A, %B %-d, %Y", day)
+    let (_, weekday) = weekday_column(day.weekday(), 0);
+    // i18n: A day of the calendar as its tip says it, such as Thursday, March 12, 2026.
+    let words = tl!("{weekday}, {month} {day}, {year}");
+    let (number, year) = (day.day().to_string(), day.year().to_string());
+    filled(words, &[("weekday", text(weekday)), ("month", month_name(day.month())), ("day", &number), ("year", &year)])
 }
 
 /// The header and the whole name of the weekday in column `column` of weeks that begin on `week_start`.

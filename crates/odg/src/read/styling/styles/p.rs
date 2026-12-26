@@ -19,6 +19,8 @@ pub(crate) enum P {
     MarkerEnd,
     MarkerStartWidth,
     MarkerEndWidth,
+    MarkerStartCenter,
+    MarkerEndCenter,
     Shadow,
     ShadowColor,
     ShadowOpacity,
@@ -60,8 +62,14 @@ pub(crate) enum P {
     TextTransform,
     TextPosition,
     Color,
+    /// `style:use-window-font-color="true"`: the letters are black or white by what they stand on.
+    WindowFontColor,
     LetterSpacing,
     TextScale,
+    /// `text:display`: whether the words are shown; `none` hides them (ODF 1.4).
+    TextDisplay,
+    /// `loext:opacity`: how see-through the letters are.
+    TextOpacity,
     FontName,
     FontFamily,
     FontNameAsian,

@@ -2,19 +2,27 @@
 //! and reader build its package and the model used by a new drawing. The new drawing keeps
 //! the model and can release the package bytes.
 
-use diacraft_doc::{Cell, CellAddr, Document, SheetRef, Value, WindowFlags};
+use diacraft_doc::{Cell, CellAddr, Document, RuleSet, SheetRef, Value, WindowFlags};
 use diacraft_vsdx::{Kind, Limits, Variant, WriteOptions, read, write_with};
 
-use super::catalogue::{Measure, ORG_CHART_SEED, PageSpec, Seed, Start, TemplateSpec, scale_cell};
+use super::catalogue::{
+    Measure, ORG_CHART_SEED, POOL_LEFT, POOL_SEED, POOL_WIDTH, PageSpec, Seed, Start, TemplateSpec, bpmn_shift, is_bpmn, scale_cell,
+};
 use super::names::store_ids;
 use crate::draw::container::Dir;
 use crate::draw::container::swimlane::{self, Create};
+use crate::draw::container::swimlane_pool;
 use crate::draw::paper::size_preset;
 use crate::draw::{self, SizeChoice};
 use crate::error::{Result, failed, internal};
-use crate::stencil::store;
 use crate::stencil::swimlane::{LANE_LABEL, PHASE_LABEL};
+use crate::stencil::{Units, store};
 use crate::theme::{self, Choice};
+use crate::validate::rule_sets;
+
+/// The bottom edge and the height of the pool a blank BPMN drawing starts with, in inches on a US Letter page. It is at the top of the page, since a lane
+/// added after the last one makes the pool grow downward.
+const BLANK_POOL: (f64, f64) = (5.6, 2.0);
 
 /// A template made: the package, the document it reads as, and what the writer said.
 pub struct Built {
@@ -33,8 +41,18 @@ pub fn build(cmd: &str, spec: &TemplateSpec) -> Result<Built> {
 
 /// Make the same file package as the default entry point, with the selected variant.
 pub fn build_variant(cmd: &str, spec: &TemplateSpec, start: &Start) -> Result<Built> {
+    package(cmd, spec, start, Some(true))
+}
+
+/// [`build_variant`] for a person's new drawing: the shapes its seed drops take the page's theme, or with `follow` off keep their own look, as every new shape does. The
+/// built-in template files themselves (`build_variant`) hold the seed as a drawing made with the setting on does, so that a start from the file is a start from the template's name.
+pub(crate) fn build_following(cmd: &str, spec: &TemplateSpec, start: &Start, follow: bool) -> Result<Built> {
+    package(cmd, spec, start, Some(follow))
+}
+
+fn package(cmd: &str, spec: &TemplateSpec, start: &Start, follow: Option<bool>) -> Result<Built> {
     let mut notes = Vec::new();
-    let doc = document_noting(cmd, spec, start, &mut notes)?;
+    let doc = document_noting(cmd, spec, start, follow, &mut notes)?;
     let options = WriteOptions { variant: Some(Variant { kind: Kind::Template, macro_enabled: false }), ..WriteOptions::default() };
     let written = write_with(&doc, None, &options).map_err(|e| failed(cmd, crate::shown(&format!("the template could not be written: {e}"), 300)))?;
     let (document, report) = read(&written.bytes, &Limits::default())
@@ -47,11 +65,11 @@ pub fn build_variant(cmd: &str, spec: &TemplateSpec, start: &Start) -> Result<Bu
 
 /// Build a fresh model before touching the current session or its open stencils.
 pub(crate) fn document(cmd: &str, spec: &TemplateSpec, start: &Start) -> Result<Document> {
-    document_noting(cmd, spec, start, &mut Vec::new())
+    document_noting(cmd, spec, start, None, &mut Vec::new())
 }
 
 /// [`document`], putting in `notes` what the drawing's warnings say of it: a shape of the seed left out because the file of its stencil could not be had.
-fn document_noting(cmd: &str, spec: &TemplateSpec, start: &Start, notes: &mut Vec<String>) -> Result<Document> {
+fn document_noting(cmd: &str, spec: &TemplateSpec, start: &Start, follow: Option<bool>, notes: &mut Vec<String>) -> Result<Document> {
     let mut doc = crate::snap::blank_drawing();
     let first = doc.pages.iter().next().map(|p| p.id).ok_or_else(|| internal(cmd, "a new document without a page"))?;
     let wrong = |e: draw::Problem| e.into_engine(cmd);
@@ -76,18 +94,28 @@ fn document_noting(cmd: &str, spec: &TemplateSpec, start: &Start, notes: &mut Ve
         doc.set_snap_words(&words);
     }
     if let Some(seed) = spec.seed {
-        seed_page(&mut doc, first, seed, notes).map_err(wrong)?;
+        seed_page(&mut doc, first, start, seed, notes).map_err(wrong)?;
+        if let Some(follow) = follow {
+            theme::new_shapes_above(&mut doc, first, 0, follow).map_err(wrong)?;
+        }
     }
-    // A drawing from a flowchart template holds the Flowchart Rule Set, active, as the reference's does.
-    if matches!(spec.id, "basic_flowchart" | "cross_functional_flowchart") {
-        std::sync::Arc::make_mut(&mut doc.validation)
-            .import_rule_set(crate::validate::rule_sets::flowchart())
-            .map_err(|e| internal(cmd, e.to_string()))?;
+    for make in rule_sets_of(spec.id) {
+        std::sync::Arc::make_mut(&mut doc.validation).import_rule_set(make()).map_err(|e| internal(cmd, e.to_string()))?;
     }
     if !store_ids(&mut doc, start.stencils) {
         return Err(internal(cmd, format!("template `{}` could not name its stencils", spec.id)));
     }
     Ok(doc)
+}
+
+/// The rule sets, each active, that a new drawing from the template `id` holds, in their order: the Flowchart Rule Set from a flowchart template, as the reference's does,
+/// and `BPMN 2.0` and the DiaCraft BPMN Rule Set from a BPMN template.
+fn rule_sets_of(id: &str) -> &'static [fn() -> RuleSet] {
+    match id {
+        "basic_flowchart" | "cross_functional_flowchart" => &[rule_sets::flowchart],
+        _ if is_bpmn(id) => &[rule_sets::bpmn::bpmn, rule_sets::diacraft_bpmn],
+        _ => &[],
+    }
 }
 
 fn configure_page(doc: &mut Document, id: u32, page: &PageSpec, units: crate::stencil::Units) -> std::result::Result<(), draw::Problem> {
@@ -170,20 +198,27 @@ fn configure_page(doc: &mut Document, id: u32, page: &PageSpec, units: crate::st
     Ok(())
 }
 
-/// What a template puts on its page (ours): the lanes of a cross-functional flowchart, 0.5 inch in from the page's top left corner, as wide as the page less a margin each side and as
-/// thick as the page lets them be, at most 2 inches, on a page that has Auto Size on; or an org chart's Executive, in the middle of the page, an inch below its top edge.
+/// What a template puts on its page (ours): the lanes of a cross-functional flowchart, as long as the page between its margins and so centred
+/// across it, each as thick as the template says for the drawing's units (thinner where the page has less room), with the top edge of the frame's title bar on the top margin, on a
+/// page that has Auto Size on; or an org chart's Executive, in the middle of the page, an inch below its top edge; or a BPMN pool ([`seed_pool`]).
 ///
 /// **A seed master whose stencil's file could not be had** (the browser) leaves that shape out, and `notes` says so, as a template stencil that cannot be opened is said: the
 /// drawing opens all the same. One whose file has not come yet is `not_loaded` (the window waits for the template's files first, [`needs`]).
 #[expect(clippy::cast_precision_loss, reason = "a swimlane lane count is far below 2^53, exact in f64")]
-fn seed_page(doc: &mut Document, page: u32, seed: Seed, notes: &mut Vec<String>) -> std::result::Result<(), draw::Problem> {
+fn seed_page(doc: &mut Document, page: u32, start: &Start, seed: Seed, notes: &mut Vec<String>) -> std::result::Result<(), draw::Problem> {
     match seed {
-        Seed::Swimlanes { lanes, phases } => {
+        Seed::Swimlanes { lanes, phases, metric_thickness, us_thickness } => {
             let setup = draw::read_setup(doc, page)?;
             let k = draw::units_per_inch(doc, page);
-            let band = crate::draw::container::PHASE_BAND_INCHES;
-            let length = (setup.width - 1.0).max(4.0);
-            let thickness = ((setup.height - 1.0 - band) / lanes.max(1) as f64).clamp(crate::draw::container::MIN_INCHES, 2.0);
+            let margin = start.page.margin.internal();
+            let wanted = if start.units == Units::Metric { metric_thickness } else { us_thickness }.internal();
+            // The frame's title bar and the band of the phases stand above the lanes.
+            let units = Units::of_page(doc, page);
+            let band = if phases > 0 { crate::draw::container::phase_band_inches(units) } else { 0.0 };
+            let above = swimlane::frame_heading(1.0, units) + band;
+            let length = (setup.width - 2.0 * margin).max(4.0);
+            let room = setup.height - 2.0 * margin - above;
+            let thickness = wanted.min(room / lanes.max(1) as f64).max(crate::draw::container::MIN_INCHES);
             // **The page has Auto Size on** (ours: the specifications say nothing of a template's page): a lane added past its last sheet makes the page grow, as any shape does.
             draw::set_auto_size(doc, page, true)?;
             swimlane::create(
@@ -193,8 +228,8 @@ fn seed_page(doc: &mut Document, page: u32, seed: Seed, notes: &mut Vec<String>)
                     dir: Dir::Down,
                     lanes,
                     phases,
-                    left: 0.5 * k,
-                    top: (setup.height - 0.5 - if phases > 0 { band } else { 0.0 }) * k,
+                    left: margin * k,
+                    top: (setup.height - margin - above) * k,
                     length: length * k,
                     thickness: thickness * k,
                     lane_label: LANE_LABEL,
@@ -220,7 +255,21 @@ fn seed_page(doc: &mut Document, page: u32, seed: Seed, notes: &mut Vec<String>)
             }
             draw::drop_shape(doc, page, master, setup.width / 2.0 * k, (setup.height - 1.0) * k).map(|_| ())
         }
+        Seed::Pool => seed_pool(doc, page, start.units, notes),
     }
+}
+
+/// The one pool of a blank BPMN drawing, with one lane: what a drop of the Pool master makes, as wide as every pool of the BPMN templates ([`BLANK_POOL`], [`bpmn_shift`]).
+fn seed_pool(doc: &mut Document, page: u32, units: Units, notes: &mut Vec<String>) -> std::result::Result<(), draw::Problem> {
+    let master = crate::stencil::find_master(POOL_SEED).ok_or_else(|| draw::Problem::failed("the Pool master is missing"))?;
+    if let Some(failure) = store::failure_of_master(master.id) {
+        notes.push(format!("the shape `{}` was not placed: {failure}", master.name));
+        return Ok(());
+    }
+    let k = draw::units_per_inch(doc, page);
+    let ((right, up), (bottom, height)) = (bpmn_shift(units), BLANK_POOL);
+    let corner = ((POOL_LEFT + right) * k, (bottom + height + up) * k);
+    swimlane_pool::create_as_dropped(doc, page, corner, (POOL_WIDTH * k, height * k), k, 0).map(|_| ())
 }
 
 /// **The stencils whose files a new drawing from the template `id` needs**: the stencils the template opens (`units`' variant), then those of the masters its seed drops, each once

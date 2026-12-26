@@ -97,7 +97,7 @@ fn without_lines(topic: &Topic) -> Vec<Block> {
             Block::Heading { text, .. } | Block::Para(text) | Block::Note(text) => text.line = 0,
             Block::List(list) => strip_list(list),
             Block::Table { header, rows } => header.iter_mut().chain(rows.iter_mut().flatten()).for_each(|t| t.line = 0),
-            Block::Picture { line, .. } => *line = 0,
+            Block::Picture { line, .. } | Block::Shapes { line, .. } => *line = 0,
             Block::Code { .. } => {}
         }
     }
@@ -134,7 +134,7 @@ fn every_embedded_topic_written_from_its_blocks_reads_back_the_same() {
 
 #[test]
 fn the_kinds_no_shipped_topic_has_are_written_too() {
-    let source = "---\nid: kinds\ntitle: Kinds\nsummary: Kinds.\nkeywords: kinds\nsite: no\n---\n### Small {#small}\n\n1. first\n  - under\n2. second\n\n> A note with [a link](#small).\n\n```json\n{\"a\": 1}\n\nlast\n```\n\n| A | B |\n|---|---|\n| x \\| y | *z* |\n\n![A \\[bracket\\] picture](site:the-picture)\n";
+    let source = "---\nid: kinds\ntitle: Kinds\nsummary: Kinds.\nkeywords: kinds\nsite: no\n---\n### Small {#small}\n\n1. first\n  - under\n2. second\n\n> A note with [a link](#small).\n\n```json\n{\"a\": 1}\n\nlast\n```\n\n| A | B |\n|---|---|\n| x \\| y | *z* |\n\n![A \\[bracket\\] picture](site:the-picture)\n\n![A \\[bracket\\] stencil](stencil:basic)\n";
     let parsed = parse(source).unwrap();
     assert!(parsed.problems.is_empty(), "{:?}", parsed.problems);
     let written = write_markdown(&parsed.topic);

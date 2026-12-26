@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use diacraft_color::Rgba;
+use diacraft_emf::test_support::work;
 use diacraft_emf::{EmfArea, EmfOptions, EmfTarget, ExportError};
 use diacraft_metafile::{Drawn, Seg};
 use diacraft_render::{Paint, Pixmap, Target};
@@ -54,20 +55,28 @@ fn v6_more_records_than_the_cap_is_refused() {
     assert_eq!(refused(t), "the EMF picture would hold more than 1,000,000 records");
 }
 
-/// As amended: a dashed line is one outline, its dashes counted before it is made, each at
-/// least 4 points: a line 199 inches long dashed every 0.2736 twips (1,047,368 dashes, past 4,000,000 points) is refused in the points cap's
-/// words, at once and with no bytes. The same line with dashes about 200 times as long is 5,103 figures of 4 points, 20,412 in all, past the
-/// 16,000 points of one polygon record: a path bracket filled by `EMR_FILLPATH` under `WINDING`, which reads back as one filled item of 5,103
-/// figures.
+/// As amended: a dashed line is one outline, its dashes counted before it is made, each at least 4 points. A line of
+/// more dashes inside the picture than the renderer's limit is drawn solid. Many lines of fewer dashes can still hold more points than the
+/// file's 4,000,000, and the one that would pass them is refused in the points cap's words, at once and with no bytes. The same line with
+/// dashes about 200 times as long as the fine ones is 5,103 figures of 4 points, 20,412 in all, past the 16,000 points of one polygon record: a
+/// path bracket filled by `EMR_FILLPATH` under `WINDING`, which reads back as one filled item of 5,103 figures.
 #[test]
 fn v6_a_line_of_more_dashes_than_the_points_left_is_refused() {
     let line_199 = poly(&[(0.5, 0.5), (199.5, 0.5)], false);
+    let solid = line(1.0, Cap::Butt, Join::Miter);
+    let fine = solid.clone().with_dashes(0.0, [0.0001, 0.00009]);
+    let draw = |stroke: &kurbo::Stroke| {
+        let mut t = target(200.0, 1.0);
+        t.stroke(&line_199, stroke, &Paint::Solid(RED));
+        t.finish().unwrap()
+    };
+    assert!(draw(&fine) == draw(&solid), "the line of 1,047,368 dashes is drawn solid");
+
     let mut t = target(200.0, 1.0);
-    let fine = line(1.0, Cap::Butt, Join::Miter).with_dashes(0.0, [0.0001, 0.00009]);
-    // 199 inches of a pattern 0.00019 inches long: 1,047,368 dashes, each at least 4 points of the outline.
-    let dashes: u64 = 1_047_368;
-    assert!(dashes.saturating_mul(4) > diacraft_emf::limits::MAX_POINTS, "the line's dashes alone pass the points cap");
-    t.stroke(&line_199, &fine, &Paint::Solid(RED));
+    let medium = line(1.0, Cap::Butt, Join::Miter).with_dashes(0.0, [0.03, 0.03]);
+    for _ in 0..320 {
+        t.stroke(&line_199, &medium, &Paint::Solid(RED));
+    }
     assert_eq!(refused(t), "the EMF picture would hold more than 4,000,000 points");
 
     let mut t = target(200.0, 1.0);
@@ -89,14 +98,19 @@ fn v6_a_line_of_more_dashes_than_the_points_left_is_refused() {
     assert_eq!(p.path.segs.iter().filter(|s| matches!(s, Seg::Move(_))).count(), 5_103);
 }
 
-/// The same fine dashed line is refused before the outline is made.
+/// The line whose dashes would pass the points left is refused before its outline is made: its dashes are only counted, up to the points left.
 #[test]
-#[ignore = "real time"]
 fn v6_a_line_of_more_dashes_than_the_points_left_is_refused_before_the_outline_is_made() {
     let line_199 = poly(&[(0.5, 0.5), (199.5, 0.5)], false);
+    let medium = line(1.0, Cap::Butt, Join::Miter).with_dashes(0.0, [0.03, 0.03]);
     let mut t = target(200.0, 1.0);
-    let fine = line(1.0, Cap::Butt, Join::Miter).with_dashes(0.0, [0.0001, 0.00009]);
-    t.stroke(&line_199, &fine, &Paint::Solid(RED));
+    // 301 lines of 3,317 dashes of 4 points hold 3,993,668 points, so 6,332 are left: room for 1,583 dashes.
+    for _ in 0..301 {
+        t.stroke(&line_199, &medium, &Paint::Solid(RED));
+    }
+    work::reset();
+    t.stroke(&line_199, &medium, &Paint::Solid(RED));
+    assert!(work::dash_steps() <= 4_000, "{} steps to count 1,583 dashes", work::dash_steps());
     assert_eq!(refused(t), "the EMF picture would hold more than 4,000,000 points");
 }
 

@@ -1,9 +1,7 @@
-//! Two saves that read back different from what was asked, with no word. **W1** a later save wrote again the route
-//! of a connector no edit had touched (`docs/commands/file.md`; the connector rows). **W2** a new connector
-//! glued to a shape whose id another shape holds named the wrong shape.
+//! Two saves that read back different from what was asked, with no word. **W1** a later save wrote again the route of a connector no edit had touched (`docs/commands/file.md`;  the connector rows).
+//! **W2** a new connector glued to a shape whose id another shape holds named the wrong shape.
 //!
-//! Every drawing is built by hand from the standard (`odg_build.rs`), with numbers composed for the test; what is read back is read by the `odg`
-//! crate's reader.
+//! Every drawing is built by hand from the standard (`odg_build.rs`), with numbers composed for the test; the `odg` crate's reader reads it back.
 
 mod chains;
 
@@ -11,6 +9,7 @@ use diacraft_engine::{EngineError, Session};
 use serde_json::{Value, json};
 
 use crate::io::formats::odgfile::odg_file::{assert_reopens_as_saved, assert_saves_again_as_no_edit, save, without_label_styles};
+use crate::io::formats::odgfile::{odg_connector_glue::without_diacraft_data, odg_jumps_ride};
 use crate::run;
 use crate::support::odg_build::{Dir, Drawing, content_of, id_of, open_drawing, read_back};
 
@@ -35,7 +34,7 @@ struct SeenConnector {
 }
 
 /// What the property has seen at the last save (or at the open), and the checks of **the page-keep rule**: across a save that changed the page's
-/// height, a connector no edit touched (the file held the route the model had, and the model's corners and ends are what they were) keeps its own path, **shifted** by
+/// height, a connector no edit touched (the path of the file was the route the model had, and the model's corners and ends are what they were) keeps its own path, **shifted** by
 /// what the page grew, its `svg:viewBox` and `draw:line-skew` as they were, and the file reads back with the model's route.
 struct Seen {
     height: f64,
@@ -69,7 +68,7 @@ impl Seen {
     /// Records the connectors `names` as the file and the model have them now.
     fn look(&mut self, s: &Session, dir: &Dir, file: &str, names: &[&str]) {
         let content = content_of(&dir.read(file));
-        let (back, _) = read_back(&dir.read(file));
+        let (back, _) = read_back(&odg_jumps_ride::edited(&dir.read(file), without_diacraft_data));
         let doc = s.document().unwrap();
         self.height = page_cell(s, "PageHeight");
         for name in names {
@@ -249,38 +248,38 @@ fn w1_a_second_routing_edit_leaves_the_connector_no_edit_touched_as_it_was() {
     assert_saves_again_as_no_edit(&dir, &mut s, "b.odg");
 }
 
-/// W1 with a save between the two edits, and with a save after a save: the first save keeps K2's path and says the hop could not be written (a hop is a
-/// decoration the `.odg` has no place for); the save after the second edit, which takes the hop away, writes nothing of K2 and says nothing; and neither does the
-/// one after. Then the undo of each edit in turn: the hop is back and said, then the file's own rows say nothing.
+/// W1 with a save between the two edits: the first save keeps K2's path and says the hop could not be written (a path has no place for one). The save after the second edit, which takes the hop
+/// away, leaves K2's path and skew and says nothing, and so does the one after. Then the undo of each edit in turn: the hop is back and said, then the file's own rows say nothing.
 #[test]
 fn w1_a_save_between_the_two_edits_says_the_hop_once_and_the_later_save_leaves_the_connector_as_it_was() {
     let dir = Dir::new();
     let mut s = open_drawing(&dir, &w1_drawing());
-    let before = connector_named(&content_of(&dir.read("a.odg")), "K2");
+    let k2 = |dir: &Dir| odg_jumps_ride::unstyled(&connector_named(&content_of(&dir.read("a.odg")), "K2"));
+    let before = k2(&dir);
     move_t(&mut s);
     let first = save(&mut s);
     assert_eq!(first["edited"], true);
     let said = warnings(&first);
     assert_eq!(said.len(), 1, "{first}");
     assert!(said[0].contains("the route of connector") && said[0].contains(HOP_WORDS), "{}", said[0]);
-    assert_eq!(connector_named(&content_of(&dir.read("a.odg")), "K2"), before, "the file's own path is kept");
+    assert_eq!(k2(&dir), before, "the file's own path is kept");
     assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
     size_t(&mut s);
     assert!(!k2_has_hop(&s));
     let second = save(&mut s);
     assert_eq!(second["edited"], true, "T and K1 changed");
     assert_eq!(warnings(&second), Vec::<String>::new(), "no hop is left to say: {second}");
-    assert_eq!(connector_named(&content_of(&dir.read("a.odg")), "K2"), before, "K2 keeps its skew and its path");
+    assert_eq!(k2(&dir), before, "K2 keeps its skew and its path");
     assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
     run(&mut s, "edit.undo", json!({}));
     assert!(k2_has_hop(&s), "undone, the hop is back");
     let undone = save(&mut s);
     assert_eq!(warnings(&undone).len(), 1, "{undone}");
-    assert_eq!(connector_named(&content_of(&dir.read("a.odg")), "K2"), before);
+    assert_eq!(k2(&dir), before);
     run(&mut s, "edit.undo", json!({}));
     let all = save(&mut s);
     assert_eq!(warnings(&all), Vec::<String>::new(), "{all}");
-    assert_eq!(connector_named(&content_of(&dir.read("a.odg")), "K2"), before);
+    assert_eq!(k2(&dir), before);
     assert_reopens_as_saved(&dir, &mut s, "a.odg", 0);
     assert_saves_again_as_no_edit(&dir, &mut s, "a.odg");
 }
@@ -337,7 +336,7 @@ fn w2_a_new_connector_glued_to_a_shape_whose_id_an_earlier_shape_holds_is_refuse
         Err(EngineError::Failed { msg, .. }) => msg,
         other => panic!("the save was not refused as a failure: {other:?}"),
     };
-    assert!(said.contains("a connector glued to a shape whose id an earlier shape of the page holds"), "{said}");
+    assert!(said.contains(diacraft_odg::Say::GlueEnd.words()), "{said}");
     assert!(!dir.files().contains(&"b.odg".to_owned()), "nothing was written: {:?}", dir.files());
     // The way out: the connector taken back, and the drawing saves as the file it was.
     run(&mut s, "edit.undo", json!({}));
@@ -406,7 +405,7 @@ fn w2_a_target_whose_id_is_empty_is_refused_in_words_and_nothing_is_written() {
     ] {
         let (_dir, mut s, saved) = w2_save(&[w2_shape("C", ids, (12.0, 8.0))], "C");
         let said = refusal(saved);
-        assert!(said.contains("a connector glued to a shape whose id is empty"), "{case}: {said}");
+        assert!(said.contains(diacraft_odg::Say::GlueEnd.words()), "{case}: {said}");
         // Nothing was written; the way out is to take the connector back, and the drawing then saves as the file it was.
         run(&mut s, "edit.undo", json!({}));
         assert_eq!(save(&mut s)["edited"], false, "{case}");
@@ -418,7 +417,7 @@ fn w2_a_target_whose_id_is_empty_is_refused_in_words_and_nothing_is_written() {
     let before = dir.read("a.odg");
     let (a, c) = (id_of(s.document().unwrap(), 0, "A"), id_of(s.document().unwrap(), 0, "C"));
     run(&mut s, "connector.add", json!({ "from": { "id": c }, "to": { "id": a } }));
-    assert!(refusal(s.execute("file.save", &json!({}))).contains("whose id is empty"), "the begin end is judged too");
+    assert!(refusal(s.execute("file.save", &json!({}))).contains(diacraft_odg::Say::GlueEnd.words()), "the begin end is judged too");
     assert_eq!(dir.read("a.odg"), before);
 }
 
@@ -448,7 +447,7 @@ fn w2_a_target_whose_id_holds_white_space_is_written_by_the_name_the_reader_give
     // The name a shape has is the name the others are judged by: a tab and a space are one name, the first holder is B.
     let rest = [w2_shape("B", "draw:id=\"id 9\"", (12.0, 2.0)), w2_shape("C", "draw:id=\"id\t9\"", (12.0, 8.0))];
     let (_, _, saved) = w2_save(&rest, "C");
-    assert!(refusal(saved).contains("an earlier shape of the page holds"), "C's name is B's");
+    assert!(refusal(saved).contains(diacraft_odg::Say::GlueEnd.words()), "C's name is B's");
     let (dir, _, saved) = w2_save(&rest, "B");
     saved.unwrap();
     assert_eq!(glue_and_read_warnings(&dir).0, (Some("A".to_owned()), Some("B".to_owned())));

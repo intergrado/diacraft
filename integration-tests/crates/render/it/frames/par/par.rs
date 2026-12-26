@@ -10,7 +10,7 @@ use diacraft_render::{Cancel, Limits, ParStats, Parallel, Rendered, Renderer, Sk
 use diacraft_testkit::build::{PageBuilder, ShapeBuilder};
 use kurbo::Affine;
 
-use crate::frames::frame::frame_time::{diagram, diagram_on};
+use crate::frames::frame::frame_time::{diagram, diagram_on, diagram_shadowed};
 use crate::painting::picture::pictures::{foreign, png_of};
 use crate::support::*;
 
@@ -204,6 +204,40 @@ fn a_page_of_thousands_of_shapes_is_the_same_at_every_thread_count() {
 fn blurred_shadows_are_the_same_at_every_thread_count() {
     // 276 shapes, every one with a blurred shadow: under the frame's cap of blurs, so the walk is shared out and each band draws the layers it meets.
     assert_same_at_every_count("shadows", &diagram(12, 12, true), &view_of(1800, 1200, 30.0), Way::Shared);
+}
+
+#[test]
+fn see_through_shadows_are_the_same_at_every_thread_count() {
+    // A box's shadow is its line's outer edge, and a connector's is made one of its shaft and its head. Dashed, the box's line is made one with its fill, dash by dash.
+    let clear = [("ShdwForegnd", "#000000"), ("ShdwForegndTrans", "0.6")];
+    let dashed = [("ShdwForegnd", "#000000"), ("ShdwForegndTrans", "0.6"), ("LinePattern", "2")];
+    for (what, shadow) in [("see-through shadows", &clear[..]), ("see-through shadows of dashed lines", &dashed[..])] {
+        let one = assert_same_at_every_count(what, &diagram_shadowed(12, 12, shadow, 60.0, 40.0), &view_of(1800, 1200, 30.0), Way::Shared);
+        assert_eq!(one.count(SkipKind::ShadowApproximate), 0, "{what}: {:?}", one.skipped);
+    }
+}
+
+#[test]
+fn a_page_whose_see_through_shadows_use_up_the_work_is_the_same_at_every_thread_count() {
+    // 144 boxes and 132 connectors, with a little less work than they take: the last connectors' shadows are painted in their parts, and which they are is the walk in order's to say.
+    let doc = diagram_shadowed(12, 12, &[("ShdwForegnd", "#000000"), ("ShdwForegndTrans", "0.6")], 60.0, 40.0);
+    let view = view_of(1800, 1200, 30.0);
+    let whole = {
+        let mut renderer = unlimited_renderer();
+        renderer.render(&doc, 1, &view);
+        renderer.work_done()
+    };
+    let drawn = |mut renderer: Renderer| {
+        renderer.set_limits(Limits { max_work: whole - 100, ..Limits::unlimited_time() });
+        renderer.render(&doc, 1, &view)
+    };
+    let one = drawn(unlimited_renderer());
+    assert!(one.count(SkipKind::ShadowApproximate) > 0 || one.count(SkipKind::WorkLimit) > 0, "{:?}", one.skipped);
+    for threads in COUNTS {
+        let many = drawn(renderer_on(threads));
+        assert_eq!(many.skipped, one.skipped, "on {threads} threads");
+        assert!(many.rgba_premul == one.rgba_premul, "on {threads} threads: {}", differ(&one, &many));
+    }
 }
 
 #[test]

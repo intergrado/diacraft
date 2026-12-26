@@ -1,58 +1,45 @@
 //! The styles that a file holds beside the drawing's style sheets: each comes back as it was, or is one that the save leaves out on purpose.
 
-use std::collections::HashSet;
+mod named;
 
-use diacraft_doc::{Kept, KeptStyle, OdfParagraph, RawElement, RawNode, Shape};
+use std::collections::{HashMap, HashSet};
+
+use diacraft_doc::{Kept, KeptStyle, RawElement, RawNode, ShapeList};
 
 use super::super::class::Class;
 use super::super::meter::Stop;
 use super::{Compare, ELEMENT_STEPS, cut};
-
-/// The automatic styles that one part of the file names.
-#[derive(Default)]
-struct Named<'d> {
-    /// By its shapes, paragraphs and runs: each style by its kind and name.
-    by_shapes: HashSet<(&'static str, &'d str)>,
-    /// By the markup kept as it was, whatever the kind.
-    by_markup: HashSet<&'d str>,
-}
+use named::Named;
 
 /// What `content.xml` and `styles.xml` name.
 #[derive(Default)]
-struct NamedInFile<'d> {
+pub(super) struct NamedInFile<'d> {
     content: Named<'d>,
     styles: Named<'d>,
 }
 
-impl<'d> Named<'d> {
-    /// Notes what a shape names, but for its text, and gives the elements it was read with.
-    fn shape(&mut self, shape: &'d Shape) -> impl Iterator<Item = &'d RawElement> + use<'d> {
-        let own = shape.ext.get().map(|ext| &ext.odf);
-        self.by_shapes.extend(own.and_then(|odf| odf.style_name.as_deref()).map(|name| ("graphic", name)));
-        self.by_shapes.extend(own.and_then(|odf| odf.kept.raw.get("draw:text-style-name")).map(|name| ("paragraph", name)));
-        let foreign = shape.foreign.as_deref().and_then(|foreign| foreign.ext.get()).map(|ext| &ext.odf);
-        let text = shape.text.as_deref().and_then(|text| text.ext.get()).map(|ext| &ext.odf.kept);
-        [own.map(|odf| &odf.kept), foreign, text].into_iter().flatten().flat_map(elements)
-    }
-
-    /// Notes what a paragraph and its runs name, and gives the elements they were read with.
-    fn paragraph(&mut self, paragraph: &'d OdfParagraph) -> impl Iterator<Item = &'d RawElement> + use<'d> {
-        self.by_shapes.extend(paragraph.style.name.as_deref().map(|name| ("paragraph", name)));
-        self.by_shapes.extend(paragraph.runs.iter().filter_map(|run| run.style.name.as_deref()).map(|name| ("text", name)));
-        let lists = paragraph.levels.iter().flat_map(|level| [level.list.as_deref(), level.item.as_deref()]);
-        let runs = paragraph.runs.iter().map(|run| run.element.as_deref());
-        std::iter::once(paragraph.element.as_deref()).chain(lists).chain(runs).flatten()
+impl<'d> NamedInFile<'d> {
+    /// What the shapes of a page name: those of a background page are a master page's, which is in `styles.xml`.
+    pub(super) fn of_part(&mut self, background: bool) -> &mut Named<'d> {
+        if background { &mut self.styles } else { &mut self.content }
     }
 }
 
-impl<'d> Compare<'d> {
+impl<'d> Compare<'d, '_> {
     /// Compares the styles of the other families (paragraph, text, drawing page, list styles): the writer names an automatic one anew, and a common one keeps its name.
     pub(super) fn held_styles(&mut self, before: &[KeptStyle], after: &[KeptStyle]) -> Result<(), Stop> {
-        self.step(before.len().saturating_mul(after.len()).saturating_mul(ELEMENT_STEPS))?;
+        self.step(before.len().saturating_add(after.len()))?;
+        // The styles of the file by family and name, so that each of the drawing's is set beside those of its name alone: a drawing of thousands of shapes holds thousands of styles.
+        let mut in_file: HashMap<(&str, &str), Vec<&KeptStyle>> = HashMap::new();
+        for found in after {
+            in_file.entry((&*found.family, &*found.name)).or_default().push(found);
+        }
         let mut named = None;
         for wanted in before.iter().filter(|s| !matches!(s.family.split_once(':'), Some(("auto" | "auto-styles", _)))) {
-            let held = |found: &KeptStyle| found.family == wanted.family && found.name == wanted.name && found.element == wanted.element;
-            if !after.iter().any(held) && !self.style_left_on_purpose(wanted)? && !self.is_of_the_shapes(wanted, &mut named)? {
+            let of_its_name = in_file.get(&(&*wanted.family, &*wanted.name)).map_or(&[][..], Vec::as_slice);
+            self.step(of_its_name.len().saturating_mul(ELEMENT_STEPS))?;
+            let held = of_its_name.iter().any(|found| found.element == wanted.element);
+            if !held && !self.style_left_on_purpose(wanted)? && !self.is_of_the_shapes(wanted, &mut named)? {
                 let (family, name) = (&wanted.family, &wanted.name);
                 self.count(Class::StyleContent, 1, || {
                     format!("the style {:?} of the family {:?} is not in the file as it was", cut(name), cut(family))
@@ -65,9 +52,7 @@ impl<'d> Compare<'d> {
     /// Whether `style`, which the drawing holds whole since nothing named it or only markup kept as it was did, is in the file one that a shape, a paragraph or a run names and no kept markup
     /// does (words typed in a shape take the place of an empty paragraph that named it): a read of the file holds such a style with what names it, and the shapes are compared by what they show.
     fn is_of_the_shapes(&mut self, style: &KeptStyle, named: &mut Option<NamedInFile<'d>>) -> Result<bool, Stop> {
-        let Some((container @ ("unused" | "unused-styles"), kind @ ("graphic" | "paragraph" | "text"))) = style.family.split_once(':') else {
-            return Ok(false);
-        };
+        let Some((container, kind)) = named_by_shapes(style) else { return Ok(false) };
         let named = match named {
             Some(named) => named,
             None => named.insert(self.named_in_the_file()?),
@@ -79,23 +64,13 @@ impl<'d> Compare<'d> {
     /// The styles that the file names: one walk through its shapes and what they were read with, each shape, run, element and attribute a step.
     fn named_in_the_file(&mut self) -> Result<NamedInFile<'d>, Stop> {
         let after = self.after;
-        let mut named = NamedInFile::default();
+        // (What the shapes of a file read in parts name was noted as they came.)
+        let mut named = self.parts.as_mut().map(|seen| std::mem::take(&mut seen.named)).unwrap_or_default();
         for page in &after.pages {
-            // The shapes of a background page are a master page's.
-            let part = if page.background { &mut named.styles } else { &mut named.content };
+            let part = named.of_part(page.background);
             let kept = page.ext.get().into_iter().flat_map(|ext| elements(&ext.odf.kept));
             self.note_markup(part, kept)?;
-            for (shape, _) in page.shapes.walk() {
-                self.step(1)?;
-                let kept = part.shape(shape);
-                self.note_markup(part, kept)?;
-                let text = shape.text.as_deref().and_then(|text| text.ext.get());
-                for paragraph in text.into_iter().flat_map(|ext| &ext.odf.paragraphs) {
-                    self.step(paragraph.runs.len().saturating_add(1))?;
-                    let kept = part.paragraph(paragraph);
-                    self.note_markup(part, kept)?;
-                }
-            }
+            self.note_shapes(part, &page.shapes)?;
         }
         for style in after.ext.get().into_iter().flat_map(|ext| &ext.odf.styles) {
             let of_content = matches!(style.family.split_once(':'), Some(("auto" | "unused" | "repeat", _)));
@@ -105,9 +80,33 @@ impl<'d> Compare<'d> {
         Ok(named)
     }
 
+    /// Notes in `named` which of the styles in `asked` the shapes of a part of the file name.
+    pub(super) fn styles_of_part<'a>(&mut self, shapes: &ShapeList, named: &mut Named<'a>, asked: &HashSet<&'a str>) -> Result<(), Stop> {
+        let mut found = Named::default();
+        self.note_shapes(&mut found, shapes)?;
+        named.add(&found, asked);
+        Ok(())
+    }
+
+    /// Notes what the shapes of `list` and of its groups name.
+    fn note_shapes<'f>(&mut self, part: &mut Named<'f>, list: &'f ShapeList) -> Result<(), Stop> {
+        for (shape, _) in list.walk() {
+            self.step(1)?;
+            let kept = part.shape(shape);
+            self.note_markup(part, kept)?;
+            let text = shape.text.as_deref().and_then(|text| text.ext.get());
+            for paragraph in text.into_iter().flat_map(|ext| &ext.odf.paragraphs) {
+                self.step(paragraph.runs.len().saturating_add(1))?;
+                let kept = part.paragraph(paragraph);
+                self.note_markup(part, kept)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Notes what the elements `kept`, and those in them, name.
-    fn note_markup(&mut self, part: &mut Named<'d>, kept: impl Iterator<Item = &'d RawElement>) -> Result<(), Stop> {
-        let mut stack: Vec<&'d RawElement> = kept.collect();
+    fn note_markup<'f>(&mut self, part: &mut Named<'f>, kept: impl Iterator<Item = &'f RawElement>) -> Result<(), Stop> {
+        let mut stack: Vec<&'f RawElement> = kept.collect();
         while let Some(el) = stack.pop() {
             self.step(el.attrs.len().saturating_add(1))?;
             part.by_markup.extend(el.attrs.iter().filter(|(name, _)| name.ends_with("style-name")).map(|(_, value)| value));
@@ -115,6 +114,19 @@ impl<'d> Compare<'d> {
         }
         Ok(())
     }
+}
+
+/// Where the file has `style`, and its kind, when it is one that a shape, a paragraph or a run of the file may name.
+fn named_by_shapes(style: &KeptStyle) -> Option<(&str, &str)> {
+    style
+        .family
+        .split_once(':')
+        .filter(|(container, kind)| matches!(*container, "unused" | "unused-styles") && matches!(*kind, "graphic" | "paragraph" | "text"))
+}
+
+/// The names of those of `styles`.
+pub(super) fn asked_of_the_shapes(styles: &[KeptStyle]) -> impl Iterator<Item = &str> {
+    styles.iter().filter(|style| named_by_shapes(style).is_some()).map(|style| &*style.name)
 }
 
 fn elements(kept: &Kept) -> impl Iterator<Item = &RawElement> {

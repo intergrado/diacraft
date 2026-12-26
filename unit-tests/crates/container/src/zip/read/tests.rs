@@ -1,6 +1,7 @@
 use super::*;
 use crate::zip::ArchiveWriter;
 
+#[expect(clippy::cast_possible_truncation, reason = "the test writes fewer than 256 entries")]
 fn archive(count: usize) -> Vec<u8> {
     let mut writer = ArchiveWriter::new();
     for k in 0..count {

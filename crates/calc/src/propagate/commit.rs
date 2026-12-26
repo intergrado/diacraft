@@ -2,16 +2,17 @@
 //!
 //! A formula cell gets its result as `V`, with `U` and `E` as say, and its formula left exactly as it is. A result that agrees
 //! with the saved value is not rewritten, so a second commit changes nothing; an unknown result, a spent budget and the native depth limit write nothing.
-//! [`commit`] and [`commit_in`] work out every formula cell of the document or of one page; [`commit_changed`] works out the cells an edit changed and the
-//! cells that read them, and **the chain goes on from a cell only if it was written** (`affected.rs`). A pass over the whole page that answers an edit
-//! ([`crate::Changes::whole_page`]) is measured from the document the edit started from ([`crate::Changes::since`]). [`write_value`] writes a number
-//! through a cell's `BOUND` or `SETATREF`.
+//! [`commit`] and [`commit_in`] work out every formula cell of the document or of one page, and [`commit_page_in_parts`] those of a page some shapes at a time; [`commit_changed`] works out the
+//! cells an edit changed and the cells that read them, and **the chain goes on from a cell only if it was written** (`affected.rs`). A pass over the whole page that answers an edit
+//! ([`crate::Changes::whole_page`]) is measured from the document it started from ([`crate::Changes::since`]). [`write_value`] writes a number through a cell's `BOUND` or `SETATREF`.
 //!
 //! `docs/recalculation.md`, "Writing the results back", gives the rules, the arcs' `C` and `D`, and what a commit costs.
 
+mod parts;
 mod scope;
 
 pub use crate::propagate::commit_report::CommitReport;
+pub use parts::{commit_page_in_parts, largest_part_estimate};
 pub use scope::Scope;
 
 use std::collections::{HashMap, HashSet};
@@ -101,9 +102,8 @@ enum Bracket {
 /// reads the shape's format cells too, and each of those is an entry of the memo as well: [`MEASURE_MEMO_ENTRIES`] of them at the least for a text of one run, and **the cells of each further
 /// `Character` row and `Paragraph` row the text's characters use** ([`CHARACTER_ROW_MEMO_ENTRIES`], [`PARAGRAPH_ROW_MEMO_ENTRIES`]: a text of five runs held 54 more than one of one). The
 /// memo holds a cell once, so a shape's formats are counted once however many of its formulas measure its text. **It is an estimate, kept under the commit's
-/// measure, not over it**: the cells a formula reads that hold no formula (the `Width` an outline's formulas read), the text of a value and the writes a commit makes are not in it, nor are
-/// the `Tabs` rows a text names, nor the text a shape takes from its master. A commit holds at most `MAX_MEMO_ENTRIES` entries and works out at most [`Budget::DEFAULT_STEPS`] cells, and the
-/// estimate is held to both. The walk reads each formula cell and each text once and never works one out.
+/// measure, not over it**: the cells a formula reads that hold no formula (the `Width` an outline's formulas read), the text of a value, the writes a commit makes, the `Tabs` rows a text names and
+/// the text a shape takes from its master are not in it. It is no more than `MAX_MEMO_ENTRIES` entries or [`Budget::DEFAULT_STEPS`] cells, which end a commit. The walk works no cell out.
 pub fn commit_scratch_estimate(doc: &Document, scope: Scope) -> u64 {
     let mut entries: u64 = 0;
     // A formula is shared by every cell the reader made it for: it is read once for each.
@@ -135,22 +135,19 @@ fn calls_a_text_measure(source: &str) -> bool {
 
 /// The memoised cells the measures of one shape's formulas hold for its formats, found from its text (`functions/measure.rs`, `build_runs_in`): [`MEASURE_MEMO_ENTRIES`] for the block and the first
 /// `Character` and `Paragraph` rows, and for each further row **a run's characters use**, the cells of its row. A row is read for the characters that follow its marker (a stretch of the file's
-/// own indentation, which draws nothing, and an empty piece read none), and once however many runs use it; the text before a shape's first marker uses the first marker's row, or row 0.
+/// own indentation, which draws nothing, and an empty piece read none), and once however many runs use it; the text before a shape's first marker uses row 0.
 fn measure_entries(text: Option<&Text>) -> u64 {
     let Some(text) = text else { return MEASURE_MEMO_ENTRIES };
-    let first = |pick: fn(&TextPart) -> Option<u32>| text.parts.iter().find_map(pick);
-    let first_cp = first(|p| if let TextPart::Cp(i) = p { Some(*i) } else { None });
-    let first_pp = first(|p| if let TextPart::Pp(i) = p { Some(*i) } else { None });
-    let (mut cp, mut pp) = (None::<u32>, None::<u32>);
+    let (mut cp, mut pp) = (0_u32, 0_u32);
     let (mut characters, mut paragraphs): (HashSet<u32>, HashSet<u32>) = (HashSet::new(), HashSet::new());
     for part in &text.parts {
         let body: &str = match part {
             TextPart::Cp(ix) => {
-                cp = Some(*ix);
+                cp = *ix;
                 continue;
             }
             TextPart::Pp(ix) => {
-                pp = Some(*ix);
+                pp = *ix;
                 continue;
             }
             TextPart::Chars(s) => s,
@@ -161,8 +158,8 @@ fn measure_entries(text: Option<&Text>) -> u64 {
         if body.is_empty() || (body.contains('\n') && body.contains(' ') && body.chars().all(|c| matches!(c, ' ' | '\t' | '\n' | '\r'))) {
             continue;
         }
-        characters.insert(cp.or(first_cp).unwrap_or(0));
-        paragraphs.insert(pp.or(first_pp).unwrap_or(0));
+        characters.insert(cp);
+        paragraphs.insert(pp);
     }
     let more = |rows: &HashSet<u32>, each: u64| u64::try_from(rows.len().saturating_sub(1)).unwrap_or(u64::MAX).saturating_mul(each);
     MEASURE_MEMO_ENTRIES.saturating_add(more(&characters, CHARACTER_ROW_MEMO_ENTRIES)).saturating_add(more(&paragraphs, PARAGRAPH_ROW_MEMO_ENTRIES))
@@ -679,7 +676,7 @@ fn same_result(doc: &Document, then: &CellEval, now: &CellEval) -> bool {
     then.kind == now.kind && then.found == now.found && (then.raw == now.raw || crate::compare::agrees(doc, &then.raw, &now.raw))
 }
 
-/// An inherited result is written only when it differs from the source's saved value.
+/// An inherited result is written only when it differs from the source's saved value, and never where that is `Themed` or a date past 9999: a copy of the answer would outlive the theme.
 fn plan_write_inherited(
     ev: &mut Evaluator<'_, '_>,
     doc: &Document,
@@ -691,9 +688,9 @@ fn plan_write_inherited(
     if !matches!(outcome.kind, CellKind::Formula) || outcome.default_formula || outcome.unsupported.is_some() || outcome.depth_limit_hits > 0 {
         return Plan::Skip;
     }
-    let value = match &outcome.raw {
-        Value::Error(_) | Value::Unsupported(_) => return Plan::Skip,
-        v => v,
+    let value = match (&outcome.raw, &outcome.saved) {
+        (Value::Error(_) | Value::Unsupported(_), _) | (_, Some(Value::Unsupported(_))) => return Plan::Skip,
+        (v, _) => v,
     };
     let Some(enc) = encode(value) else { return Plan::Skip };
     // The source's saved value, as typed: the master's own cell.

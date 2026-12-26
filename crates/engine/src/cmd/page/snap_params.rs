@@ -132,6 +132,20 @@ pub(in crate::cmd) fn hovered_word(v: Option<&Value>, cmd: &str, name: &str) -> 
     over.map(|list| Hovered::new(&list)).ok_or_else(refuse)
 }
 
+/// The `zoom` in `v`, a number above 0 that a snap takes ([`crate::snap::takes_zoom`]), under the parameter's name `name`.
+fn zoom_word(v: &Value, cmd: &str, name: &str) -> Result<f64> {
+    v.as_f64().filter(|z| crate::snap::takes_zoom(*z)).ok_or_else(|| bad(cmd, format!("`{name}` must be a number above 0, {ZOOM_WORDS}")))
+}
+
+/// The screen's points to a paper inch of the command `cmd`, for what is measured on the screen (how deep the band below a classifier list is): its own `zoom`, else the `zoom` of its
+/// `snap`, else 100 % ([`DEFAULT_ZOOM`]).
+pub(in crate::cmd) fn screen_zoom(p: &Value, ask: Option<Ask>, cmd: &str) -> Result<f64> {
+    match p.get("zoom") {
+        None | Some(Value::Null) => Ok(ask.map_or(DEFAULT_ZOOM, |a| a.zoom)),
+        Some(v) => zoom_word(v, cmd, "zoom"),
+    }
+}
+
 /// The display's `scaling` (device pixels to a screen point): a finite number above 0, or `None` (1, 100% display scaling) when it is left out.
 pub(in crate::cmd) fn scaling_word(v: Option<&Value>, cmd: &str, name: &str) -> Result<Option<f64>> {
     match v {
@@ -168,10 +182,7 @@ pub(in crate::cmd) fn parse(p: &Value, cmd: &str, words: Words) -> Result<Option
             let lock = lock_word(map.get("lock"), cmd, "snap.lock")?;
             let zoom = match map.get("zoom") {
                 None | Some(Value::Null) => DEFAULT_ZOOM,
-                Some(v) => v
-                    .as_f64()
-                    .filter(|z| crate::snap::takes_zoom(*z))
-                    .ok_or_else(|| bad(cmd, format!("`snap.zoom` must be a number above 0, {ZOOM_WORDS}")))?,
+                Some(v) => zoom_word(v, cmd, "snap.zoom")?,
             };
             let scaling = scaling_word(map.get("scaling"), cmd, "snap.scaling")?;
             let view = view_word(map.get("view"), cmd, "snap.view")?;

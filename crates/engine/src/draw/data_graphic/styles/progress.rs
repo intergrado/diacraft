@@ -4,14 +4,14 @@
 //! * Our rule: the reference's drawing is not described, and DiaCraft's look is its own. The bar is an inch long, white with a teal outline and filled with a light teal
 //!   from the left to the value's share of the range. Label Position Top or Bottom gives the label a line of its own, Left or Right a column beside the bar. Value Position Interior draws the
 //!   value on the bar, the others as the label's do; a label and a value on one side stand with the label outermost. A label and a value both Interior share the bar, the label on the left.
-//!   The label is not drawn where it is empty. A Callout Width that is not 0 is how wide the whole item is.
+//!   The label is not drawn where it is empty. A Callout Width that is not 0 is how wide the whole item is. Two words that share the bar stand in from its ends.
 
 use crate::draw::data_graphic::bar_styles::{self, Grows};
 use crate::draw::data_graphic::board::{Board, label_of, line_of, words};
 use crate::draw::data_graphic::build::Part;
 use crate::draw::data_graphic::definition::Item;
 use crate::draw::data_graphic::settings;
-use crate::draw::data_graphic::{FIELD_PART, Linked, TAG_PART};
+use crate::draw::data_graphic::{FIELD_PART, Linked, TAG_PART, callout};
 use crate::draw::decor::Ink;
 
 /// The length of the bar and its height where no words make it higher, in units.
@@ -103,13 +103,14 @@ fn bar_words_and_frame(
     bar_place: (f64, f64, f64),
     places: &mut Vec<Place>,
 ) -> (f64, f64, Vec<Part>) {
-    // One word on the bar stands in the middle of it; two share it, the first at its left end and the second at its right.
+    // One word on the bar stands in the middle of it; two share it, the first at its left end and the second at its right, each a little in from the end.
     let (high, bar_left, bar_top) = bar_place;
     match inside {
         [word] => places.push((*word, (bar_left, bar_top, LENGTH, high), 1)),
         [first, second] => {
-            places.push((*first, (bar_left, bar_top, LENGTH * 0.5, high), 0));
-            places.push((*second, (bar_left + LENGTH * 0.5, bar_top, LENGTH * 0.5, high), 2));
+            let half = LENGTH * 0.5 - callout::SIDE;
+            places.push((*first, (bar_left + callout::SIDE, bar_top, half, high), 0));
+            places.push((*second, (bar_left + LENGTH * 0.5, bar_top, half, high), 2));
         }
         _ => {}
     }
@@ -160,3 +161,7 @@ fn label_then_value(
         .collect();
     (says, tags)
 }
+
+#[cfg(test)]
+#[path = "../../../../../../unit-tests/crates/engine/src/draw/data_graphic/styles/progress/tests.rs"]
+mod tests;

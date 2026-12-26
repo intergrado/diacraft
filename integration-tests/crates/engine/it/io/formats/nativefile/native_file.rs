@@ -651,7 +651,7 @@ fn a_ledger_at_the_most_an_id_can_be_opens_and_says_no_ids_are_left() {
     let mut s = blank_session();
     drop_shape(&mut s, "rectangle", 1.0, 2.0);
     run(&mut s, "file.save_as", json!({ "path": dir.path("a.diacraft") }));
-    let state = state_xml(&[(1, u32::MAX)], None);
+    let state = state_xml(&[(1, 2_147_483_647)], None);
     let path = dir.write("max.diacraft", &with_entry(&dir.read("a.diacraft"), "state.xml", state.as_bytes()));
     let mut t = opened(&path);
     let error = t.execute("shape.drop", &json!({"master": "rectangle", "page": 1, "x": 1.0, "y": 1.0})).unwrap_err();
@@ -660,7 +660,7 @@ fn a_ledger_at_the_most_an_id_can_be_opens_and_says_no_ids_are_left() {
     // It is kept: a save writes the mark it read.
     run(&mut t, "file.save_as", json!({ "path": dir.path("b.diacraft") }));
     let (_, read) = diacraft_native::read(&dir.read("b.diacraft"), &diacraft_native::Limits::default()).unwrap();
-    assert_eq!(read.state.ledger.0.get(&1), Some(&u32::MAX));
+    assert_eq!(read.state.ledger.0.get(&1), Some(&2_147_483_647));
 }
 
 #[test]

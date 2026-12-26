@@ -410,7 +410,7 @@ fn words(d: &Document, id: u32) -> String {
 
 fn words_on(d: &Document, page: u32, id: u32) -> String {
     let at = d.find_shape(Owner::Page(page), id).unwrap_or_else(|| panic!("no shape {id}"));
-    shown_parts_with(&Resolver::new(d), &at)
+    shown_parts_with(&diacraft_engine::draw::worked::Worked::new(d), &at)
         .iter()
         .filter_map(|p| if let TextPart::Chars(t) = p { Some(t.to_string()) } else { None })
         .collect::<String>()
@@ -1007,8 +1007,9 @@ fn cells_of(d: &Document, id: u32) -> Arc<Shape> {
     page.shapes.iter().find(|sh| sh.id == id).cloned().unwrap_or_else(|| panic!("no shape {id}"))
 }
 
+/// The masters called `Class`, and the second master of that name, which takes the free one.
 fn named_class_masters(d: &Document) -> Vec<Arc<Master>> {
-    d.masters.iter().filter(|m| m.name_u.as_deref() == Some("Class")).cloned().collect()
+    d.masters.iter().filter(|m| matches!(m.name_u.as_deref(), Some("Class" | "Class.1"))).cloned().collect()
 }
 
 #[test]
@@ -1045,7 +1046,7 @@ fn cls_v26_a_new_drop_into_a_one_shape_class_drawing_adds_a_second_master_and_le
 }
 
 /// A drop of the new Class into a drawing that holds an old one (`BaseID` ordinal 1) adds a document master of ordinal 42, makes a classifier of four parts with three
-/// items, and leaves the old master and the old instance as they were; the `.diacraft` save keeps both, and so do `.vsdx` and `.odg` (two masters named `Class`).
+/// items, and leaves the old master and the old instance as they were; the `.diacraft` save keeps both, and so do `.vsdx` and `.odg` (`Class` and `Class.1`).
 fn assert_new_drop_beside(s: &mut Session, dir: &Dir, old: u32) {
     let before_masters = named_class_masters(doc(s));
     assert_eq!(before_masters.len(), 1);
@@ -1057,19 +1058,18 @@ fn assert_new_drop_beside(s: &mut Session, dir: &Dir, old: u32) {
     let masters = named_class_masters(doc(s));
     assert_eq!(masters.len(), 2, "the old master stays beside the new one: {masters:?}");
     assert_eq!(masters[0], before_masters[0], "the old master's sheet is unchanged");
-    assert!(base_id(&masters[1]).ends_with("00000000002A}"), "ordinal 42: {}", base_id(&masters[1]));
+    assert_eq!(masters[1].name_u.as_deref(), Some("Class.1"), "the new master takes the free name");
+    assert!(base_id(&masters[1]).ends_with("000000000030}"), "ordinal 48: {}", base_id(&masters[1]));
     assert_eq!(cells_of(doc(s), old), before_shape, "the old instance's cells are unchanged");
     for ext in ["diacraft", "vsdx", "odg"] {
         let path = dir.path(&format!("both.{ext}"));
         run(s, "file.save_as", json!({ "path": path }));
         let back = reopened(&path);
         let found = named_class_masters(doc(&back));
-        assert_eq!(found.len(), 2, "{ext}: both masters named Class survive: {found:?}");
+        assert_eq!(found.iter().filter_map(|m| m.name_u.as_deref()).collect::<Vec<_>>(), ["Class", "Class.1"], "{ext}: both masters survive");
         assert_eq!(base_id(&found[0]), OLD_BASE_ID, "{ext}");
         assert_eq!(list_kind(doc(&back), 1, new).unwrap(), Some(ListKind::Classifier), "{ext}");
-        if ext == "diacraft" {
-            assert_eq!(cells_of(doc(&back), old), before_shape, "{ext}: byte for byte");
-        }
+        assert!(ext != "diacraft" || cells_of(doc(&back), old) == before_shape, "{ext}: byte for byte");
     }
 }
 

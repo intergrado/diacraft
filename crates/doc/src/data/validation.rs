@@ -5,14 +5,20 @@
 //! or an issue). The part's three small elements that carry no more than a few attributes are refused in words when they hold more, and the part then
 //! stays bytes. Nothing here parses or checks an expression: the engine does.
 
+mod properties;
 mod rule_set;
 
+pub use properties::Properties;
 pub use rule_set::RuleSet;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use crate::parts::package::Kept;
+use crate::Document;
+use crate::parts::package::{Format, Kept};
+
+/// The content type of a VSDX package's validation part, the part that holds a drawing's rules.
+pub const VALIDATION_CONTENT_TYPE: &str = "application/vnd.ms-visio.validation+xml"; // brand-ok: a content type the format defines
 
 /// Most rule sets a document holds: 1,000. A project rule: a real drawing holds one to four.
 pub const MAX_RULE_SETS: usize = 1_000;
@@ -50,15 +56,6 @@ pub enum ValidationError {
     DuplicateIssueId(u32),
     #[error("no ids are left")]
     IdsExhausted,
-}
-
-/// `ValidationProperties`: the time of the last check and whether ignored issues show. A part whose element has an attribute or an element beside these two is not read into the model.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Properties {
-    /// `LastValidated`, as the file gave it (an optional attribute: 85 of 91 sample files omit it). Written by DiaCraft as `2031-03-07T20:05:09Z`.
-    pub last_validated: Option<Arc<str>>,
-    /// `ShowIgnored`; `None` is the attribute left out, and ignored issues do not show.
-    pub show_ignored: Option<bool>,
 }
 
 /// One `Rule`: what it is called, what it tests and on what.
@@ -129,6 +126,15 @@ impl Validation {
     /// An empty validation: no part, no set, no issue.
     pub fn new() -> Validation {
         Validation::default()
+    }
+
+    /// Whether a `.vsdx` part says the same of both: equal, but for what [`Properties::says_the_same`] takes as one.
+    pub fn says_the_same(&self, other: &Validation) -> bool {
+        let properties = match (&self.properties, &other.properties) {
+            (Some(own), Some(theirs)) => own.says_the_same(theirs),
+            (own, theirs) => own.is_none() && theirs.is_none(),
+        };
+        properties && self.rule_sets == other.rule_sets && self.issues == other.issues && self.kept == other.kept
     }
 
     /// Whether the document holds nothing of a validation: no rule set, no issue and nothing kept. A document that holds none writes no validation part (unless one was read, `part`).
@@ -230,9 +236,9 @@ impl Validation {
         Ok(())
     }
 
-    /// Imports a rule set: a set whose `NameU` the document holds **replaces** it in place, keeping its id; any other is added at the end with a new id. The rules take the
-    /// ids 1, 2, 3 and so on in order, so that the same set imported again is the same set, and the issues that name a rule it still has stay. Issues that name a rule it no longer has go.
-    /// Returns the id of the set. Nothing changes when this fails.
+    /// Imports a rule set: a set whose `NameU` the document holds **replaces** it in place, keeping its id; any other is added at the end with a new id. A set whose rules
+    /// have numbers of their own (each above zero and above the one before) keeps them; the rules of any other set take the ids 1, 2, 3 and so on in order. So the same set imported again is the
+    /// same set, and the issues that name a rule it still has stay. Issues that name a rule it no longer has go. Returns the id of the set. Nothing changes when this fails.
     ///
     /// # Errors
     /// A cap passed or no id left.
@@ -246,8 +252,10 @@ impl Validation {
         let old_names: HashMap<u32, Arc<str>> =
             old.map(|old| old.rules.iter().map(|rule| (rule.id, Arc::clone(&rule.name_u))).collect()).unwrap_or_default();
         set.id = id;
-        for (place, rule) in set.rules.iter_mut().enumerate() {
-            rule.id = u32::try_from(place).ok().and_then(|p| p.checked_add(1)).ok_or(ValidationError::IdsExhausted)?;
+        if !have_numbers_of_their_own(&set.rules) {
+            for (place, rule) in set.rules.iter_mut().enumerate() {
+                rule.id = u32::try_from(place).ok().and_then(|p| p.checked_add(1)).ok_or(ValidationError::IdsExhausted)?;
+            }
         }
         let mut next = self.clone();
         match at {
@@ -278,6 +286,20 @@ impl Validation {
     }
 }
 
+impl Document {
+    /// Whether the drawing holds rules that the reader could not read: a part of a VSDX package with the validation content type that is not the part the rules were read
+    /// from ([`Validation::part`]). The bytes stay in the drawing, and every format DiaCraft saves carries them.
+    #[must_use]
+    pub fn holds_unread_rules(&self) -> bool {
+        let read = self.validation.part.as_deref().map(|name| name.trim_start_matches('/'));
+        self.parts.iter().any(|part| {
+            part.format == Format::Vsdx
+                && part.media_type.trim().eq_ignore_ascii_case(VALIDATION_CONTENT_TYPE)
+                && !read.is_some_and(|read| read.eq_ignore_ascii_case(part.name.trim_start_matches('/')))
+        })
+    }
+}
+
 impl PartialEq for Validation {
     fn eq(&self, other: &Validation) -> bool {
         // The part's name is where a package keeps the validation, not what it says.
@@ -286,6 +308,11 @@ impl PartialEq for Validation {
 }
 
 impl Eq for Validation {}
+
+/// Whether each rule's id is above zero and above the id of the rule before it.
+fn have_numbers_of_their_own(rules: &[Rule]) -> bool {
+    rules.iter().try_fold(0, |last, rule| (rule.id > last).then_some(rule.id)).is_some()
+}
 
 /// The bytes of text a rule set and its rules hold.
 fn set_bytes(set: &RuleSet) -> u64 {

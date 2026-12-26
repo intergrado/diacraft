@@ -1,0 +1,32 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the French note of docs/translating.md and by i18n/app/locales/fr/glossary.tsv.
+# No other program's translated help, window or documentation was read. The names of stencils and of the folders of More Shapes stay as the window shows them.
+title	General stencils	Gabarits Général
+summary	Shapes that fit any drawing: rectangles, circles, stars, 3-D blocks, block arrows, Venn diagrams, math signs, ribbons, faces, ornaments and page borders.	Des formes pour tout dessin : rectangles, cercles, étoiles, blocs 3D, flèches pleines, diagrammes de Venn, signes mathématiques, rubans, visages, ornements et bordures de page.
+keywords	general, basic shapes, rectangle, square, circle, ellipse, triangle, star, polygon, hexagon, cylinder, cube, cross, block, 3-d, perspective, arrow, venn diagram, math, plus, equals, heart, cloud, smiley, ribbon, scroll, ornament, divider, border	général, formes simples, formes de base, rectangle, carré, cercle, ellipse, triangle, étoile, polygone, hexagone, cylindre, cube, croix, bloc, 3d, perspective, flèche, diagramme de venn, mathématiques, plus, égal, cœur, nuage, visage souriant, ruban, parchemin, ornement, séparateur, bordure
+description	Every shape in DiaCraft's General stencils, for simple shapes, blocks and arrows: a picture of each stencil and the names of all its shapes.	Toutes les formes des gabarits Général de DiaCraft, pour les formes simples, les blocs et les flèches : une image par gabarit et le nom de ses formes.
+para	Use these shapes when no other group fits, or build a figure of your own from them. Start with [Basic Shapes](stencil:basic), which a blank drawing opens, or with the template **Block Diagram** in File, New. [Use the Shapes window](topic:shapes-window#general) says more about this group.	Utilisez ces formes quand aucun autre groupe ne convient, ou composez avec elles votre propre figure. Commencez par [Basic Shapes](stencil:basic), qu’ouvre un dessin vierge, ou par le modèle **Schéma fonctionnel** dans Fichier, Nouveau. La rubrique [Utiliser la fenêtre Formes](topic:shapes-window#general) en dit plus sur ce groupe.
+heading	Basic Shapes	Basic Shapes
+para	58 shapes. [Open this stencil](stencil:basic)	58 formes. [Ouvrir ce gabarit](stencil:basic)
+alt	Shapes of Basic Shapes	Formes du gabarit Basic Shapes
+heading	Blocks	Blocks
+para	41 shapes. [Open this stencil](stencil:blocks)	41 formes. [Ouvrir ce gabarit](stencil:blocks)
+alt	Shapes of Blocks	Formes du gabarit Blocks
+heading	Blocks Raised	Blocks Raised
+para	19 shapes. [Open this stencil](stencil:blocks-raised)	19 formes. [Ouvrir ce gabarit](stencil:blocks-raised)
+alt	Shapes of Blocks Raised	Formes du gabarit Blocks Raised
+heading	Blocks With Perspective	Blocks With Perspective
+para	19 shapes. [Open this stencil](stencil:blocks-perspective)	19 formes. [Ouvrir ce gabarit](stencil:blocks-perspective)
+alt	Shapes of Blocks With Perspective	Formes du gabarit Blocks With Perspective
+heading	Decorative Shapes	Decorative Shapes
+para	19 shapes. [Open this stencil](stencil:decorative)	19 formes. [Ouvrir ce gabarit](stencil:decorative)
+alt	Shapes of Decorative Shapes	Formes du gabarit Decorative Shapes
+heading	Embellishments	Embellishments
+para	41 shapes. [Open this stencil](stencil:embellishments)	41 formes. [Ouvrir ce gabarit](stencil:embellishments)
+alt	Shapes of Embellishments	Formes du gabarit Embellishments
+heading	Graph and Math Shapes	Graph and Math Shapes
+para	10 shapes. [Open this stencil](stencil:graph-math)	10 formes. [Ouvrir ce gabarit](stencil:graph-math)
+alt	Shapes of Graph and Math Shapes	Formes du gabarit Graph and Math Shapes
+heading	Venn Diagram Shapes	Venn Diagram Shapes
+para	12 shapes. [Open this stencil](stencil:venn)	12 formes. [Ouvrir ce gabarit](stencil:venn)
+alt	Shapes of Venn Diagram Shapes	Formes du gabarit Venn Diagram Shapes

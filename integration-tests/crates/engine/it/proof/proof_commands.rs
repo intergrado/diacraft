@@ -1,5 +1,6 @@
 //! The dictionaries, the options, the program's text, the languages with no dictionary and the person's settings.
 
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use diacraft_engine::Session;
@@ -279,6 +280,33 @@ fn a_hunspell_pair_is_added_to_the_persons_folder_and_taken_out_again() {
     assert_eq!(run(&mut s, "spelling.suggest", json!({ "word": "zorq", "language": "fy-NL" }))["ready"], false);
     assert!(refused(&mut s, "language.add_dictionary", json!({ "aff": aff })).contains("`aff` and `dic`"));
     assert!(refused(&mut s, "language.add_dictionary", json!({ "aff": aff, "dic": dic })).contains("does not say its language"));
+}
+
+#[test]
+fn a_dictionary_being_read_beside_the_session_answers_as_the_command_alone_does() {
+    let dir = Dir::new();
+    let aff = dir.write("fy_NL.aff", b"SET UTF-8\n");
+    let dic = dir.write("fy_NL.dic", b"1\nzorp\n");
+    let folder = dir.path("person");
+    let params = json!({ "aff": aff, "dic": dic });
+    let session = || {
+        let mut s = Session::isolated();
+        s.set_proofing(ProofingSetup { person_dictionaries: Some(folder.clone().into()), ..ProofingSetup::default() });
+        s
+    };
+    let early = session().file_work("language.add_dictionary", &json!({ "aff": aff })).err().expect("refused before reading").to_string();
+    assert!(early.contains("`aff` and `dic`"), "{early}");
+    let early = Session::isolated().file_work("language.add_dictionary", &params).err().expect("refused before reading").to_string();
+    assert!(early.contains("keeps no settings"), "{early}");
+    let alone = run(&mut session(), "language.add_dictionary", params.clone());
+    let mut s = session();
+    let work = s.file_work("language.add_dictionary", &params).unwrap().expect("the call reads files");
+    assert_eq!(work.files(), [PathBuf::from(&aff), PathBuf::from(&dic)]);
+    let read = work.run();
+    std::fs::remove_file(&aff).unwrap();
+    std::fs::remove_file(&dic).unwrap();
+    s.hold_files_read(Some(read));
+    assert_eq!(run(&mut s, "language.add_dictionary", params.clone()), alone, "the command reads nothing");
 }
 
 #[test]

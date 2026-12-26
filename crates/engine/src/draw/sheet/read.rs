@@ -13,6 +13,7 @@ use diacraft_calc::{Budget, CellAddress, EvalCtx, Value as Calc};
 use diacraft_doc::{CellAddr, Document, Owner, Resolver, RowKey, SectionKey, ShapeRef, SheetRef};
 pub(crate) use glued_points::GluedPoints;
 
+use crate::draw::flow_point;
 use crate::draw::route::P;
 use crate::draw::worked::Worked;
 
@@ -39,7 +40,8 @@ pub struct ConnectionPoint {
     pub index: u32,
     pub x: f64,
     pub y: f64,
-    /// The way a connector leaves it, in the page's frame (not unit length: the cells' own numbers, turned with the shape).
+    /// The direction its cells give, in the page's frame (not unit length: the cells' own numbers, turned with the shape). An ordinary point faces into the shape: the way a connector leaves it
+    /// is `inner_point::own_way_out`'s to say.
     pub dir_x: f64,
     pub dir_y: f64,
 }
@@ -71,8 +73,12 @@ impl<'a> Reader<'a> {
 
     /// How many drawing units a paper inch of the page is ([`units_per_inch`], for a caller that keeps its reader).
     pub(crate) fn units_per_inch(&self, page: u32) -> f64 {
-        let sheet = SheetRef::Page(page);
-        scale_ratio(self.number(&sheet, "PageScale"), self.number(&sheet, "DrawingScale"))
+        self.sheet_units_per_inch(&SheetRef::Page(page))
+    }
+
+    /// [`Reader::units_per_inch`] of the sheet `sheet`: a page's, or a master's page sheet.
+    pub(crate) fn sheet_units_per_inch(&self, sheet: &SheetRef) -> f64 {
+        scale_ratio(self.number(sheet, "PageScale"), self.number(sheet, "DrawingScale"))
     }
 
     /// The number a cell directly under `sheet` holds (0 when it holds none, as a cell found nowhere reads). A cell that holds a formula and no saved value
@@ -136,7 +142,7 @@ impl<'a> Reader<'a> {
     }
 
     /// The poses of the groups a shape is in, the outermost first.
-    fn groups_down(&self, at: &ShapeRef) -> Vec<Pose> {
+    pub(crate) fn groups_down(&self, at: &ShapeRef) -> Vec<Pose> {
         (1..at.path.len())
             .filter_map(|k| {
                 let prefix = ShapeRef { owner: at.owner, path: at.path.get(..k)?.to_vec() };
@@ -173,7 +179,8 @@ impl<'a> Reader<'a> {
     pub(crate) fn corners(&self, at: &ShapeRef) -> [P; 4] {
         let sheet = SheetRef::Shape(at.clone());
         let (w, h) = (self.number(&sheet, "Width"), self.number(&sheet, "Height"));
-        [(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)].map(|p| self.to_page(at, p))
+        let poses = self.poses_up(at);
+        [(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)].map(|p| poses.iter().fold(p, |p, pose| pose.up(p)))
     }
 
     /// The flips of the groups a shape is in, one bit for each axis: two flips of one axis, at any two levels, cancel. The shape's own are not in
@@ -240,9 +247,12 @@ impl<'a> Reader<'a> {
         self.res.rows_held(&SheetRef::Shape(at.clone()), &SectionKey::new("Connection", None)).unwrap_or(0)
     }
 
+    /// The points of the rows of a shape, where they are on the page: the own point of a flow is on its line before anything holds it there ([`flow_point::drawn_place`]).
     fn points_of_rows(&self, at: &ShapeRef, section: &SectionKey, rows: &[diacraft_doc::EffectiveRow<'_>]) -> Vec<ConnectionPoint> {
         crate::tally::draw::point_read();
         let sheet = SheetRef::Shape(at.clone());
+        let has_own = rows.iter().any(|row| matches!(row.key, RowKey::Ix(flow_point::OWN_POINT)));
+        let on_line = if has_own { flow_point::drawn_place(self, at) } else { None };
         rows.iter()
             .enumerate()
             .map(|(position, row)| {
@@ -257,6 +267,10 @@ impl<'a> Reader<'a> {
                         self.worked.number_of(&sheet, &addr, found).unwrap_or(0.0)
                     })
                 };
+                if let Some((x, y)) = on_line.filter(|_| index == flow_point::OWN_POINT) {
+                    // Facing no way: a line comes to it from any side.
+                    return ConnectionPoint { index, x, y, dir_x: 0.0, dir_y: 0.0 };
+                }
                 let (x, y) = self.to_page(at, (cell("X"), cell("Y")));
                 let (dir_x, dir_y) = self.vector_to_page(at, (cell("DirX"), cell("DirY")));
                 ConnectionPoint { index, x, y, dir_x, dir_y }

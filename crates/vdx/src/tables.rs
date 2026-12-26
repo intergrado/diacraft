@@ -68,7 +68,7 @@ impl Reader<'_> {
                 continue;
             }
             if table.len() >= MAX_COLOR_ENTRIES {
-                return Err(Error::TooMuch { what: "colours", most: MAX_COLOR_ENTRIES as u64 });
+                return Err(Error::TooMuch { what: "colors", most: MAX_COLOR_ENTRIES as u64 });
             }
             table.push(ColorEntry { ix, rgb });
         }

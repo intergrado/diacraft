@@ -7,7 +7,7 @@ use serde_json::{Value as Json, json};
 
 use crate::draw::container::classifier_lists::{dropped, items};
 use crate::draw::container::container::{add_container, members, order};
-use crate::draw::container::swimlane::{codes, ids, made};
+use crate::draw::container::lanes::swimlane::{codes, ids, made};
 use crate::draw::shapeops::shapeops::assert_unchanged;
 use crate::draw::shapes::edit::{doc, drop_shape, id_of};
 use crate::{blank_session, run, snapshot};
@@ -73,7 +73,7 @@ fn a_container_goes_forward_one_place_with_its_member() {
     let last = drop_shape(&mut s, "rectangle", 1.0, 9.0);
     assert_eq!(reorder(&mut s, c, "forward")["moved"], 2);
     assert_eq!(order(doc(&s)), [free, c, a, last]);
-    assert_eq!(s.history().unwrap().next_undo_label(), Some("Bring forward"));
+    assert_eq!(s.history().unwrap().next_undo_label(), Some("Bring Forward"));
     assert_eq!(reorder(&mut s, c, "forward")["moved"], 2);
     assert_eq!(order(doc(&s)), [free, last, c, a]);
 }
@@ -124,7 +124,9 @@ fn a_list_goes_to_the_front_with_its_lanes_and_the_shapes_in_them() {
     let stay: Vec<u32> = before.iter().copied().filter(|id| !going.contains(id)).collect();
     assert_eq!(stay.last(), Some(&free), "a shape stands in front of them");
     reorder(&mut s, list, "front");
-    assert_eq!(order(doc(&s)), [stay, going].concat());
+    // The list and the lanes stay in their bands behind the free shape; the shape in the lane, in no band, goes in front of it.
+    let (frame, across) = (stay[0], &stay[1..stay.len() - 1]);
+    assert_eq!(order(doc(&s)), [&[frame, list][..], across, &lanes, &[free, in_a_lane]].concat());
 }
 
 #[test]

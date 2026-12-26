@@ -9,7 +9,7 @@ const ACROSS: u8 = EAST | WEST;
 const DOWN: u8 = NORTH | SOUTH;
 
 /// The side each end is at, as bits of [`port_sides`](super::super::port_sides): the source and the target, given the sides each may use (0 for any).
-pub(super) fn sides(source: &Terminal<'_, '_>, target: &Terminal<'_, '_>, allowed: [u8; 2]) -> [u8; 2] {
+pub(super) fn sides(source: &Terminal, target: &Terminal, allowed: [u8; 2]) -> [u8; 2] {
     let (a, b) = (source.round_box(), target.round_box());
     let gap_across = b.x - a.right() > IN_LINE || a.x - b.right() > IN_LINE;
     let gap_down = b.y - a.bottom() > IN_LINE || a.y - b.bottom() > IN_LINE;

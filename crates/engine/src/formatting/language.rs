@@ -14,7 +14,8 @@ use super::look::{Reader, eval_ctx, row_addr, rows_of_range};
 use super::runs::{Kind, rows_named};
 use super::text::{check_range, single, total_chars};
 use super::text_targets;
-use crate::draw::{Problem, shown_parts};
+use crate::draw::worked::Worked;
+use crate::draw::{Problem, shown_parts_with};
 
 /// Most runs one reading looks at: a text of millions of markers is read as far as this, and the answer says it was cut.
 pub const MAX_RUNS_READ: usize = 100_000;
@@ -94,11 +95,13 @@ pub fn read_language(doc: &Document, page: u32, ids: &[u32], range: Option<(usiz
     let res = Resolver::new(doc);
     let mut ctx = eval_ctx();
     let reader = Reader::new(doc, &mut ctx);
+    // One reader for the texts of all the shapes.
+    let worked = Worked::new(doc);
     let mut tally = Tally::default();
     let mut cut = false;
     'shapes: for at in &shapes {
         let sheet = SheetRef::Shape(at.clone());
-        let shown = shown_parts(doc, at);
+        let shown = shown_parts_with(&worked, at);
         let rows = match range {
             Some((start, end)) => {
                 let total = total_chars(&shown);

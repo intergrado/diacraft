@@ -84,6 +84,22 @@ fn td_a_run_wraps_against_the_height_and_not_the_width() {
 }
 
 #[test]
+fn a_word_longer_than_the_block_is_tall_stays_whole_when_words_do() {
+    // `ccccccccc` is 0.9 inch long in a block 0.5 inch tall. Whole, it is a column that runs out at the bottom, and `aaa bbb` fits beside it in one of 0.7.
+    let text = "aaa bbb ccccccccc";
+    let lay = |whole_words| lay_text(&em_db(), text, &tenth(), &left(), &BlockFormat { whole_words, ..block(0.5, 0) }, Some(2.0));
+    let laid = lay(true);
+    assert_eq!(laid.lines.len(), 2);
+    close(laid.lines[0].width, 0.7);
+    close(laid.lines[1].width, 0.9);
+    // Both columns start at the block's top, and the last letter stands 0.9 inch below it.
+    assert!(laid.lines.iter().all(|line| line.vertical && line.x.abs() < 1e-9));
+    let last = origins(&laid.lines[1]).pop().expect("a letter");
+    close(last.1, 0.5 - 0.8);
+    assert_eq!(lay(false).lines.len(), 4, "aaa, bbb, five letters and four");
+}
+
+#[test]
 fn vertical_align_seats_the_text_from_the_right_the_middle_or_the_left() {
     // `VerticalAlign` 0, 1 and 2 seat the text from the right edge, the middle or the left edge.
     let right = lay("a", &left(), &tenth(), 1.0, 2.0, 0);

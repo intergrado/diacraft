@@ -5,6 +5,7 @@ mod brought_back;
 mod copied_page;
 mod native;
 mod opendocument;
+mod page_back;
 mod still_used;
 
 use diacraft_doc::{Document, Shape};

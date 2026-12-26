@@ -11,12 +11,16 @@
 
 mod copied_text;
 mod element_ids;
+mod empty_text;
 mod held_group;
+mod links;
 mod text_group;
 
 pub use copied_text::{copied_text, without_names};
 pub use element_ids::{ELEMENT_IDS, ext_without_element_ids, without_element_ids};
+pub use empty_text::{EMPTY_TEXT_SECTIONS, empty_text_as_read, empty_text_record, empty_text_stamp, is_empty_text_record};
 pub use held_group::HeldGroup;
+pub use links::{OdfLinkPlace, OdfLinks};
 pub use text_group::TextGroup;
 
 use std::sync::Arc;
@@ -51,9 +55,9 @@ const READ_HERE: &str = "diacraft-read";
 /// beside.
 ///
 /// A value that rests on cells and on sections has the one stamp [`crate::stamp_all`] makes of both. A value of the Geometry group that is the kept
-/// `draw:enhanced-geometry` holds nothing but its stamp, the element itself staying in the shape's `kept` markup, and a plain shape's outline is an
-/// element of the shape's own name holding the outline's attributes. The `.odg` reader copies a value from the shape's own element or automatic
-/// style, and never lifts it out of the kept markup.
+/// `draw:enhanced-geometry` holds nothing but its stamp, the element itself staying in the shape's `kept` markup, and so does the record of an empty
+/// paragraph's rows ([`empty_text_record`]). A plain shape's outline is an element of the shape's own name holding the outline's attributes. The
+/// `.odg` reader copies a value from the shape's own element or automatic style, and never lifts it out of the kept markup.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Held {
     /// The group it belongs to: a grouping only, since each value has a stamp of its own.
@@ -308,6 +312,8 @@ pub struct OdfText {
     /// The file's paragraphs, in the file's order, one for each `text:p` it had: not the paragraphs of the text's parts, which the writer matches them to by
     /// content.
     pub paragraphs: Vec<OdfParagraph>,
+    /// Where the links among the runs of those paragraphs stand in the text now, when that is not where the paragraphs say.
+    pub links: Option<Arc<OdfLinks>>,
 }
 
 impl OdfText {

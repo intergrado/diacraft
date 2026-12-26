@@ -64,9 +64,10 @@ fn corners_of(d: &Document, id: u32) -> [P; 4] {
     shape_corners(d, 1, id).unwrap()
 }
 
+/// The place of a point of a side and the way out of its shape there: the opposite of its direction, which is into the shape.
 fn point_of(d: &Document, id: u32, index: u32) -> (P, P) {
     let p = connection_points(d, 1, id).into_iter().find(|p| p.index == index).unwrap();
-    ((p.x, p.y), snap((p.dir_x, p.dir_y)))
+    ((p.x, p.y), snap((0.0 - p.dir_x, 0.0 - p.dir_y)))
 }
 
 /// Two rectangles, A at (`a`) and B at (`b`), joined from A's point `p` to B's point `q`.

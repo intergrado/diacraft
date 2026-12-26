@@ -8,7 +8,7 @@
 //! Each style, attribute and child is a step, and each child is taken from the part's budget and charged before it is made ([`super::node_total`]).
 
 use diacraft_container::xml::{El, Node};
-use diacraft_doc::{Document, HeldGroup, OdfStyle, Passthrough, RawNode, Row, Sheet, Style, TextGroup, stamp_text_group};
+use diacraft_doc::{Document, HeldGroup, OdfStyle, Passthrough, RawNode, Row, Sheet, Style, TextGroup, Value, stamp_text_group};
 
 use super::{WORDS_KEPT, node_total};
 use crate::limits::Limits;
@@ -18,6 +18,11 @@ use crate::write::markup::kept::{Bindings, is_qname, placeable};
 use crate::write::markup::lengths::{length_text, unit_of_word};
 use crate::write::styling::stylemap::{Op, Val};
 use crate::write::{WriteError, WriteWork};
+
+use crate::read::values::names::LOEXT_URI;
+use crate::write::markup::scan::LOEXT_PREFIX;
+use crate::write::paragraphs::runs::{Above, is_automatic};
+use crate::write::splice::attrs::OPACITY;
 
 use crate::ns::{DRAW as DRAW_URI, FO as FO_URI, STYLE as STYLE_URI, SVG as SVG_URI, TEXT as TEXT_URI};
 
@@ -208,11 +213,13 @@ fn unit_for(local: &str, sheet: &Sheet, row: Option<&Row>) -> LenUnit {
     found.unwrap_or(if local.starts_with("font-size") { LenUnit::Pt } else { LenUnit::Cm })
 }
 
-/// Puts the ops `ops` (a cell's attributes) on `props`, each under its standard prefix: a removal is nothing to write, and a namespace this step has no prefix for is left out.
+/// Puts the ops `ops` (a cell's attributes) on `props`, each under its standard prefix: a removal is nothing to write, and a namespace this step has no prefix for is left out. Of the foreign
+/// namespaces it writes LibreOffice's `opacity` of the letters, which the root of the part then declares (`document::put`).
 fn put_ops(props: &mut Props, ops: &[Op], sheet: &Sheet, row: Option<&Row>, work: &mut WriteWork) -> Result<(), WriteError> {
     for op in ops {
         work.charge_steps(1)?;
-        let Some((prefix, uri)) = prefix_of(op.ns) else { continue };
+        let loext = (op.ns == Ns::Other && op.local == OPACITY).then_some((LOEXT_PREFIX, LOEXT_URI));
+        let Some((prefix, uri)) = prefix_of(op.ns).or(loext) else { continue };
         let value = match &op.val {
             Val::Remove => continue,
             Val::Text(t) => t.clone(),
@@ -323,6 +330,7 @@ fn one(args: OneStyle<'_>) -> Result<El, WriteError> {
     other_attributes(&mut attrs, odf, bindings, work, left)?;
     let (mut graphic, mut paragraph, mut text) = cell_properties(res, style, odf, bindings, work, left)?;
     unmapped_properties(&mut graphic, &mut paragraph, &mut text, odf, bindings, work, left)?;
+    say_nought(&mut text, sheet);
     let (in_graphic, in_paragraph, in_text, after) = held_children((odf, kept), bindings, limits, work, budget, left)?;
     // The group `Style` the schema of the version written lists no value of is written in the value it lists nearest, the file's carried.
     text.in_1_4_form(work)?;
@@ -400,6 +408,7 @@ fn cell_properties(
     if family == "graphic" {
         let (_, mut ops, mut said) = crate::write::elements::shapes::native_style_as(sheet, &[], true, false);
         crate::write::styling::held::graphic_ops_of(sheet, &odf.held, &mut ops, &mut said);
+        crate::write::styling::line_ends::follow_the_line(res, &diacraft_doc::SheetRef::Style(style.id), sheet, &mut ops);
         crate::ext::native::gradient::say_solid(&mut ops, res, &diacraft_doc::SheetRef::Style(style.id), sheet);
         put_ops(&mut graphic, &ops, sheet, None, work)?;
     }
@@ -409,7 +418,12 @@ fn cell_properties(
         let row = row_zero(sheet, section);
         let mut rows = crate::write::paragraphs::runs::Rows::of(sheet, is_paragraph, &no_palette, &mut steps);
         // A row the writer cannot say as attributes (a formula, a colour of the palette) is the document file's: nothing of it is written here.
-        let Ok(Some(props)) = rows.props(0) else { continue };
+        let Ok(Some(mut props)) = rows.props(0) else { continue };
+        // A sheet says its share as a run's style does ([`Above`]). Letters of the automatic colour are said on every sheet that holds them, as the file says them.
+        if !is_paragraph {
+            let above = Above::of((res, &diacraft_doc::SheetRef::Style(sheet.links.text.unwrap_or(0))), (sheet, Some(sheet)), &mut steps);
+            props = if is_automatic(&props) { above.of_automatic_letters() } else { above }.say(&props);
+        }
         let target = if is_paragraph { &mut paragraph } else { &mut text };
         // A row that states no underline is not given one that says "none" (as a run's style is not): the row holds no `DblUnderline`, and the style would read back with it.
         let ops: Vec<Op> = props
@@ -452,6 +466,16 @@ fn cell_properties(
     Ok((graphic, paragraph, text))
 }
 
+/// **A style of the automatic colour says `0%` for opaque letters** (items 1 and 3), as LibreOffice wrote it: the cell is 0, which writes no attribute of its own. Its letters are
+/// automatic while no cell gives them a colour, and only then is the `true` among the style's attributes ([`Above::of_automatic_letters`]).
+fn say_nought(text: &mut Props, sheet: &Sheet) {
+    let automatic = text.attrs.iter().any(|(_, name, value)| local(name) == "use-window-font-color" && value == "true");
+    let share = row_zero(sheet, "Character").and_then(|row| row.cells.get("ColorTrans")).and_then(|cell| cell.value.as_ref()).and_then(Value::number);
+    if automatic && share == Some(0.0) {
+        text.put(LOEXT_URI, format!("{LOEXT_PREFIX}:{OPACITY}"), "0%".to_owned(), true);
+    }
+}
+
 /// The properties no cell reads, each on the element it was read from, under every value a cell or a held value gives.
 fn unmapped_properties(
     graphic: &mut Props,
@@ -475,6 +499,10 @@ fn unmapped_properties(
             "text-properties" => &mut *text,
             _ => continue,
         };
+        // A level given a colour says the automatic one no longer (item 2).
+        if local(attribute) == "use-window-font-color" && target.attrs.iter().any(|(uri, name, _)| uri == FO_URI && local(name) == "color") {
+            continue;
+        }
         match uri_of(attribute, bindings) {
             Some(uri) if is_qname(attribute) => target.put(uri, attribute.to_owned(), value.to_owned(), false),
             _ => *left = left.saturating_add(1),

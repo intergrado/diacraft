@@ -33,6 +33,8 @@ pub struct Node {
     pub label: String,
     /// The places of its styles in [`Flowchart::styles`]. A value of a later one wins.
     pub styles: Vec<usize>,
+    /// The short name of its shape, where the drawing only stands in for the shape or draws it with geometry of its own.
+    pub kept: Option<String>,
 }
 
 /// A link from one node to another.

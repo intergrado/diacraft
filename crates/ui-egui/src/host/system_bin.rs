@@ -7,17 +7,19 @@
 //! is taken before a frame (`DiacraftApp::advance_bin`). Only a person says yes to a permanent delete, and no command runs Delete file.
 //! There is no undo step: the bin is how a person takes the file back.
 
+mod questions;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::Duration;
 
 use diacraft_engine::{file_access, shown};
-use egui::{Context, Id, Key, Modifiers, vec2};
+use diacraft_i18n::{filled, n_, text, tl, tn};
+use egui::Context;
 
 use crate::app::DiacraftApp;
 use crate::files::file_open::name_of;
-use crate::window::theme::{self, Tokens, size};
 
 /// The longest a name or a folder is shown in the question and the words about the bin, in characters: a path can be any length, and a card is no place for all of it.
 const SHOWN_NAME: usize = 64;
@@ -42,7 +44,7 @@ pub trait SystemBin: Send + Sync {
     /// Deletes a copy the host kept ([`Taken::NotShown`]), for good: the person has said yes. A host deletes nothing but its own copies, and answers why not in words
     /// that follow "The copy of plan.vsdx was not deleted: " (no full stop at the end).
     fn delete_copy(&self, _copy: &Path) -> Result<(), String> {
-        Err("no copy is kept here".to_owned())
+        Err(tl!("no copy is kept here").to_owned())
     }
 
     /// The copies the host still keeps: how many, and the folder that holds them; `None` when it keeps none. The window says so once, when it is given the bin.
@@ -60,7 +62,7 @@ pub trait SystemBin: Send + Sync {
     /// Deletes the file at `path` permanently: the person has said yes to the second question. A host deletes only where [`SystemBin::cannot_take`] would still say that the
     /// bin cannot take it, and answers why not in the words of [`SystemBin::take`]. A host with no check of its own never deletes.
     fn delete_permanently(&self, _path: &Path) -> Result<(), String> {
-        Err("it can only be moved to the bin here, not deleted permanently".to_owned())
+        Err(tl!("it can only be moved to the bin here, not deleted permanently").to_owned())
     }
 }
 
@@ -156,15 +158,6 @@ pub enum Outcome {
     Working(String),
 }
 
-/// A question of Delete file: its words, and its two buttons by element name and label.
-struct Card {
-    id: &'static str,
-    heading: String,
-    details: Vec<String>,
-    yes: (&'static str, String),
-    no: (&'static str, &'static str),
-}
-
 impl Outcome {
     /// The words.
     pub fn words(&self) -> &str {
@@ -181,9 +174,11 @@ impl DiacraftApp {
         if let Some((count, folder)) = bin.kept_copies() {
             let place = place_of(&folder);
             let line = if count == 1 {
-                format!("1 safety copy of a deleted drawing is in {place}.")
+                tl!("1 safety copy of a deleted drawing is in {place}.").replace("{place}", &place)
             } else {
-                format!("{count} safety copies of deleted drawings are in {place}.")
+                let many = u64::try_from(count).unwrap_or(u64::MAX);
+                tn!(many, "{n} safety copy of deleted drawings is in {place}.", "{n} safety copies of deleted drawings are in {place}.")
+                    .replace("{place}", &place)
             };
             let said = self.notice().map_or_else(|| line.clone(), |said| format!("{said}; {line}"));
             self.set_notice(&said);
@@ -197,9 +192,13 @@ impl DiacraftApp {
         self.binning.host.is_some()
     }
 
-    /// The name of the bin the words say: the host's, or the platform's when there is no host.
+    /// The name of the bin the words say: the host's, or the platform's when there is no host, in the window's language.
     pub fn bin_name(&self) -> String {
-        self.binning.host.as_ref().map_or_else(|| platform_bin_name().to_owned(), |host| host.name().to_owned())
+        let name = match &self.binning.host {
+            Some(host) => host.name(),
+            None => platform_bin_name(),
+        };
+        text(name).to_owned()
     }
 
     /// Whether the question "Move plan.vsdx to the Trash?" is on the screen.
@@ -222,6 +221,12 @@ impl DiacraftApp {
         self.binning.said.as_ref()
     }
 
+    /// "there is no Trash to move it to".
+    fn no_bin_words(&self) -> String {
+        // i18n: {bin} is the name of the system's bin: "Trash" or "Recycle Bin".
+        tl!("there is no {bin} to move it to").replace("{bin}", &self.bin_name())
+    }
+
     /// Lets go of what the last Delete file said (the page that showed it was left, or its message dismissed).
     pub(crate) fn forget_bin_outcome(&mut self) {
         self.binning.said = None;
@@ -230,21 +235,22 @@ impl DiacraftApp {
     /// Why `path` cannot go to the bin now, as words that follow "was not deleted: ", or `None` when it can. A program's reaches only a file inside a write root.
     fn bin_refusal(&self, path: &Path) -> Option<String> {
         if self.binning.host.is_none() {
-            return Some(format!("there is no {} to move it to", self.bin_name()));
+            return Some(self.no_bin_words());
         }
         if self.binning.moving.is_some() {
-            return Some(format!("another file is on its way to the {}; try again when it is there", self.bin_name()));
+            // i18n: {bin} is the name of the system's bin: "Trash" or "Recycle Bin".
+            return Some(tl!("another file is on its way to the {bin}; try again when it is there").replace("{bin}", &self.bin_name()));
         }
-        // The drawing the window holds is not deleted under it (ours), whichever document is in front of it.
-        if self.session.drawing_path().is_some_and(|own| same_path(own, path)) {
-            return Some("it is the drawing open in this window".to_owned());
+        // A drawing the window holds, in whichever tab, is not deleted under it (ours), whichever document is in front of it.
+        if self.drawing_of_file(path).is_some() {
+            return Some(tl!("it is the drawing open in this window").to_owned());
         }
         file_access::allow_entry(path, file_access::Access::Write).map_or_else(|refusal| Some(refusal.to_string()), |_| not_movable(path))
     }
 
     /// Refuses to move `path` to the bin, in words, and moves nothing.
     fn refuse_to_bin(&mut self, path: &Path, reason: &str) {
-        let words = format!("{} was not deleted: {reason}.", name_of(path));
+        let words = filled(tl!("{name} was not deleted: {reason}."), &[("name", &name_of(path)), ("reason", &diacraft_i18n::reason(reason))]);
         self.set_notice(&words);
         self.binning.said = Some(Outcome::Refused(words));
     }
@@ -288,8 +294,9 @@ impl DiacraftApp {
     /// asked of its path.
     fn delete_the_copy(&mut self, ctx: &Context, path: &Path, copy: PathBuf) {
         let reason = match (&self.binning.host, &self.binning.moving) {
-            (None, _) => "there is no bin".to_owned(),
-            (_, Some(_)) => format!("another file is on its way to the {}", self.bin_name()),
+            (None, _) => tl!("there is no bin").to_owned(),
+            // i18n: {bin} is the name of the system's bin: "Trash" or "Recycle Bin".
+            (_, Some(_)) => tl!("another file is on its way to the {bin}").replace("{bin}", &self.bin_name()),
             (Some(_), None) => {
                 let kept = copy.clone();
                 let started = self.work(ctx, path, false, move |host, _, _| match host.delete_copy(&copy) {
@@ -307,8 +314,9 @@ impl DiacraftApp {
 
     /// The copy of the file that was at `path` was not deleted, and why: it stays where it is.
     fn say_copy_stays(&mut self, path: &Path, copy: &Path, reason: &str) {
-        let reason = shown(reason.trim_end_matches('.'), SHOWN_FOLDER);
-        let words = format!("The copy of {} was not deleted: {reason}. It is in {}.", name_of(path), place_of(copy));
+        let reason = shown(&diacraft_i18n::reason(reason.trim_end_matches('.')), SHOWN_FOLDER);
+        let form = tl!("The copy of {name} was not deleted: {reason}. It is in {place}.");
+        let words = filled(form, &[("name", &name_of(path)), ("reason", &reason), ("place", &place_of(copy))]);
         self.set_notice(&words);
         self.binning.said = Some(Outcome::Refused(words));
     }
@@ -343,7 +351,7 @@ impl DiacraftApp {
         watched: bool,
         work: impl FnOnce(&dyn SystemBin, &Path, &dyn Fn(Answer)) -> Answer + Send + 'static,
     ) -> Result<(), String> {
-        let Some(host) = self.binning.host.clone() else { return Err(format!("there is no {} to move it to", self.bin_name())) };
+        let Some(host) = self.binning.host.clone() else { return Err(self.no_bin_words()) };
         let (tx, rx) = channel();
         let target = path.to_path_buf();
         let wake = ctx.clone();
@@ -356,7 +364,7 @@ impl DiacraftApp {
             let last = work(host.as_ref(), &target, &say);
             say(last);
         })
-        .map_err(|e| format!("the work could not be started ({})", shown(&e.to_string(), SHOWN_FOLDER)))?;
+        .map_err(|e| tl!("the work could not be started ({why})").replace("{why}", &shown(&e.to_string(), SHOWN_FOLDER)))?;
         self.binning.said = None;
         self.binning.moving = Some(Moving { path: path.to_path_buf(), rx, since: self.clock.now(), watched, told: false, copy: None });
         ctx.request_repaint();
@@ -371,12 +379,11 @@ impl DiacraftApp {
                 // Not the end: the move follows. The page of the list says it too, since the File view covers the status bar, unless the warning below
                 // holds the place.
                 Ok(Answer::Copied(copy)) => {
-                    // Once the warning that the bin has not answered is shown, it keeps the place, said again with where the copy is: it says that the
-                    // system may be asking a question behind this window.
+                    // Once the warning that the bin has not answered is shown, it keeps the place, said again with where the copy is.
                     let words = if moving.told {
                         self.unanswered_words(&moving, Some(&copy))
                     } else {
-                        format!("A safety copy of {} is in {}.", name_of(&moving.path), place_of(&copy))
+                        filled(tl!("A safety copy of {name} is in {place}."), &[("name", &name_of(&moving.path)), ("place", &place_of(&copy))])
                     };
                     self.set_notice(&words);
                     self.binning.said = Some(Outcome::Working(words));
@@ -391,15 +398,15 @@ impl DiacraftApp {
                     return;
                 }
                 Err(TryRecvError::Disconnected) => {
-                    let answer = Answer::Failed(format!("the {} gave no answer", self.bin_name()));
+                    // i18n: {bin} is the name of the system's bin: "Trash" or "Recycle Bin".
+                    let answer = Answer::Failed(tl!("the {bin} gave no answer").replace("{bin}", &self.bin_name()));
                     return self.bin_answered(ctx, &moving.path, answer);
                 }
             }
         }
     }
 
-    /// Says, once, that a move has gone `UNANSWERED_AFTER` with no answer: the system's call may be waiting on a question of its own, in a window the person does not
-    /// see, and the person is told where the safety copy is.
+    /// Says, once, that a move has gone `UNANSWERED_AFTER` with no answer, and where the safety copy is.
     fn tell_unanswered(&mut self, moving: &mut Moving) {
         if !moving.watched || moving.told || self.clock.now().saturating_sub(moving.since) < UNANSWERED_AFTER {
             return;
@@ -412,15 +419,15 @@ impl DiacraftApp {
 
     /// The words of the warning that the bin has not answered, with where the safety copy is once the host has told it.
     fn unanswered_words(&self, moving: &Moving, copy: Option<&Path>) -> String {
-        let name = name_of(&moving.path);
-        let bin = self.bin_name();
-        let system = platform_system_name();
-        let asked = format!(
-            "The {bin} has not answered about {name} yet. {system} may be asking whether to delete it permanently, in a question that may be behind this window."
-        );
+        // i18n: {bin} is the name of the system's bin: "Trash" or "Recycle Bin".
+        let form = tl!("The {bin} has not answered about {name} yet.");
+        let waiting = filled(form, &[("bin", &self.bin_name()), ("name", &name_of(&moving.path))]);
         match copy {
-            Some(copy) => format!("{asked} A safety copy is kept in {}, whatever the answer.", place_of(copy)),
-            None => asked,
+            Some(copy) => {
+                let form = tl!("{waiting} A safety copy is kept in {place}.");
+                filled(form, &[("waiting", &waiting), ("place", &place_of(copy))])
+            }
+            None => waiting,
         }
     }
 
@@ -429,7 +436,9 @@ impl DiacraftApp {
         match answer {
             Answer::Copied(_) => {}
             Answer::Moved => {
-                let words = format!("{} was moved to the {}.", name_of(path), self.bin_name());
+                // i18n: {bin} is the name of the system's bin: "Trash" or "Recycle Bin".
+                let form = tl!("{name} was moved to the {bin}.");
+                let words = filled(form, &[("name", &name_of(path)), ("bin", &self.bin_name())]);
                 self.set_notice(&words);
                 self.binning.said = Some(Outcome::Moved(words));
                 self.binned(path);
@@ -437,25 +446,28 @@ impl DiacraftApp {
             Answer::NotShown(copy) => {
                 // The row goes first: what it says of a list that cannot be written must not take the place of where the copy is.
                 self.binned(path);
-                let words = format!("The {} did not take {}. A copy is kept in {}.", self.bin_name(), name_of(path), place_of(&copy));
+                // i18n: {bin} is the name of the system's bin: "Trash" or "Recycle Bin".
+                let form = tl!("The {bin} did not take {name}. A copy is kept in {place}.");
+                let words = filled(form, &[("bin", &self.bin_name()), ("name", &name_of(path)), ("place", &place_of(&copy))]);
                 self.set_notice(&words);
                 self.binning.said = Some(Outcome::Kept(words));
                 self.binning.copy = Some(CopyAsking { path: path.to_path_buf(), copy, program_used: false });
                 self.binning.fresh = true;
             }
             Answer::CannotTake(why) => {
-                let why = shown(why.trim_end_matches('.'), SHOWN_FOLDER + SHOWN_NAME);
+                let why = shown(&diacraft_i18n::reason(why.trim_end_matches('.')), SHOWN_FOLDER + SHOWN_NAME);
                 self.binning.warning = Some(Warning { path: path.to_path_buf(), why, program_used: false });
                 self.binning.fresh = true;
             }
             Answer::Deleted => {
-                let words = format!("{} in {} was permanently deleted.", name_of(path), folder_of(path));
+                let form = tl!("{name} in {folder} was permanently deleted.");
+                let words = filled(form, &[("name", &name_of(path)), ("folder", &folder_of(path))]);
                 self.set_notice(&words);
                 self.binning.said = Some(Outcome::Deleted(words));
                 self.binned(path);
             }
             Answer::CopyDeleted => {
-                let words = format!("The copy of {} was permanently deleted.", name_of(path));
+                let words = tl!("The copy of {name} was permanently deleted.").replace("{name}", &name_of(path));
                 self.set_notice(&words);
                 self.binning.said = Some(Outcome::Deleted(words));
             }
@@ -472,150 +484,11 @@ impl DiacraftApp {
     fn binned(&mut self, path: &Path) {
         self.forget_binned(path);
     }
-
-    /// Delete file's question that is on the screen, if one is.
-    pub(crate) fn bin_question(&mut self, ctx: &Context, t: Tokens) {
-        if self.binning.asking.is_some() {
-            self.bin_first_question(ctx, t);
-        } else if self.binning.warning.is_some() {
-            self.bin_warning(ctx, t);
-        } else if self.binning.copy.is_some() {
-            self.bin_copy_question(ctx, t);
-        }
-    }
-
-    /// The question "Move plan.vsdx to the Trash?": Move to Trash moves the file, Cancel and Escape leave it.
-    fn bin_first_question(&mut self, ctx: &Context, t: Tokens) {
-        let Some((path, scope)) = self.binning.asking.clone() else { return };
-        let bin = self.bin_name();
-        let card = Card {
-            id: "card_bin",
-            heading: format!("Move {} to the {bin}?", name_of(&path)),
-            details: vec![format!("It is in {}.", folder_of(&path))],
-            yes: ("bin.move", format!("Move to {bin}")),
-            no: ("bin.cancel", "Cancel"),
-        };
-        match self.bin_card(ctx, t, &card, false) {
-            Some(true) => {
-                self.binning.asking = None;
-                scope.run_beneath(|| self.move_to_bin(ctx, &path));
-            }
-            Some(false) => self.binning.asking = None,
-            None => {}
-        }
-    }
-
-    /// The second question, when the bin cannot take the file: it says that the file will be deleted permanently, and only **Delete permanently**
-    /// deletes it. **A program cannot say yes** (`bin_card`).
-    fn bin_warning(&mut self, ctx: &Context, t: Tokens) {
-        let program = !self.person_acts();
-        let Some(warning) = self.binning.warning.as_mut() else { return };
-        warning.program_used |= program;
-        let (path, why, program_used) = (warning.path.clone(), warning.why.clone(), warning.program_used);
-        let card = Card {
-            id: "card_bin_permanent",
-            heading: format!("{} cannot be moved to the {}. Delete it permanently?", name_of(&path), self.bin_name()),
-            details: vec![
-                format!("It is in {}.", folder_of(&path)),
-                format!("It cannot be moved because {why}."),
-                "It cannot be got back.".to_owned(),
-            ],
-            yes: ("bin.delete", "Delete permanently".to_owned()),
-            no: ("bin.keep", "Cancel"),
-        };
-        match self.bin_card(ctx, t, &card, program_used) {
-            Some(true) if program => self.refuse_to_bin(&path, "a program cannot say yes to deleting a file permanently"),
-            Some(true) => {
-                self.binning.warning = None;
-                self.delete_for_good(ctx, &path);
-            }
-            Some(false) => self.binning.warning = None,
-            None => {}
-        }
-    }
-
-    /// The question after the fact, when the bin does not show the file: it names the place of the copy, and only **Delete copy** deletes it; **Keep copy** is the default.
-    /// A program cannot say yes.
-    fn bin_copy_question(&mut self, ctx: &Context, t: Tokens) {
-        let program = !self.person_acts();
-        let Some(asking) = self.binning.copy.as_mut() else { return };
-        asking.program_used |= program;
-        let (path, copy, program_used) = (asking.path.clone(), asking.copy.clone(), asking.program_used);
-        let card = Card {
-            id: "card_bin_copy",
-            heading: format!("The {} did not take {}.", self.bin_name(), name_of(&path)),
-            details: vec![format!("A copy is kept in {}.", place_of(&copy)), "Delete the copy permanently?".to_owned()],
-            yes: ("bin.copy.delete", "Delete copy".to_owned()),
-            no: ("bin.copy.keep", "Keep copy"),
-        };
-        match self.bin_card(ctx, t, &card, program_used) {
-            Some(true) if program => self.say_copy_stays(&path, &copy, "a program cannot say yes to deleting a file permanently"),
-            Some(true) => {
-                self.binning.copy = None;
-                self.delete_the_copy(ctx, &path, copy);
-            }
-            Some(false) => self.binning.copy = None,
-            None => {}
-        }
-    }
-
-    /// Draws a question of Delete file. → `Some(true)` for its yes, `Some(false)` for its no or Escape. The no button has the keyboard when the card first appears, so
-    /// that Enter, pressed by habit, leaves things as they are.
-    ///
-    /// `program_used`: input a program handed the window has reached this question, so the keyboard may be where the program put it. The yes then takes a press of the
-    /// pointer on the button and nothing of the keyboard, and in a program's frame the keyboard is given back to the no.
-    fn bin_card(&mut self, ctx: &Context, t: Tokens, card: &Card, program_used: bool) -> Option<bool> {
-        let screen = ctx.content_rect();
-        let fresh = std::mem::take(&mut self.binning.fresh);
-        let program = !self.person_acts();
-        let (mut yes, mut no) = (false, false);
-        let mut drawn: Vec<(&'static str, egui::Rect)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique(card.id)).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
-            ui.set_max_width((screen.width() - 80.0).clamp(220.0, 420.0));
-            let label = ui.add(egui::Label::new(egui::RichText::new(&card.heading).font(theme::font(size::TAB + 1.0)).color(t.text)).wrap());
-            label.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &card.heading));
-            for detail in &card.details {
-                ui.add(egui::Label::new(egui::RichText::new(detail).font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
-            }
-            ui.add_space(10.0);
-            ui.horizontal_wrapped(|ui| {
-                crate::window::widgets::dialog_help(ui, card.id, None);
-                let button = ui.add(egui::Button::new(egui::RichText::new(&card.yes.1).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
-                yes = if program_used { button.clicked_by(egui::PointerButton::Primary) } else { button.clicked() };
-                drawn.push((card.yes.0, button.rect));
-                let other = ui.add(egui::Button::new(egui::RichText::new(card.no.1).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
-                if fresh || program {
-                    other.request_focus();
-                }
-                no = other.clicked();
-                drawn.push((card.no.0, other.rect));
-            });
-        });
-        crate::dialogs::ask::keep_centred(ctx, modal.response.rect);
-        for (name, rect) in drawn {
-            self.note(name, rect, true);
-        }
-        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-            no = true;
-        }
-        if no { Some(false) } else { yes.then_some(true) }
-    }
 }
 
 /// The platform's name for the bin of the system the window was built for: what the words say when the host gave the window no bin.
 pub fn platform_bin_name() -> &'static str {
-    if cfg!(target_os = "windows") { "Recycle Bin" } else { "Trash" }
-}
-
-/// The platform's own name, as the words about a bin that has not answered begin a sentence with it: `Windows`, `macOS`, or `The system` elsewhere.
-pub fn platform_system_name() -> &'static str {
-    if cfg!(target_os = "windows") {
-        "Windows"
-    } else if cfg!(target_os = "macos") {
-        "macOS"
-    } else {
-        "The system"
-    }
+    if cfg!(target_os = "windows") { n_!("Recycle Bin") } else { n_!("Trash") }
 }
 
 /// Where a copy is, as the words show it.
@@ -642,11 +515,11 @@ pub(crate) fn same_path(a: &Path, b: &Path) -> bool {
 /// what moves; what it leads to stays). A folder is never moved: a recent drawing's row is a file, and a folder that took its name is not what the person chose.
 pub fn not_movable(path: &Path) -> Option<String> {
     match std::fs::symlink_metadata(path) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(format!("it is no longer in {}", folder_of(path))),
-        Err(e) => Some(format!("it could not be reached ({})", shown(&e.to_string(), SHOWN_FOLDER))),
-        Ok(meta) if meta.is_dir() => Some("a folder has that name now, and a folder is not moved".to_owned()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(tl!("it is no longer in {folder}").replace("{folder}", &folder_of(path))),
+        Err(e) => Some(tl!("it could not be reached ({why})").replace("{why}", &shown(&e.to_string(), SHOWN_FOLDER))),
+        Ok(meta) if meta.is_dir() => Some(tl!("a folder has that name now, and a folder is not moved").to_owned()),
         Ok(meta) if meta.is_file() || meta.file_type().is_symlink() => None,
-        Ok(_) => Some("what has that name now is not a file".to_owned()),
+        Ok(_) => Some(tl!("what has that name now is not a file").to_owned()),
     }
 }
 

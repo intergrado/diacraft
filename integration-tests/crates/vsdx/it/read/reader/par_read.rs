@@ -3,6 +3,7 @@
 
 use diacraft_testkit::package::{MasterSpec, PageSpec, Pkg, VsdxBuilder, typical_shape};
 use diacraft_testkit_base::cost;
+use diacraft_testkit_base::parts::Part;
 use diacraft_vsdx::{Limits, VsdxError, read_partial};
 
 const THREADS: [usize; 4] = [1, 2, 7, 31];
@@ -199,8 +200,9 @@ fn small_pages(pages: u32, per: u32, skip_every: u32) -> Vec<u8> {
     builder.build()
 }
 
-#[test]
-fn the_memory_the_threads_hold_is_never_more_than_the_budget_set_aside_for_it_whatever_the_read_abandons() {
+/// The steps of the walk of the budget are shared among parts that run beside each other, each with both drawings and both counts of threads; a part holds half of each count that the whole walk
+/// must reach.
+fn the_memory_the_threads_hold_is_never_more_than_the_budget_set_aside_for_it_whatever_the_read_abandons(share: Part) {
     // The work ahead tells the budget's door every time what is set aside changes, and a test build holds the bytes of the trees in flight (parsed and not taken, and handed over to be dropped and
     // not dropped) to it: **the budget's bytes left plus the memory of every tree in flight are never more than the budget**, which is to say the bytes of a tree in flight are always set
     // aside. It is counted at every change, over reads that abandon parts (rows the read skips), reads that are refused at each edge of the budget with trees in flight, and reads whose charges
@@ -214,7 +216,7 @@ fn the_memory_the_threads_hold_is_never_more_than_the_budget_set_aside_for_it_wh
         // What the read needs of the budget at the least: the file, the package and the room a growing list takes, beside the model and the tree at their peak.
         let base = bytes.len() as u64 + report.stats.uncompressed_bytes + diacraft_vsdx::cost::GROWTH_BYTES;
         for threads in [2, 31] {
-            for step in 0..=30u64 {
+            for step in share.of(0..=30u64) {
                 let max_memory = base + report.stats.memory_peak / 2 + report.stats.memory_peak * 3 / 2 * step / 30;
                 let limits = Limits { max_memory, ..Limits::default() };
                 let (alone, alone_report) = outcome(&bytes, &limits, 1);
@@ -231,12 +233,13 @@ fn the_memory_the_threads_hold_is_never_more_than_the_budget_set_aside_for_it_wh
             }
         }
     }
-    assert!(refused > 10 && read > 10, "the walk crosses the edge of the budget: {refused} refused, {read} read");
-    assert!(taken > 40, "the threads did the work in the reads of the walk: {taken} trees taken");
-    assert!(abandoned > 8, "trees were in flight when the read ended the work: {abandoned} abandoned");
-    assert!(ended > 3, "charges ended the work for want of memory: {ended}");
+    assert!(refused > 5 && read > 5, "the walk crosses the edge of the budget: {refused} refused, {read} read");
+    assert!(taken > 20, "the threads did the work in the reads of the walk: {taken} trees taken");
+    assert!(abandoned > 4, "trees were in flight when the read ended the work: {abandoned} abandoned");
+    assert!(ended > 1, "charges ended the work for want of memory: {ended}");
     assert_eq!(diacraft_vsdx::work::lookahead_violations(), before, "a tree was in flight with its bytes not set aside");
 }
+diacraft_testkit_base::in_parts!(the_memory_the_threads_hold_is_never_more_than_the_budget_set_aside_for_it_whatever_the_read_abandons: part_1, part_2);
 
 /// The child of the test below: a drawing of `shapes:pages` read on `threads` with `memory` bytes of budget (0 is the reader's own), under `ulimit -v 3000000`; prints how it ended, the trees the
 /// threads parsed ahead of the read and the address space it reached.
@@ -293,21 +296,21 @@ fn child(shapes: usize, pages: usize, threads: usize, memory: u64) -> (String, u
     (ended, field("taken="), field("vm_peak_mib="), field("build_peak="))
 }
 
-#[test]
-#[cfg_attr(
-    target_os = "macos",
-    ignore = "macOS cannot limit a process's address space (`ulimit -v` fails there), and this test runs its child under that limit"
-)]
-fn a_large_drawing_is_read_alike_on_one_thread_and_on_thirty_one_under_the_address_limit_and_never_aborts() {
+// macOS cannot limit a process's address space (`ulimit -v` fails there), and this test runs its child under that limit.
+#[cfg(not(target_os = "macos"))]
+fn a_large_drawing_is_read_alike_on_one_thread_and_on_thirty_one_under_the_address_limit_and_never_aborts(share: Part) {
     // **At the reader's own budget the address space has room for at most a thread beside what the read may hold** (2.6 GB of the 3.07 GB): a read that is asked for 31 threads makes none or one, and
     // ends as the single-threaded read does, in words, in the address space of it and of the thread's own arena and the trees that thread has in flight (a drop window of 64 MiB and a window of parsed trees), for the largest drawing the budget admits and for one it refuses.
-    for (shapes, pages) in [(76_000usize, 250usize), (90_000, 300)] {
+    // Each of the two drawings is a test of its own, so that they run beside each other.
+    for (shapes, pages) in share.of([(76_000usize, 250usize), (90_000, 300)]) {
         let (alone, _, alone_peak, build) = child(shapes, pages, 1, 0);
         let (many, _, many_peak, _) = child(shapes, pages, 31, 0);
         assert_eq!(many, alone, "{shapes} shapes: the same end at 31 threads as at 1");
         assert!(many_peak <= alone_peak + 400, "{shapes} shapes: {many_peak} MiB at 31 threads, {alone_peak} at 1 (the drawing alone takes {build})");
     }
 }
+#[cfg(not(target_os = "macos"))]
+diacraft_testkit_base::in_parts!(a_large_drawing_is_read_alike_on_one_thread_and_on_thirty_one_under_the_address_limit_and_never_aborts: part_1, part_2);
 
 #[test]
 #[cfg_attr(

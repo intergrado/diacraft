@@ -1,6 +1,6 @@
 //! KeyTips: the small letter boxes that Alt or F10 puts over the ribbon.
 //!
-//! The letters are data: each tab, group, ribbon control and menu row carries its key in `spec.rs` (`""`: no box), the File view's rail in
+//! The letters are data: each tab, group, ribbon control and menu row carries its key in `spec.rs` and `spec/` (`""`: no box), the File view's rail in
 //! `backstage.rs`, and the rest here ([`CHROME`], [`palette_rows`], [`NEW_SEARCH`], [`NEW_TILES`], [`OPEN_KEYS`], [`PRINT_KEYS`]). The keys are
 //! read before egui reads them ([`DiacraftApp::keytips_input`], from the window's `raw_input_hook`), so that while the boxes show no key reaches a
 //! text box, the focus, the shortcut table or the drawing. A key that presses a control records a [`Target`], and the control, drawn in the same
@@ -11,6 +11,7 @@
 mod input;
 mod mac_key_tips;
 mod reach;
+mod toolbar;
 
 pub(crate) use mac_key_tips::MacKeyTips;
 use reach::Reach;
@@ -39,22 +40,17 @@ const SEARCH_ELEMENT: &str = "titlebar.search";
 /// The name the title bar draws the account under.
 const ACCOUNT_ELEMENT: &str = "titlebar.account";
 
-/// The first level beside the tabs. **Undo** waits for its list of actions (`2` opens it in the reference application, and DiaCraft has no such list:
-/// not `ready`). **Search** (`Q`) opens the title bar's search box. **The right end**: the account, Share and the arrow at the ribbon's lower
-/// right, which does nothing until the menu of how the ribbon shows is built; none of the three does anything yet, so their boxes are greyed. Share
-/// has no box where the tab row is too narrow to draw it, and the arrow none while the ribbon is collapsed.
+/// The first level beside the tabs. The right end (account, Share, the ribbon's lower arrow) does nothing yet, so its boxes are greyed;
+/// Share has no box where the tab row is too narrow to draw it, and the arrow none while the ribbon is collapsed.
 pub(crate) const CHROME: &[Chrome] = &[
-    Chrome { key: "1", element: "qat.Save", button: Some("Save"), ready: true },
-    Chrome { key: "2", element: "qat.Undo", button: Some("Undo"), ready: false },
-    Chrome { key: "3", element: "qat.Redo", button: Some("Redo"), ready: true },
-    Chrome { key: "Q", element: SEARCH_ELEMENT, button: None, ready: true },
-    Chrome { key: "ZP", element: ACCOUNT_ELEMENT, button: None, ready: false },
-    Chrome { key: "ZR", element: "ribbon.collapse", button: None, ready: false },
-    Chrome { key: "ZS", element: "tab_end.Share", button: None, ready: false },
+    Chrome { key: "Q", element: SEARCH_ELEMENT, ready: true },
+    Chrome { key: "ZP", element: ACCOUNT_ELEMENT, ready: false },
+    Chrome { key: "ZR", element: "ribbon.collapse", ready: false },
+    Chrome { key: "ZS", element: "tab_end.Share", ready: false },
 ];
 
 /// The File view's boxes beside those of its rail: the account in the title bar, which shows over the File view too. It does nothing yet.
-pub(crate) const FILE_CHROME: &[Chrome] = &[Chrome { key: "G", element: ACCOUNT_ELEMENT, button: None, ready: false }];
+pub(crate) const FILE_CHROME: &[Chrome] = &[Chrome { key: "G", element: ACCOUNT_ELEMENT, ready: false }];
 
 /// The keys of the first nine rows of the Switch Windows menu: the windows of the drawing are numbered in the order they were opened.
 const WINDOW_KEYS: [&str; 9] = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
@@ -121,15 +117,13 @@ const RAIL_BESIDE_ICON: Vec2 = vec2(24.0, 19.0);
 /// The rows above and below its own that a box tries when its own row is full.
 const ROWS_TRIED: [f32; 5] = [0.0, 1.0, -1.0, 2.0, -2.0];
 
-/// A control of the first level or of the File view that is not a tab nor an entry of the rail: the Quick Access Toolbar's buttons, numbered from the left,
-/// Search, and the controls at the right end.
+/// A control of the first level or of the File view that is not a tab, an entry of the rail or a button of the Quick Access Toolbar (`toolbar.rs`): Search,
+/// and the controls at the right end.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Chrome {
     pub key: &'static str,
     /// The name the window draws it under (`ui.elements`).
     pub element: &'static str,
-    /// What its key presses: the toolbar button of this name, or nothing yet.
-    pub button: Option<&'static str>,
     /// Whether the key does anything yet. `false`: its box is greyed and its key does nothing.
     pub ready: bool,
 }
@@ -141,8 +135,10 @@ pub(crate) enum Target {
     Control { tab: &'static str, id: &'static str },
     /// The button of the folded group `group` of the tab `tab`.
     Fold { tab: &'static str, group: &'static str },
-    /// The Quick Access Toolbar's button of this name.
-    Toolbar(&'static str),
+    /// The Quick Access Toolbar's button at this place of its list.
+    Toolbar(usize),
+    /// The list beside Undo.
+    UndoList,
     /// The File view's rail entry with this label.
     Rail(&'static str),
 }
@@ -739,7 +735,7 @@ impl DiacraftApp {
             let usable = menu.command.is_some_and(|c| self.command_enabled(c).is_ok());
             tips.extend(palette_rows(palette).into_iter().map(|(name, key)| row(key, format!("palette.{}.{name}", palette.key), usable)));
         }
-        // The windows of the drawing are numbered: the first nine take 1 to 9, in the order they were opened (Switch Windows).
+        // The windows of every drawing are numbered: the first nine take 1 to 9, in the order of the row of tabs (Switch Windows).
         if menu.body == Body::Windows {
             let views = self.view_rows();
             tips.extend(views.iter().zip(WINDOW_KEYS).map(|(view, key)| row(key, super::window_rows::element(view.id), true)));
@@ -768,18 +764,18 @@ impl DiacraftApp {
             element: format!("tab.{}", t.label),
             spot: Spot::Tab,
         }));
+        tips.extend(self.toolbar_tips());
         tips.extend(CHROME.iter().map(|c| self.chrome_tip(c)));
         tips
     }
 
     fn chrome_tip(&self, c: &Chrome) -> Tip {
         let search = c.element == SEARCH_ELEMENT;
-        let enabled = c.ready && if search { self.search_verdict().is_ok() } else { c.button.is_some_and(|b| self.toolbar_enabled(b)) };
-        let spot = if c.button.is_some() { Spot::Button } else { Spot::Under };
-        let action = if search { Action::Search } else { c.button.map_or(Action::Nothing, |b| Action::Press(Target::Toolbar(b))) };
+        let enabled = c.ready && search && self.search_verdict().is_ok();
+        let action = if search { Action::Search } else { Action::Nothing };
         // The box, or the magnifier that stands for it in a collapsed or narrow title bar.
         let element = if search { self.search_element() } else { c.element };
-        Tip { key: c.key, enabled, action, element: element.to_owned(), spot }
+        Tip { key: c.key, enabled, action, element: element.to_owned(), spot: Spot::Under }
     }
 
     fn file_tips(&self) -> Vec<Tip> {
@@ -884,7 +880,7 @@ impl DiacraftApp {
 
     /// Whether a control's key can do something now. A split button's key opens its menu, so it is the menu that must have a row to use.
     fn keytip_enabled(&self, ctl: &Ctl) -> bool {
-        if ctl.kind == Kind::Split && ctl.command.is_some() { ctl.items.iter().any(|item| ctl_enabled(self, item)) } else { ctl_enabled(self, ctl) }
+        if ctl.kind == Kind::Split && ctl.command.is_some() { self.split_menu_has_a_row(ctl) } else { ctl_enabled(self, ctl) }
     }
 
     /// Whether the level still stands now that the frame is drawn: what it belongs to is still on the screen.

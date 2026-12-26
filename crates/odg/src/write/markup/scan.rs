@@ -8,6 +8,7 @@
 //! ([`WriteWork::scan_bytes`], [`WriteWork::elements_walked`], [`WriteWork::attribute_bytes`]); a part past a cap is refused as the scan reaches it,
 //! and a namespace lookup is a read of a shared snapshot ([`Scopes`]).
 mod close;
+mod definitions;
 mod kind;
 mod open;
 mod scan_link;
@@ -21,7 +22,7 @@ use diacraft_container::Work;
 use diacraft_container::xml_scan::{AttrSpan, Tag, TagKind, is_blank, scan_tags};
 
 use crate::limits::Limits;
-use crate::read::values::names::{Ns, ns_of_uri};
+use crate::read::values::names::{LOEXT_URI, Ns, ns_of_uri};
 use crate::write::{WriteError, WriteWork, splice};
 pub(crate) use kind::Kind;
 pub(crate) use scan_link::ScanLink;
@@ -35,8 +36,10 @@ pub(crate) use crate::ns::{
 /// The URI of DiaCraft's extension: the scan keeps the least prefix bound to it, as it does for ODF's own, so that an attribute of
 /// the extension is written under the prefix the place already binds.
 pub(crate) const DIACRAFT_URI: &str = diacraft_doc::DIACRAFT_URN;
-/// How many namespaces the scan keeps the least prefix of: ODF's `draw`, `svg`, `fo`, `style`, `text` and `dr3d`, and DiaCraft's.
-pub(crate) const ODF_NAMESPACES: usize = 7;
+/// The prefix LibreOffice declares its extension under, and the writer too where a file binds none to it.
+pub(crate) const LOEXT_PREFIX: &str = "loext";
+/// How many namespaces the scan keeps the least prefix of: ODF's `draw`, `svg`, `fo`, `style`, `text` and `dr3d`, DiaCraft's, and LibreOffice's extension.
+pub(crate) const ODF_NAMESPACES: usize = 8;
 
 /// The most namespace declarations a scan keeps: a real part declares a few dozen. Past it the part is refused, so that no chain a prefix is
 /// looked up in is long.
@@ -48,17 +51,8 @@ const MOST_STYLES: usize = 1_000_000;
 /// The most `href` attributes a scan keeps.
 const MOST_REFERENCES: usize = 4_000_000;
 
-/// The most font faces a scan keeps.
-const MOST_FACES: usize = 100_000;
-
-/// The most markers a scan keeps.
-const MOST_MARKERS: usize = 100_000;
-
 /// The most `draw:layer` elements of the document's layer set the scan notes: as many as a page's `Layer` section holds rows (the reader refuses a set of more).
 const MOST_LAYERS: usize = diacraft_doc::MAX_ROWS_PER_SECTION;
-
-/// The most common styles a part's scan keeps: the most style sheets a drawing holds (the reader refuses a file of more).
-const MOST_COMMON_STYLES: usize = diacraft_doc::MAX_STYLES;
 
 /// The prefixes the element that holds the pages binds to the three namespaces an annotation's elements are in that the scan does not track in every scope.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -355,6 +349,8 @@ pub(crate) struct Scan {
     pub drawing_scope: Option<u32>,
     /// The `office:version` the part's root declares, `None` when it declares none.
     pub version: Option<String>,
+    /// The root's start tag, from its `<` to after its `>`: where a declaration for the whole part goes.
+    pub root: Option<(usize, usize)>,
     pub kids: Vec<Kid>,
     /// The largest number in an id of the form `id` and digits that an `xml:id` or `draw:id` of the part holds, when the scan was asked for the
     /// styles: a new id is one more.
@@ -431,8 +427,8 @@ enum Role {
 struct Binding {
     ns: Ns,
     odf: Option<usize>,
-    /// The URI is one of the two W3C ones the reader folds into ODF's own.
-    w3c: bool,
+    /// The URI is told apart from the others that read as the same vocabulary: one of the two W3C ones the reader folds into ODF's own, or LibreOffice's extension among the foreign ones.
+    apart: bool,
     /// The URI, by its place in [`Scanner::uris`].
     uri: u32,
 }
@@ -529,7 +525,7 @@ impl Scanner<'_> {
         if let Some(hidden) = stack.last().and_then(|b| b.odf) {
             self.odf[hidden].remove(prefix);
         }
-        stack.push(Binding { ns: ns_of_uri(uri), odf, w3c: is_w3c(uri), uri: at });
+        stack.push(Binding { ns: ns_of_uri(uri), odf, apart: is_w3c(uri) || uri == LOEXT_URI, uri: at });
         // The default namespace has no prefix to write a name under.
         if let (Some(kind), false) = (odf, prefix.is_empty()) {
             self.odf[kind].insert(prefix.to_owned());
@@ -570,6 +566,9 @@ impl Scanner<'_> {
             self.work.check_steps()?;
             let uri = crate::package::unescape(self.bytes.get(a.value.0..a.value.1).unwrap_or_default());
             self.scan.scopes.declared.insert(prefix.clone());
+            if prefix == LOEXT_PREFIX && uri != LOEXT_URI {
+                self.scan.scopes.loext_elsewhere = true;
+            }
             // The URI is kept only where the holder's bindings are taken (the model path's): a save into a file walks and keeps what it did.
             let keeps = self.work.model_path || self.ask.holder;
             let at = if keeps { u32::try_from(self.uris.len()).unwrap_or(u32::MAX) } else { u32::MAX };
@@ -594,12 +593,12 @@ impl Scanner<'_> {
             if prefix == "xmlns" {
                 continue;
             }
-            let (ns, w3c) = if prefix == "xml" {
+            let (ns, apart) = if prefix == "xml" {
                 (Ns::Xml, false)
             } else {
-                self.bound.get(prefix).and_then(|stack| stack.last()).map_or((Ns::None, false), |b| (b.ns, b.w3c))
+                self.bound.get(prefix).and_then(|stack| stack.last()).map_or((Ns::None, false), |b| (b.ns, b.apart))
             };
-            self.used.push(((a.name.0, a.name.0 + colon), ns, w3c));
+            self.used.push(((a.name.0, a.name.0 + colon), ns, apart));
         }
         let odf: [Option<&str>; ODF_NAMESPACES] = std::array::from_fn(|k| self.odf.get(k).and_then(|set| set.iter().next()).map(String::as_str));
         let scope = self.scan.scopes.scope_of(self.last_scope, bytes, &self.used, &odf)?;
@@ -828,69 +827,6 @@ impl Scanner<'_> {
         Ok(())
     }
 
-    /// `office:styles` of `styles.xml`.
-    fn open_common(&mut self, tag: &Tag<'_>) -> Result<(), WriteError> {
-        let scope = self.take_scope()?;
-        self.scan.common =
-            Some(CommonStyles { open: (tag.start, tag.end), empty: false, close_start: tag.end, end: tag.end, scope, qname: tag.name.to_owned() });
-        Ok(())
-    }
-
-    /// `office:font-face-decls`.
-    fn open_fonts(&mut self, tag: &Tag<'_>) -> Result<(), WriteError> {
-        let scope = self.take_scope()?;
-        self.scan.fonts =
-            Some(FaceDecls { open: (tag.start, tag.end), empty: false, close_start: tag.end, end: tag.end, scope, qname: tag.name.to_owned() });
-        Ok(())
-    }
-
-    /// A `draw:marker` of `office:styles`: its name and the form it draws, and where its unit is.
-    fn open_marker(&mut self, tag: &Tag<'_>) -> Result<(), WriteError> {
-        if self.scan.markers.len() >= MOST_MARKERS {
-            return Err(WriteError::Limit { what: "markers in a part", max: MOST_MARKERS as u64 });
-        }
-        let text = |s: &Self, ns, local: &str| s.attr(ns, local).map(|(_, v)| v);
-        let name = text(self, Ns::Draw, "name").unwrap_or_default();
-        let (view_box, d) = (text(self, Ns::Svg, "viewBox"), text(self, Ns::Svg, "d"));
-        let (lead, end) = (self.lead_of(tag), tag.end);
-        keep(&mut self.scan.markers, MarkerDef { name, view_box, d, lead, end }, "memory for the markers of a part")
-    }
-
-    /// A common `style:style` of `office:styles`: its name and family, and where its unit is.
-    fn open_common_style(&mut self, tag: &Tag<'_>) -> Result<(), WriteError> {
-        if self.scan.common_styles.len() >= MOST_COMMON_STYLES {
-            return Err(WriteError::Limit { what: "common styles in a part", max: MOST_COMMON_STYLES as u64 });
-        }
-        let text = |s: &Self, ns, local: &str| s.attr(ns, local).map(|(_, v)| v).unwrap_or_default();
-        let (name, family) = (text(self, Ns::Style, "name"), text(self, Ns::Style, "family"));
-        let (lead, end) = (self.lead_of(tag), tag.end);
-        keep(&mut self.scan.common_styles, CommonStyleDef { name, family, lead, end }, "memory for the common styles of a part")
-    }
-
-    /// Notes the markers of DiaCraft's own name that the tag being scanned names, by `draw:marker-start` or `draw:marker-end`. The values are
-    /// matched as the reader reads a name, references resolved; at most 45 times 100 are kept.
-    fn note_marker_refs(&mut self) {
-        // The line ends, the gradient and the hatch a fill names, and the dash a line names: each of DiaCraft's own name is a definition a style may be the last to name.
-        for local in ["marker-start", "marker-end", "fill-gradient-name", "fill-hatch-name", "stroke-dash", "fill-image-name"] {
-            let Some((_, value)) = self.attr(Ns::Draw, local) else { continue };
-            if let Some(key) = splice::styles::markers::Def::of_name(&value) {
-                self.scan.marker_refs.insert(key);
-            }
-        }
-    }
-
-    /// A `style:font-face` of `office:font-face-decls`: its name and its family, the quotes and the white space round the family taken off.
-    fn open_face(&mut self) -> Result<(), WriteError> {
-        if self.scan.faces.len() >= MOST_FACES {
-            return Err(WriteError::Limit { what: "font faces in a part", max: MOST_FACES as u64 });
-        }
-        let text = |s: &Self, ns, local: &str| s.attr(ns, local).map(|(_, v)| v);
-        let name = text(self, Ns::Style, "name").unwrap_or_default();
-        let family = text(self, Ns::Svg, "font-family").unwrap_or_default();
-        let family = family.trim().trim_matches(|c| c == '\'' || c == '"').trim().to_owned();
-        keep(&mut self.scan.faces, FaceDef { name, family }, "memory for the font faces of a part")
-    }
-
     /// `office:body`: where a part with no `office:automatic-styles` gets one, when the scan is asked for the styles.
     fn open_body(&mut self, tag: &Tag<'_>, frame: &Frame) -> Result<(), WriteError> {
         if !self.ask.styles {
@@ -1066,7 +1002,7 @@ impl Scanner<'_> {
                     (Ns::Draw, "image") => ChildKind::Image,
                     (Ns::Draw, "object" | "object-ole" | "applet" | "plugin" | "floating-frame") | (Ns::Table, "table") => ChildKind::Object,
                     (Ns::Office, "event-listeners") => ChildKind::Listeners,
-                    (Ns::Other | Ns::None, _) => ChildKind::Foreign,
+                    (Ns::Other | Ns::Drawooo | Ns::None, _) => ChildKind::Foreign,
                     _ => ChildKind::Schema,
                 };
                 Kid::Child { what, open: (tag.start, tag.end), lead: self.lead_of(tag), close_start: tag.end, end: tag.end }
@@ -1178,6 +1114,7 @@ fn odf_kind(uri: &str) -> Option<usize> {
         TEXT_URI => Some(4),
         DIACRAFT_URI => Some(5),
         DR3D_URI => Some(6),
+        LOEXT_URI => Some(7),
         _ => None,
     }
 }

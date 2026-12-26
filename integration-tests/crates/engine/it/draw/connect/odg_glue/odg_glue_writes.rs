@@ -9,6 +9,7 @@
 
 use diacraft_doc::{Document, Shape};
 use diacraft_engine::Session;
+use diacraft_odg::Say;
 use serde_json::json;
 
 use crate::io::formats::odgfile::odg_file::{assert_saves_again_as_no_edit, save};
@@ -209,9 +210,9 @@ fn gluef2_a_move_of_a_shape_whose_translation_has_no_unit_writes_it_in_that_form
 }
 
 /// LibreOffice places a `draw:glue-point` in the page's axes from the box the shape takes up on the page, and a polygon's standard points
-/// on the box of its outline, so after a turn the file does not say (and which the writer cannot write the inverse of yet) the points are elsewhere than the model's rows,
-/// which turn with the shape. A turn of such a shape of the file **that a connector is glued to at such a point** is refused in words; a turn of a shape glued only at the
-/// standard points of a custom shape, and a resize, are saved. (A flip of a shape of the file is refused already.)
+/// on the box of its outline, so after a turn the file does not say the points are elsewhere than the model's rows, which turn with the shape. The save writes a `draw:glue-point` again for the
+/// turn (here one whose id leaves a gap in the rows), and no attribute places a standard point: a turn of a polygon **that a connector is glued to at such a point** is refused in words. A turn
+/// of a shape glued only at the standard points of a custom shape, and a resize, are saved.
 #[test]
 fn gluef2_a_turn_of_a_file_shape_glued_at_a_point_libreoffice_places_on_its_box_is_refused_in_words() {
     let custom = |point: u32| {
@@ -226,7 +227,7 @@ fn gluef2_a_turn_of_a_file_shape_glued_at_a_point_libreoffice_places_on_its_box_
     };
     let id_of = |s: &Session| s.document().unwrap().pages.get(0).unwrap().shapes.iter().find(|x| x.name.as_deref() == Some("T")).unwrap().id;
     for (what, shapes, refused) in [
-        ("a custom shape glued at its draw:glue-point", custom(5), true),
+        ("a custom shape glued at its draw:glue-point", custom(5), false),
         ("a custom shape glued at a standard point", custom(1), false),
         ("a polygon glued at a standard point", polygon(1), true),
     ] {
@@ -240,10 +241,7 @@ fn gluef2_a_turn_of_a_file_shape_glued_at_a_point_libreoffice_places_on_its_box_
                 Err(diacraft_engine::EngineError::Failed { msg, .. }) => msg,
                 other => panic!("{what}: the save was not refused: {other:?}"),
             };
-            assert!(
-                msg.contains("a turn of a shape of the file whose connectors are glued to a glue point that LibreOffice places on the box"),
-                "{what}: {msg}"
-            );
+            assert!(msg.contains(Say::GlueTurn.words()), "{what}: {msg}");
         } else {
             // The turn is saved, and the glue point the file gave it, written again for the turn, comes back.
             let said = result.unwrap_or_else(|e| panic!("{what}: {e:?}"));

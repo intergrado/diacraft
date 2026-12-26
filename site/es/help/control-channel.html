@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="es" dir="ltr" data-generated="help">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Manejar la ventana desde un programa · DiaCraft</title>
+  <meta name="description" content="Inicie DiaCraft con --control para que un programa, una prueba o un agente de este equipo ejecute comandos en la ventana que ve y haga capturas de pantalla." />
+  <link rel="canonical" href="https://diacraft.dev/es/help/control-channel" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/help/control-channel" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/help/control-channel" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/help/control-channel" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/help/control-channel" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/help/control-channel" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/help/control-channel" data-generated="i18n" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="DiaCraft" />
+  <meta property="og:title" content="Manejar la ventana desde un programa · DiaCraft" />
+  <meta property="og:description" content="Inicie DiaCraft con --control para que un programa, una prueba o un agente de este equipo ejecute comandos en la ventana que ve y haga capturas de pantalla." />
+  <meta property="og:url" content="https://diacraft.dev/es/help/control-channel" />
+  <meta property="og:image" content="https://diacraft.dev/assets/social.jpg" />
+  <meta property="og:image:alt" content="DiaCraft, programa para hacer diagramas, ilustrado con un pulpo que conecta formas." />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Manejar la ventana desde un programa · DiaCraft" />
+  <meta name="twitter:description" content="Inicie DiaCraft con --control para que un programa, una prueba o un agente de este equipo ejecute comandos en la ventana que ve y haga capturas de pantalla." />
+  <meta name="twitter:image" content="https://diacraft.dev/assets/social.jpg" />
+  <meta name="twitter:image:alt" content="DiaCraft, programa para hacer diagramas, ilustrado con un pulpo que conecta formas." />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#efe9dc" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0b0c" />
+  <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="/assets/icon-180.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script type="application/ld+json" data-generated="">
+    {
+      "@context": "https://schema.org",
+      "@type": "TechArticle",
+      "description": "Inicie DiaCraft con --control para que un programa, una prueba o un agente de este equipo ejecute comandos en la ventana que ve y haga capturas de pantalla.",
+      "headline": "Manejar la ventana desde un programa",
+      "image": "https://diacraft.dev/assets/social.jpg",
+      "inLanguage": "es",
+      "isPartOf": {
+        "@type": "WebSite",
+        "name": "DiaCraft",
+        "url": "https://diacraft.dev/"
+      },
+      "url": "https://diacraft.dev/es/help/control-channel"
+    }
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">Ir al contenido</a>
+  <header class="mast mast-ruled">
+    <div class="wrap mast-inner">
+      <a class="brand" href="/es/" aria-label="Página de inicio de DiaCraft"><img src="/assets/icon-64.png" alt="" width="64" height="64" />DiaCraft</a>
+      <nav class="links" aria-label="Navegación principal">
+        <a href="/es/features.html">Funciones</a>
+        <a href="/es/guides/">Guías</a>
+        <a href="/es/changelog.html">Cambios</a>
+        <a class="nav-download" href="/es/#download">Descargas <span class="arrow arrow-down" aria-hidden="true"></span></a>
+        <a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin" class="nav-github" aria-label="DiaCraft en GitHub"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M 6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C 13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg></a>
+      </nav>
+    </div>
+    <div class="ruler" aria-hidden="true"><div class="wrap"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span></div></div>
+  </header>
+  <main id="main">
+    <header class="page-head">
+      <div class="wrap page-head-inner">
+        <div class="page-title">
+          <p class="label label-wire crumb"><a href="/es/help/">Ayuda</a><i aria-hidden="true">/</i><span>Automatizar</span></p>
+          <h1>Manejar la ventana desde un programa</h1>
+          <p class="lead">El canal de control de DiaCraft permite que un programa maneje la ventana que ve: ejecuta sus comandos, lee el dibujo y la ventana, envía clics y teclas, y hace capturas de pantalla. Lo usan las pruebas, y también un agente de IA que trabaja en la ventana (<a href="/es/help/agents-and-mcp.html">Conectar un agente de IA por MCP</a>).</p>
+        </div>
+      </div>
+    </header>
+    <div class="wrap doc">
+      <article class="prose">
+        <section id="start">
+          <h2>Activarlo</h2>
+          <p>El canal está desactivado salvo que inicie DiaCraft con él, dando un puerto:</p>
+          <figure class="console">
+            <figcaption class="console-bar">Terminal</figcaption>
+            <pre class="term term-keep"><code><span class="out">diacraft --control 7997</span></code></pre>
+          </figure>
+          <p>La variable <code>DIACRAFT_CONTROL_PORT</code> también da el puerto. Una ventana iniciada así es un programa aparte: un archivo en el que hace doble clic nunca se abre en ella. El canal solo escucha en la dirección propia de este equipo, <code>127.0.0.1</code>, así que otro equipo no puede llegar a él. Termina cuando se cierra la ventana.</p>
+          <div class="note">
+            <p>El canal no tiene contraseña: cualquier programa de este equipo puede conectarse y ejecutar cualquier comando. Puede abrir o guardar cualquier archivo al que usted tenga acceso y que no esté en un recurso compartido de red ni en una ruta de dispositivo. Actívelo solo mientras lo usa, y limite sus archivos a unas carpetas, como se explica abajo, cuando lo que lo maneja no es suyo.</p>
+          </div>
+          <p>Si otro programa ya usa el puerto, DiaCraft se inicia sin el canal y la barra de estado lo dice. Inícielo de nuevo con otro puerto.</p>
+        </section>
+        <section id="folders">
+          <h2>Limitar sus archivos a unas carpetas</h2>
+          <p>Inicie la ventana con carpetas, cada opción seguida de una:</p>
+          <figure class="console">
+            <figcaption class="console-bar">Terminal</figcaption>
+            <pre class="term"><code><span class="out">diacraft --control 7997 --automation-read-root ~/drawings --automation-write-root ~/out</span></code></pre>
+          </figure>
+          <p>Las peticiones del canal solo abren entonces archivos de las carpetas de lectura, y solo guardan, exportan, imprimen y hacen capturas de pantalla en las carpetas de escritura. Una ruta fuera de ellas se rechaza con una explicación. Lo que hace usted en la ventana, con sus propios Abrir, Guardar como, Exportar e Imprimir, no tiene ese límite.</p>
+        </section>
+        <section id="methods">
+          <h2>Qué puede hacer un programa</h2>
+          <p>Un programa envía un objeto JSON por línea y recibe una respuesta por línea. Puede:</p>
+          <ul>
+            <li>ejecutar cualquier comando de DiaCraft, y enumerarlos con lo que admite cada uno;</li>
+            <li>leer el dibujo y el estado de la ventana: la pestaña que se ve, la selección, y los paneles y cuadros de diálogo abiertos;</li>
+            <li>buscar los controles de la ventana por su nombre, y enviar clics, arrastres, teclas y texto;</li>
+            <li>hacer una captura de la ventana como archivo PNG.</li>
+          </ul>
+          <p>Un comando que se ejecuta así hace lo mismo que su control en la ventana, y un cambio es un paso que puede deshacer. Los comandos de un programa no abren cuadros de diálogo.</p>
+        </section>
+        <section id="drawings">
+          <h2>Trabajar en un dibujo que no está a la vista</h2>
+          <p>Una petición actúa sobre el dibujo que está delante. Con varios dibujos abiertos, un programa puede nombrar otro por su número, que figura en el estado de la ventana. DiaCraft cambia ese dibujo donde está: se queda detrás, y lo que usted ve sigue como estaba.</p>
+          <ul>
+            <li>Los comandos que actúan sobre la pantalla, como el zoom, las herramientas y los paneles, se rechazan para un dibujo que está detrás. El programa muestra primero el dibujo.</li>
+            <li>Abrir en una pestaña nueva abre un dibujo en una pestaña propia, y responde con su número.</li>
+            <li>Con <code>file.new</code> y <code>file.open</code>, el dibujo ocupa el lugar del que está delante.</li>
+            <li>Lo que se copia en un dibujo se puede pegar en otro.</li>
+          </ul>
+        </section>
+        <section id="limits">
+          <h2>Qué no puede hacer un programa</h2>
+          <ul>
+            <li><strong>Abrir una dirección web o de correo.</strong> Solo se abre cuando usted hace clic en un vínculo. Inicie la ventana con <code>--automation-open-links</code> para que el comando de un programa pueda abrirlas.</li>
+            <li><strong>Abrir su navegador.</strong> Cuando guarda una página web, el archivo se escribe. Solo se abre en el navegador cuando usted hace clic en <strong>Aceptar</strong>.</li>
+            <li><strong>Eliminar un archivo definitivamente.</strong> Cuando la papelera no admite un archivo, solo se elimina si usted presiona <strong>Eliminar definitivamente</strong>.</li>
+            <li><strong>Agregar a su lista de dibujos recientes.</strong> Los dibujos que abre y guarda no entran en ella.</li>
+          </ul>
+        </section>
+        <section id="options">
+          <h2>Las opciones propias de la aplicación</h2>
+          <p>El programa de la ventana admite <code>--control</code>, las dos opciones de carpeta, <code>--automation-open-links</code>, <code>--lang</code>, <code>--new-window</code>, <code>--reset-graphics</code> y el dibujo que se abre. <code>diacraft-cli man diacraft</code> escribe su página de manual, y <code>diacraft-cli completions</code> escribe el autocompletado de sus opciones con <code>--program diacraft</code>: vea <a href="/es/help/use-diacraft-cli.html#completions">Ejecutar DiaCraft desde la línea de comandos</a>.</p>
+          <p>La descripción completa de las peticiones y respuestas está en el repositorio público de DiaCraft: <a data-repo="/blob/HEAD/docs/control-protocol.md" href="https://github.com/intergrado/diacraft/blob/HEAD/docs/control-protocol.md" referrerpolicy="strict-origin">Protocolo de control</a>.</p>
+        </section>
+      </article>
+      <aside class="rail">
+        <nav class="toc" aria-label="En esta página">
+          <p class="label">En esta página</p>
+          <ol>
+            <li><a href="#start"><span>Activarlo</span></a></li>
+            <li><a href="#folders"><span>Limitar sus archivos a unas carpetas</span></a></li>
+            <li><a href="#methods"><span>Qué puede hacer un programa</span></a></li>
+            <li><a href="#drawings"><span>Trabajar en un dibujo que no está a la vista</span></a></li>
+            <li><a href="#limits"><span>Qué no puede hacer un programa</span></a></li>
+            <li><a href="#options"><span>Las opciones propias de la aplicación</span></a></li>
+          </ol>
+        </nav>
+      </aside>
+    </div>
+    <section class="closing closing-slim" aria-labelledby="closing-title">
+      <div class="wrap closing-inner">
+        <div class="closing-copy">
+          <h2 id="closing-title">Obtenga <em>DiaCraft.</em></h2>
+          <div class="actions"><a class="btn" href="/es/#download">Descargar DiaCraft <span class="arrow arrow-down" aria-hidden="true"></span></a><a data-app="" href="https://diacraft.app/" class="btn btn-ghost">Abrir DiaCraft en el navegador <span class="arrow" aria-hidden="true"></span></a></div>
+          <p class="closing-note">Linux · Windows · macOS · Navegador</p>
+        </div>
+        <img class="closing-art" src="/assets/hashed/octopus.79b55756b738.webp" alt="Un pulpo de estilo grabado sostiene un rectángulo de proceso y un rombo de decisión, unidos por un conector." width="720" height="720" loading="lazy" />
+      </div>
+    </section>
+  </main>
+  <footer class="mast">
+    <div class="ruler" aria-hidden="true"><div class="wrap"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span></div></div>
+    <div class="wrap foot-inner foot-block">
+      <div class="foot-brand">
+        <a class="brand" href="/es/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
+        <p>Programa gratis para hacer diagramas en Linux, Windows, macOS y el navegador. De código abierto, con licencia MIT o Apache 2.0.</p>
+      </div>
+      <nav aria-label="Pie de página">
+        <div><p class="label">Producto</p><a href="/es/features.html">Funciones</a><a href="/es/feature-comparison.html">Comparación de funciones</a><a href="/es/vsdx-editor.html">Alternativa a Visio</a><a href="/es/#download">Descargas</a><a href="/es/browser.html">En el navegador</a><a href="/es/changelog.html">Cambios</a></div>
+        <div><p class="label">Diagramas</p><a href="/es/flowcharts.html">Diagramas de flujo</a><a href="/es/org-charts.html">Organigramas</a><a href="/es/architecture-diagrams.html">Arquitectura</a></div>
+        <div><p class="label">Guías</p><a href="/es/guides/">Todas las guías</a><a href="/es/guides/getting-started.html">Primer diagrama</a><a href="/es/guides/file-formats.html">Formatos de archivo</a><a href="/es/guides/native-format.html">Formato nativo</a><a href="/es/guides/command-line.html">Línea de comandos</a><a href="/es/guides/agents.html">Agentes de IA</a></div>
+        <div><p class="label">Proyecto</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Problemas</a><a href="/es/privacy.html">Privacidad</a></div>
+      </nav>
+    <nav class="languages" aria-label="Idiomas" data-generated="i18n"><a href="/help/control-channel.html" hreflang="en" lang="en">English</a> <a href="/de/help/control-channel.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/help/control-channel.html" hreflang="es" lang="es" aria-current="page">Español</a> <a href="/fr/help/control-channel.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/help/control-channel.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
+    <p class="translated-by" data-generated="i18n"><a href="https://github.com/intergrado/diacraft/blob/HEAD/docs/translating.md">Traducido con IA; se agradecen las correcciones</a></p>
+      <p class="legal" lang="en">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
+    </div>
+  </footer>
+</body>
+</html>

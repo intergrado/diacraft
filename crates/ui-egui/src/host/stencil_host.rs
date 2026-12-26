@@ -6,24 +6,30 @@
 //! [`crate::AssetHost`] is for the artwork, and every call returns at once. Each frame [`DiacraftApp::poll_stencil_files`] tells the host
 //! what the store noted, hands the engine what the host has fetched, and runs again the command that waited ([`Waiting`]). The Shapes window
 //! (`stencils/shapes_window.rs`) and the wait for a template's files (`stencils/stencil_wait.rs`) show the files on their way, and
-//! the drawing's prefetch asks for its files at the lowest priority. A window with no host reads the files itself.
+//! the drawing's prefetch asks for its files at the lowest priority. A window with no host reads the files itself. The rows of the masters, which come
+//! before any of the files, are waited for in the same way under a name of their own (`stencil_host/master_rows.rs`).
 
 mod fetching;
+mod master_rows;
 mod person_drop;
 
 pub use fetching::Fetching;
 
 pub(crate) use person_drop::PersonDrop;
 
+use std::path::Path;
 use std::sync::Arc;
 
 use diacraft_engine::EngineError;
-use diacraft_engine::stencil::store::{self, LoadState, Want, Why};
+use diacraft_engine::stencil::bundled_rows;
+use diacraft_engine::stencil::store::{self, LoadState, Want, Why, rows};
+use diacraft_i18n::tl;
 use egui::Context;
 use serde_json::Value;
 
 use crate::answer::id_of;
 use crate::app::DiacraftApp;
+use crate::stencils::stencil_wait::Gathering;
 
 /// The most fetches the page runs at once; the others wait in order.
 pub const MOST_AT_ONCE: usize = 4;
@@ -70,6 +76,20 @@ pub(crate) struct Waiting {
     reruns: u8,
     /// The drop a person made that this command is, if it is one: followed when it is made. A program's command opens nothing.
     person: Option<PersonDrop>,
+    /// The stencil this command opens is not put on view when it runs again (`StencilState::keep_view`).
+    keep_view: bool,
+}
+
+impl Waiting {
+    /// The text of the command's parameter `key`.
+    fn asked_for(&self, key: &str) -> Option<&str> {
+        self.params.get(key).and_then(Value::as_str)
+    }
+
+    /// The stencil file a person chose that this command is to open, if it is that: the host holds it until the stencil is closed.
+    fn stencil_file(&self) -> Option<&Path> {
+        self.asked_for("path").filter(|_| self.id == "stencil.open").map(Path::new)
+    }
 }
 
 impl DiacraftApp {
@@ -87,6 +107,8 @@ impl DiacraftApp {
 
     /// What a frame does for the stencil files: tells the host what the engine noted, takes what the host fetched into the engine, and runs again the command that waited.
     pub(crate) fn poll_stencil_files(&mut self, ctx: &Context) {
+        self.poll_master_rows(ctx);
+        self.finish_shape_search();
         let Some(host) = self.stencil_host.clone() else { return };
         let mut taken = false;
         for want in store::take_wanted() {
@@ -116,7 +138,8 @@ impl DiacraftApp {
         }
         self.ui.stencil_files.in_flight = still;
         if taken {
-            // The tiles of the stencil that came are drawn now, and a search result gets its picture.
+            // The tiles of the stencil that came are drawn now, a search result gets its picture, and an open flyout its previews.
+            self.autoconnect_file_arrived();
             ctx.request_repaint();
         }
         self.open_arrived_stencils(ctx);
@@ -167,7 +190,7 @@ impl DiacraftApp {
     /// their way, so that what a person asks for meanwhile is fetched at once. A stencil already asked for, here or failed is passed over.
     fn feed_prefetch(&mut self, ctx: &Context, host: &dyn StencilHost) {
         let files = &mut self.ui.stencil_files;
-        if files.prefetching.is_some_and(|id| files.in_flight.contains(&id)) {
+        if !rows::are_here() || files.prefetching.is_some_and(|id| files.in_flight.contains(&id)) {
             return;
         }
         files.prefetching = None;
@@ -193,22 +216,24 @@ impl DiacraftApp {
         let Some(waiting) = self.ui.stencil_files.waiting.clone() else { return };
         let changed = self.ui.generation != waiting.generation || self.session.revision() != waiting.revision;
         match store::load_state(&waiting.stencil) {
-            LoadState::Ready if changed => {
-                self.ui.stencil_files.waiting = None;
-                self.clear_loading_notice();
-            }
+            LoadState::Ready if changed => self.drop_waiting_command(),
             LoadState::Ready => {
                 self.ui.stencil_files.waiting = None;
                 self.ui.stencil_files.rerun = waiting.reruns.saturating_add(1);
+                self.ui.stencils.keep_view = waiting.keep_view;
                 let done = self.execute(&waiting.id, &waiting.params);
+                self.ui.stencils.keep_view = false;
                 self.ui.stencil_files.rerun = 0;
+                if let (Err(error), Some(file)) = (&done, waiting.stencil_file()) {
+                    self.stencil_not_opened(file, error);
+                }
                 if let Ok(answer) = &done {
                     self.clear_loading_notice();
                     match waiting.person {
                         Some(drop) => self.follow_drop(ctx, drop, &waiting.params, answer),
-                        // A program's drop selects the shape it made, as one that did not have to wait does.
+                        // A program's drop, and a connector the Connector tool drew, select what they made, as one that did not have to wait does.
                         None => {
-                            if waiting.id == "shape.drop"
+                            if matches!(waiting.id.as_str(), "shape.drop" | "connector.add")
                                 && let Some(made) = id_of(answer, "id")
                             {
                                 self.select(&[made]);
@@ -219,15 +244,23 @@ impl DiacraftApp {
                 ctx.request_repaint();
             }
             LoadState::Failed(failure) => {
-                self.ui.stencil_files.waiting = None;
+                self.drop_waiting_command();
                 self.set_notice(&failure.to_string());
             }
             LoadState::Idle | LoadState::Loading => {
                 if changed {
-                    self.ui.stencil_files.waiting = None;
-                    self.clear_loading_notice();
+                    self.drop_waiting_command();
                 }
             }
+        }
+    }
+
+    /// The command that waits is not run again: the stencil file it was to open, if it was, is not kept.
+    fn drop_waiting_command(&mut self) {
+        let Some(waiting) = self.ui.stencil_files.waiting.take() else { return };
+        self.clear_loading_notice();
+        if let Some(file) = waiting.stencil_file() {
+            self.release_file(file);
         }
     }
 
@@ -250,9 +283,9 @@ impl DiacraftApp {
 
     /// The `stencil.open` that waits for the stencil `id` is not wanted any more: the person closed the stencil.
     pub(crate) fn forget_waiting_open(&mut self, id: &str) {
-        if self.ui.stencil_files.waiting.as_ref().is_some_and(|w| w.id == "stencil.open" && w.stencil == id) {
-            self.ui.stencil_files.waiting = None;
-            self.clear_loading_notice();
+        let opens = |waiting: &Waiting| waiting.id == "stencil.open" && (waiting.stencil == id || waiting.asked_for("id") == Some(id));
+        if self.ui.stencil_files.waiting.as_ref().is_some_and(opens) {
+            self.drop_waiting_command();
         }
     }
 
@@ -264,7 +297,7 @@ impl DiacraftApp {
         }
         let reruns = self.ui.stencil_files.rerun;
         if reruns >= MOST_RERUNS {
-            self.set_notice(&format!("`{id}` could not be run: it needed more stencils than a command may wait for."));
+            self.set_notice(&tl!("`{id}` could not be run: it needed more stencils than a command may wait for.").replace("{id}", id));
             return;
         }
         // A new drawing and a file opened wait for every stencil they need, with the card (`stencil_wait.rs`).
@@ -273,8 +306,13 @@ impl DiacraftApp {
             return;
         }
         // A bundled stencil a person opens is listed at once, by the title the index has for it, with "Loading…".
-        if id == "stencil.open" && params.get("id").and_then(Value::as_str).is_some() && self.session.await_stencil(stencil) {
-            self.ui.stencils.current = Some(stencil.clone());
+        if id == "stencil.open"
+            && let Some(opened) = params.get("id").and_then(Value::as_str).and_then(bundled_rows::find)
+            && self.session.await_stencil(opened.id)
+        {
+            if !self.ui.stencils.keep_view {
+                self.ui.stencils.current = Some(opened.id.to_owned());
+            }
             self.ui.stencils.forget_list();
         }
         self.ui.stencil_files.waiting = Some(Waiting {
@@ -285,13 +323,21 @@ impl DiacraftApp {
             revision: self.session.revision(),
             reruns,
             person: self.ui.stencil_files.person_drop.take(),
+            keep_view: self.ui.stencils.keep_view,
         });
-        self.set_loading_notice(&loading_words(&store::title_of(stencil)));
+        self.set_loading_notice(&loading_words(stencil));
     }
 
     /// What the status bar says while a command waits for its stencil, if one does.
     pub(crate) fn loading_words_of_waiting(&self) -> Option<String> {
-        self.ui.stencil_files.waiting.as_ref().map(|waiting| loading_words(&store::title_of(&waiting.stencil))).or_else(|| self.gathering_words())
+        self.ui.stencil_files.waiting.as_ref().map(|waiting| loading_words(&waiting.stencil)).or_else(|| self.gathering_words())
+    }
+
+    /// The names of the stencils whose files a command, a new drawing or a file waits for.
+    pub(crate) fn titles_waited_for(&self) -> Vec<String> {
+        let gathered = self.ui.stencil_files.gathering.iter().flat_map(Gathering::stencils);
+        let waiting = self.ui.stencil_files.waiting.iter().map(|waiting| waiting.stencil.as_str());
+        waiting.chain(gathered).map(store::title_of).collect()
     }
 
     /// `shapes.retryStencil` (Try Again): the file of the built-in stencil `id` that could not be loaded is asked for once more. Refused in words for a stencil that has not failed.
@@ -304,13 +350,6 @@ impl DiacraftApp {
         }
         store::retry(id);
         Ok(())
-    }
-
-    /// The status bar's "Loading …" goes away, if it is what the status bar says.
-    pub(crate) fn clear_loading_notice(&mut self) {
-        if self.notice().is_some_and(|text| text.starts_with("Loading ")) {
-            self.notice = None;
-        }
     }
 
     /// Where the file of the built-in stencil `id` stands, as the Shapes window shows it: a stencil nobody has asked for is asked for now. Every provider that reads its files itself,
@@ -326,7 +365,10 @@ impl DiacraftApp {
     }
 }
 
-/// What the status bar says while a command waits for the stencil `title`.
-pub(crate) fn loading_words(title: &str) -> String {
-    format!("Loading {title}…")
+/// What the status bar says while a command waits for the stencil `id`, or for the list of the stencils' shapes ([`rows::ID`]).
+fn loading_words(id: &str) -> String {
+    if id == rows::ID {
+        return tl!("Loading the list of shapes…").to_owned();
+    }
+    tl!("Loading {title}…").replace("{title}", &store::title_of(id))
 }

@@ -42,7 +42,7 @@ impl<'d> ParagraphStyles<'d> {
     }
 }
 
-impl Compare<'_> {
+impl Compare<'_, '_> {
     /// Whether the markup that a shape kept is in the file: `before` of the drawing's shape and `after` of the file's, `in_styles` says for each whether the shape is of a master page.
     ///
     /// **The name of an automatic style is no content, and what the style says is**: nobody sees the name, and the model writer gives a shape a style of its own where the shapes that shared
@@ -53,7 +53,7 @@ impl Compare<'_> {
             return true;
         }
         let (Some(was), Some(now)) = (before.0.raw.get(NAMED_BY), after.0.raw.get(NAMED_BY)) else { return false };
-        if !self.odg_model || was == now || !kept::kept_kept_except(before.0, after.0, &self.meter, |name| name == NAMED_BY) {
+        if !self.model_file || was == now || !kept::kept_kept_except(before.0, after.0, &self.meter, |name| name == NAMED_BY) {
             return false;
         }
         let (of_drawing, of_file) =

@@ -270,5 +270,12 @@ proptest! {
 /// A data text over markup that holds none of it, beside a fingerprint of the name that is not the shape's: read and not touched, the file is left as it is.
 #[test]
 fn a_data_text_that_the_markup_holds_none_of_is_no_edit_when_nothing_was_touched() {
-    check(&drawing(&format!(r#"{ITEMS} diacraft:fp-name="aa00a00a000a00aa""#)));
+    let bytes = drawing(&format!(r#"{ITEMS} diacraft:fp-name="aa00a00a000a00aa""#));
+    check(&bytes);
+    // `check` is content with a read or a save that is refused: this file is read, saved, and saved as it is.
+    let (result, report) = read_partial(&bytes, &Limits::default());
+    let doc = result.unwrap_or_else(|e| panic!("not read: {e}"));
+    let original = OriginalPackage { bytes: &bytes, index: &report.index };
+    let saved = write_with(&doc, Some(&original), &WriteOptions::default()).unwrap_or_else(|e| panic!("not saved: {e}"));
+    assert!(saved.bytes == bytes, "the {} bytes of the file were saved as {} bytes that are not the same", bytes.len(), saved.bytes.len());
 }

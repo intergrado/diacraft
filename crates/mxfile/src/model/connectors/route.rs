@@ -9,11 +9,12 @@
 //!   ([`lead_of`]). With no waypoint, the same rules make the provisional route that the engine replaces by its own.
 //! * **`curved=1`**: the cubic, a `MoveTo` and one `NURBSTo` of degree 3.
 //! * **`loopEdgeStyle`, and a connector whose two ends are one shape**: out of the shape's right side by [`LOOP_OUT`] px, along it and back in, but for one that draw.io draws
-//!   with no line or straight between two fixed points ([`kind_of`]).
+//!   with no line, straight between two fixed points or by its `orthogonalEdgeStyle` ([`kind_of`]).
 
 use diacraft_doc::{Cell, Row, Value};
 use diacraft_geom::cubic::{control_points, knots};
 
+use super::points::Cp;
 use crate::error::DrawioError;
 use crate::model::passes::kit::Forms;
 use crate::read::geom::Pt;
@@ -74,16 +75,46 @@ fn is_right_angle(name: &str) -> bool {
 }
 
 /// Whether draw.io draws no line for a connector of `style` from a shape to itself (`same_shape`) with no waypoint. It draws none where both ends are fixed at one place. With
-/// `orthogonalLoop=1` and the source alone fixed it keeps the connector's own edge style in place of the loop, and with `orthogonalEdgeStyle` or none the floating end lies on the
-/// fixed point.
-pub(in crate::model) fn draws_nothing(style: &Style, same_shape: bool, waypoints: usize) -> bool {
+/// `orthogonalLoop=1` and the source alone fixed it keeps the connector's own edge style in place of the loop: with no edge style the floating end lies on the fixed point, and with
+/// `orthogonalEdgeStyle` only when that point is the middle of the bottom side on the page (`on_bottom`; [`routes_to_bottom`] has the others).
+pub(in crate::model) fn draws_nothing(style: &Style, same_shape: bool, waypoints: usize, on_bottom: bool) -> bool {
     if !same_shape || waypoints != 0 || !is_fixed(style, Key::ExitX, Key::ExitY) {
         return false;
     }
     if is_fixed(style, Key::EntryX, Key::EntryY) {
         return at_one_place(style);
     }
-    style.own_value("orthogonalLoop") == Some("1") && matches!(style.text(Key::EdgeStyle), None | Some("none" | "orthogonalEdgeStyle"))
+    if style.own_value("orthogonalLoop") != Some("1") {
+        return false;
+    }
+    match style.text(Key::EdgeStyle) {
+        None | Some("none") => true,
+        Some("orthogonalEdgeStyle") => on_bottom,
+        _ => false,
+    }
+}
+
+/// Whether draw.io routes a connector from a shape to itself, with no waypoint, by its `orthogonalEdgeStyle` in place of the loop: with `orthogonalLoop=1` and a fixed source.
+/// Those of them that it draws with no line, [`draws_nothing`] takes first.
+fn routed_by_style(style: &Style, same_shape: bool, waypoints: usize) -> bool {
+    same_shape
+        && waypoints == 0
+        && is_fixed(style, Key::ExitX, Key::ExitY)
+        && style.own_value("orthogonalLoop") == Some("1")
+        && style.text(Key::EdgeStyle) == Some("orthogonalEdgeStyle")
+}
+
+/// Whether draw.io ends the floating end of such a connector at the middle of its shape's bottom side: the source alone is fixed, and not at that place.
+pub(in crate::model) fn routes_to_bottom(style: &Style, same_shape: bool, waypoints: usize, on_bottom: bool) -> bool {
+    routed_by_style(style, same_shape, waypoints) && !is_fixed(style, Key::EntryX, Key::EntryY) && !on_bottom
+}
+
+/// Whether `placed`, a fixed exit point in the shape's own frame as the ends place it after the shape's direction and flips, is the middle of the shape's bottom side on the page:
+/// `flip_v` says that the shape's frame mirrors top and bottom onto the page.
+pub(in crate::model) fn at_bottom_middle(placed: Cp, flip_v: bool) -> bool {
+    let near = |a: f64, b: f64| (a - b).abs() < SAME;
+    let bottom = if flip_v { 0.0 } else { 1.0 };
+    near(placed.x, 0.5) && near(placed.y, bottom) && near(placed.dx, 0.0) && near(placed.dy, 0.0)
 }
 
 /// Whether the keys `x` and `y` of `style` fix an end at a point of its shape.
@@ -114,12 +145,12 @@ fn straight_between_fixed(style: &Style, same_shape: bool, waypoints: usize) -> 
 
 /// The kind of route of a connector of `style`: a loop for `loopEdgeStyle`, and for a connector whose ends are one shape (`same_shape`) that has no waypoint (a person's own route round
 /// it is kept), but for those that draw.io draws with no line or straight between two fixed points; else by `edgeStyle` and `curved`.
-pub(in crate::model) fn kind_of(style: &Style, same_shape: bool, waypoints: usize) -> Kind {
+pub(in crate::model) fn kind_of(style: &Style, same_shape: bool, waypoints: usize, on_bottom: bool) -> Kind {
     let name = style.text(Key::EdgeStyle);
-    if draws_nothing(style, same_shape, waypoints) || straight_between_fixed(style, same_shape, waypoints) {
+    if draws_nothing(style, same_shape, waypoints, on_bottom) || straight_between_fixed(style, same_shape, waypoints) {
         return Kind::Straight;
     }
-    if name == Some("loopEdgeStyle") || (same_shape && waypoints == 0) {
+    if name == Some("loopEdgeStyle") || (same_shape && waypoints == 0 && !routed_by_style(style, same_shape, waypoints)) {
         return Kind::Loop;
     }
     let right_angle = name.is_some_and(is_right_angle);

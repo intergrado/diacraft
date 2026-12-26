@@ -21,7 +21,7 @@ const VBA_REL: &str = "http://schemas.microsoft.com/office/2006/relationships/vb
 /// Every type `convert` writes, as the help names it.
 const DRAWING_TYPES: [&str; 12] =
     ["diacraft", "diacraft-stencil", "diacraft-template", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm", "odg", "otg", "drawio"];
-const PICTURE_TYPES: [&str; 7] = ["png", "svg", "pdf", "pptx", "excalidraw", "excalidraw.png", "excalidraw.svg"];
+const DRAWN: [&str; 13] = ["png", "jpg", "gif", "tif", "bmp", "emf", "wmf", "svg", "pdf", "pptx", "excalidraw", "excalidraw.png", "excalidraw.svg"];
 
 /// A drawing of one page of three shapes (a box with geometry, a text and formula cells each: `typical_shape`) and a master. The names a person made up are `Secret`.
 fn vsdx() -> Vec<u8> {
@@ -471,7 +471,7 @@ fn a_mistake_in_the_line_is_status_two_and_nothing_is_written() {
     // The words of an unknown type name every type that is written.
     let run = cli(&["convert", s(&input), "--out", &out("a.txt")], None);
     let words = text(&run.stderr);
-    for extension in DRAWING_TYPES.iter().chain(&PICTURE_TYPES) {
+    for extension in DRAWING_TYPES.iter().chain(&DRAWN) {
         assert!(words.contains(&format!(".{extension}")), ".{extension}: {words}");
     }
 }
@@ -771,7 +771,7 @@ fn the_help_lists_the_command_and_names_every_type_it_writes() {
         assert!(run.status.success(), "{args:?}");
         let help = text(&run.stdout);
         assert!(help.contains("diacraft-cli convert FILE --out PATH"), "{args:?}: {help}");
-        for extension in DRAWING_TYPES.iter().chain(&PICTURE_TYPES) {
+        for extension in DRAWING_TYPES.iter().chain(&DRAWN) {
             assert!(help.contains(&format!(".{extension}")), "{args:?}: .{extension} is named: {help}");
         }
     }
@@ -838,7 +838,7 @@ fn the_types_convert_names_are_the_types_the_engine_allows_for_some_drawing() {
             assert!(help.contains(&format!(".{extension}")), ".{extension} is written by the engine and the help does not name it");
         }
         // Pictures are `export`'s and not the engine's Save As: they are in the list as they are.
-        let picture = PICTURE_TYPES.contains(&extension);
+        let picture = DRAWN.contains(&extension);
         // `.dio` is another name of `.drawio` (W-R1): taken where typed, listed once.
         let written = DRAWING_TYPES.contains(&extension) || extension == "dio";
         let named = written || picture;
@@ -912,8 +912,7 @@ fn a_drawing_the_app_made_saved_as_an_odg_tells_each_warning_by_a_class_and_in_w
     assert!(fields.1.contains("of shape") && fields.1.contains("on page"), "{}", fields.1);
 }
 
-#[test]
-fn no_convert_of_the_fixtures_to_any_type_gives_a_warning_that_is_other() {
+fn no_convert_of_the_fixtures_to_any_type_gives_a_warning_that_is_other(share: diacraft_testkit_base::parts::Part) {
     // Every drawing the tests make, to every type it can be: a warning no class knows is `other`, and none of these saves says one.
     let dir = TempDir::new("conv-classes");
     let inputs = [
@@ -927,8 +926,8 @@ fn no_convert_of_the_fixtures_to_any_type_gives_a_warning_that_is_other() {
         made_from_the_network_template(&dir, "network.vsdx"),
     ];
     let mut told_in_all = 0;
-    for input in &inputs {
-        for extension in DRAWING_TYPES {
+    for (at, input) in inputs.iter().enumerate() {
+        for (_, extension) in DRAWING_TYPES.iter().enumerate().filter(|(to, _)| share.takes(at + to)) {
             let out = dir.path(&format!("out-{}.{extension}", input.file_name().unwrap().to_str().unwrap()));
             let (line, run) = convert(input, &out, &[]);
             if !run.status.success() {
@@ -943,6 +942,7 @@ fn no_convert_of_the_fixtures_to_any_type_gives_a_warning_that_is_other() {
     }
     assert!(told_in_all > 0, "the fixtures give warnings (a stencil keeps its pages)");
 }
+diacraft_testkit_base::in_parts!(no_convert_of_the_fixtures_to_any_type_gives_a_warning_that_is_other: part_1, part_2, part_3, part_4);
 
 // ------------------------------------------------------------------------------------------------------------------------ `.drawio`
 

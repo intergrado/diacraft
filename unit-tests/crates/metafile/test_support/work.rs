@@ -12,6 +12,7 @@ use std::cell::Cell;
 
 thread_local! {
     static POINTS_GATHERED: Cell<u64> = const { Cell::new(0) };
+    static BYTES_UNPACKED: Cell<u64> = const { Cell::new(0) };
     static SLOTS_PASSED: Cell<u64> = const { Cell::new(0) };
     static REGION_RECTS_GATHERED: Cell<u64> = const { Cell::new(0) };
     static CLIP_PARTS_COPIED: Cell<u64> = const { Cell::new(0) };
@@ -25,6 +26,7 @@ thread_local! {
 /// Starts every count over.
 pub fn reset() {
     POINTS_GATHERED.with(|c| c.set(0));
+    BYTES_UNPACKED.with(|c| c.set(0));
     SLOTS_PASSED.with(|c| c.set(0));
     REGION_RECTS_GATHERED.with(|c| c.set(0));
     CLIP_PARTS_COPIED.with(|c| c.set(0));
@@ -39,6 +41,12 @@ pub fn reset() {
 #[must_use]
 pub fn points_gathered() -> u64 {
     POINTS_GATHERED.with(Cell::get)
+}
+
+/// The bytes of the buffers made to unpack zlib streams into.
+#[must_use]
+pub fn bytes_unpacked() -> u64 {
+    BYTES_UNPACKED.with(Cell::get)
 }
 
 /// The occupied slots a WMF object that takes the first free slot passed over to find it.
@@ -112,6 +120,10 @@ pub(crate) fn object_points(n: u64) {
 
 pub(crate) fn points(n: usize) {
     POINTS_GATHERED.with(|c| c.set(c.get().saturating_add(n as u64)));
+}
+
+pub(crate) fn unpacked(n: usize) {
+    BYTES_UNPACKED.with(|c| c.set(c.get().saturating_add(n as u64)));
 }
 
 pub(crate) fn slot_passed() {

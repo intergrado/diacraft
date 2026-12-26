@@ -1,5 +1,7 @@
 //! The rows of a page or master part to pictures and objects: the row that the last shape naming it takes with it, and the row of a picture an undo needs again.
 
+mod naming;
+
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
@@ -8,10 +10,11 @@ use diacraft_doc::{ForeignData, MAX_SHAPE_DEPTH, Media, Shape, ShapeList};
 use diacraft_opc::name::{fold, resolve};
 
 use super::page_rows::Leads;
-use crate::ns::{IMAGE, NS_REL, Scope};
+use crate::ns::IMAGE;
 use crate::write::from_model::picture_shown::shown;
-use crate::write::trees::parts::{RelRow, Tree, relative_target};
+use crate::write::trees::parts::{RelRow, relative_target};
 use crate::write::{Plan, R, WriteError};
+use naming::named;
 
 /// What the shapes of a list ask of the row with one `Id`.
 #[derive(Default)]
@@ -197,25 +200,4 @@ fn shown_by(shape: &Shape) -> Option<(&str, &Arc<Media>)> {
 fn lead_key(source: &str, (id, ty): (&str, &str), target: &str, external: bool) -> (String, String, String) {
     let leads_to = if external { target.to_owned() } else { resolve(source, target).map(|name| fold(&name)).unwrap_or_default() };
     (id.to_ascii_lowercase(), ty.to_owned(), leads_to)
-}
-
-/// The ids of `rows` that an attribute of an element of the part `bytes` has for its value: one in the relationships namespace, or with [`Care::MayBe`] any. A text never names a relationship.
-fn named<'a>(part: &str, bytes: &[u8], rows: &'a [RelRow], care: Care) -> R<HashSet<&'a str>> {
-    let tree = Tree::parse(part, bytes)?;
-    let ids: HashSet<&str> = rows.iter().map(|r| r.id.as_str()).collect();
-    let mut found = HashSet::new();
-    let mut open = vec![(&tree.root, Scope::empty())];
-    while let Some((element, outer)) = open.pop() {
-        let scope = outer.enter(element);
-        for (name, value) in &element.attrs {
-            if let Some(id) = ids.get(value.as_str()).copied()
-                && (care == Care::MayBe
-                    || name.split_once(':').is_some_and(|(prefix, local)| prefix != "xmlns" && scope.is_attr_in(name, local, NS_REL)))
-            {
-                found.insert(id);
-            }
-        }
-        open.extend(element.elements().map(|child| (child, scope.clone())));
-    }
-    Ok(found)
 }

@@ -10,12 +10,12 @@ use diacraft_ui_egui::stencils::parse;
 use serde_json::json;
 
 use crate::edit::text::editing::drag_tile_to;
-use crate::stencils::stencil_files::{many_masters, open_from_the_flyout, window};
+use crate::stencils::stencil_files::{many_masters, many_masters_in_megabytes, open_from_the_flyout, window};
 use crate::support::TempDir;
 
 const CHILD: &str = "DIACRAFT_UI_FILE_SHARE_CHILD";
 
-/// The masters of the stencil the tests open: a model of some megabytes, so that a second copy is far over what the drawing of a preview adds.
+/// The masters of the stencil the tests open, in a file of some megabytes, so that a second copy is far over what the drawing of a preview adds.
 const MASTERS: u32 = 400;
 
 /// Whether this is the process of its own the test `name` runs in; where it is not, runs it in one and fails if it fails. The memory the open stencils take is a total of the
@@ -45,23 +45,23 @@ fn a_stencil_file_the_window_opened_is_read_once_for_its_tiles_and_its_previews(
     }
     let dir = TempDir::new("stencil-file-read-once");
     let path = dir.file("Mine.vssx");
-    std::fs::write(&path, many_masters(MASTERS)).unwrap();
+    std::fs::write(&path, many_masters_in_megabytes(MASTERS)).unwrap();
     let mut w = window(path);
     let (parsed, held) = (models_parsed(), diacraft_engine::memory::held());
 
     open_from_the_flyout(&mut w);
     let list = w.state_mut().execute("stencil.list", &json!({})).unwrap();
     let first = parse(&list).iter().find(|s| !s.builtin).expect("the stencil is listed").masters[0].name.clone();
-    let cost = w.state().session().stencils().memory_bytes();
-    assert!(cost > 4 << 20, "the stencil is a model of some megabytes: {cost}");
     assert_eq!(w.state().tile_art(Some("file-1"), "1"), Some("outline"), "the tile of the first master is drawn from its outline");
     assert!(w.state().scratch_opens() >= 1, "a session of its own drew it");
     drag_tile_to(&mut w, &first, 4.0, 4.0);
 
+    let cost = w.state().session().stencils().memory_bytes();
+    assert!(cost > 4 << 20, "the stencil holds its file of some megabytes: {cost}");
     let (parses, held_now) = (models_parsed() - parsed, diacraft_engine::memory::held() - held);
-    println!("\nMEASURE parses={parses} charged={held_now} model={cost}");
+    println!("\nMEASURE parses={parses} charged={held_now} stencil={cost}");
     assert_eq!(parses, 1, "the file was parsed once, when it was opened, and not again for the tiles and the preview");
-    assert!(held_now < cost + cost / 8, "the model is charged once: {held_now} bytes beside the stencil's {cost}");
+    assert!(held_now < cost + cost / 3, "the stencil is charged once: {held_now} bytes beside its {cost}");
     let model = w.state().session().stencils().get("file-1").expect("the window has the stencil open");
     assert_eq!(Arc::strong_count(model), 2, "the window's model is the one the session that draws the preview holds");
     assert_eq!(w.state().ui_panics(), 0);

@@ -1,0 +1,32 @@
+# master	part	its sections from back to front
+banners.double-folded-ribbon	-	0 1 2
+banners.single-folded-ribbon	-	0 1
+banners.up-ribbon	-	0 1 2
+calendar.celebration	Picture	0 1
+com-ole.open-folder	-	0 1
+data-flow.oval-process-offset	-	0 1
+detailed-network.smart-card-reader	-	1 0
+directional-map-3d.factory	-	1,2 4
+directional-map-3d.petrol-station-1	-	0 2 3
+directional-map-3d.petrol-station-2	-	0 1
+enterprise-application.component	-	0 1 2
+epc.component	-	0 1 2
+epc.process-path	-	0 1
+network-symbols.data	-	0 1 2
+orgchart-raised.multiple-shapes	-	0 1 2
+orgchart-round.multiple-shapes	-	0 1 2
+orgchart-shaded.multiple-shapes	-	0 1 2
+orgchart-side-bar.multiple-shapes	-	0 1 2
+orgchart-spacious.multiple-shapes	-	0 1 2
+orgchart-split.multiple-shapes	-	0 1 2
+orgchart-stack.multiple-shapes	-	0 1 2
+orgchart-tab.multiple-shapes	-	0 1 2
+orgchart-underline.multiple-shapes	-	0 1 2
+orgchart.multiple-shapes	-	0 1 2
+ui-toolbars.copy	Pages	0 1
+ui-toolbars.open	-	0 1
+ui-toolbars.paste	-	0 1
+ui-toolbars.print	-	1 2
+wireframe-common-icons.unread-message	Detail	0 Outline.1
+wireframe-common-icons.unread-message	Outline	0 1
+workflow-objects.document-collection	Part 2	0 1

@@ -11,6 +11,7 @@
 use diacraft_calc::{Rgb, Value};
 use diacraft_color::Rgba;
 use diacraft_formula::{Expr, parse, print};
+use diacraft_testkit_base::parts::Part;
 
 use crate::functions::colour_exhaustive::{ALL, SAMPLE_STRIDE, Tally, colour_extras, drive, eval_batch, rgb_at};
 
@@ -35,12 +36,15 @@ fn formula_colour(text: &str) -> Option<[u8; 3]> {
 /// RESULT (measured): 16,777,216 colours, 0 broke a law. The calc codec prints `#rrggbb` (lower), the colour crate `RRGGBB` (upper) and
 /// the formula printer `#RRGGBB` (upper): equal after folding case and dropping the `#`.
 /// **Run time** (measured with `cargo test`, 32 threads, opt-level 1): about a microsecond a colour; the sweep, split across `std::thread::scope`,
-/// takes 2.3 seconds on 32 threads (26 seconds of cores, about 3.3 on 8), so it is in the normal suite.
-#[test]
-fn the_three_hex_codecs_agree_on_every_colour() {
-    let t = drive(1 << 24, 1, &[], |idx| {
+/// takes 2.3 seconds on 32 threads (26 seconds of cores, about 3.3 on 8), so it is in the normal suite. It runs in parts beside each other, each
+/// taking the reds of the part with every green and blue.
+fn the_three_hex_codecs_agree_on_every_colour(share: Part) {
+    let reds: Vec<u64> = share.of(0..256_u64).collect();
+    let colours = u64::try_from(reds.len()).unwrap() << 16;
+    let t = drive(colours, 1, &[], |idx| {
         let mut t = Tally::default();
-        for &i in idx {
+        for &k in idx {
+            let i = (reds[usize::try_from(k >> 16).unwrap()] << 16) | (k & 0xFFFF);
             let [r, g, b] = rgb_at(i);
             t.checked += 1;
             let calc = Rgb { r, g, b };
@@ -68,8 +72,9 @@ fn the_three_hex_codecs_agree_on_every_colour() {
         t
     });
     t.assert_clean("the three hex codecs");
-    assert_eq!(t.checked, 1 << 24);
+    assert_eq!(t.checked, colours);
 }
+diacraft_testkit_base::in_parts!(the_three_hex_codecs_agree_on_every_colour: part_1, part_2, part_3, part_4);
 
 /// What each codec takes beyond `#` and six digits, one row per text: `(text, colour crate, calc, formula)`, each the colour it reads or `None`.
 /// The colour crate reads the sibling's forms (no `#`, three digits, eight with alpha), calc's reader wants the `#` and six digits and the formula

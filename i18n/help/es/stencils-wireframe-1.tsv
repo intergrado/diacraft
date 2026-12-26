@@ -1,0 +1,29 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English page, by the Spanish style note of docs/translating.md and the glossary
+# of the window's Spanish catalog. No other program's translation was consulted.
+title	Wireframe stencils: C to M	Catálogos de Esquemas de pantallas: C a M
+summary	Shapes for wireframes of web pages and phone apps: buttons, text boxes, menus, tab bars, cards, sliders, date pickers, media players, icons and gestures.	Formas para esquemas de páginas web y aplicaciones de teléfono: botones, cuadros de texto, menús, barras de pestañas, tarjetas, controles deslizantes, selectores de fecha, reproductores, iconos y gestos.
+keywords	wireframe, wireframes, mockup, mock-up, prototype, user interface, ui, web page, website, app, mobile, phone, screen, button, check box, text box, menu, tab bar, navigation, card, slider, date picker, search bar, video player, icon, cursor, gesture	esquema de pantalla, wireframe, mockup, maqueta, prototipo, interfaz de usuario, ui, página web, sitio web, aplicación, móvil, celular, teléfono, pantalla, botón, casilla, cuadro de texto, menú, barra de pestañas, navegación, tarjeta, control deslizante, selector de fecha, barra de búsqueda, reproductor de video, icono, cursor, gesto
+description	C to M: Every shape in DiaCraft's Wireframe stencils, for wireframes of screens and pages: a picture of each stencil and the names of all its shapes.	De la C a la M: todas las formas de los catálogos de Esquemas de pantallas de DiaCraft, para esquemas de pantallas y páginas: imágenes y nombres de las formas.
+para	Sketch a web page or a phone screen before anybody builds it. Start with the template **Wireframe - Website** or **Wireframe - Mobile App** in File, New: each opens the stencils you need, such as [Web Controls](stencil:wireframe-web-controls). [Draw wireframes of windows, web pages and phone screens](topic:wireframes) explains how to set the state of a control.	Esboce una página web o una pantalla de teléfono antes de que alguien la construya. Empiece con la plantilla **Esquema de pantallas - Sitio web** o **Esquema de pantallas - Aplicación móvil** en Archivo, Nuevo: cada una abre los catálogos que hacen falta, como [Web Controls](stencil:wireframe-web-controls). [Dibujar esquemas de ventanas, páginas web y móviles](topic:wireframes) explica cómo fijar el estado de un control.
+heading	Common Icons	Common Icons
+para	79 shapes. [Open this stencil](stencil:wireframe-common-icons)	79 formas. [Abrir este catálogo](stencil:wireframe-common-icons)
+alt	Shapes of Common Icons	Formas de Common Icons
+heading	Cursors and Gestures	Cursors and Gestures
+para	26 shapes. [Open this stencil](stencil:wireframe-cursors-gestures)	26 formas. [Abrir este catálogo](stencil:wireframe-cursors-gestures)
+alt	Shapes of Cursors and Gestures	Formas de Cursors and Gestures
+heading	Mobile Cards and Containers	Mobile Cards and Containers
+para	22 shapes. [Open this stencil](stencil:wireframe-mobile-cards-and-containers)	22 formas. [Abrir este catálogo](stencil:wireframe-mobile-cards-and-containers)
+alt	Shapes of Mobile Cards and Containers	Formas de Mobile Cards and Containers
+heading	Mobile Controls	Mobile Controls
+para	20 shapes. [Open this stencil](stencil:wireframe-mobile-controls)	20 formas. [Abrir este catálogo](stencil:wireframe-mobile-controls)
+alt	Shapes of Mobile Controls	Formas de Mobile Controls
+heading	Mobile Media	Mobile Media
+para	13 shapes. [Open this stencil](stencil:wireframe-mobile-media)	13 formas. [Abrir este catálogo](stencil:wireframe-mobile-media)
+alt	Shapes of Mobile Media	Formas de Mobile Media
+heading	Mobile Navigation	Mobile Navigation
+para	15 shapes. [Open this stencil](stencil:wireframe-mobile-navigation)	15 formas. [Abrir este catálogo](stencil:wireframe-mobile-navigation)
+alt	Shapes of Mobile Navigation	Formas de Mobile Navigation
+heading	Mobile Text and Annotations	Mobile Text and Annotations
+para	19 shapes. [Open this stencil](stencil:wireframe-mobile-text-and-annotations)	19 formas. [Abrir este catálogo](stencil:wireframe-mobile-text-and-annotations)
+alt	Shapes of Mobile Text and Annotations	Formas de Mobile Text and Annotations

@@ -7,12 +7,13 @@
 //!
 //! The property: a save into the file after the edit is a package that reads, or a refusal in words that is not the writer's own check failing and does not say it cannot write a change to unknown
 //! elements (an edit of rows and sections never changes one: a row numbered again holds its own); and **a second edit and a second save into the file the first made, with the file as it reads
-//! for the baseline** (what the engine keeps after a save), is the same.
+//! for the baseline** (what the engine keeps after a save), is the same. **Each save says the same when the pages and masters are patched in a tree of each** and not spliced
+//! ([`from_trees_too`]).
 
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, Document, Row, Section, Sheet};
-use diacraft_vsdx::{Limits, OriginalBytes, WriteError, WriteOptions, read, write_with};
+use diacraft_doc::{Cell, Connects, Document, Row, Section, ShapeList, Sheet};
+use diacraft_vsdx::{Limits, OriginalBytes, WriteError, WriteOptions, Written, read, work, write_with};
 
 const NOW: i64 = 1_700_000_000;
 
@@ -133,6 +134,33 @@ fn refusal(e: &WriteError) -> Result<(), String> {
     Ok(())
 }
 
+/// The shapes and the connections of every page and master, which is what the patch of a part writes. What a list keeps beside its rows is left out: a splice takes the white space before a row
+/// that is gone, and a tree leaves it, so a text that stands there reads with it or without it.
+fn drawn(doc: &Document) -> Vec<(u32, &ShapeList, &Connects)> {
+    let pages = doc.pages.iter().map(|page| (page.id, &page.shapes, &page.connects));
+    pages.chain(doc.masters.iter().map(|master| (master.id, &master.shapes, &master.connects))).collect()
+}
+
+/// The save of `doc` into the file `original`, which ended as `saved`, made again **with each page and master part patched in one tree of it**: a file of the same shapes and connections
+/// ([`drawn`]), or the same refusal. → why not.
+pub fn from_trees_too(
+    doc: &Document,
+    original: &OriginalBytes<'_>,
+    options: &WriteOptions,
+    saved: &Result<Written, WriteError>,
+) -> Result<(), String> {
+    let of_trees = work::from_trees(|| write_with(doc, Some(original), options));
+    match (saved, &of_trees) {
+        (Ok(saved), Ok(of_trees)) if drawn(&saved.document) == drawn(&of_trees.document) => Ok(()),
+        (Ok(_), Ok(_)) => Err("a page spliced and the page patched in its tree are two drawings".to_owned()),
+        (Err(saved), Err(of_trees)) if saved.to_string() == of_trees.to_string() => Ok(()),
+        (saved, of_trees) => {
+            let end = |save: &Result<Written, WriteError>| save.as_ref().map_or_else(ToString::to_string, |_| "a file".to_owned());
+            Err(format!("a save that splices ends in {}, and one that patches trees in {}", end(saved), end(of_trees)))
+        }
+    }
+}
+
 /// The edit `data` says, saved into the file `bytes` that `doc` was read from, and then a second edit saved into the file the first save made. → why not.
 pub fn save_after_edit(bytes: &[u8], doc: &Document, data: &[u8]) -> Result<(), String> {
     let mut edited = doc.clone();
@@ -140,7 +168,10 @@ pub fn save_after_edit(bytes: &[u8], doc: &Document, data: &[u8]) -> Result<(), 
         return Ok(());
     }
     let options = WriteOptions { now: Some(NOW), ..WriteOptions::default() };
-    let first = match write_with(&edited, Some(&OriginalBytes { bytes, baseline: Some(doc) }), &options) {
+    let into = OriginalBytes { bytes, baseline: Some(doc) };
+    let first = write_with(&edited, Some(&into), &options);
+    from_trees_too(&edited, &into, &options, &first)?;
+    let first = match first {
         Ok(first) => first,
         Err(e) => return refusal(&e),
     };
@@ -148,7 +179,10 @@ pub fn save_after_edit(bytes: &[u8], doc: &Document, data: &[u8]) -> Result<(), 
     // What the engine does after a save: the drawing is the model that was edited, and the baseline is the file as it reads.
     let mut again = edited.clone();
     edit_a_sheet(&mut again, data.get(3..).unwrap_or_default());
-    match write_with(&again, Some(&OriginalBytes { bytes: &first.bytes, baseline: Some(&first.document) }), &options) {
+    let into = OriginalBytes { bytes: &first.bytes, baseline: Some(&first.document) };
+    let second = write_with(&again, Some(&into), &options);
+    from_trees_too(&again, &into, &options, &second)?;
+    match second {
         Ok(second) => read(&second.bytes, &Limits::default()).map(|_| ()).map_err(|e| format!("the file the second save made does not read: {e}")),
         Err(e) => refusal(&e),
     }

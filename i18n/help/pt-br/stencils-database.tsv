@@ -1,0 +1,27 @@
+# DiaCraft's Help in Brazilian Portuguese: the topic `stencils-database`.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the Brazilian Portuguese style note in
+# docs/translating.md and the glossary i18n/app/locales/pt-br/glossary.tsv. No other program's translation was consulted.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Database stencils	Estênceis de banco de dados
+summary	Shapes for database diagrams: entities, attributes, keys and relationships in crow's foot, Chen, IDEF1X and UML notation, with views, types and categories.	Formas para diagramas de banco de dados: entidades, atributos, chaves e relacionamentos nas notações pé de galinha, Chen, IDEF1X e UML, com visões, tipos e categorias.
+keywords	database, er diagram, erd, entity, entity relationship, attribute, relationship, primary key, table, schema, sql, data model, crow's foot, crows foot, chen, idef1x, uml, object relational, view, one to many	banco de dados, diagrama er, der, entidade, entidade-relacionamento, atributo, relacionamento, chave primária, tabela, esquema, sql, modelo de dados, pé de galinha, chen, idef1x, uml, objeto-relacional, visão, um para muitos
+description	Every shape in DiaCraft's Database stencils, for database and entity diagrams: a picture of each stencil and the names of all its shapes in words.	Todas as formas dos estênceis de banco de dados do DiaCraft, para diagramas de banco de dados e de entidades: uma imagem de cada estêncil e os nomes das formas.
+para	Draw the entities of a database and the relationships between them. If your team has no notation of its own, start with [Crow's Foot Database Notation](stencil:crows-foot) or with the template of the same name in File, New. [UML, database and data flow shapes](topic:uml-and-database) explains the shapes and their lines.	Desenhe as entidades de um banco de dados e os relacionamentos entre elas. Se a sua equipe não tem uma notação própria, comece com [Crow's Foot Database Notation](stencil:crows-foot) ou com o modelo **Notação pé de galinha para banco de dados** em Arquivo, Novo. [Formas de UML, banco de dados e fluxo de dados](topic:uml-and-database) explica as formas e as linhas delas.
+heading	Chen's Database Notation	Chen's Database Notation
+para	11 shapes. [Open this stencil](stencil:chen)	11 formas. [Abrir este estêncil](stencil:chen)
+alt	Shapes of Chen's Database Notation	Formas do estêncil Chen's Database Notation
+heading	Crow's Foot Database Notation	Crow's Foot Database Notation
+para	11 shapes. [Open this stencil](stencil:crows-foot)	11 formas. [Abrir este estêncil](stencil:crows-foot)
+alt	Shapes of Crow's Foot Database Notation	Formas do estêncil Crow's Foot Database Notation
+heading	Entity Relationship	Entity Relationship
+para	7 shapes. [Open this stencil](stencil:entity-relationship)	7 formas. [Abrir este estêncil](stencil:entity-relationship)
+alt	Shapes of Entity Relationship	Formas do estêncil Entity Relationship
+heading	IDEF1X Database Notation	IDEF1X Database Notation
+para	5 shapes. [Open this stencil](stencil:idef1x)	5 formas. [Abrir este estêncil](stencil:idef1x)
+alt	Shapes of IDEF1X Database Notation	Formas do estêncil IDEF1X Database Notation
+heading	Object Relational	Object Relational
+para	10 shapes. [Open this stencil](stencil:object-relational)	10 formas. [Abrir este estêncil](stencil:object-relational)
+alt	Shapes of Object Relational	Formas do estêncil Object Relational
+heading	UML Database Notation	UML Database Notation
+para	5 shapes. [Open this stencil](stencil:uml-database)	5 formas. [Abrir este estêncil](stencil:uml-database)
+alt	Shapes of UML Database Notation	Formas do estêncil UML Database Notation

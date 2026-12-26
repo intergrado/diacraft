@@ -21,21 +21,22 @@ pub(crate) fn chains_of(source: &str) -> Vec<QualifierChain> {
     diacraft_formula::qualifier_chains(source).unwrap_or_default()
 }
 
-/// The `Sheet.<id>!` references in a formula that name a shape of the page the formula is on, before a cell and before a call alike, in the order of the
-/// text: where the digits start and end, and the `ID`. Only the first qualifier of a chain does: one after another qualifier is read on the sheet that
-/// one names. Not the ones in a string or a quoted name, and none for a formula that does not parse.
+/// The `Sheet.<id>!` references in a formula that name a shape of the page the formula is on ([`diacraft_formula::sheet_refs`]): where the digits start and end, and the `ID`.
 pub(crate) fn sheet_refs(source: &str) -> Vec<(usize, usize, u32)> {
     if !may_name_a_sheet(source) {
         return Vec::new();
     }
-    chains_of(source).iter().filter_map(|chain| sheet_id(source, chain.first()?.as_ref()?)).collect()
+    crate::tally::draw::formula_parsed();
+    diacraft_formula::sheet_refs(source)
 }
 
 /// The formula `source` with each `Sheet.<id>!` whose `<id>` is a key of `map` naming the value instead; `None` when none does.
 pub(crate) fn rewrite_refs(source: &str, map: &HashMap<u32, u32>) -> Option<String> {
-    let edits: Vec<(usize, usize, String)> =
-        sheet_refs(source).into_iter().filter_map(|(start, end, id)| map.get(&id).map(|new| (start, end, new.to_string()))).collect();
-    if edits.is_empty() { None } else { splice(source, edits) }
+    if !may_name_a_sheet(source) {
+        return None;
+    }
+    crate::tally::draw::formula_parsed();
+    diacraft_formula::rename_sheets(source, |id| map.get(&id).copied())
 }
 
 /// The formula `source`, found on a master, as a sheet of the instance shows it: each `Sheet.<id>!` names the shape of the page that stands for the master's `<id>`,
@@ -47,7 +48,8 @@ pub(crate) fn page_names(res: &Resolver<'_>, rebind: &Rebind, source: &str) -> O
     rewrite_refs(source, &map)
 }
 
-/// The formula of the cell the resolver `found`, as a sheet shows it ([`page_names`] for one found on a master). `None` for a cell with no formula.
+/// The formula of the cell the resolver `found`, as a sheet of the page holds it ([`page_names`] for one found on a master). `None` for a cell with no formula. A page it names is named by its
+/// universal name: a person reads the name of the tab (`FormulaPages::shown`).
 pub(crate) fn shown_formula(res: &Resolver<'_>, found: &Resolved<'_>) -> Option<String> {
     let text = found.formula.cell?.formula.text()?;
     Some(found.rebind.as_ref().and_then(|rebind| page_names(res, rebind, text)).unwrap_or_else(|| text.to_owned()))
@@ -58,14 +60,14 @@ pub(crate) fn refers_outside(source: &str, map: &HashMap<u32, u32>) -> bool {
     sheet_refs(source).iter().any(|(_, _, id)| !map.contains_key(id))
 }
 
-/// Whether a text holds a point, digits and a `!`, as a `<name>.<id>!` reference does: the name may close its quote (`'Big-disc.v2.7'!`) or be followed by blanks before the `!`.
+/// Whether a text holds a point, digits and a `!`, as a `<name>.<id>!` reference does: the name may close its quote (`'Big-disc.v2.7'!`) or be followed by blanks before the `!`, and
+/// the digits may stand in quotes of their own (`Disc.'7'!`).
 pub(crate) fn may_name_by_id(source: &str) -> bool {
-    let bytes = source.as_bytes();
-    bytes.iter().enumerate().filter(|(_, b)| **b == b'!').any(|(bang, _)| {
-        let head = bytes.get(..bang).unwrap_or_default().trim_ascii_end();
-        let head = head.strip_suffix(b"'").unwrap_or(head);
-        let digits = head.iter().rev().take_while(|b| b.is_ascii_digit()).count();
-        digits > 0 && head.len().checked_sub(digits.saturating_add(1)).and_then(|at| head.get(at)) == Some(&b'.')
+    source.match_indices('!').any(|(bang, _)| {
+        let head = source.get(..bang).unwrap_or_default().trim_end();
+        let (head, quoted) = head.strip_suffix('\'').map_or((head, false), |inside| (inside, true));
+        let name = head.trim_end_matches(|c: char| c.is_ascii_digit());
+        name.len() < head.len() && (name.ends_with('.') || (quoted && name.ends_with(".'")))
     })
 }
 
@@ -202,8 +204,9 @@ pub(crate) fn remap_sheet(sheet: &Arc<Sheet>, map: &HashMap<u32, u32>, other_pag
 }
 
 /// The sheet of the copy of a shape: each name of a shape copied with it is made the name of that shape's copy, in a formula that reads it by `Sheet.<id>!` or by its master's stem and `ID`,
-/// and in the plain numbers that name one ([`crate::schedule::parts::remap_ties`]).
+/// and in the plain numbers that name one ([`crate::schedule::parts::remap_ties`]). A drain part copied without the one that holds it is free.
 pub(crate) fn remap_copy(sheet: &Arc<Sheet>, stems: &HashMap<u32, Arc<str>>, map: &HashMap<u32, u32>, other_page: bool) -> Arc<Sheet> {
+    let sheet = &crate::stencil::hooks::freed_fitting(sheet, map);
     crate::schedule::parts::remap_ties(&remap_instances(&remap_sheet(sheet, map, other_page), stems, map), map)
 }
 

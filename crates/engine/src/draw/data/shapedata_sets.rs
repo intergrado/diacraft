@@ -12,9 +12,11 @@ mod applying;
 mod locked;
 mod reach;
 mod rows;
+mod words;
+
+pub use words::{PROTECTED_DETAIL, PROTECTED_HEADING, protected_words};
 
 use applying::{Applying, clean, has_value, spec_of, value_of};
-
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -47,11 +49,6 @@ const MAX_SHAPES_WALKED: usize = 2_000_000;
 const MAX_NOTES: usize = 20;
 
 // ----------------------------------------------------------------------------------------------------------------------------------------------- the protection
-
-/// The heading of the refusal a protected shape gives: the window shows it as the heading of its message, with [`PROTECTED_DETAIL`] under it.
-pub const PROTECTED_HEADING: &str = "Shape Data definitions are protected";
-/// What stands under [`PROTECTED_HEADING`]: which lock it is and how to clear it (`LockCustProp` has no box in the Protection dialog, so the ShapeSheet is the way).
-pub const PROTECTED_DETAIL: &str = "One or more of the shapes have LockCustProp on, so nothing was changed. Set LockCustProp to 0 in the ShapeSheet of each of them, then try again.";
 
 /// What a new set is made from.
 #[derive(Clone, Debug)]
@@ -158,11 +155,6 @@ fn taken(name: &str) -> Problem {
     Problem::bad(format!("the drawing already has a shape data set named {}", q(name)))
 }
 
-/// The words delete and apply refuse in when a shape they would change is protected.
-pub fn protected_words() -> String {
-    format!("{PROTECTED_HEADING}. {PROTECTED_DETAIL}")
-}
-
 fn protected() -> Problem {
     Problem::failed(protected_words())
 }
@@ -171,8 +163,9 @@ fn is_protected(reader: &Reader<'_>, at: &ShapeRef) -> bool {
     is_on(reader, &SheetRef::Shape(at.clone()), Lock::CustProp)
 }
 
-/// Whether deleting the set `name` would be refused: some shape or master it was applied to has `LockCustProp` on. The window asks it before it asks whether to delete.
-pub fn delete_is_protected(doc: &Document, name: &str) -> Result<bool, Problem> {
+/// Whether Delete and Rename of the set `name` would be refused: some shape or master it was applied to has `LockCustProp` on. The window asks it before it asks whether to
+/// delete, and before it opens the box a name is typed in.
+pub fn set_is_protected(doc: &Document, name: &str) -> Result<bool, Problem> {
     found(doc, name)?;
     let holders = marked(doc, name, false)?;
     let reader = Reader::new(doc);
@@ -188,7 +181,7 @@ pub fn apply_is_protected(doc: &Document, page: u32, ids: &[u32]) -> Result<bool
 // ----------------------------------------------------------------------------------------------------------------------------------------------- a set's field and a shape's
 
 /// The language tag a set's `LangID` stands for: the tag of an LCID number, or the text when it is a tag already. A number no tag is paired with is none.
-fn tag_of(cell: &str) -> Option<String> {
+pub(crate) fn tag_of(cell: &str) -> Option<String> {
     let text = cell.trim();
     match text.parse::<u32>() {
         Ok(lcid) => lang::from_lcid(lcid).map(|tag| tag.as_str().to_owned()),
@@ -319,7 +312,7 @@ pub fn add(doc: &mut Document, name: &str, source: &Source) -> Result<(), Proble
 }
 
 /// Gives the set `from` the name `to`, and writes the new name into the marker of every shape that names it, so that Delete still finds them
-/// (observed). → whether anything changed.
+/// (observed). A shape or master it was applied to that has `LockCustProp` on refuses it, as it does Delete. → whether anything changed.
 pub fn rename(doc: &mut Document, from: &str, to: &str) -> Result<bool, Problem> {
     let at = found(doc, from)?;
     let to = checked_name(to)?;
@@ -330,7 +323,7 @@ pub fn rename(doc: &mut Document, from: &str, to: &str) -> Result<bool, Problem>
         return Err(taken(&to));
     }
     // Found before the set has its new name, which the markers are written with: a shape that takes its marker from a master would not name the set by then.
-    let holders: Vec<(ShapeRef, Vec<String>)> = locked::marked_unlocked(doc, from, &[ROWS_ROW, MARKER_ROW])?;
+    let holders: Vec<(ShapeRef, Vec<String>)> = locked::marked_unprotected(doc, from, &[ROWS_ROW, MARKER_ROW])?;
     let sets = Arc::make_mut(&mut doc.shape_data_sets);
     let set = sets.sets.get_mut(at).ok_or_else(|| Problem::failed("the set went away"))?;
     Arc::make_mut(set).name = Arc::from(to.as_str());
@@ -356,7 +349,7 @@ pub fn rename(doc: &mut Document, from: &str, to: &str) -> Result<bool, Problem>
 pub fn define(doc: &mut Document, name: &str, specs: &[FieldSpec]) -> Result<(bool, Vec<String>), Problem> {
     let at = found(doc, name)?;
     let set = Arc::clone(doc.shape_data_sets.sets.get(at).ok_or_else(|| Problem::failed("the set went away"))?);
-    let current = Listed { fields: set.fields.iter().map(field_of).collect() };
+    let current = Listed { fields: set.fields.iter().map(field_of).collect(), ..Listed::default() };
     let (planned, mut notes) = shapedata::planned(&current, specs)?;
     if planned.len() > MAX_SET_FIELDS {
         return Err(Problem::bad(format!("a shape data set holds at most {MAX_SET_FIELDS} fields")));
@@ -401,8 +394,7 @@ pub fn define(doc: &mut Document, name: &str, specs: &[FieldSpec]) -> Result<(bo
     if fields == set.fields {
         return Ok((false, notes));
     }
-    let holders = locked::marked_unlocked(doc, name, &[MARKER_ROW])?;
-    refuse_when_protected(doc, &holders)?;
+    let holders = locked::marked_unprotected(doc, name, &[MARKER_ROW])?;
     let sets = Arc::make_mut(&mut doc.shape_data_sets);
     let held = sets.sets.get_mut(at).ok_or_else(|| Problem::failed("the set went away"))?;
     Arc::make_mut(held).fields = fields;
@@ -412,15 +404,6 @@ pub fn define(doc: &mut Document, name: &str, specs: &[FieldSpec]) -> Result<(bo
     let now = doc.shape_data_sets.sets.get(at).map(Arc::clone).ok_or_else(|| Problem::failed("the set went away"))?;
     reach::through(doc, &set, &now, &own, &mut notes)?;
     Ok((true, notes))
-}
-
-/// Refuses, in words, a call whose `holders` (the shapes and masters a set was applied to) include one with `LockCustProp` on.
-fn refuse_when_protected(doc: &Document, holders: &[(ShapeRef, Vec<String>)]) -> Result<(), Problem> {
-    let reader = Reader::new(doc);
-    if holders.iter().any(|(shape, _)| is_protected(&reader, shape)) {
-        return Err(protected());
-    }
-    Ok(())
 }
 
 // ----------------------------------------------------------------------------------------------------------------------------------------------- the marker
@@ -658,8 +641,7 @@ fn take_rows(doc: &mut Document, at: &ShapeRef, gone: &HashSet<String>) -> Resul
 pub fn delete(doc: &mut Document, name: &str) -> Result<Outcome, Problem> {
     let at = found(doc, name)?;
     // Found before any is changed: a shape that takes the marker from its master would not show it once the master's is gone.
-    let holders = locked::marked_unlocked(doc, name, &[])?;
-    refuse_when_protected(doc, &holders)?;
+    let holders = locked::marked_unprotected(doc, name, &[])?;
     // What each is to lose is worked out before any is changed too: a shape whose master has lost the set's field would show only the field that stays.
     let mut known = Known::default();
     let mut losses = Vec::with_capacity(holders.len());

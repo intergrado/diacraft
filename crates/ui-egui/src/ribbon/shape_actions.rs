@@ -2,14 +2,19 @@
 //! the rows of its Actions section, as `shape.actions` answers them, above the usual rows with a divider, and those whose text starts with a percent sign below all of them.
 //! An item with items of its own opens them in a submenu beside it. An item DiaCraft cannot run is drawn quiet with the reason as its tip, so that it never looks like a command that does
 //! nothing. The rows are `menu.ShapeAction.<row>`. Choosing one, by the pointer, by Enter or by the letter its label underlines, runs `shape.run_action`, and the window opens what the answer
-//! says it opens (a program that calls the command opens nothing) and says what the item could not do in the status bar.
+//! says it opens (a program that calls the command opens nothing) and says what the item could not do in the status bar. The menu of a BPMN event ends the shape's own items with two of the
+//! window's, **Attach to Activity** and **Detach from Activity** (`edit/drags/event_attach.rs`), for a person who cannot drag.
+
+mod item_words;
 
 use diacraft_engine::draw::actions::row_dialog;
+use diacraft_i18n::{reason, tc};
 use egui::containers::menu::{MenuConfig, MenuState, SubMenu};
 use egui::text::{LayoutJob, TextFormat};
 use egui::{Color32, Rect, Response, Sense, Stroke, Ui, Vec2, pos2, vec2};
 use serde_json::{Value, json};
 
+use self::item_words::item_words;
 use super::controls::{self, Cx, Side};
 use crate::app::DiacraftApp;
 use crate::help::ScreenTips as _;
@@ -41,6 +46,15 @@ pub(crate) struct ShapeAction {
     at_bottom: bool,
     why: String,
     children: Vec<ShapeAction>,
+    /// An item of the window's own, which runs no row of the shape's.
+    own: Option<Own>,
+}
+
+/// An item of the window's own on the menu of an event.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Own {
+    Attach,
+    Detach,
 }
 
 /// `text` cut to [`MAX_TEXT_CHARS`] before it is copied.
@@ -51,15 +65,49 @@ fn cut(text: &str) -> String {
 /// The items of the shape `id` of `page`, none where the engine refuses to list them.
 pub(crate) fn read(app: &mut DiacraftApp, page: u32, id: u32) -> Vec<ShapeAction> {
     let Ok(answer) = app.session.execute("shape.actions", &json!({"page": page, "id": id})) else { return Vec::new() };
-    let mut items = listed(answer.get("items"));
+    let mut items = listed(answer.get("items"), "");
     for (item, answered) in items.iter_mut() {
-        item.children = listed(answered.get("children")).into_iter().map(|(child, _)| child).collect();
+        let label = answered.get("label").and_then(Value::as_str).unwrap_or("");
+        item.children = listed(answered.get("children"), label).into_iter().map(|(child, _)| child).collect();
     }
-    items.into_iter().map(|(item, _)| item).collect()
+    let mut items: Vec<ShapeAction> = items.into_iter().map(|(item, _)| item).collect();
+    let apart = !items.is_empty();
+    items.extend(event_items(app, page, id, apart));
+    items
 }
 
-/// The items of a list of an answer, each with what it was read from and without those of its submenu.
-fn listed(items: Option<&Value>) -> Vec<(ShapeAction, &Value)> {
+/// Attach to Activity and Detach from Activity, for a BPMN event: each greyed with its reason while it cannot run. `apart` says that other items stand above them.
+fn event_items(app: &mut DiacraftApp, page: u32, id: u32, apart: bool) -> Vec<ShapeAction> {
+    let Some((can_attach, can_detach)) = app.event_menu(page, id) else { return Vec::new() };
+    let item = |row: &str, label: &str, own: Own, enabled: bool, why: &str| ShapeAction {
+        row: row.to_owned(),
+        label: label.to_owned(),
+        access: None,
+        enabled,
+        checked: false,
+        begins_group: apart && own == Own::Attach,
+        at_bottom: false,
+        why: why.to_owned(),
+        children: Vec::new(),
+        own: Some(own),
+    };
+    // i18n: Why Attach to Activity is greyed on the menu of a BPMN event that is attached.
+    let why_attached = tc!("ribbon", "The event is attached already.");
+    // i18n: Why Attach to Activity is greyed on the menu of a BPMN event that lies on no outline.
+    let why_apart = tc!("ribbon", "The event does not lie on the outline of a task or a sub-process.");
+    let why_attach = if can_detach { why_attached } else { why_apart };
+    // i18n: Why Detach from Activity is greyed on the menu of a BPMN event.
+    let why_detach = tc!("ribbon", "The event is attached to nothing.");
+    vec![
+        // i18n: The item of a BPMN event's menu that attaches it to the task or the sub-process whose outline it lies on.
+        item("AttachToActivity", tc!("ribbon", "Attach to Activity"), Own::Attach, can_attach, why_attach),
+        // i18n: The item of a BPMN event's menu that takes it off the task or the sub-process it is attached to.
+        item("DetachFromActivity", tc!("ribbon", "Detach from Activity"), Own::Detach, can_detach, why_detach),
+    ]
+}
+
+/// The items of a list of an answer, each with what it was read from and without those of its submenu. The list is the submenu of the item `under`, or the menu itself where that is empty.
+fn listed<'a>(items: Option<&'a Value>, under: &str) -> Vec<(ShapeAction, &'a Value)> {
     let Some(items) = items.and_then(Value::as_array) else { return Vec::new() };
     let text = |v: &Value, key: &str| cut(v.get(key).and_then(Value::as_str).unwrap_or(""));
     let flag = |v: &Value, key: &str| v.get(key).and_then(Value::as_bool).unwrap_or(false);
@@ -67,20 +115,25 @@ fn listed(items: Option<&Value>) -> Vec<(ShapeAction, &Value)> {
         let key = v.get("access_key").and_then(Value::as_str)?.chars().next()?;
         Some((key, usize::try_from(v.get("access_at").and_then(Value::as_u64)?).ok()?))
     };
+    let menu: Vec<String> = items.iter().take(MAX_ITEMS).map(|item| text(item, "label")).collect();
     items
         .iter()
         .take(MAX_ITEMS)
         .map(|item| {
+            let english = text(item, "label");
+            let label = item_words(&english, under, &menu).to_owned();
             let read = ShapeAction {
                 row: text(item, "row"),
-                label: text(item, "label"),
-                access: access(item),
+                // The letter that chooses an item is one of its English words, so a translated label has none.
+                access: access(item).filter(|_| label == english),
+                label,
                 enabled: flag(item, "enabled"),
                 checked: flag(item, "checked"),
                 begins_group: flag(item, "begins_group"),
                 at_bottom: flag(item, "at_bottom"),
                 why: text(item, "why"),
                 children: Vec::new(),
+                own: None,
             };
             (read, item)
         })
@@ -161,11 +214,11 @@ fn row(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, of: (u32, u32), item: &ShapeA
     paint(ui, cx, rect, &resp, item);
     app.note(format!("menu.ShapeAction.{}", item.row), rect, item.enabled);
     if !item.enabled {
-        resp.menu_tip(item.why.clone());
+        resp.menu_tip(reason(&item.why).into_owned());
     } else if opens {
         submenu(app, ui, cx, of, item, &resp);
     } else if asked || resp.clicked() {
-        run(app, of.0, of.1, &item.row);
+        choose(app, of.0, of.1, item);
         controls::chosen(app, ui);
     }
 }
@@ -226,19 +279,28 @@ fn submenu(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, of: (u32, u32), item: &Sh
     ui.style_mut().right_to_left = native;
 }
 
-/// Chooses the item, opens what the answer says it opens (the Shape Data window, or the dialog the shape's master declares for the row) and says in the status bar what was not done.
+/// Chooses the item: one of the window's own runs its command, a row of the shape's is run by `shape.run_action`.
+fn choose(app: &mut DiacraftApp, page: u32, id: u32, item: &ShapeAction) {
+    match item.own {
+        Some(Own::Attach) => app.attach_by_menu(page, id),
+        Some(Own::Detach) => app.detach_by_menu(page, id),
+        None => run(app, page, id, &item.row),
+    }
+}
+
+/// Runs the row of the shape's, opens what the answer says it opens (the Shape Data window, or the dialog the shape's master declares for the row) and says in the status bar what was not done.
 fn run(app: &mut DiacraftApp, page: u32, id: u32, row: &str) {
     let answer = match app.execute("shape.run_action", &json!({"page": page, "id": id, "row": row})) {
         Ok(answer) => answer,
         Err(e) => {
-            app.set_notice(&crate::dialogs::shape_data::words(&e));
+            app.say_failure(&e);
             return;
         }
     };
     match answer.get("opens").and_then(Value::as_str) {
         Some("shape_data") => {
             if let Err(e) = app.execute("window.pane", &json!({"pane": "shape_data", "shown": true})) {
-                app.set_notice(&crate::dialogs::shape_data::words(&e));
+                app.say_failure(&e);
             }
         }
         Some(_) => {
@@ -249,7 +311,7 @@ fn run(app: &mut DiacraftApp, page: u32, id: u32, row: &str) {
         }
         None => {}
     }
-    let notes: Vec<&str> = answer.get("notes").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
+    let notes: Vec<_> = answer.get("notes").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(reason).collect();
     if !notes.is_empty() {
         app.set_notice(&notes.join("; "));
     }

@@ -3,11 +3,14 @@
 //! The scanner knows just enough of Rust to say where a literal is: the call or macro it is an argument of, which argument it is,
 //! and the field it is the value of. It never panics on a text that is not Rust.
 
+mod frame;
 mod literal;
 mod reader;
 mod test_items;
 
 pub use literal::Literal;
+
+pub(crate) use frame::{Frame, follow, is_mark, word};
 
 use crate::code::kani::find;
 use reader::Reader;
@@ -18,6 +21,8 @@ use test_items::TestItems;
 pub struct Call {
     /// `name` for `name(`, `.name` for a method, `name!` for a macro, the type's name for a struct literal; `None` for a bare bracket.
     pub callee: Option<String>,
+    /// The type or module before the `::` of a function's name (`Id` for `egui::Id::new(`).
+    pub of: Option<String>,
     /// The argument the literal is in, from 0.
     pub arg: usize,
     /// A number of its own, the same for every literal of the same bracket.
@@ -54,7 +59,7 @@ pub fn literals(source: &str) -> Vec<Literal> {
         match token {
             Token::Punct('(' | '[' | '{') => {
                 frames += 1;
-                calls.push(Call { callee: callee_before(&tokens, at), arg: 0, frame: frames });
+                calls.push(Call { callee: callee_before(&tokens, at), of: type_before(&tokens, at), arg: 0, frame: frames });
             }
             Token::Punct(')' | ']' | '}') => {
                 calls.pop();
@@ -77,6 +82,14 @@ pub fn literals(source: &str) -> Vec<Literal> {
     found
 }
 
+/// The tokens of `source` outside its comments and its test code, and its `// i18n:` notes, each with the line it is on.
+pub(crate) fn shipped(source: &str) -> (Vec<Token>, Vec<(usize, String)>) {
+    let (tokens, notes) = tokens(source);
+    let mut test = TestItems::default();
+    let kept = tokens.iter().enumerate().filter(|&(at, _)| !test.skips(&tokens, at)).map(|(_, token)| token.clone()).collect();
+    (kept, notes)
+}
+
 /// The token `back` places before `at`.
 fn before(tokens: &[Token], at: usize, back: usize) -> Option<&Token> {
     at.checked_sub(back).and_then(|i| tokens.get(i))
@@ -93,6 +106,14 @@ fn callee_before(tokens: &[Token], at: usize) -> Option<String> {
             Some(Token::Ident(name)) => Some(format!("{name}!")),
             _ => None,
         },
+        _ => None,
+    }
+}
+
+/// The type or module the name before the bracket at `at` belongs to: the word before its `::`.
+fn type_before(tokens: &[Token], at: usize) -> Option<String> {
+    match (before(tokens, at, 1)?, before(tokens, at, 2)?, before(tokens, at, 3)?, before(tokens, at, 4)?) {
+        (Token::Ident(_), Token::Punct(':'), Token::Punct(':'), Token::Ident(of)) => Some(of.clone()),
         _ => None,
     }
 }

@@ -15,22 +15,23 @@ use std::sync::Arc;
 use diacraft_engine::doc::{DISPLAY_ORDER, SheetKind};
 use diacraft_engine::sheetview::Place;
 use diacraft_engine::{Result, shown};
-use diacraft_i18n::tc;
+use diacraft_i18n::{n_, nc_, tc, tl};
 use egui::text::LayoutJob;
-use egui::{
-    Align2, Color32, Context, FontId, Galley, Id, Key, Modifiers, Rect, RichText, Role, Sense, Stroke, TextFormat, Ui, WidgetInfo, pos2, vec2,
-};
+use egui::{Align2, Color32, Context, FontId, Galley, Id, Rect, RichText, Role, Sense, Stroke, TextFormat, Ui, WidgetInfo, pos2, vec2};
 use serde_json::{Map, Value, json};
 
-use super::edit::{Begin, Then, refusal_words};
+use super::edit::{Begin, Then};
 use super::rows::Op;
 use super::view::Sel;
 use super::{bad, place_params};
 use crate::app::DiacraftApp;
+use crate::commands::refusal::refusal_words;
 use crate::commands::{flag, optional_text};
 use crate::help::ScreenTips as _;
 use crate::ribbon::controls::submenu_height;
+use crate::window::sentence::sentence;
 use crate::window::theme::{self, Tokens, size};
+use crate::window::widgets::menu_scroll::{self, Keys};
 use crate::window::widgets::{self, paint_button_bg};
 use crate::window::widgets::{BoxMark, paint_check_box};
 
@@ -85,11 +86,12 @@ impl Offer {
         }
     }
 
+    /// In English, as a command refuses with it; the card's tip looks it up.
     fn why(self) -> &'static str {
         match self {
             Offer::Offered => "",
-            Offer::Has => "This sheet has it already: a section other than Geometry is there once.",
-            Offer::Elsewhere => "This kind of sheet does not take it: it goes on another kind of sheet.",
+            Offer::Has => n_!("This sheet has it already: a section other than Geometry is there once."),
+            Offer::Elsewhere => n_!("This kind of sheet does not take it: it goes on another kind of sheet."),
         }
     }
 }
@@ -123,7 +125,7 @@ impl DiacraftApp {
             return json!({"kind": "insertSection", "items": items, "error": card.error});
         }
         match self.ui.sheet.tabs.get(self.ui.sheet.active).and_then(|t| t.edit.as_ref()).filter(|e| e.in_card) {
-            Some(e) => json!({"kind": "editFormula", "cell": e.reference, "text": e.text, "refusal": e.refusal}),
+            Some(e) => json!({"kind": "editFormula", "cell": e.reference, "text": e.text, "refusal": e.refusal.as_deref().map(sentence)}),
             None => Value::Null,
         }
     }
@@ -161,13 +163,14 @@ impl DiacraftApp {
                 json!({"command": "sheet.add_section", "params": params})
             })
             .collect();
-        let label = if chosen.len() == 1 { "Insert section" } else { "Insert sections" };
+        let label = if chosen.len() == 1 { nc_!("command", "Insert section") } else { nc_!("command", "Insert sections") };
         let answer = self.sheet_run("command.batch", &json!({"commands": commands, "label": label}))?;
         let first = answer.get("results").and_then(Value::as_array).and_then(|r| r.first()).and_then(|r| r.get("section")).and_then(Value::as_str);
         let names: Vec<&str> = chosen.iter().map(|i| i.label.as_str()).collect();
         let on_top = self.ui.sheet.tabs.get(self.ui.sheet.active).is_some_and(|t| t.place == *place);
         if let (true, Some(first)) = (on_top, first) {
-            self.sheet_show(Some(Sel::Header { section: first.to_owned() }), format!("Inserted {}.", names.join(", ")));
+            // i18n: the footer after Insert Section: {names} are the names of the sections that went in, which stay English.
+            self.sheet_show(Some(Sel::Header { section: first.to_owned() }), tl!("Inserted {names}.").replace("{names}", &names.join(", ")));
         }
         Ok(())
     }
@@ -212,6 +215,7 @@ impl DiacraftApp {
                 }
                 Some(item) => return Err(bad(id, format!("`{}`: {}", shown(name, 48), item.offer.why()))),
                 None => {
+                    // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
                     return Err(bad(id, format!("`{}` is not a section this sheet can take: sheet.sections lists them in can_add", shown(name, 48))));
                 }
             }
@@ -251,7 +255,7 @@ impl DiacraftApp {
 
     fn sheet_insert_card(&mut self, ctx: &Context, t: Tokens) {
         let Some(mut card) = self.ui.sheet.insert.take() else { return };
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 60.0).clamp(280.0, 460.0);
         let two = width >= 400.0;
         let column = if two { (width - 12.0) / 2.0 } else { width };
@@ -260,18 +264,13 @@ impl DiacraftApp {
         let mut seen: Vec<(String, Rect, bool)> = Vec::new();
         let any = card.items.iter().any(|i| i.ticked);
         // Enter is OK when a box is ticked and no text box has the keyboard, as in the window's other dialogs.
-        let free = !egui::Popup::is_any_open(ctx) && ctx.memory(|m| m.focused().is_none());
-        if !egui::Popup::is_any_open(ctx) {
-            ctx.input_mut(|i| {
-                cancel |= i.consume_key(Modifiers::NONE, Key::Escape);
-                ok |= any && free && i.consume_key(Modifiers::NONE, Key::Enter);
-            });
-        }
-        let modal = egui::Modal::new(Id::unique("sheet_insert_section")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        cancel |= crate::window::widgets::take_escape(ctx, self.ui.menu_was_open);
+        ok |= any && crate::window::widgets::take_default_enter(ctx, self.ui.menu_was_open);
+        let modal = crate::modal(ctx, Id::unique("sheet_insert_section")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
-            ui.label(RichText::new("Insert Section").font(theme::font(size::TAB + 1.0)).color(t.text));
+            ui.label(RichText::new(tl!("Insert Section")).font(theme::font(size::TAB + 1.0)).color(t.text));
             ui.add_space(6.0);
-            egui::ScrollArea::vertical().id_salt("sheet_insert_list").max_height(list_h).auto_shrink([false, true]).show(ui, |ui| {
+            crate::card_scroll(list_h).id_salt("sheet_insert_list").auto_shrink([false, true]).show(ui, |ui| {
                 let per = if two { card.items.len().div_ceil(2) } else { card.items.len() }.max(1);
                 ui.horizontal_top(|ui| {
                     for chunk in card.items.chunks_mut(per) {
@@ -292,10 +291,11 @@ impl DiacraftApp {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 crate::window::widgets::dialog_help(ui, "sheet_insert_section", None);
-                let button = ui.add_enabled(any, egui::Button::new(RichText::new("OK").font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
+                let button =
+                    ui.add_enabled(any, egui::Button::new(RichText::new(tl!("OK")).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
                 seen.push(("sheet.card.insert.ok".to_owned(), button.rect, any));
                 ok |= button.clicked();
-                let button = ui.add(egui::Button::new(RichText::new("Cancel").font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
+                let button = ui.add(egui::Button::new(RichText::new(tl!("Cancel")).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
                 seen.push(("sheet.card.insert.cancel".to_owned(), button.rect, true));
                 cancel |= button.clicked();
             });
@@ -390,14 +390,15 @@ impl DiacraftApp {
     fn sheet_formula_card(&mut self, ctx: &Context, t: Tokens) {
         let active = self.ui.sheet.active;
         let Some(mut edit) = self.ui.sheet.tabs.get_mut(active).and_then(|tab| tab.edit.take()) else { return };
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 60.0).clamp(280.0, 620.0);
         let text_h = (screen.height() - 240.0).clamp(80.0, 320.0);
         let (mut ok, mut cancel) = formula::formula_card_keys(ctx);
         let mut seen: Vec<(String, Rect, bool)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("sheet_formula_card")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("sheet_formula_card")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
-            let title = format!("Edit Formula - {}", shown(&edit.reference, 60));
+            // i18n: the title of the card that edits a formula: {reference} is the name of the cell.
+            let title = tl!("Edit Formula - {reference}").replace("{reference}", &shown(&edit.reference, 60));
             ui.label(RichText::new(title).font(theme::font(size::TAB + 1.0)).color(t.text));
             ui.add_space(6.0);
             formula::formula_text(ui, &t, ctx, &mut edit, width, text_h, &mut seen);
@@ -433,7 +434,7 @@ pub(crate) fn sections_menu(app: &mut DiacraftApp, ui: &mut Ui, t: &Tokens) {
     }
     let height = submenu_height(ui.ctx().content_rect().height());
     let mut toggled: Option<String> = None;
-    egui::ScrollArea::vertical().max_height(height).auto_shrink([true, true]).show(ui, |ui| {
+    menu_scroll::bounded(ui, "sheet_sections", Keys::Menu, height, |ui| {
         for (name, label, shown) in &rows {
             let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width().max(200.0), ROW_H), Sense::click());
             widgets::name_check(&resp, true, *shown, label);
@@ -518,7 +519,7 @@ fn item_row(ui: &mut Ui, t: &Tokens, item: &mut Item, width: f32, seen: &mut Vec
         item.ticked = !item.ticked;
     }
     if !on {
-        resp.screen_tip(item.offer.why());
+        resp.screen_tip(diacraft_i18n::text(item.offer.why()));
     }
 }
 

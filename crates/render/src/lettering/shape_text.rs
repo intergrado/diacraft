@@ -65,8 +65,7 @@ impl Renderer {
         // A target for the frame the layout needs; nothing is drawn on it.
         let mut canvas = Canvas::new(1, 1, Affine::IDENTITY);
         let mut frame = Frame::new(&cx, &mut canvas, &self.fonts, &mut self.caches, self.limits);
-        let page_sheet = SheetRef::Page(page);
-        let scale = frame.page_scale(&page_sheet);
+        let scale = frame.begin_page(page);
         // The transforms and flips of the groups the shape is in, as the walk carries them down (`Frame::enter`).
         let (mut affine, mut flips) = (Affine::IDENTITY, Flips::default());
         for depth in 1..=at.path.len() {
@@ -77,7 +76,7 @@ impl Renderer {
                 flips = flips.then(Flips::of(&cx, &sheet));
             }
         }
-        let table = LayerTable::read(&cx, &page_sheet);
+        let table = LayerTable::read(&cx, &SheetRef::Page(page));
         let layer = if table.is_empty() {
             None
         } else {

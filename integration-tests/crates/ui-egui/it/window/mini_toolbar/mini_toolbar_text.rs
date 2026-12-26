@@ -129,7 +129,8 @@ fn the_text_strip_holds_fifteen_controls_in_two_bands() {
     assert!(live(&w, "MiniBringForward") && live(&w, "MiniSendBackward"));
 }
 
-/// With the shape alone on its page Bring Forward and Send Backward are greyed, and the ribbon's two buttons are not.
+/// With the shape alone on its page Bring Forward and Send Backward are greyed. The ribbon's two buttons are too while the text is edited, and live once the box is
+/// closed (`docs/commands/clipboard.md`, "Duplicate is live while a shape's box is open").
 #[test]
 fn a_lone_shapes_order_buttons_wait_in_the_text_strip() {
     let mut w = edit_window(WIDE);
@@ -139,7 +140,15 @@ fn a_lone_shapes_order_buttons_wait_in_the_text_strip() {
     type_text(&mut w, "alone");
     right_click_in_text(&mut w, 2);
     assert!(!live(&w, "MiniBringForward") && !live(&w, "MiniSendBackward"));
-    assert!(w.state().command_enabled("arrange.order").is_ok(), "the ribbon's are as they were");
+    assert!(w.state().command_enabled("arrange.order").is_err(), "the ribbon's wait too while the text is edited");
+    // The menu, the strip and then the box.
+    for _ in 0..3 {
+        if w.state().edited_text().is_some() {
+            key(&mut w, Key::Escape, Modifiers::NONE);
+        }
+    }
+    assert_eq!((w.state().edited_text(), w.state().selection().len()), (None, 1), "the box is closed and the shape still selected");
+    assert!(w.state().command_enabled("arrange.order").is_ok(), "the ribbon's are as they were with no box open");
 }
 
 /// Italic pressed in the strip makes the selected word italic and no other, keeps the box open with the word selected, and closes the menu.

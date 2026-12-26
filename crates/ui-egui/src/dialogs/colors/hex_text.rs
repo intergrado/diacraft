@@ -1,6 +1,7 @@
 //! The text of the Colors dialog's Hex box.
 
 use diacraft_engine::formatting::Rgb;
+use diacraft_i18n::tl;
 
 use super::{ColorsDialog, set_new};
 
@@ -11,7 +12,8 @@ pub(super) fn take(dialog: &mut ColorsDialog) -> bool {
         return true;
     }
     let Some(rgb) = Rgb::parse(text) else {
-        dialog.error = Some("That is not a colour. Write it as #RRGGBB, three pairs of hexadecimal digits (like #3C78D8).".to_owned());
+        // i18n: #RRGGBB and the colour #3C78D8 are what the box reads: keep them.
+        dialog.error = Some(tl!("That is not a color. Write it as #RRGGBB, three pairs of hexadecimal digits (like #3C78D8).").to_owned());
         return false;
     };
     set_new(dialog, rgb);

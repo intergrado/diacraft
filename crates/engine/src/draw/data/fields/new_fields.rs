@@ -50,17 +50,19 @@ pub(crate) fn new_fields_note(doc: &Document, baseline: Option<&Document>) -> Op
     let (before, _, held) = baseline.map_or(Some((0, true, Shapes::new())), |file| count_fields(file, None))?;
     let (now, kept, _) = count_fields(doc, baseline.map(|_| &held))?;
     let new = now.checked_sub(before).filter(|n| *n > 0)?;
-    let (s, it_shows) = if new == 1 { ("", "it shows") } else { ("s", "they show") };
-    let rest = if kept {
-        format!(
-            ", so another program shows the text alone, and DiaCraft keeps the field{s} in its own data in the file (a drawing saved as a new .odg holds page number, page count, file name and date fields for another program too)"
+    Some(if kept {
+        crate::counted!(
+            new,
+            "{n} new field written as the text it shows: an OpenDocument drawing saved in place holds a field only where the file had one, but for the page number, page count and file name of an added shape, so another program shows the text alone, and DiaCraft keeps the field in its own data in the file (a drawing saved as a new .odg holds page number, page count, file name and date fields for another program too)",
+            "{n} new fields written as the text they show: an OpenDocument drawing saved in place holds a field only where the file had one, but for the page number, page count and file name of an added shape, so another program shows the text alone, and DiaCraft keeps the fields in its own data in the file (a drawing saved as a new .odg holds page number, page count, file name and date fields for another program too)",
         )
     } else {
-        " (a drawing saved as a new .odg holds page number, page count, file name and date fields), and a .diacraft drawing holds them all".to_owned()
-    };
-    Some(format!(
-        "{new} new field{s} written as the text {it_shows}: an OpenDocument drawing saved in place holds a field only where the file had one, but for the page number, page count and file name of an added shape{rest}"
-    ))
+        crate::counted!(
+            new,
+            "{n} new field written as the text it shows: an OpenDocument drawing saved in place holds a field only where the file had one, but for the page number, page count and file name of an added shape (a drawing saved as a new .odg holds page number, page count, file name and date fields), and a .diacraft drawing holds them all",
+            "{n} new fields written as the text they show: an OpenDocument drawing saved in place holds a field only where the file had one, but for the page number, page count and file name of an added shape (a drawing saved as a new .odg holds page number, page count, file name and date fields), and a .diacraft drawing holds them all",
+        )
+    })
 }
 
 #[cfg(test)]

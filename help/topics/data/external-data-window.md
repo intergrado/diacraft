@@ -2,7 +2,7 @@
 id: external-data-window
 title: The External Data window
 summary: The External Data window shows the rows of the data sets a drawing holds, one tab each, which rows are linked to shapes, and how the columns are set.
-keywords: external data, external data window, data set, data sets, rows, tabs, dock, import, link icon, linked row, show linked row, select rows, arrange by, sort rows, column settings, rename column, hide column, column width, data type, types and units, measurement units, currency, row menu, right click, link to selected shapes, unlink, linked shapes, data source, source properties, drag a row, quick link data to shapes, create shapes from rows
+keywords: external data, external data window, keyboard, data set, rows, tabs, dock, import, link icon, linked row, show linked row, select rows, arrange by, sort rows, column settings, rename column, hide column, column width, data type, types and units, measurement units, currency, row menu, right click, link to selected shapes, unlink, linked shapes, data source, source properties, drag a row, quick link data to shapes, create shapes from rows
 site: no
 ---
 The External Data window shows the tables a drawing keeps, called data sets, one tab for each. To bring a table in from a file, choose **Quick Import** on the Data tab, or **Custom Import**, which opens the Data Selector: see [Import data from a file](topic:import-data). A script or an agent can [import a file into a data set](topic:data-sets#import) too.
@@ -33,7 +33,27 @@ Which tab is in front, and the order of the tabs, belong to the drawing. Choosin
 - Hold Shift and click to select all the rows from the one you clicked first.
 - Click a row with the right mouse button to keep the rows you selected, or to select that row if it was not one of them.
 
-Each tab keeps its own selected rows. While you work in the window, typing and the [Delete](key:Delete) key leave your drawing alone. Click the drawing or press [Esc](key:Escape) to go back to it.
+Each tab keeps its own selected rows. While you work in the window, typing, the [Delete](key:Delete) key and every shortcut that changes the drawing leave your drawing alone. Undo ([Ctrl+Z](key:Cmd+Z)), redo ([Ctrl+Y](key:Cmd+Y)) and the keys for files and views still work. Click the drawing or press [Esc](key:Escape) to go back to it.
+
+## Use the keyboard {#keys}
+
+Press a row, or move to the window with [Tab](key:Tab): after the tabs of the data sets comes the list of rows. A ring marks the current row, and it scrolls into view as you move.
+
+| Keys | What they do |
+|---|---|
+| [Up](key:Up), [Down](key:Down) | Select the row above or below |
+| [Page Up](key:PageUp), [Page Down](key:PageDown) | Move a screenful |
+| [Home](key:Home), [End](key:End) | Move to the first or the last row |
+| Hold Shift with any of these, as [Shift+Down](key:Shift+Down) | Select all the rows from the one you began at |
+| Hold Ctrl (Command on a Mac) with any of these, as [Ctrl+Down](key:Cmd+Down) | Move the ring and keep what is selected |
+| [Space](key:Space) | Add the current row to the selection, or take it out |
+| [Ctrl+A](key:Cmd+A) | Select all rows |
+| [Left](key:Left), [Right](key:Right) | Scroll the columns |
+| [Shift+F10](key:Shift+F10) or the Menu key | Open the menu of the current row, with its first entry chosen |
+
+[Enter](key:Enter) does nothing here. To link a row to the selected shapes, open the menu and choose **Link to Selected Shapes**. [Tab](key:Tab) and [Shift+Tab](key:Shift+Tab) leave the list, and [Esc](key:Escape) gives the keyboard back to your drawing.
+
+A screen reader reads the list with its number of rows, and the current row with its values, whether it is selected and how many shapes it is linked to.
 
 ## Drag rows onto shapes and onto the page {#drag}
 
@@ -42,6 +62,8 @@ Press a row and drag it out of the window to link it to a shape, or to make shap
 - **Onto a shape**: the shape is outlined while the pointer is over it. Let go and the row is linked to the shape, which takes the row's values as Shape Data. It is one step of Undo, called Link Row to Shape. Dropped on one shape, several rows link the first of them, the one at the top.
 - **Onto empty space of the page**: let go and DiaCraft makes one shape for each row, each linked to its row. It is one step of Undo, called Drop On Page for one row and Drop Many Linked Shapes for more. See [Shapes made from rows](#drop-on-page).
 - **Anywhere else**, over this window, the ribbon or outside the drawing: nothing happens.
+
+On a touch screen, a drag with a finger across the rows scrolls the list and takes no row. To link a row, hold a finger on it and choose **Link to Selected Shapes** from the menu.
 
 A drag that starts on a row that is not selected takes that row alone. A drag that starts on a selected row takes all the selected rows. Press [Esc](key:Escape) while you drag to cancel it: when you let go, nothing happens. Dragging never changes the data set.
 
@@ -55,29 +77,29 @@ Choose the rule in [Source Properties](#source-properties). A script or an agent
 
 ## Shapes made from rows {#drop-on-page}
 
-The first shape is centred where you let go. Each of the others is down and to the right of the one before, by 3 % of the longer side of the page as it prints. The shapes are of the master selected in the Shapes window, or rectangles when none is. They are selected when they are made.
+The first shape is centered where you let go. Each of the others is down and to the right of the one before, by 3 % of the longer side of the page as it prints. The shapes are of the master selected in the Shapes window, or rectangles when none is. They are selected when they are made.
 
-They show a data graphic named after the data set: a flag for the value of its last text column and a progress bar of its last number column. Where another shape of the page is linked to the same row, they take that shape's data graphic.
+They show a data graphic named after the data set: a flag for the value of its last text column and a progress bar of its last number column. Where another shape is linked to the same row, on any page, they take that shape's data graphic.
 
 ## Find the row of a shape {#linked-row}
 
 Click a linked shape with the right mouse button and choose **Data**, [Show Linked Row](cmd:window.showLinkedRow). The window opens if it is closed, brings the tab of the row's data set to the front, selects the row and scrolls to it.
 
-For a shape linked to rows in several data sets, Show Linked Row opens a list of those data sets: choose one to go to its row. The choice is greyed for a shape that is linked to no row.
+For a shape linked to rows in several data sets, Show Linked Row opens a list of those data sets: choose one to go to its row. The choice is grayed for a shape that is linked to no row.
 
 ## The menu of a row {#menus}
 
-Right-click a row to open its menu. A right click on a row that is not selected selects it first, and a right click on a selected row keeps the selection.
+Right-click a row to open its menu, or press [Shift+F10](key:Shift+F10) or the Menu key for the current row. A row that is not selected is selected first, and a selected row keeps the selection.
 
-A right click on the empty space under the rows, or on the name of a column, opens the same menu with no row selected. The entries that need a row are greyed. The entries are in groups with a line between each two. Press [Esc](key:Escape) to close the menu.
+A right click on the empty space under the rows, or on the name of a column, opens the same menu with no row selected. The entries that need a row are grayed. The entries are in groups with a line between each two. Press [Esc](key:Escape) to close the menu.
 
 - **Select All** selects every row of the tab. A script or an agent uses [Select External Data Rows](cmd:window.externalDataSelect).
 - **Data Graphic Fields** shows the Data Graphic Fields pane and is ticked while the pane shows. Choose it again to close the pane.
-- **Link to Selected Shapes** links the row in focus to every shape selected in the drawing, as one step of Undo. It is greyed while no shape is selected. If a shape already holds another row of the data set, you are asked whether to replace the link, unless the data set's rule says otherwise: see [Source Properties](#source-properties).
-- **Unlink** takes the links away from every selected row. The rows and the shapes stay, and so does the shape data. It is one step of Undo, called Unlink Row from Shape, and greyed when no selected row is linked.
+- **Link to Selected Shapes** links the row in focus to every shape selected in the drawing, as one step of Undo. It is grayed while no shape is selected. If a shape already holds another row of the data set, you are asked whether to replace the link, unless the data set's rule says otherwise: see [Source Properties](#source-properties).
+- **Unlink** takes the links away from every selected row. The rows and the shapes stay, and so does the shape data. It is one step of Undo, called Unlink Row from Shape, and grayed when no selected row is linked.
 - **Linked Shapes** lists the shapes the row in focus is linked to, by the shape's name and its page. Choose one to go to its page and select it. After the first 64, **More...** selects all the row's shapes on the page you are looking at. A script or an agent uses [Linked Shapes](cmd:window.showLinkedShapes).
-- **Link Data...** opens the wizard that links many rows to shapes: see [Link shapes to rows of data](topic:link-data). It is greyed while the page has no shape.
-- **Refresh Data...** opens the [Refresh Data box](topic:refresh-data#dialog) with the data set of the tab selected, and **Configure Refresh...** opens [Configure Refresh](topic:refresh-data#configure) for it. Both are greyed while the drawing holds no data set. To refresh every data set, use [Refresh All](ctl:RefreshMenu) on the Data tab.
+- **Link Data...** opens the wizard that links many rows to shapes: see [Link shapes to rows of data](topic:link-data). It is grayed while the page has no shape.
+- **Refresh Data...** opens the [Refresh Data box](topic:refresh-data#dialog) with the data set of the tab selected, and **Configure Refresh...** opens [Configure Refresh](topic:refresh-data#configure) for it. Both are grayed while the drawing holds no data set, and **Refresh Data...** also for a table that is not in the Refresh Data list. To refresh every data set, use [Refresh All](ctl:RefreshMenu) on the Data tab.
 - **Column Settings...** and **Arrange by** are described below.
 - **Data Source** works on the data set in front. **Add...** starts Custom Import, and **Rename** lets you type a new name in the tab. **Remove** takes the data set away, and **Properties...** opens Source Properties.
 - **Help** opens this topic.
@@ -107,7 +129,9 @@ Nothing changes until you choose **OK**, which is one step of Undo, called Data 
 
 ## Arrange the rows {#arrange}
 
-The rows can be arranged by a column, one way or the other, or put back in their first order. Numbers and dates go by their value, text goes by the alphabet with no regard to capitals, and empty cells come last.
+The rows can be arranged by a column, one way or the other, or put back in their first order.
+
+Numbers and dates go by their value. Text goes by the alphabet with no regard to capitals or accents, so Émile stands beside Emile. Empty cells come last. The order is the same in every language: it does not put the letters of one alphabet where that language puts them.
 
 - Click the name of a column to arrange the rows by it, from the lowest value up. Click it again to turn the order round, and once more to turn it back.
 - Or right-click a row and choose **Arrange by**, then **Original Order** or a column. The column is ticked while the rows are arranged by it, whichever way. Choose the column again to turn the order round.
@@ -142,7 +166,9 @@ You can also drag the right edge of a column's heading to make the column wider 
 | Number | **Measurement units**: none for a plain number, or a unit of length or angle |
 | String | **Language**, and **Hyperlink** to mark the values as links |
 
-Deg-Min-Sec, Min-Sec and the angle in seconds are listed and greyed. DiaCraft keeps the Hyperlink mark but does not make a link of the value.
+The **Currency** list names each currency in the window's language. Type in **Find a currency** at the top of the list to narrow it. A part of the name, its English name or the start of its code, such as **GBP**, finds it.
+
+Deg-Min-Sec, Min-Sec and the angle in seconds are listed and grayed. DiaCraft keeps the Hyperlink mark but does not make a link of the value.
 
 **OK** takes your choice back to Column Settings, which applies it when you press **OK** there.
 
@@ -158,6 +184,6 @@ At the top of its name are the **Close** button, an X, and under it the menu, th
 
 The choice that is ticked is where it is now. The next window you open puts it where you left it. How tall or wide it is, and whether it is open, are the window's own and are not saved with the drawing.
 
-## Greyed controls {#not-yet}
+## Grayed controls {#not-yet}
 
-**Stop** in the [Refresh Data box](topic:refresh-data#dialog) is greyed, because a refresh is done when its press returns. The types Deg-Min-Sec, Min-Sec and the angle in seconds in [Types and Units](#types-and-units) are listed and greyed.
+The types Deg-Min-Sec, Min-Sec and the angle in seconds in [Types and Units](#types-and-units) are listed and grayed.

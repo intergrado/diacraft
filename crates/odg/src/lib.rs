@@ -19,16 +19,16 @@ pub mod package;
 pub mod write;
 
 pub(crate) mod compare;
-mod delmarkers;
 mod error;
 mod ext;
 mod extrusion;
 #[cfg(not(test))]
 mod fault;
 mod figures;
-mod given;
 mod index;
 mod lang;
+mod links;
+mod members;
 mod ns;
 mod page_one;
 mod paper;
@@ -37,6 +37,9 @@ mod report;
 mod scripts;
 mod sections;
 mod shown_looks;
+#[cfg(not(any(test, feature = "test-support")))]
+mod test_support;
+mod unshown;
 mod vocab;
 
 pub use compare::canon::{CANON_RULES, compare_content, compare_content_counted};
@@ -49,27 +52,37 @@ pub use diacraft_container::zip::{CopyAccount, Dropped};
 pub use error::{ErrorKind, LimitKind, MimetypeFault, Missing, OdgError, Warning};
 pub use ext::connects::{EndGlue, glued_ends};
 pub use ext::docfile::groups_needing_a_key;
+pub use ext::items::{CARRIED_WORDS, DataKind};
 pub use ext::native::gradient::gradient_above;
 pub use ext::payload::text_rides;
 pub use extrusion::CELLS as EXTRUSION_CELLS;
 pub use figures::Figures;
-pub use given::{GivenName, GroupDrawn};
 pub use index::{
-    ITEM_BYTES as MODEL_ITEM_BYTES, OriginalPackage, PageShapes, PageSource, ReadCost, ShapeIndex, TREE_NODE_BYTES as PARSED_TREE_NODE_BYTES,
+    HeldPage, ITEM_BYTES as MODEL_ITEM_BYTES, OriginalPackage, PageShapes, PageSource, ReadCost, ShapeIndex,
+    TREE_NODE_BYTES as PARSED_TREE_NODE_BYTES,
 };
 pub use limits::Limits;
+pub use links::{links_after, links_of};
+pub use members::from_master::FromMaster;
+pub use members::given::{GivenName, GroupDrawn};
 pub use package::data::{PackageData, read_package_data};
 pub use package::flat::Form;
 pub use package::{Manifest, ManifestEntry, Package, copy_unchanged, copy_unchanged_counted, part_label};
+pub use paper::drawing_inches_per_paper_inch;
 pub use read::document::comments::is_annotation_attribute;
-pub use read::{TEXT_OBJECT_ROW, read, read_partial};
-pub use report::{CarryReport, NOT_KEPT_HEAD, NOT_KEPT_LINE_CHARS, ReadReport, ReadWork, Stats};
+pub use read::kept::no_path::{has_no_path, hold_no_path, says_no_path};
+pub use read::values::units::is_date_time_read_whole;
+pub use read::{PageRoll, ReadFrame, RollHead, ShapesPart, TEXT_OBJECT_ROW, TakesParts, read, read_frame, read_partial, read_parts};
+pub use report::{CarryReport, NOT_KEPT_HEAD, NOT_KEPT_LINE_CHARS, ReadReport, ReadWork, Skew, Stats, Unrouted};
 pub use shown_looks::{ShownEffects, ShownGradient, ShownLooks};
+pub use unshown::{UnshownEntry, UnshownEntryKind, UnshownFill, UnshownParts, let_go, unshown, without_unshown};
+pub use write::caller_answers::{GluedEnd, LineSpacings, RouteEnd, RouteEnds, RouteWay, default_line_width_is_said};
 pub use write::paragraphs::zero::links::{LinkPlace, PlacedLink, TextLink, link_of, place_links, text_links};
 pub use write::{
-    GroupFigures, GroupPoint, GroupPoints, GroupSides, HiddenText, PatternTile, SaveNote, StyleLook, StyleLooks, TextFaces, TileRepeat, WriteError,
-    WriteOptions, WriteWork, Written, fields_without_element, file_order, group_frame_reads_back, model_refusal, rows_are_listed_glue,
-    without_carried_objects, write_counted, write_with,
+    GroupFigures, GroupPoint, GroupPoints, GroupSides, HiddenText, LeftSections, PatternTile, ReadBeside, SaveNote, Say, StyleLook, StyleLooks,
+    TextFaces, TileRepeat, WriteError, WriteOptions, WriteWork, Written, fields_without_element, file_order, group_frame_reads_back,
+    lists_glue_points, objects_held_whole, objects_that_came_back, rows_are_listed_glue, rows_left_through, skewed_route, without_carried_objects,
+    write_counted, write_with,
 };
 
 /// What an OpenDocument drawing package is, by its media type.
@@ -147,6 +160,10 @@ pub fn copy_account_counted(bytes: &[u8], limits: &Limits, work: &mut Work) -> R
     let archive = diacraft_container::zip::Archive::read_with(bytes, &limits.container, &mut judge, work)?;
     Ok(diacraft_container::zip::copy_account_counted(&archive, work)?)
 }
+
+#[cfg(any(test, feature = "test-support"))]
+#[path = "../../../unit-tests/crates/odg/test_support.rs"]
+pub mod test_support;
 
 #[cfg(kani)]
 #[path = "../../../kani-tests/crates/odg/src/lib/kani_proofs.rs"]

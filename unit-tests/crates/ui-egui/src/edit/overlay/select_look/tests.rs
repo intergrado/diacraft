@@ -6,6 +6,7 @@ fn item(lo: P, hi: P) -> Item {
     Item {
         id: 1,
         kind: Kind::Shape,
+        is_group: false,
         open_line: false,
         corners: [lo, (hi.0, lo.1), hi, (lo.0, hi.1)],
         frame: (lo, hi),
@@ -23,12 +24,19 @@ fn item(lo: P, hi: P) -> Item {
         degrees: 0.0,
         outline: Vec::new(),
         painted: Vec::new(),
+        filled: Vec::new(),
+        more: Vec::new(),
+        own_blocks: 0,
         inks: Vec::new(),
+        fill_shows: Default::default(),
+        dress: crate::edit::scene::Dress::UNREAD,
+        said: None,
         hidden: false,
         text_blocks: Vec::new(),
         ends: None,
         glue: [None, None],
         bounds: (lo, hi),
+        resizing: Default::default(),
     }
 }
 

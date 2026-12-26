@@ -6,38 +6,45 @@ use crate::cmd::command_sweep::keys;
 
 #[test]
 fn the_params_docs_name_the_keys_of_the_clipboard_group_and_stencil_commands() {
-    // The clipboard commands and group and ungroup: the shapes are `ids`, and `edit.paste` takes the place of the copies.
-    assert_eq!(keys("shape.members"), ["id", "page"]);
-    assert_eq!(keys("list.info"), ["id", "page"]);
-    assert_eq!(keys("list.insert"), ["list", "ids", "at", "page"]);
-    assert_eq!(keys("list.reorder"), ["list", "ids", "at", "page"]);
-    assert_eq!(keys("edit.copy"), ["ids", "page"]);
-    assert_eq!(keys("edit.copy_drawio"), ["ids", "page"]);
-    assert_eq!(keys("text.copy"), ["id", "page", "start", "end"]);
-    // `copy_only` copies what a cut copies, for a window that copies first.
-    assert_eq!(keys("edit.cut"), ["ids", "page", "copy_only", "keep_clipboard"]);
-    assert_eq!(keys("edit.paste"), ["page", "x", "y", "selected"]);
-    assert_eq!(keys("shape.duplicate"), ["ids", "dx", "dy", "into_group", "page"]);
-    assert_eq!(keys("shape.transfer_page"), ["ids", "page", "to", "copy"]);
-    assert_eq!(keys("shape.group"), ["ids", "page"]);
-    assert_eq!(keys("shape.ungroup"), ["ids", "page"]);
-    assert_eq!(keys("shape.rotate_diagram"), ["how", "ids", "page"]);
-    assert_eq!(keys("shape.add_to_group"), ["group", "ids", "page"]);
-    assert_eq!(keys("shape.remove_from_group"), ["ids", "page"]);
-    // The stencil commands.
-    assert_eq!(keys("stencil.open"), ["path", "id", "my_shapes"]);
-    assert_eq!(keys("stencil.close"), ["id", "discard"]);
-    assert_eq!(keys("stencil.new"), ["units"]);
-    assert_eq!(keys("stencil.edit"), ["stencil", "on", "discard"]);
-    assert_eq!(keys("stencil.save"), ["stencil", "force"]);
-    assert_eq!(keys("stencil.save_as"), ["stencil", "path", "my_shapes", "force"]);
-    assert_eq!(keys("stencil.copy"), ["masters", "page"]);
-    assert_eq!(keys("stencil.search"), ["text", "mode", "page"]);
-    assert_eq!(keys("stencil.quick"), ["stencil", "page"]);
-    assert_eq!(keys("stencil.add_quick"), ["stencil", "master", "at"]);
-    assert_eq!(keys("stencil.remove_quick"), ["stencil", "master"]);
-    assert_eq!(keys("stencil.reset"), ["stencil"]);
-    assert_eq!(keys("stencil.icon"), ["stencil", "master"]);
+    let commands: &[(&str, &[&str])] = &[
+        // The clipboard commands and group and ungroup: the shapes are `ids`, and `edit.paste` takes the place of the copies.
+        ("shape.members", &["id", "page"]),
+        ("list.info", &["id", "page"]),
+        ("list.insert", &["list", "ids", "at", "page"]),
+        ("list.reorder", &["list", "ids", "at", "page"]),
+        ("edit.copy", &["ids", "page"]),
+        ("edit.copy_drawio", &["ids", "page"]),
+        ("edit.copy_mermaid", &["ids", "page"]),
+        ("edit.copy_page_mermaid", &["page"]),
+        ("text.copy", &["id", "page", "start", "end"]),
+        // `copy_only` copies what a cut copies, for a window that copies first.
+        ("edit.cut", &["ids", "page", "copy_only", "keep_clipboard"]),
+        ("edit.paste", &["page", "x", "y", "selected"]),
+        ("shape.duplicate", &["ids", "dx", "dy", "into_group", "page", "zoom"]),
+        ("shape.transfer_page", &["ids", "page", "to", "copy"]),
+        ("shape.group", &["ids", "page"]),
+        ("shape.ungroup", &["ids", "page"]),
+        ("shape.rotate_diagram", &["how", "ids", "page"]),
+        ("shape.add_to_group", &["group", "ids", "page"]),
+        ("shape.remove_from_group", &["ids", "page"]),
+        // The stencil commands.
+        ("stencil.open", &["path", "id", "my_shapes"]),
+        ("stencil.close", &["id", "discard"]),
+        ("stencil.new", &["units"]),
+        ("stencil.edit", &["stencil", "on", "discard"]),
+        ("stencil.save", &["stencil", "force"]),
+        ("stencil.save_as", &["stencil", "path", "my_shapes", "force"]),
+        ("stencil.copy", &["masters", "page"]),
+        ("stencil.search", &["text", "mode", "page"]),
+        ("stencil.quick", &["stencil", "page"]),
+        ("stencil.add_quick", &["stencil", "master", "at"]),
+        ("stencil.remove_quick", &["stencil", "master"]),
+        ("stencil.reset", &["stencil"]),
+        ("stencil.icon", &["stencil", "master"]),
+    ];
+    for (command, named) in commands {
+        assert_eq!(keys(command), *named, "{command}");
+    }
 }
 
 /// A parameter given as `null` is one left out, as `dash_style` and the other parameters of the call are: the rest of the call is done.

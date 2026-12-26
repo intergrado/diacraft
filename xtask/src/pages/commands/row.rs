@@ -15,4 +15,6 @@ pub(super) struct Row {
     pub(super) kind: Option<Kind>,
     /// The module of the engine's commands that declares it; empty for a window command.
     pub(super) module: String,
+    /// The file that declares it, from the root of the repository.
+    pub(super) file: String,
 }

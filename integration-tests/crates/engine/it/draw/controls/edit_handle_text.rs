@@ -116,7 +116,7 @@ fn near(a: P, b: P) -> bool {
 }
 
 /// The point of the route at `share` of its length from the begin, `left` inches to the left of the way.
-fn along(route: &[P], share: f64, left: f64) -> P {
+pub(crate) fn along(route: &[P], share: f64, left: f64) -> P {
     let legs: Vec<(P, P, f64)> = route.windows(2).map(|w| (w[0], w[1], (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1))).collect();
     let mut wanted = share * legs.iter().map(|leg| leg.2).sum::<f64>();
     for (a, b, length) in legs {
@@ -335,4 +335,23 @@ fn reverse(bytes: Vec<u8>, pin: (&str, &str)) {
 fn reverse_ends_keeps_the_pin_formulas_and_the_handle_with_the_text() {
     reverse(drawing(&on_control(SETATREF), None), SETATREF);
     reverse(drawing(&on_control(PLAIN), None), PLAIN);
+}
+
+/// The same handle on a curved connector DiaCraft made (the `User.DiaCraftRoute` row says it made the route): a drag of it stays, and a later reroute keeps its share
+/// of the way and its offset, measured along the corners the curve is drawn through, again when the curve it is measured on is bent.
+#[test]
+fn a_dragged_text_handle_of_a_curved_connector_of_ours_keeps_its_share_of_the_way() {
+    let dir = Dir::new();
+    let marker = r#"<Section N="User"><Row N="DiaCraftRoute"><Cell N="Value" V="1"/></Row></Section><Text>"#;
+    let ours = local(SETATREF, (1.0, 0.0)).replace("<Text>", marker);
+    let mut s = opened(&dir, drawing(&ours, None));
+    run(&mut s, "connector.style", json!({"ids": [20], "style": "curved"}));
+    run(&mut s, "text.block_move", json!({"id": 20, "dx": 0.0, "dy": 0.25}));
+    assert_together(&mut s, (4.0, 2.25), SETATREF, "after the drag");
+    run(&mut s, "shape.move", json!({"ids": [11], "dx": 0.0, "dy": 2.0}));
+    // A quarter of the way along the corners (3, 2), (5, 2), (5, 4) and (7, 4), a quarter of an inch to the left of the way.
+    assert_together(&mut s, (4.5, 2.25), SETATREF, "after the move");
+    run(&mut s, "shape.move", json!({"ids": [11], "dx": 0.0, "dy": 1.0}));
+    // The same share of the bent curve, now to (5, 5) and (7, 5): 1.75 of 7.
+    assert_together(&mut s, (4.75, 2.25), SETATREF, "after the second move");
 }

@@ -5,6 +5,7 @@ pub mod library;
 
 pub(super) mod fill;
 pub(super) mod images;
+pub(super) mod lengths;
 pub(super) mod outlines;
 pub(super) mod protect;
 pub(super) mod stencil;

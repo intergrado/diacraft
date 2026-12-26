@@ -4,7 +4,7 @@ use crate::{
     ErrorKind, ImportError,
     geom::PageTransform,
     json,
-    scene::{Element, Scene, memory},
+    scene::{Element, Scene, last_keys::LastKeys, memory},
     work::Budget,
 };
 use diacraft_container::base64::sextet;
@@ -196,7 +196,8 @@ fn valid(bytes: &[u8], mime: &str, dimensions: (u32, u32), b: &mut Budget<'_>) -
     }
 }
 
-pub(crate) fn decode_referenced(bytes: &[u8], scene: &Scene, b: &mut Budget<'_>) -> Result<MediaTable, ImportError> {
+/// The pictures the elements name, each decoded. Of an id or a field written twice the last counts, and `repeated` is set.
+pub(crate) fn decode_referenced(bytes: &[u8], scene: &Scene, repeated: &mut bool, b: &mut Budget<'_>) -> Result<MediaTable, ImportError> {
     let mut referenced = BTreeSet::new();
     for e in scene.elements.iter().filter(|e| !e.deleted && e.kind == "image") {
         if let Some(id) = &e.file {
@@ -204,48 +205,71 @@ pub(crate) fn decode_referenced(bytes: &[u8], scene: &Scene, b: &mut Budget<'_>)
             referenced.insert(id.as_str());
         }
     }
-    let mut table = MediaTable::new();
-    let mut totals = Totals::default();
-    json::object(bytes, |key, span| {
-        if key != "files" {
+    let root = LastKeys::of(&["files"], bytes)?;
+    let files = match root.value(bytes, "files") {
+        None | Some(b"null") => return Ok(MediaTable::new()),
+        Some(files) => files,
+    };
+    // The last entry of each id an image names, at the place the id is first met.
+    let mut entries = Vec::new();
+    let mut places = BTreeMap::new();
+    json::object(files, |id, range| {
+        b.lookup(id.len(), referenced.len())?;
+        if !referenced.contains(id) {
             return Ok(());
         }
-        let files = bytes.get(span).ok_or_else(ImportError::malformed)?;
-        json::object(files, |id, range| {
-            b.lookup(id.len(), referenced.len())?;
-            if !referenced.contains(id) {
-                return Ok(());
+        let raw = files.get(range).ok_or_else(ImportError::malformed)?;
+        let fields = last_fields(raw, b)?;
+        *repeated |= fields.repeated;
+        if let Some(&at) = places.get(id) {
+            *repeated = true;
+            if let Some(entry) = entries.get_mut(at) {
+                *entry = (id.to_owned(), raw, fields);
             }
-            if table.contains_key(id) {
-                return Err(ImportError::malformed());
-            }
+        } else {
             b.charge(1, 1024)?;
-            table.insert(id.to_owned(), None);
-            let raw = files.get(range).ok_or_else(ImportError::malformed)?;
-            let index = table.len();
-            if let Some(media) = entry(id, raw, index, b, &mut totals)? {
-                table.insert(id.to_owned(), Some(Arc::new(media)));
-            }
-            Ok(())
-        })
-    })?;
-    Ok(table)
-}
-
-fn entry(id: &str, raw: &[u8], index: usize, b: &mut Budget<'_>, totals: &mut Totals) -> Result<Option<Media>, ImportError> {
-    let mut fields = std::collections::BTreeSet::new();
-    json::object(raw, |key, span| {
-        if matches!(key, "dataURL" | "mimeType") {
-            if !fields.insert(key.to_owned()) {
-                return Err(ImportError::malformed());
-            }
-            json::capped_string(
-                raw.get(span).ok_or_else(ImportError::malformed)?,
-                if key == "mimeType" { 256 } else { (b.limits.max_image_bytes.min(16 << 20) / 3 + 1).saturating_mul(4).saturating_add(64) },
-            )?;
+            places.insert(id.to_owned(), entries.len());
+            entries.try_reserve(1).map_err(|_| memory())?;
+            entries.push((id.to_owned(), raw, fields));
         }
         Ok(())
     })?;
+    let mut table = MediaTable::new();
+    let mut totals = Totals::default();
+    for (at, (id, raw, fields)) in entries.into_iter().enumerate() {
+        let index = at.checked_add(1).ok_or_else(ImportError::limit)?;
+        let media = entry(&id, raw, &fields, index, b, &mut totals)?;
+        table.insert(id, media.map(Arc::new));
+    }
+    Ok(table)
+}
+
+/// The last `dataURL` and `mimeType` of an entry of `files`, each value held to its cap as it is walked.
+fn last_fields(raw: &[u8], b: &Budget<'_>) -> Result<LastKeys, ImportError> {
+    let mut last = LastKeys::new(&["dataURL", "mimeType"]);
+    json::object(raw, |key, span| {
+        if matches!(key, "dataURL" | "mimeType") {
+            json::capped_string(
+                raw.get(span.clone()).ok_or_else(ImportError::malformed)?,
+                if key == "mimeType" { 256 } else { (b.limits.max_image_bytes.min(16 << 20) / 3 + 1).saturating_mul(4).saturating_add(64) },
+            )?;
+        }
+        last.see(key, span);
+        Ok(())
+    })?;
+    Ok(last)
+}
+
+fn entry(id: &str, raw: &[u8], fields: &LastKeys, index: usize, b: &mut Budget<'_>, totals: &mut Totals) -> Result<Option<Media>, ImportError> {
+    let plain;
+    let raw = if fields.repeated {
+        let size = u64::try_from(raw.len()).map_err(|_| ImportError::limit())?;
+        b.charge(size, size)?;
+        plain = fields.object(raw)?;
+        plain.as_slice()
+    } else {
+        raw
+    };
     let Ok(file) = serde_json::from_slice::<File<'_>>(raw) else {
         return Ok(None);
     };

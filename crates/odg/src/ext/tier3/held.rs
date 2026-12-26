@@ -65,6 +65,7 @@ impl<'a> Held<'a> {
             Key::Format => self.t.text.is_some() || self.text_removed || self.t.carries_text_rows(),
             Key::Name => self.t.name.is_some() || self.t.name_u.is_some() || self.name_removed || self.name_u_removed,
             Key::Master => self.t.master.is_some() || self.t.master_shape.is_some(),
+            Key::AsMaster => self.t.as_master.is_some(),
             Key::Vsdx => self.t.vsdx.is_some(),
             Key::Foreign => self.t.foreign.is_some(),
             Key::Section(k) => self.sections.contains_key(&(k.name.as_str(), k.ix)) || self.sections_removed.contains(&(k.name.as_str(), k.ix)),
@@ -72,11 +73,11 @@ impl<'a> Held<'a> {
         }
     }
 
-    /// The keys of the items it holds that rest on native outputs, each once: the text, the names, the link to a master, each `Geometry` section (carried or
+    /// The keys of the items it holds that rest on native outputs, each once: the text, the names, the link to a master and its geometry, each `Geometry` section (carried or
     /// removed), and each cell that is fingerprinted.
     pub(super) fn keys(&self) -> Vec<Key> {
         let mut keys: Vec<Key> = Vec::new();
-        for key in [Key::Text, Key::Format, Key::Name, Key::Master, Key::Vsdx, Key::Foreign] {
+        for key in [Key::Text, Key::Format, Key::Name, Key::Master, Key::AsMaster, Key::Vsdx, Key::Foreign] {
             if self.holds(&key) {
                 keys.push(key);
             }
@@ -130,6 +131,7 @@ impl<'a> Held<'a> {
                 t.name != w.name || t.name_u != w.name_u || self.name_removed != was.name_removed || self.name_u_removed != was.name_u_removed
             }
             Key::Master => t.master != w.master || t.master_shape != w.master_shape,
+            Key::AsMaster => t.as_master != w.as_master,
             Key::Vsdx => t.vsdx != w.vsdx,
             Key::Foreign => t.foreign != w.foreign,
             Key::Section(k) => {

@@ -43,8 +43,16 @@ impl Alt<'_> {
             return Ok(());
         }
         let key = SectionKey::new(SECTION, None);
-        if sheet.section(&key).is_none() {
+        // A section that other shapes share (the mark of a connector's route) is this shape's own once a row is put in it.
+        let own = sheet
+            .sections
+            .iter()
+            .find(|section| section.name.as_str() == SECTION && section.ix.is_none())
+            .map(|section| Arc::strong_count(section) == 1);
+        if own != Some(true) {
             r.take_items(cost::ALT_SECTION)?;
+        }
+        if own.is_none() {
             sheet.sections.push(Arc::new(Section::new(SECTION, None)));
         }
         for (name, text) in rows(self) {

@@ -1,0 +1,247 @@
+# The Japanese terms of DiaCraft's window, each with the reason for its choice. The style note is in docs/translating.md.
+# A row is: the English term, the Japanese term, the reason, separated by tabs.
+# The terms were chosen from the meaning of the English text and from everyday Japanese. Original AI-assisted work written for DiaCraft.
+# No other program's Japanese window, help or documentation was used, and no vendor's list of terms.
+shape	図形	The everyday word for a drawn figure. Compounds stay short: 図形データ, 図形名.
+master	マスター	Known from マスターキー and マスターテープ: the original that copies are made from.
+stencil	ステンシル	The word shops and schools use for a sheet of ready shapes to draw from.
+drawing	図面	What the person makes and saves. Where the English text says document and means the drawing, it is 図面 too.
+diagram	図	The picture as a whole: 図をチェック, 図を回転. ダイアグラム also means a train timetable.
+chart	グラフ	A chart of figures. Where the chart is an org chart, it is 組織図.
+flowchart	フローチャート	The everyday name of the diagram type.
+cross-functional flowchart	スイムレーン図	A plain description: a diagram (図) drawn in スイムレーン. Offices use the word, and it is short enough for the name of a tab.
+swimlane	スイムレーン	People who draw processes use the English word.
+lane	レーン	The short form inside a flowchart and in compounds: レーンのラベル.
+org chart	組織図	The everyday word.
+subordinate	部下	The everyday word for the people placed under a position.
+position type	役職の種類	The position of an org chart is a post (役職). 位置 is a place on the page.
+connector	接続線	A plain description: the line (線) that joins (接続) two shapes. It gives 接続点 and 自動接続.
+connection point	接続点	The point a 接続線 is tied to.
+glue	接着	The plain word for the same picture as the English. As a verb: 接着する.
+snap	スナップ	The everyday word among people who draw on a screen: グリッドにスナップ.
+align	整列	To stand in line. With a side it is 揃え: 左揃え, 上揃え.
+arrange	配置	Covers order, position and layout of shapes.
+re-layout	再レイアウト	Lays the shapes out again: 再 is the everyday prefix for again.
+layout	レイアウト	The everyday word.
+routing	経路	The path a line takes from one shape to another.
+reroute	引き直す	The everyday verb for drawing a line again: 必要に応じて引き直す.
+line jump	線の飛び越し	The hop one line makes over another.
+page	ページ	The everyday word.
+background page	背景ページ	A page that lies behind another.
+page setup	ページ設定	The name of the dialog: 設定 (settings) of the page.
+page break	改ページ	The everyday word from text programs.
+orientation	向き	Of the page (縦向き, 横向き) and of swimlanes. 方向 is kept for direction.
+portrait	縦向き	The page stands upright.
+landscape	横向き	The page lies on its side.
+margin	余白	The everyday word. The side of a shape is 端.
+layer	レイヤー	The everyday word in graphics programs.
+group (verb)	グループ化	The command. The thing is a グループ.
+ungroup	グループ解除	Plain Japanese for undoing a group.
+container	コンテナー	The English word, with the long vowel mark that every word in -er takes here.
+heading (of a container)	見出し	The line of text at the top of a box.
+membership	所属	Which shapes belong to a container.
+disband	解除	The container goes and its shapes stay, as with グループ解除: コンテナーを解除.
+callout	注釈	A note tied to a shape: the drawn callout of the Insert tab, in any of its forms. 吹き出し is a speech bubble and fits only some of them.
+legend	凡例	The everyday word for the key of a map or a chart.
+theme	テーマ	The everyday word for a ready look of a program or a document.
+Design (the tab)	デザイン	Where the look of the drawing is worked out. Also デザインモード and ShapeSheetデザイン.
+design (a ready decorative look)	デザイン	Japanese says デザイン for the work and for one ready look. A theme is テーマ, so nothing has to be kept apart.
+variant	バリエーション	The everyday word for one of several forms of the same thing.
+style	スタイル	The everyday word. 書式 is kept for format.
+embellishment	装飾	How much ornament a theme adds.
+effect	効果	The everyday word.
+fill	塗りつぶし	What fills a shape.
+line	線	The outline of a shape and a drawn line.
+weight (of a line)	太さ	The everyday word for how thick a line is.
+thickness (of a pen)	太さ	The same measure as the weight of a line, and Japanese has one everyday word for it.
+dash	破線	A line made of strokes. With dots between the strokes it is 一点鎖線 or 二点鎖線, the drafting words. Close is 狭い間隔 and wide is 広い間隔.
+dot	点	The everyday word. A line made of dots is 点線.
+arrow	矢印	The everyday word. The ends of a line are 始点の矢印 and 終点の矢印.
+crossbar	垂線	The school word for a line at right angles to another. 横棒 is a level stroke, and across a level line the stroke stands upright.
+open head	開いた矢じり	An arrow head (矢じり) drawn as two strokes.
+hollow	白抜き	The everyday word for a mark drawn as an outline, not filled.
+disc	丸	A filled circle at the end of a line. 円 is kept for the circle as a figure.
+diamond	ひし形	The everyday word for the four-cornered figure on its point.
+gradient	グラデーション	The everyday word for one color running into another.
+pattern	パターン	The everyday word.
+grid	グリッド	The lines of the page that shapes snap to. The fill pattern of straight crossing lines is 格子.
+lattice	斜め格子	A fill pattern of slanted crossing lines: 格子 with the word for slanted.
+speckle	砂目	Small irregular dots, as sand has: the printers' word.
+transparency	透明度	How clear a color is, as a share: 0% is 不透明 and 100% is 透明.
+opaque	不透明	A color that covers what lies under it.
+clear	透明	Nothing of the color is seen.
+shadow	影	The everyday word.
+offset	オフセット	The drafting word for an outline drawn at a distance. A shadow moved to one side takes it too: 右下にオフセット.
+reflection	映り込み	The mirrored picture under a shape. 反射 is the throwing back of light.
+glow	発光	A rim of light around a shape.
+soft edges	縁のぼかし	Edges that fade out: 縁 is the rim and ぼかし the blur.
+bevel	面取り	The workshop word for a slanted edge.
+3-D rotation	3D回転	3D is written with no hyphen and joins the word.
+rotate	回転	The everyday word.
+flip	反転	To mirror a shape. The command says the way: 左右反転, 上下反転.
+bring to front	最前面へ	Where the shape goes, said in a short phrase.
+bring forward	1つ前へ	One step. 前面へ would differ from 最前面へ by one character.
+send to back	最背面へ	The opposite of 最前面へ.
+send backward	1つ後ろへ	One step.
+clipboard	クリップボード	The everyday word.
+cut	切り取り	The everyday word.
+copy	コピー	The everyday word.
+paste	貼り付け	The everyday word. Insert is 挿入.
+paste special	形式を選んで貼り付け	The person chooses the form the content is pasted in.
+duplicate	複製	The everyday word. コピー goes to the clipboard, 複製 does not.
+format painter	書式を写す	Says what the tool does: it carries a format (書式) to another shape. コピー is kept for the clipboard.
+font	フォント	The everyday word.
+bold	太字	The everyday word.
+italic	斜体	The everyday word.
+small caps	小型の大文字	A plain description: capital letters (大文字) of a small size.
+bullet	行頭記号	The mark at the head of a list item. The list is 箇条書き.
+indent	インデント	The everyday word from text programs.
+justify	両端揃え	The lines meet both margins.
+text box	テキストボックス	The everyday word.
+text block	テキスト領域	The area (領域) of a shape that holds its text. Kept apart from テキストボックス.
+field	フィールド	A value that DiaCraft writes into a text.
+symbol	記号	A character such as the copyright sign.
+icon	アイコン	The everyday word for a small picture. Kept apart from 記号, which is a character.
+picture	画像	The everyday word. 図 is a diagram.
+stock image	画像素材	The everyday word for pictures offered ready for use.
+decorative	飾り	One word for the ornamental line ends, dashes and callouts: 飾り破線. 装飾 is the level of a theme.
+ScreenTip	ツールチップ	The word for a note that shows over a thing on the screen, known from the web.
+link	リンク	The everyday word. The group of links is リンク too.
+link (data to shapes)	関連付け	To tie a row of data to a shape. リンク is kept for a link that opens something.
+data graphic	データグラフィック	A compound of two known words.
+data bar	データバー	A bar that shows a value.
+shape data	図形データ	The data a shape holds.
+refresh	更新	The everyday word.
+import	取り込み	The plain word for bringing data in. It is shorter than インポート and needs no English.
+export	書き出し	The plain word for writing data out, the pair of 取り込み.
+subprocess	サブプロセス	People who draw processes use the English word.
+rule set	ルールセット	A set of rules a diagram is checked by. セット as in アイコンセット.
+issue	問題	What a check of the diagram finds.
+proofing	校正	The everyday word for reading a text to find its mistakes, in spelling and in grammar.
+spelling	スペル	The everyday word. The check is スペルチェック.
+dictionary	辞書	The everyday word.
+preferred (language)	優先	The language that comes first: 優先する言語.
+display language	表示言語	The language the window is shown in.
+editing language	編集言語	A language texts are written and checked in.
+regional format	地域の表記	How dates and numbers are written in a region. 書式 is the format of a shape or a text.
+comment	コメント	The everyday word.
+pane	パネル	The everyday word for an area at the side of a window: コメントパネル.
+window	ウィンドウ	The everyday word.
+ribbon	コマンドバー	A plain description: the bar that holds the commands. リボン is a band of cloth, and the word another program made for its own bar is not used.
+tab	タブ	The everyday word for a page of a ribbon or a dialog.
+Quick Access Toolbar	常用ツールバー	A plain description: the toolbar for what is in regular use (常用). It holds no コマンド, so it is told from the コマンドバー where one label names both.
+mini toolbar	ミニツールバー	A small bar of tools beside the selection, from two everyday words.
+ruler	ルーラー	The word from text programs. 定規 is the tool on a desk.
+guide	ガイド線	A line shapes are set against. ガイド alone is a person or a book that guides.
+zoom	ズーム	The everyday word. 拡大 and 縮小 each name one way only.
+pan	表示の移動	The view moves and the shapes stay. パン alone reads as bread.
+full screen	全画面	The everyday word.
+macro	マクロ	The everyday word.
+add-in	アドイン	Japanese speakers use the English word. Kept apart from アドオン, which is an add-on.
+control (of a form)	コントロール	A button or a box placed on the page: the word of people who build forms.
+event	イベント	The everyday word in programming.
+formula	数式	The everyday word for what a cell calculates.
+section (of a ShapeSheet)	セクション	A part of the sheet. The names of the sections stay English.
+row	行	The everyday word. A column is 列.
+precedent	計算元	A cell a formula reads: where the calculation comes from. 参照元 is read both ways and is avoided.
+dependent	影響先	A cell that reads this one: what a change of this cell reaches. 参照先 is read both ways and is avoided.
+ink	手書き	What is drawn by hand with a pen: 手書きを図形に変換.
+pen	ペン	The everyday word.
+union	合体	The shapes become one. Combine, which leaves a hole where they overlap, is 重なりを抜いて合体.
+join	連結	Lines whose ends meet become one shape. 接続 is kept for connectors.
+fragment	分割	The shapes are cut into their parts.
+intersect	共通部分	What the shapes have in common: the word of school mathematics.
+subtract	差し引き	One shape is taken away from another.
+trim	交点で切断	Lines are cut where they cross. トリミング is the cropping of a picture.
+alignment box	整列枠	The frame (枠) a shape is aligned by. 整列 as in align.
+default	既定	What holds when nothing is chosen. 標準 is kept for standard, as in Standard Colors.
+custom	カスタム	Made by the person, not shipped with DiaCraft. The English word is everyday Japanese.
+built-in	内蔵	Comes inside DiaCraft. The everyday word, as in 内蔵カメラ.
+recent	最近使った	The colors used last. It stands before its noun: 最近使った色.
+options	オプション	The everyday word.
+settings	設定	The everyday word.
+solid (a line)	実線	A line with no dashes.
+solid (a fill)	単色	A fill of one color with no pattern.
+center (the command)	中央揃え	The command that centers the paragraphs of a text, in the form of 左揃え.
+center (a place)	中央	The place between left and right in a list of places.
+callout (of a data graphic)	ラベル	The text a data graphic writes beside a shape is a label. 注釈 is the drawn callout of the Insert tab.
+custom dictionary	ユーザー辞書	A dictionary the person keeps: the everyday word, known from typing Japanese.
+word list	単語一覧	The words of one custom dictionary.
+suggestion	候補	A word the spelling check offers: the everyday word, known from typing Japanese.
+repeated word	重複した単語	A word written twice in a row.
+AutoCorrect	自動修正	A plain description of what it does; the name another program gave the feature is not taken.
+distribute	均等配置	A compound of 均等 (even) and 配置: the shapes stand at even distances.
+gap	すき間	The empty room between two shapes. 間隔 is the spacing from one row or column to the next.
+edge	端	The side of a shape: 左端, 下端. 縁 is the rim that a soft edge blurs, and 余白 is a margin.
+array (of shapes)	縦横に複製	A plain description: copies in rows and columns. 配列 differs from 配置 by one character and is misread.
+right-click menu	右クリックメニュー	The everyday word for the menu a right click opens.
+file chooser	ファイル選択ウィンドウ	The system's window in which a file is chosen.
+general (a page of Options)	全般	What fits no other page.
+save (a page of Options)	保存	One word serves as the noun and as the command.
+advanced (a page of Options)	詳細設定	The settings few people change: the everyday word in a list of settings.
+Trust Center	信頼の設定	A plain description: where a person says what is trusted. 信頼センター would read as an institution.
+layer view	レイヤー表示	What is seen of a drawing by its layers: some shown, others hidden. 表示 as in the View tab.
+master window	マスター編集ウィンドウ	A plain description: the window in which a master is changed. マスターウィンドウ would read as the main window.
+phase	フェーズ	A stretch of time across the lanes: the everyday word in offices for a stage of a project.
+simulation	シミュレーション	The everyday word for running a process to see what it does.
+workbook	表計算ファイル	A spreadsheet file with its sheets. ブック alone is a book.
+repair	修復	To make a damaged file readable: the everyday word. Open and Repair is 修復して開く. 修正 is the change of a mistake.
+calendar (a sheet of days)	カレンダー	The everyday word for a sheet of the days of a month.
+calendar (of a date)	暦	The calendar a date is written in: 西暦, ヘブライ暦.
+document (in a program's words)	文書	Where a command names the drawing, a stencil or a master window alike, by an id. In the window's words a document is 図面.
+document stencil	図面のステンシル	The stencil that travels with the drawing: said as it is.
+page (foreground)	前景ページ	The pair of 背景ページ.
+sheet (of a ShapeSheet)	シート	The short form of ShapeSheet. A sheet of paper is 用紙.
+sheet (of paper)	用紙	The everyday word for paper to print on, counted in 枚.
+File view	ファイル画面	A plain description: the screen (画面) that the File tab opens.
+Drawing Explorer	図面エクスプローラー	エクスプローラー is what Japanese speakers call a tree of folders and files.
+Quick Shapes	よく使う図形	A plain description: the shapes a person uses often, at the top of a stencil.
+My Shapes	自分の図形	A plain description: the stencils a person keeps for themselves.
+More Shapes	その他の図形	その他の before the thing, as in every row that opens more choices.
+KeyTips	アクセスキー	The everyday word, known from web pages, for a key that leads to a control.
+appearance (of the window)	外観	Whether the window is light or dark. テーマ is kept for the look of a drawing.
+greyed	使用できません	What it means for the person. 淡色表示 says only how it looks.
+dock	固定	The pane is held at the edge of the window.
+float	切り離す	The pane comes off the edge and stands over the drawing.
+fold, collapse	折りたたむ	The everyday word for a list that closes to its heading. The opposite is 展開.
+one step of Undo	「元に戻す」1回で取り消せます	Says what it means for the person: one press takes all of it back.
+recovery copy	復元用コピー	The copy DiaCraft keeps against a crash. To open it is 復元.
+safety copy	安全用コピー	The copy of a deleted drawing that is kept beside the bin.
+member (of a container or a group)	中の図形	Plain words: the shapes inside. メンバー is a person who belongs to a club.
+pin (of a shape)	基準点	The point the shape is placed and turned by. ピン is a needle or a mark on a map.
+vertex	頂点	The word of school geometry.
+segment	セグメント	A part of a path, straight or curved. 線分 is straight only.
+geometry	形状	The form of a shape, for snapping and for fields.
+stop (of a gradient)	分岐点	The point where one color turns into the next.
+universal name	汎用名	The name that is the same in every language, beside the name shown.
+off-page reference	ページ外参照	The drafting word for a mark that goes on on another page.
+crow's foot notation	鳥の足記法	The word of people who draw databases. The line end of that form is 三つ又.
+hand-drawn	手書き風	風 says that it only looks drawn by hand. What is drawn by hand is 手書き.
+data set	データセット	The rows read from one file. The set of fields of shapes is 図形データセット.
+interval (of a timeline)	期間	A stretch of time between two dates.
+milestone	マイルストーン	The word offices use for a date that matters in a project.
+timescale	目盛り	The marks along a timeline or a chart.
+family (of an org chart)	ファミリー	A set of card shapes that belong together.
+card (of an org chart)	カード	The shape that shows a person.
+manager (in an org chart)	上司	The person a 部下 reports to.
+check (a diagram)	チェック	図をチェック. 検証 is a search word only.
+process document	プロセス文書	The web page, PDF or Word file made from a process.
+documentation (of a BPMN element)	説明文書	What a person writes about one element, kept apart from プロセス文書 and from the short 説明.
+pool	プール	The word of people who draw BPMN.
+activity	アクティビティ	A task or a sub-process.
+gateway	ゲートウェイ	The word of people who draw BPMN. With its kind: 排他ゲートウェイ, 並列ゲートウェイ, 包含ゲートウェイ.
+sequence flow	シーケンスフロー	The word of people who draw BPMN. A message flow is メッセージフロー.
+throwing event	送出イベント	送出 is sending out. 送信 is the task that sends a message.
+non-interrupting event	非中断イベント	The activity goes on when the event happens.
+responsible (in a role chart)	実行担当	The person who does the work.
+accountable (in a role chart)	責任者	The one person who answers for the work.
+consulted (in a role chart)	相談先	Who is asked before the work.
+informed (in a role chart)	報告先	Who is told after the work.
+resource	リソース	A person, a role or a thing that a task needs.
+entity (a kind of resource)	エンティティ	A thing and no person, such as a truck. Also the entity of a database.
+token	トークン	The mark that runs through a process and stands for one case.
+scenario	シナリオ	A named set of values that a simulation runs with.
+warm-up	準備期間	The first part of a run, of which nothing is counted. ウォームアップ is what a runner does.
+seed	乱数の種	The number that random numbers grow from: the word of textbooks.
+replication	繰り返し回数	How many times a run is repeated.
+utilization	稼働率	The share of the time that a person or a tool is busy.

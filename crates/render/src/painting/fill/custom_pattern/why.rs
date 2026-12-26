@@ -9,8 +9,6 @@ pub(crate) enum Why {
     NotFound,
     /// The master's flags are not that kind of pattern.
     NotThatKind,
-    /// The annotate mode of a line pattern, which no source describes.
-    Annotated,
     /// The master is past the caps, or has nothing to draw.
     Master(Refusal),
     /// The tile has no size, or a copy would be no number a target takes.
@@ -29,7 +27,6 @@ impl Why {
         match self {
             Why::NotFound => "no master of that name",
             Why::NotThatKind => "the master's PatternFlags are not that kind of pattern",
-            Why::Annotated => "an annotated line pattern, drawn solid",
             Why::Master(Refusal::PastCaps) => "the master is past the caps of a pattern",
             Why::Master(_) => "the master has nothing to draw",
             Why::Unusable => "the master's page has no size the drawing can use",

@@ -12,10 +12,8 @@ use std::collections::{HashMap, HashSet};
 pub(crate) struct BackPlan {
     pub masters: Vec<NewMaster>,
     pub layouts: Vec<NewLayout>,
-    /// The master pages taken out, by place among the styles part's, ascending: those written again and those no longer needed.
+    /// The master pages taken out, by place among the styles part's, ascending: those written again and those no longer needed. The entries that they alone named go with them.
     pub removed: Vec<usize>,
-    /// Those of them that are gone for good, whose pictures and styles go with them.
-    pub gone: Vec<usize>,
     /// A master page that is to name another page layout.
     pub relayout: Vec<(usize, String)>,
     /// A page layout edited where it is.

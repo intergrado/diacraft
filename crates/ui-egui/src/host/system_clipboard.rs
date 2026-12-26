@@ -34,10 +34,10 @@ pub(crate) use special::paste_format_words;
 use std::sync::Arc;
 
 use diacraft_clipboard::{Item, Written};
-use diacraft_engine::external::External;
+use diacraft_engine::external::{External, Kind};
 
 use crate::app::DiacraftApp;
-pub(crate) use window::{Ask, Board, Cut, PageCopy, SystemCopy};
+pub(crate) use window::{Ask, Board, Cut, PageCopy, ReadyCopy, SystemCopy};
 
 /// What the system clipboard holds, as a host found it (`Session::receive_clipboard` says what a paste does with it).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -58,6 +58,9 @@ pub enum ShapesOffer {
     External(Arc<External>),
     /// What another program put there, refused or holding nothing DiaCraft pastes, in words.
     Refused(String),
+    /// A diagram another program put there, whose library shapes need stencils whose files the browser has not got (`window/waiting.rs`): the window keeps the bytes and kind of this one format,
+    /// within the kind's cap, and reads it again when they have come.
+    Waits { kind: Kind, bytes: Arc<[u8]>, stencils: Vec<&'static str> },
 }
 
 /// How a put began.

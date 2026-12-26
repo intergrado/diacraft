@@ -30,7 +30,8 @@ pub const BUILDERS_NAME: &str = "builders.txt";
 /// The modules of `diacraft_engine::stencil` that compile only with `stencil-tables`, sorted, each as its path below `stencil` (`files`, `store::files`): the families' tables and builders, and
 /// the code that makes the files. A test holds this list to the `#[cfg(feature = "stencil-tables")]` module lines of `crates/engine/src/stencil.rs` and of every source below
 /// `stencil/`, so a module that moves takes its entry along and a new one cannot be left out.
-pub const BUILDER_MODULES: [&str; 61] = [
+pub const BUILDER_MODULES: [&str; 68] = [
+    "art",
     "catalogue::index::write",
     "catalogue::keywords",
     "families::drawn::arrows",
@@ -44,6 +45,7 @@ pub const BUILDER_MODULES: [&str; 61] = [
     "families::drawn::embellishments",
     "families::drawn::family_galleries",
     "families::drawn::family_garden",
+    "families::drawn::family_plumbing",
     "families::drawn::family_residential",
     "families::drawn::family_workflow",
     "families::drawn::gane_sarson",
@@ -62,6 +64,7 @@ pub const BUILDER_MODULES: [&str; 61] = [
     "families::tables::family_engineering_electrical",
     "families::tables::family_engineering_process",
     "families::tables::family_extras",
+    "families::tables::family_flowchart::arrow_drawings",
     "families::tables::family_flowchart::arrow_figures",
     "families::tables::family_flowchart::draw",
     "families::tables::family_flowchart::groups",
@@ -90,6 +93,10 @@ pub const BUILDER_MODULES: [&str; 61] = [
     "families::tables::family_software_systems",
     "families::tables::family_wireframe",
     "icon_data",
+    "master_parts::fronts",
+    "master_parts::own_look",
+    "master_parts::solid",
+    "master_parts::theme_words",
     "store::files",
     "store::own_frames",
 ];

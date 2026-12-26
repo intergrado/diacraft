@@ -8,6 +8,7 @@
 
 use diacraft_clipboard::{CustomFormat, Format, Item};
 use diacraft_engine::formatting::TextOffers;
+use diacraft_i18n::tl;
 
 use super::Platform;
 
@@ -37,11 +38,11 @@ pub fn text_item(offers: &TextOffers, platform: Platform, browser: bool) -> (Ite
             .map_err(|why| why.to_string())
             .and_then(|format| item.add(Format::Custom(format), bytes).map_err(|why| why.to_string()));
         if let Err(why) = added {
-            notes.push(format!("Only plain text is copied: {why}"));
+            notes.push(tl!("Only plain text is copied: {why}").replace("{why}", &why));
         }
     }
     if let Err(why) = item.add(Format::Text, offers.text.as_bytes().to_vec()) {
-        notes.push(format!("The text was not copied: {why}"));
+        notes.push(tl!("The text was not copied: {why}").replace("{why}", &why.to_string()));
     }
     (item, notes)
 }

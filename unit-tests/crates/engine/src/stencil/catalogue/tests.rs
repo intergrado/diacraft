@@ -1,5 +1,7 @@
 //! The index of the built-in catalogue: it answers what a walk answers, a catalogue past its cap is walked, and what it holds is bounded.
 
+use diacraft_testkit_base::parts::Part;
+
 use super::{Catalogue, MAX_INDEXED_MASTERS, is_simple, simple};
 use crate::stencil::family::{Alias, Family};
 use crate::stencil::synthetic;
@@ -57,8 +59,7 @@ fn a_key_compares_without_a_string_as_it_does_as_one() {
     }
 }
 
-#[test]
-fn the_index_answers_as_a_walk_of_the_catalogue_for_every_id_and_name_in_every_spelling() {
+fn the_index_answers_as_a_walk_of_the_catalogue_for_every_id_and_name_in_every_spelling(part: Part) {
     let _installed = synthetic::install();
     let walked = Catalogue::capped(stencils(), 0);
     let indexed = Catalogue::new(stencils());
@@ -66,7 +67,7 @@ fn the_index_answers_as_a_walk_of_the_catalogue_for_every_id_and_name_in_every_s
     assert!(indexed.index().is_some());
     let mut found = 0_usize;
     // A walk costs the catalogue for each key, so the synthetic masters are sampled and every shipped one is asked.
-    for (at, key) in keys().into_iter().enumerate() {
+    for (at, key) in keys().into_iter().enumerate().filter(|(at, _)| part.takes(*at)) {
         if key.contains("ynthetic") && at % 29 != 0 {
             continue;
         }
@@ -79,6 +80,9 @@ fn the_index_answers_as_a_walk_of_the_catalogue_for_every_id_and_name_in_every_s
     }
     assert!(found > 100, "{found}");
 }
+diacraft_testkit_base::in_parts!(
+    the_index_answers_as_a_walk_of_the_catalogue_for_every_id_and_name_in_every_spelling: part_1, part_2, part_3, part_4, part_5
+);
 
 #[test]
 fn a_catalogue_at_the_cap_is_indexed_and_one_past_it_is_walked() {

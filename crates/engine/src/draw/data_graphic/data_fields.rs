@@ -7,11 +7,13 @@
 //! (`definition::next_name`). What a data graphic draws is `host.rs`'s: the changes here give shapes a definition (`apply_definition`),
 //! draw the shapes of a changed one again (`redraw`) and take one off ([`remove`]).
 
+mod compared;
 mod held;
 mod listing;
 mod page_fields;
 mod tick;
 
+pub use compared::{ComparedField, compared_fields};
 pub use listing::SHAPE_DATA;
 pub use page_fields::PageFields;
 pub use tick::Tick;
@@ -26,7 +28,8 @@ use self::listing::Listing;
 use super::definition::{self, Definition, Horizontal, Item, ItemType, MAX_ITEMS, Position, Vertical};
 use super::host::braced;
 use super::look::{Look, distinct};
-use super::{MARK_ROW, MAX_HOSTS, apply_definition, graphics_on, is_member, redraw, remove, user_cell};
+use super::styles::icon_set;
+use super::{MARK_ROW, MAX_HOSTS, apply_definition, compared_values, graphics_on, is_member, redraw, remove, user_cell};
 use crate::draw::layers::Locks;
 use crate::draw::shapedata::{self, Kind};
 use crate::draw::worked::Worked;
@@ -84,8 +87,10 @@ struct ShapeField {
     key: String,
     /// Whether it holds a number or an amount of money.
     number: bool,
-    /// What it holds, as the sheet has it (the values a Color by Value tile starts its rows from).
+    /// What a rule or a row compares of what it holds (the values a Color by Value tile starts its rows from).
     value: String,
+    /// Whether it is a percentage.
+    percent: bool,
 }
 
 /// The shapes of a page and the drawing's data graphics.
@@ -203,13 +208,14 @@ fn fields_of(doc: &Document, res: &Resolver<'_>, at: &ShapeRef) -> Vec<ShapeFiel
         .filter(|f| !f.invisible)
         .filter_map(|f| {
             let number = f.known && matches!(f.kind, Kind::Number | Kind::Currency);
-            let value = f.value;
+            let percent = number && icon_set::basis(Some(&f)).percent;
+            let value = compared_values::compared(f.kind, &f.value, &f.shown, percent);
             let label = if f.label.trim().is_empty() { f.row } else { f.label };
             if !usable(&label) {
                 return None;
             }
             let key = key_of(&label);
-            seen.insert(key.clone()).then_some(ShapeField { label, key, number, value })
+            seen.insert(key.clone()).then_some(ShapeField { label, key, number, value, percent })
         })
         .collect()
 }
@@ -262,6 +268,11 @@ fn read_page(doc: &Document, page: u32) -> Result<PageRead, Problem> {
 pub fn page_fields(doc: &Document, page: u32, ids: Option<&[u32]>) -> Result<PageFields, Problem> {
     let read = read_page(doc, page)?;
     let named = ids.map(|ids| read.named(doc, page, ids)).transpose()?;
+    Ok(listed(doc, &read, named))
+}
+
+/// The nodes of what `read` has, the ticks and the item being about the shapes at `named`.
+fn listed(doc: &Document, read: &PageRead, named: Option<Vec<usize>>) -> PageFields {
     let mut listing = Listing::default();
     // The columns come first: they are the data sets' fields, and Shape Data lists the others.
     for set in listed_sets(doc) {
@@ -312,7 +323,7 @@ pub fn page_fields(doc: &Document, page: u32, ids: Option<&[u32]>) -> Result<Pag
         .into_iter()
         .map(|node| FieldNode { source: node.source, title: node.title, fields: node.entries.into_iter().filter_map(field).collect() })
         .collect();
-    Ok(PageFields { nodes, left_out: columns_left_out + fields_left_out.len() })
+    PageFields { nodes, left_out: columns_left_out + fields_left_out.len() }
 }
 
 // ---- changing -----------------------------------------------------------------------------------------------------------------
@@ -359,8 +370,12 @@ fn no_shape_for(read: &PageRead, ids: Option<&[u32]>, key: &str, label: &str) ->
         return Problem::bad("a guide or a picture can have no data graphic: name another shape");
     }
     let locked = read.shapes.iter().any(|s| s.locked && s.field(key).is_some());
-    let why = if locked { "every shape with the field is on a locked layer" } else { "no shape of the page has a field called" };
-    Problem::failed(format!("{why} `{}`", shown(label)))
+    let label = shown(label);
+    Problem::failed(if locked {
+        format!(crate::said!("every shape with the field `{label}` is on a locked layer"), label = label)
+    } else {
+        format!(crate::said!("no shape of the page has a field called `{label}`"), label = label)
+    })
 }
 
 /// Shows the field labelled `label` on shapes, or hides it: the shapes `ids` names, else the shapes of the page that hold the field (showing) or have an item of it
@@ -409,7 +424,11 @@ pub fn give(doc: &mut Document, page: u32, ids: Option<&[u32]>, label: &str, loo
     within_limit(&targets, label)?;
     let meant = || targets.iter().filter_map(|at| read.shapes.get(*at));
     let number = holds_number(meant(), &key).or_else(|| holds_number(read.shapes.iter(), &key)).unwrap_or(false);
-    let values = distinct(meant().filter_map(|s| s.field(&key)).map(|f| f.value.clone()));
+    // The values of the field on the page, as Edit Item offers them, not those of the shapes meant alone.
+    let mut values = distinct(read.shapes.iter().filter_map(|s| s.field(&key)).map(|f| f.value.clone()));
+    if values.is_empty() {
+        values = compared::column_values(doc, &key);
+    }
     let item = look.item(label, number, &values);
     change(doc, &read, Meant { page, targets: &targets, floors }, |base| {
         let mut items = base.map_or_else(Vec::new, |d| d.items.clone());
@@ -454,7 +473,8 @@ pub fn place(
             let next = Position { horizontal: to.0.unwrap_or(now.horizontal), vertical: to.1.unwrap_or(now.vertical) };
             if next != now {
                 item.position = next;
-                item.use_default_position = next == base.default_position;
+                // A choice is the item's own place, at the definition's default too; Edit Item alone switches an item that is set to it back.
+                item.use_default_position = false;
                 moved = true;
             }
         }
@@ -565,7 +585,7 @@ fn graphic_for(doc: &mut Document, base: Option<&Definition>, items: Vec<Item>, 
     if let Some(same) = same {
         return Ok(Graphic { name: same.name, in_place: false });
     }
-    wanted.name = definition::next_name(doc);
+    wanted.name = definition::new_name(doc, &wanted)?;
     let name = wanted.name.clone();
     definition::put(doc, wanted)?;
     Ok(Graphic { name, in_place: false })

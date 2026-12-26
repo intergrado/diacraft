@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, CellName, Document, Links, Row, Section, Sheet, Style, Value};
+use diacraft_doc::{Cell, CellAddr, CellName, Document, Family, Links, Row, RowKey, Section, Sheet, Style, Value, cell_info};
 
 use crate::draw::Problem;
 
@@ -65,19 +65,22 @@ const THEMED: [&str; 42] = [
     "BevelLightingAngle",
 ];
 
+/// What a cell that selects a theme holds in a shape that reads its page's.
+pub(super) const FOLLOWS_PAGE: &str = "65534";
+
 /// The cells that hold a number, with the number: the scheme cells send a shape to its page (65534), and the Quick Style cells say which entry.
 const NUMBERS: [(&str, &str); 21] = [
     ("EnableLineProps", "1"),
     ("EnableFillProps", "1"),
     ("EnableTextProps", "1"),
-    ("ThemeIndex", "65534"),
-    ("ColorSchemeIndex", "65534"),
-    ("EffectSchemeIndex", "65534"),
-    ("ConnectorSchemeIndex", "65534"),
-    ("FontSchemeIndex", "65534"),
-    ("EmbellishmentIndex", "65534"),
-    ("VariationColorIndex", "65534"),
-    ("VariationStyleIndex", "65534"),
+    ("ThemeIndex", FOLLOWS_PAGE),
+    ("ColorSchemeIndex", FOLLOWS_PAGE),
+    ("EffectSchemeIndex", FOLLOWS_PAGE),
+    ("ConnectorSchemeIndex", FOLLOWS_PAGE),
+    ("FontSchemeIndex", FOLLOWS_PAGE),
+    ("EmbellishmentIndex", FOLLOWS_PAGE),
+    ("VariationColorIndex", FOLLOWS_PAGE),
+    ("VariationStyleIndex", FOLLOWS_PAGE),
     ("QuickStyleLineMatrix", "100"),
     ("QuickStyleFillMatrix", "100"),
     ("QuickStyleEffectsMatrix", "100"),
@@ -115,6 +118,23 @@ pub enum Base {
     /// blue, measured). Naming `standard` anyway would be a parent the file does not hold, and writing an empty `standard` would be worse: LibreOffice takes the file's empty
     /// style over its own and draws every shape of the drawing in the serif (both probed, 2026-11-16).
     FilesDefault,
+}
+
+/// Whether the style gives the cell `name`, directly under a sheet, from the theme.
+pub(super) fn is_given(name: &str) -> bool {
+    THEMED.contains(&name)
+}
+
+/// The cells that the style gives from the theme for the family `family`: those directly under a sheet, and the colour and the face of the words.
+pub(super) fn given(family: Family) -> impl Iterator<Item = CellAddr> {
+    let words = ["Color", "Font"].into_iter().filter(move |_| family == Family::Text);
+    let direct = THEMED.into_iter().filter(move |name| cell_info(None, name).class.family() == Some(family));
+    direct.map(CellAddr::direct).chain(words.map(|name| CellAddr::in_row("Character", None, RowKey::Ix(0), name)))
+}
+
+/// The cells of [`NUMBERS`] that select a theme, with its variant and its embellishment.
+pub(super) fn page_cells() -> impl Iterator<Item = &'static str> {
+    NUMBERS.into_iter().filter(|(_, number)| *number == FOLLOWS_PAGE).map(|(name, _)| name)
 }
 
 /// The cells of [`NUMBERS`] that say which theme, and which of its entries, a shape reads: all but the three that say which families a style gives. A shape that follows no style and asks the theme

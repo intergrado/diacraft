@@ -31,7 +31,12 @@ fn span(look: &CharLook) -> String {
     let Rgb(red, green, blue) = look.color;
     let name = face(&look.font, |c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.'));
     let mut tag = format!("<span style=\"font-family:'{name}';font-size:{}pt;color:#{red:02x}{green:02x}{blue:02x}", points(look.size));
-    for (on, style) in [(look.bold, ";font-weight:bold"), (look.italic, ";font-style:italic"), (look.underline, ";text-decoration:underline")] {
+    for (on, style) in [
+        (look.bold, ";font-weight:bold"),
+        (look.italic, ";font-style:italic"),
+        (look.underline, ";text-decoration:underline"),
+        (look.double_underline, ";text-decoration:underline double"),
+    ] {
         if on {
             tag.push_str(style);
         }

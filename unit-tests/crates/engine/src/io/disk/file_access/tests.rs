@@ -2,6 +2,8 @@
 //!
 //! Tests may unwrap and panic: a failing assertion is the point of a test.
 
+mod marked_process;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};

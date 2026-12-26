@@ -4,7 +4,12 @@
 //! ([`enhanced_path`], [`file_outline`]) and of a new one ([`new_outline`]: the sets of R30, the polylines, arcs and ellipses of R33, splines, and a
 //! line with no end as what of it is on the page), and `draw:modifiers`, the values a handle drag changed, in their places. Every function gives the
 //! text or the words of why not; none guesses.
+mod file_outline;
+pub(crate) mod flat;
 mod glue_frame;
+mod glue_rows;
+mod line_rows;
+mod outline_box;
 mod page_window;
 pub(crate) mod plain_form;
 mod run;
@@ -20,15 +25,16 @@ use diacraft_formula::Expr;
 use diacraft_geom::kurbo::{Point, Rect, Size as CurveSize};
 use diacraft_geom::{Bound, DrawStep, GeomRow, InfiniteLine, Nurbs, Polyline, build_row_draws, elliptical_arc};
 
-use super::deletions::rows_left;
 use crate::read::elements::geometry::ViewBox;
 use crate::read::values::names::Ns;
-use crate::write::elements::drawn_frame::backward;
+pub(crate) use file_outline::{file_outline, written_outline};
 pub(crate) use glue_frame::GlueFrame;
+pub(crate) use glue_rows::{GlueRow, begins_with, glue_points_of, glue_rows_of, in_a_list, point_of};
+pub(crate) use line_rows::{LineBox, line_rows_of};
 pub(crate) use page_window::PageWindow;
 use run::Run;
 use sec::Sec;
-use shown::{geometry_sections, of_shown, of_the_rest};
+use shown::{geometry_sections, of_shown, of_the_rest, rounding};
 use size::Size;
 
 /// The most a coordinate or a modifier may be when it is written: the bound `points_text` always had (a row of `Width*1e300`
@@ -127,7 +133,7 @@ enum Class {
     Hidden,
 }
 
-/// A connection point as a glue point says it: its place as a share of the frame (`x` from the left, `y` from the bottom) and the way out its `DirX` and `DirY` give, `None` for none.
+/// A connection point as a glue point says it: its place as a share of the frame (`x` from the left, `y` from the bottom) and the way out ([`crate::ext::connects::glue_way::way_out`]), `None` for none.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct GluePoint {
     pub x: f64,
@@ -418,27 +424,6 @@ fn coordinate(cell: Option<&Cell>, axis: &str, size: &Size) -> Result<(f64, bool
 fn view((x, y): (f64, f64)) -> Result<Pt, &'static str> {
     let p = (x * VIEW, (1.0 - y) * VIEW);
     if within(p.0) && within(p.1) { Ok(p) } else { Err(WORDS_RANGE) }
-}
-
-/// **The path a save writes for a custom shape of the file whose outline changed, and whether the reader gives the model's sections back from it**: the plain path of DiaCraft's
-/// basic shapes ([`enhanced_path`]) while the rows are its forms; else the path with the sets of R30 and the arcs of R33 ([`new_outline`]: a section not filled, not stroked or not shown, as an org
-/// chart family hides a member's outline); else the path drawn by the rows' values ([`drawn_outline`]: a coordinate or a flag a formula gives). A path the reader does not give the rows back from
-/// leaves them to DiaCraft's data on the shape's style (`compare.rs`, the shape's tier 2). The words of the plain path's refusal when none can be made.
-pub(crate) fn file_outline(sheet: &Sheet) -> Result<(String, bool), &'static str> {
-    file_outline_on(sheet, None)
-}
-
-/// [`file_outline`] of a shape that stands as `window` says, so that a line with no end is written as what of it is on the page.
-pub(crate) fn file_outline_on(sheet: &Sheet, window: Option<PageWindow>) -> Result<(String, bool), &'static str> {
-    written_outline(sheet, window).map(|outline| (outline.path, outline.reader_form))
-}
-
-/// [`file_outline_on`] with what is known of the path: its subpaths and whether they stand for the model's sections. (The plain path's do, and are not counted.)
-pub(crate) fn written_outline(sheet: &Sheet, window: Option<PageWindow>) -> Result<NewOutline, &'static str> {
-    of_shown(sheet, |sheet| match enhanced_path(sheet) {
-        Ok(path) => Ok(NewOutline { path, subpaths: 0, reader_form: true, rows: 0, aligned: true }),
-        Err(plain) => outline_on(sheet, window).map_err(|_| plain),
-    })
 }
 
 /// **A path of the 21600 box as the same path in the view box `vb`** (an outline edited in a custom shape whose element keeps its own `svg:viewBox`): each point of `M`, `L`, `C`,
@@ -1291,8 +1276,7 @@ fn outline_at(sheet: &Sheet, size: Size) -> Result<NewOutline, &'static str> {
         parse_section(section, at, &size.of_section(section), &mut rows, &mut secs)?;
     }
     // A rounded shape's corners are drawn in the path (the bullet on flips, item 2), by the radius its `Rounding` cell holds.
-    let rounding = sheet.cell("Rounding").and_then(|c| c.value.as_ref()?.number()).filter(|r| r.is_finite() && *r > 0.0);
-    if let (Some(radius), Some(w), Some(h)) = (rounding, size.w, size.h) {
+    if let (Some(radius), Some(w), Some(h)) = (rounding(sheet), size.w, size.h) {
         for sec in &mut secs {
             round_section(sec, radius, (w, h));
         }
@@ -1323,7 +1307,7 @@ fn outline_at(sheet: &Sheet, size: Size) -> Result<NewOutline, &'static str> {
         return Err(WORDS_TOO_MANY);
     }
     let reader_form = plain && in_set_order(&secs) && secs.iter().all(|s| s.reproduced);
-    let numbered = sections.iter().enumerate().all(|(at, s)| s.ix.is_some_and(|ix| usize::try_from(ix).ok() == Some(at)));
+    let numbered = file_outline::is_numbered(&sections);
     // (As many subpaths as sections, none of a section more than one: each is one.)
     let aligned = plain
         && numbered
@@ -1334,22 +1318,12 @@ fn outline_at(sheet: &Sheet, size: Size) -> Result<NewOutline, &'static str> {
     Ok(NewOutline { path, subpaths, reader_form, rows, aligned })
 }
 
-/// A glue point's coordinate as a share of the frame: the share its formula says (`0`, `Width`, `Width*k`), or, for any other cell, **its value** over the shape's size along the axis
-/// (a point a doubling put on a curve is `PNTX(POINTALONGPATH(...))`, a point on a straight edge of a shape whose corners are lengths is a length, and another program keeps such a point where
-/// it stands, not by the formula; the formula rides in DiaCraft's data and the value is where the glue point is). `None` when the value is no number or the size no length.
-fn glue_share(cell: Option<&Cell>, axis: &str, size: Option<f64>) -> Option<f64> {
-    share_of(cell, axis).or_else(|| {
-        let value = cell?.value.as_ref()?.number().filter(|n| n.is_finite())?;
-        size.map(|s| value / s).filter(|share| share.is_finite())
-    })
-}
-
 /// The connection points of a new custom shape as its geometry's own glue points (the case of rows that are not the four standard ones):
 /// `draw:glue-points`, every row of the `Connection` section from row 0 in row order, in the view box `0 0 21600 21600` (a share *s* of the width is
-/// 21600 *s*, of the height 21600 (1 − *s*)), and `draw:glue-point-leaving-directions` from `DirX` and `DirY` (degrees clockwise as seen from the x axis, as the reader reads
+/// 21600 *s*, of the height 21600 (1 − *s*)), and `draw:glue-point-leaving-directions` from the ways out (degrees clockwise as seen from the x axis, as the reader reads
 /// them) when every row has a way out. `None` when the rows are not `IX` 0, 1, 2, ... in order (the reader would not number them as the model does), or a coordinate is no
 /// number. A coordinate in the forms DiaCraft's basic shapes use (the constant 0, `Width`, `Width*k`, and the same of `Height`) is written as that share, which LibreOffice keeps
-/// when the frame is resized; any other is written from its value ([`glue_share`]), the share of the frame it stands at now, with its formula carried in DiaCraft's data.
+/// when the frame is resized; any other is written from its value, the share of the frame it stands at now, with its formula carried in DiaCraft's data.
 pub(crate) fn glue_points_text(sheet: &Sheet) -> Option<(String, Option<String>)> {
     glue_points_listed(&glue_points_of(sheet)?)
 }
@@ -1380,31 +1354,6 @@ pub(crate) fn glue_points_listed(list: &[GluePoint]) -> Option<(String, Option<S
         angles.push_str(&num(degrees));
     }
     Some((points, every_way.then_some(angles)))
-}
-
-/// The rows of the shape's `Connection` section as glue points, in row order, the deleted rows left out: `None` when it has none, has more than [`MOST_GLUE_POINTS`], the rows that stay are not
-/// numbered `IX` 0, 1, 2, ... in order, or one holds a coordinate that is no number (see [`glue_share`]).
-pub(crate) fn glue_points_of(sheet: &Sheet) -> Option<Vec<GluePoint>> {
-    let drawn = backward(sheet);
-    let sheet = drawn.as_ref().unwrap_or(sheet);
-    let section = rows_left(sheet.sections.iter().find(|s| s.name.as_str() == "Connection" && !s.del)?);
-    if section.rows.is_empty() || section.rows.len() > MOST_GLUE_POINTS {
-        return None;
-    }
-    let size = Size::of(sheet);
-    let mut out = Vec::with_capacity(section.rows.len());
-    for (k, row) in section.rows.iter().enumerate() {
-        if row.ix != u32::try_from(k).ok() {
-            return None;
-        }
-        let x = glue_share(row.cells.get("X"), "Width", size.w)?;
-        // A line has a length and no height: a place on it is at the middle of its height, which has no length to say it in.
-        let on_the_line = size.w.is_some() && size.h.is_none() && number(row, "Y") == Some(0.0);
-        let y = if on_the_line { 0.5 } else { glue_share(row.cells.get("Y"), "Height", size.h)? };
-        let (dx, dy) = (number(row, "DirX").unwrap_or(0.0), number(row, "DirY").unwrap_or(0.0));
-        out.push(GluePoint { x, y, way: (dx != 0.0 || dy != 0.0).then_some((dx, dy)) });
-    }
-    Some(out)
 }
 
 /// `draw:escape-direction` for a way out: `left`, `right`, `up` or `down` along an axis, `auto` for none or any other way.

@@ -3,6 +3,8 @@
 
 use diacraft_engine::doc::Owner;
 use diacraft_engine::draw::shape_corners;
+use diacraft_testkit::fixtures::landscape_session;
+use diacraft_ui_egui::edit::scene::Scene;
 use egui::{Event, Key, Modifiers, PointerButton};
 use serde_json::json;
 
@@ -15,6 +17,10 @@ const SIDE: (f64, f64) = (0.933, 0.35);
 const FRONT: (f64, f64) = (0.267, 0.3);
 /// The corners of the box that no face covers: above the left end of the top face, and below the side face.
 const EMPTY: [(f64, f64); 2] = [(0.03, 0.95), (0.92, 0.02)];
+/// Places on a line of the top face, of the side face and of the front face.
+const TOP_LINE: (f64, f64) = (0.33, 1.0);
+const SIDE_LINE: (f64, f64) = (1.0, 0.75);
+const FRONT_LINE: (f64, f64) = (0.0, 0.3);
 /// A place beside the shape.
 const BESIDE: (f64, f64) = (-0.25, 0.5);
 /// How far a drag goes on the page, in inches.
@@ -194,12 +200,49 @@ fn a_cube_turned_or_flipped_is_clicked_and_dragged_by_every_face() {
 }
 
 #[test]
-fn a_cube_whose_fill_was_changed_or_taken_away_is_clicked_by_every_face() {
+fn a_cube_whose_fill_was_changed_is_clicked_by_every_face() {
     let mut w = window();
     let cube = drop_cube(&mut w);
-    for fill in ["#E02020", "none"] {
-        run_command(&mut w, "shape.format", json!({"ids": [cube.id], "fill": fill}));
-        every_face_is_clicked(&mut w, &cube, &format!("with the fill {fill}"));
+    run_command(&mut w, "shape.format", json!({"ids": [cube.id], "fill": "#E02020"}));
+    every_face_is_clicked(&mut w, &cube, "filled red");
+    run_command(&mut w, "shape.format", json!({"ids": [cube.top], "fill": "#20B040"}));
+    every_face_is_clicked(&mut w, &cube, "the top face filled green by itself");
+}
+
+/// With no fill only the lines are met, as for every shape without a fill: a click inside a face finds nothing, and one on a line of it takes the Cube and then that face.
+#[test]
+fn a_cube_with_no_fill_is_met_by_its_lines_alone() {
+    let mut w = window();
+    let cube = drop_cube(&mut w);
+    run_command(&mut w, "shape.format", json!({"ids": [cube.id], "fill": "none"}));
+    for percent in [100, 250] {
+        zoom(&mut w, percent);
+        for (name, place, _) in cube.faces() {
+            nothing_selected(&mut w);
+            assert_eq!(click(&mut w, cube.id, place), [0_u32; 0], "a click inside the {name} face with no fill at {percent}%");
+        }
+        for (name, place, takes) in [("top", TOP_LINE, cube.top), ("side", SIDE_LINE, cube.side), ("front", FRONT_LINE, cube.id)] {
+            nothing_selected(&mut w);
+            assert_eq!(click(&mut w, cube.id, place), [cube.id], "a click on a line of the {name} face at {percent}%");
+            assert_eq!(click(&mut w, cube.id, place), [takes], "a second click on a line of the {name} face at {percent}%");
+        }
+    }
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+#[test]
+fn a_cube_under_a_theme_is_clicked_by_every_face() {
+    let mut w = window();
+    run_command(&mut w, "theme.apply", json!({"theme": "fernwood"}));
+    let cube = drop_cube(&mut w);
+    for percent in [100, 250] {
+        zoom(&mut w, percent);
+        every_face_is_clicked(&mut w, &cube, &format!("themed before the drop, at {percent}%"));
+    }
+    zoom(&mut w, 100);
+    for theme in ["tidepool", "none"] {
+        run_command(&mut w, "theme.apply", json!({"theme": theme}));
+        every_face_is_clicked(&mut w, &cube, &format!("the theme then {theme}"));
     }
 }
 
@@ -283,14 +326,70 @@ fn a_click_beside_the_cube_or_in_an_empty_corner_of_its_box_clears_the_selection
     assert_eq!(w.state().ui_panics(), 0);
 }
 
-/// A face with no line and a wholly clear fill shows nothing: its Cube is not met there.
+/// A face of a 3-D box stands below the box's frame. A click there takes the box, on a page that no one has read before.
 #[test]
-fn a_face_that_shows_nothing_is_not_met() {
+fn a_face_beyond_the_frame_is_met_by_a_scene_that_has_read_nothing() {
+    let mut session = landscape_session();
+    let page = session.document().unwrap().pages.get(0).unwrap().id;
+    let dropped = session.execute("shape.drop", &json!({"master": "blocks.3d-box", "page": page, "x": 5.5, "y": 4.25})).unwrap();
+    let id = u32::try_from(dropped["id"].as_u64().unwrap()).unwrap();
+    let doc = session.document().unwrap();
+    let beyond = (5.992, 3.561);
+    let lowest = shape_corners(doc, page, id).unwrap().iter().map(|c| c.1).fold(f64::INFINITY, f64::min);
+    assert!(beyond.1 < lowest, "{beyond:?} is under the frame, whose lowest corner is at {lowest}");
+    let scene = Scene::build(doc, page, session.revision()).unwrap();
+    assert_eq!(scene.hit(beyond, 0.01).map(|item| item.id), Some(id));
+}
+
+/// Drops `master` on the page of the window at `(x, y)` by the command, and gives its `ID`.
+fn drop_by_command(w: &mut Window, master: &str, (x, y): (f64, f64)) -> u32 {
+    let page = page_id(w);
+    let dropped = w.state_mut().execute("shape.drop", &json!({"master": master, "page": page, "x": x, "y": y})).unwrap();
+    w.rest();
+    u32::try_from(dropped["id"].as_u64().unwrap()).unwrap()
+}
+
+/// Moves the shape `id` so that the share `(u, v)` of its frame is at `(x, y)` on the page.
+fn put(w: &mut Window, id: u32, share: (f64, f64), (x, y): (f64, f64)) {
+    let (at_x, at_y) = on_page(w, id, share);
+    run_command(w, "shape.move", json!({"ids": [id], "dx": x - at_x, "dy": y - at_y}));
+}
+
+/// A group in front that draws nothing of its own is met where a member of it is, and not in its box: a click on the Cube behind it, on none of those members, takes the Cube. A 3-D
+/// circle holds the place in the corner of its box, and a person's own group of two boxes holds it between them.
+#[test]
+fn a_click_behind_a_group_in_front_that_draws_nothing_there_takes_the_cube() {
     let mut w = window();
     let cube = drop_cube(&mut w);
-    run_command(&mut w, "shape.format", json!({"ids": [cube.top], "line": "none", "fill_transparency": 100}));
+    let place = (0.1, 0.1);
+    let spot = on_page(&w, cube.id, place);
+    let circle = drop_by_command(&mut w, "blocks.3d-circle", (2.0, 7.0));
+    put(&mut w, circle, (0.08, 0.92), spot);
     nothing_selected(&mut w);
-    assert_eq!(click(&mut w, cube.id, TOP), [0_u32; 0], "a click on the face that shows nothing");
-    assert_eq!(click(&mut w, cube.id, SIDE), [cube.id]);
+    assert_eq!(click(&mut w, cube.id, place), [cube.id], "the corner of the 3-D circle's box holds no part of it");
+    run_command(&mut w, "shape.move", json!({"ids": [circle], "dx": -4.0, "dy": 0.0}));
+    let left = drop_by_command(&mut w, "rectangle", (2.0, 1.0));
+    let right = drop_by_command(&mut w, "rectangle", (6.0, 1.0));
+    put(&mut w, left, (1.0, 0.5), (spot.0 - 0.1, spot.1));
+    put(&mut w, right, (0.0, 0.5), (spot.0 + 0.1, spot.1));
+    run_command(&mut w, "shape.group", json!({"ids": [left, right]}));
+    nothing_selected(&mut w);
+    assert_eq!(click(&mut w, cube.id, place), [cube.id], "the place is between the two boxes of the group in front");
     assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// A block arrow of one dimension that is a group is met by its faces, and is no box: the corner of its box holds no face.
+#[test]
+fn a_face_of_a_group_of_one_dimension_is_met_and_the_corner_of_its_box_is_not() {
+    let mut session = landscape_session();
+    let page = session.document().unwrap().pages.get(0).unwrap().id;
+    let params = json!({"master": "blocks-perspective.1d-left-right-arrow", "page": page, "x": 5.5, "y": 4.25});
+    let dropped = session.execute("shape.drop", &params).unwrap();
+    let id = u32::try_from(dropped["id"].as_u64().unwrap()).unwrap();
+    let doc = session.document().unwrap();
+    let scene = Scene::build(doc, page, session.revision()).unwrap();
+    assert_eq!(scene.hit((5.218, 3.959), 0.01).map(|item| item.id), Some(id), "a face");
+    let corner = shape_corners(doc, page, id).unwrap()[3];
+    let inward = (corner.0 + 0.02, corner.1 - 0.02);
+    assert_eq!(scene.hit(inward, 0.01).map(|item| item.id), None, "the upper left corner of its box");
 }

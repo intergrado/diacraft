@@ -9,13 +9,18 @@
 //! is the engine's own layout of a small sample diagram (`diacraft_layout`), and the page shows the layout while the pointer rests on a
 //! tile (`ribbon/gallery_preview.rs`).
 
+mod choices;
+
+use choices::{ALIGNS, APPEARANCES, FLOWS, KINDS, OUTLINES, ROUTES, choices};
+
 use diacraft_engine::draw::relayout::{Current, current, page_breaks};
-use diacraft_i18n::{nc_, tc};
+use diacraft_i18n::{nc_, tc, tl, tn};
 use diacraft_layout::{Graph, Node, Settings, Style, layout};
-use egui::{Context, CornerRadius, Id, Key, Modifiers, Painter, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
+use egui::{Context, CornerRadius, Id, Painter, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
 use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
+use crate::commands::refusal::refusal_words;
 use crate::features::format::OnView;
 use crate::help::ScreenTips as _;
 use crate::ribbon::controls::{Cx, chosen};
@@ -62,26 +67,6 @@ const TILE: egui::Vec2 = egui::vec2(56.0, 44.0);
 
 /// The width the menu has for its tiles, in points.
 pub(crate) const WIDTH: f32 = COLUMNS as f32 * TILE.x + (COLUMNS as f32 - 1.0) * 5.0 + 16.0;
-
-/// The kinds and what each takes, in the order of the dialog's Style list.
-const KINDS: [(&str, &str); 5] =
-    [("flowchart", "Flowchart"), ("hierarchy", "Hierarchy"), ("compact_tree", "Compact Tree"), ("radial", "Radial"), ("circular", "Circular")];
-
-const FLOWS: [(&str, &str); 4] =
-    [("top_to_bottom", "Top to bottom"), ("bottom_to_top", "Bottom to top"), ("left_to_right", "Left to right"), ("right_to_left", "Right to left")];
-
-const OUTLINES: [(&str, &str); 8] = [
-    ("down_right", "Down, then right"),
-    ("right_down", "Right, then down"),
-    ("right_up", "Right, then up"),
-    ("up_right", "Up, then right"),
-    ("up_left", "Up, then left"),
-    ("left_up", "Left, then up"),
-    ("left_down", "Left, then down"),
-    ("down_left", "Down, then left"),
-];
-
-const ALIGNS: [(&str, &str); 3] = [("start", "Left or top"), ("center", "Center or middle"), ("end", "Right or bottom")];
 
 /// The most break lines one axis draws: a page too large for a print is refused by the engine, and this keeps a frame short whatever it says.
 const MAX_LINES: usize = 512;
@@ -212,7 +197,7 @@ impl DiacraftApp {
         // A selection that no connector joins is left, and the person is told why: after the window command, which takes the notice
         // before it away (`app.rs`).
         if along_connectors && ids.is_some() && answer["shapes"] == 0 {
-            self.ui.change_note = Some("The shapes selected have no connectors between them, so there is nothing to line up.".to_owned());
+            self.ui.change_note = Some(tl!("The shapes selected have no connectors between them, so there is nothing to line up.").to_owned());
         }
         Ok(())
     }
@@ -289,11 +274,11 @@ impl DiacraftApp {
     fn relayout_notice(&mut self, answer: &Value) {
         let locked = answer["locked"].as_array().map_or(0, Vec::len);
         if locked > 0 {
-            self.set_notice(&format!(
-                "{locked} shape{} on a locked layer {} left where {} is.",
-                if locked == 1 { "" } else { "s" },
-                if locked == 1 { "was" } else { "were" },
-                if locked == 1 { "it" } else { "they" }
+            let count = u64::try_from(locked).unwrap_or(u64::MAX);
+            self.set_notice(&tn!(
+                count,
+                "{n} shape on a locked layer was left where it is.",
+                "{n} shapes on a locked layer were left where they are."
             ));
         }
     }
@@ -395,9 +380,9 @@ impl DiacraftApp {
     /// The parameters of `page.relayout` that the dialog's draft makes, or the words that refuse it.
     fn relayout_params(&mut self) -> Result<(Value, Option<Vec<u32>>), String> {
         let Some(d) = self.ui.relayout.dialog.as_ref() else { return Err("the dialog is closed".to_owned()) };
-        let spacing: f64 = d.spacing.trim().parse().map_err(|_| "Type a spacing in inches, a number more than 0.".to_owned())?;
+        let spacing: f64 = d.spacing.trim().parse().map_err(|_| tl!("Type a spacing in inches, a number more than 0.").to_owned())?;
         if !(spacing.is_finite() && spacing > 0.0) {
-            return Err("Type a spacing in inches, a number more than 0.".to_owned());
+            return Err(tl!("Type a spacing in inches, a number more than 0.").to_owned());
         }
         let mut params = json!({
             "style": d.style,
@@ -432,7 +417,7 @@ impl DiacraftApp {
             let page = params["page"].as_u64().and_then(|p| u32::try_from(p).ok());
             self.commit_pending_text();
             let before = self.session.revision();
-            let answer = self.execute("page.relayout", &params).map_err(|e| e.to_string())?;
+            let answer = self.execute("page.relayout", &params).map_err(|e| refusal_words(&e))?;
             if let (true, Some(page)) = (self.session.revision() != before, page) {
                 self.keep_preview(page, ids.as_deref().unwrap_or(&[]));
             }
@@ -458,7 +443,7 @@ impl DiacraftApp {
         let vertical = if d.same { horizontal } else { parse(&d.vertical) };
         let (Some(horizontal), Some(vertical)) = (horizontal, vertical) else {
             if let Some(d) = self.ui.relayout.spacing.as_mut() {
-                d.error = Some("Type each distance in inches, a number more than 0.".to_owned());
+                d.error = Some(tl!("Type each distance in inches, a number more than 0.").to_owned());
             }
             return;
         };
@@ -471,7 +456,7 @@ impl DiacraftApp {
             Ok(_) => self.close_spacing_dialog(),
             Err(e) => {
                 if let Some(d) = self.ui.relayout.spacing.as_mut() {
-                    d.error = Some(e.to_string());
+                    d.error = Some(refusal_words(&e));
                 }
             }
         }
@@ -496,9 +481,9 @@ impl DiacraftApp {
         }
         let (mut ok, mut apply, mut cancel) = (false, false, false);
         let mut seen: Vec<(String, Rect, bool)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("relayout_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
-            ui.set_width((ctx.content_rect().width() - 60.0).clamp(320.0, 520.0));
-            ui.label(RichText::new("Configure Layout").font(theme::font(size::TAB + 1.0)).color(t.text));
+        let modal = crate::modal(ctx, Id::unique("relayout_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+            ui.set_width((crate::dialog_room(ctx).width() - 60.0).clamp(320.0, 520.0));
+            ui.label(RichText::new(tl!("Configure Layout")).font(theme::font(size::TAB + 1.0)).color(t.text));
             ui.add_space(6.0);
             placement_group(ui, &mut d, &t, &mut seen);
             ui.add_space(6.0);
@@ -513,7 +498,7 @@ impl DiacraftApp {
             }
             ui.horizontal(|ui| {
                 crate::window::widgets::dialog_help(ui, "relayout", None);
-                for (label, key) in [("OK", "relayout.ok"), ("Cancel", "relayout.cancel"), ("Apply", "relayout.apply")] {
+                for (label, key) in [(tl!("OK"), "relayout.ok"), (tl!("Cancel"), "relayout.cancel"), (tl!("Apply"), "relayout.apply")] {
                     let b = ui.add(egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
                     seen.push((key.to_owned(), b.rect, true));
                     if b.clicked() {
@@ -530,13 +515,11 @@ impl DiacraftApp {
         for (name, rect, enabled) in seen {
             self.note(name, rect, enabled);
         }
-        if !egui::Popup::is_any_open(ctx) {
-            if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-                cancel = true;
-            }
-            if !typing && crate::window::widgets::take_default_enter(ctx) {
-                ok = true;
-            }
+        if crate::window::widgets::take_escape(ctx, self.ui.menu_was_open) {
+            cancel = true;
+        }
+        if !typing && crate::window::widgets::take_default_enter(ctx, self.ui.menu_was_open) {
+            ok = true;
         }
         self.ui.relayout.dialog = Some(d);
         if cancel {
@@ -555,19 +538,19 @@ impl DiacraftApp {
         let Some(mut d) = self.ui.relayout.spacing.take() else { return };
         let (mut ok, mut cancel) = (false, false);
         let mut seen: Vec<(String, Rect, bool)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("spacing_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("spacing_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(300.0);
-            ui.label(RichText::new("Spacing Options").font(theme::font(size::TAB + 1.0)).color(t.text));
+            ui.label(RichText::new(tl!("Spacing Options")).font(theme::font(size::TAB + 1.0)).color(t.text));
             ui.add_space(6.0);
             ui.label(
-                RichText::new("The space Auto Space and Re-Layout Page leave between shapes, in inches.")
+                RichText::new(tl!("The space Auto Space and Re-Layout Page leave between shapes, in inches."))
                     .font(theme::font(size::LABEL))
                     .color(t.text_dim),
             );
             ui.add_space(4.0);
             let same = d.same;
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Horizontal").font(theme::font(size::LABEL)).color(t.text));
+                ui.label(RichText::new(tl!("Horizontal")).font(theme::font(size::LABEL)).color(t.text));
                 let edit = ui.add(egui::TextEdit::singleline(&mut d.horizontal).desired_width(70.0).char_limit(12).font(theme::font(size::LABEL)));
                 edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "spacing.horizontal"));
                 seen.push(("spacing.horizontal".to_owned(), edit.rect, true));
@@ -577,7 +560,7 @@ impl DiacraftApp {
                 d.vertical.clone_from(&d.horizontal);
             }
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Vertical").font(theme::font(size::LABEL)).color(if same { t.text_disabled } else { t.text }));
+                ui.label(RichText::new(tl!("Vertical")).font(theme::font(size::LABEL)).color(if same { t.text_disabled } else { t.text }));
                 let edit = ui.add_enabled(
                     !same,
                     egui::TextEdit::singleline(&mut d.vertical).desired_width(70.0).char_limit(12).font(theme::font(size::LABEL)),
@@ -586,7 +569,7 @@ impl DiacraftApp {
                 seen.push(("spacing.vertical".to_owned(), edit.rect, !same));
             });
             ui.add_space(4.0);
-            let same_box = ui.checkbox(&mut d.same, RichText::new("Use same spacing for both").font(theme::font(size::LABEL)).color(t.text));
+            let same_box = ui.checkbox(&mut d.same, RichText::new(tl!("Use same spacing for both")).font(theme::font(size::LABEL)).color(t.text));
             seen.push(("spacing.same".to_owned(), same_box.rect, true));
             ui.add_space(6.0);
             if let Some(error) = &d.error {
@@ -596,7 +579,7 @@ impl DiacraftApp {
             }
             ui.horizontal(|ui| {
                 crate::window::widgets::dialog_help(ui, "spacing", None);
-                for (label, key, primary) in [("OK", "spacing.ok", true), ("Cancel", "spacing.cancel", false)] {
+                for (label, key, primary) in [(tl!("OK"), "spacing.ok", true), (tl!("Cancel"), "spacing.cancel", false)] {
                     let b = ui.add(egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
                     seen.push((key.to_owned(), b.rect, true));
                     if b.clicked() {
@@ -609,13 +592,11 @@ impl DiacraftApp {
         for (name, rect, enabled) in seen {
             self.note(name, rect, enabled);
         }
-        if !egui::Popup::is_any_open(ctx) {
-            if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-                cancel = true;
-            }
-            if !typing && crate::window::widgets::take_default_enter(ctx) {
-                ok = true;
-            }
+        if crate::window::widgets::take_escape(ctx, self.ui.menu_was_open) {
+            cancel = true;
+        }
+        if !typing && crate::window::widgets::take_default_enter(ctx, self.ui.menu_was_open) {
+            ok = true;
         }
         self.ui.relayout.spacing = Some(d);
         if cancel {
@@ -731,57 +712,35 @@ fn tile_key(tile: &Tile) -> String {
     }
 }
 
-/// A row of choices: each a button that is selected when `value` holds its name; a press sets it. Each is known by `<key>.<name>`.
-fn choices(ui: &mut Ui, key: &str, value: &mut String, list: &[(&str, &str)], enabled: bool, seen: &mut Vec<(String, Rect, bool)>, t: &Tokens) {
-    ui.horizontal_wrapped(|ui| {
-        for (name, words) in list {
-            let chosen = value == name;
-            let resp = ui.add_enabled(
-                enabled,
-                egui::Button::selectable(
-                    chosen,
-                    RichText::new(*words).font(theme::font(size::LABEL)).color(if enabled { t.text } else { t.text_disabled }),
-                ),
-            );
-            widgets::name_toggle(&resp, enabled, chosen, words);
-            seen.push((format!("{key}.{name}"), resp.rect, enabled));
-            if resp.clicked() && enabled {
-                *value = (*name).to_owned();
-            }
-        }
-    });
-}
-
 fn placement_group(ui: &mut Ui, d: &mut RelayoutDialog, t: &Tokens, seen: &mut Vec<(String, Rect, bool)>) {
-    ui.label(RichText::new("Placement").font(theme::font(size::LABEL)).color(t.text_dim));
+    ui.label(RichText::new(tl!("Placement")).font(theme::font(size::LABEL)).color(t.text_dim));
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Style").font(theme::font(size::LABEL)).color(t.text));
+        ui.label(RichText::new(tl!("Style")).font(theme::font(size::LABEL)).color(t.text));
         choices(ui, "relayout.style", &mut d.style, &KINDS, true, seen, t);
     });
-    let (has_direction, has_alignment) = (matches!(d.style.as_str(), "flowchart" | "hierarchy" | "compact_tree"), d.style == "hierarchy");
+    let (directed, aligned) = (matches!(d.style.as_str(), "flowchart" | "hierarchy" | "compact_tree"), d.style == "hierarchy");
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Direction").font(theme::font(size::LABEL)).color(if has_direction { t.text } else { t.text_disabled }));
+        ui.label(RichText::new(tc!("dialog.routing", "Direction")).font(theme::font(size::LABEL)).color(widgets::label_colour(t, directed)));
         // A direction of the other kind is not one of this style's: a change of style gives the style's first.
         let list: &[(&str, &str)] = if d.style == "compact_tree" { &OUTLINES } else { &FLOWS };
-        if has_direction && !list.iter().any(|(name, _)| *name == d.direction) {
+        if directed && !list.iter().any(|(name, _)| *name == d.direction) {
             d.direction = list.first().map_or_else(String::new, |(name, _)| (*name).to_owned());
         }
-        choices(ui, "relayout.direction", &mut d.direction, list, has_direction, seen, t);
+        choices(ui, "relayout.direction", &mut d.direction, list, directed, seen, t);
     });
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Alignment").font(theme::font(size::LABEL)).color(if has_alignment { t.text } else { t.text_disabled }));
-        choices(ui, "relayout.alignment", &mut d.alignment, &ALIGNS, has_alignment, seen, t);
+        ui.label(RichText::new(tl!("Alignment")).font(theme::font(size::LABEL)).color(if aligned { t.text } else { t.text_disabled }));
+        choices(ui, "relayout.alignment", &mut d.alignment, &ALIGNS, aligned, seen, t);
     });
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Spacing (in)").font(theme::font(size::LABEL)).color(t.text));
+        ui.label(RichText::new(tl!("Spacing (in)")).font(theme::font(size::LABEL)).color(t.text));
         let edit = ui.add(egui::TextEdit::singleline(&mut d.spacing).desired_width(60.0).char_limit(12).font(theme::font(size::LABEL)));
         edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "relayout.spacing"));
         seen.push(("relayout.spacing".to_owned(), edit.rect, true));
         // The Preview: the style chosen, laid out.
         let (rect, _) = ui.allocate_exact_size(vec2(64.0, 44.0), Sense::hover());
         ui.painter().rect_filled(rect, CornerRadius::same(3), t.input_fill);
-        let alignment = if d.style == "hierarchy" { Some(d.alignment.as_str()) } else { None };
-        let direction = if has_direction { Some(d.direction.as_str()) } else { None };
+        let (direction, alignment) = (directed.then_some(d.direction.as_str()), aligned.then_some(d.alignment.as_str()));
         if let Some(style) = style_of(&d.style, direction, alignment) {
             paint_style(ui.painter(), rect, style, t, true);
         }
@@ -791,18 +750,18 @@ fn placement_group(ui: &mut Ui, d: &mut RelayoutDialog, t: &Tokens, seen: &mut V
 }
 
 fn connectors_group(ui: &mut Ui, d: &mut RelayoutDialog, t: &Tokens, seen: &mut Vec<(String, Rect, bool)>) {
-    ui.label(RichText::new("Connectors").font(theme::font(size::LABEL)).color(t.text_dim));
+    ui.label(RichText::new(tl!("Connectors")).font(theme::font(size::LABEL)).color(t.text_dim));
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Style").font(theme::font(size::LABEL)).color(t.text));
-        choices(ui, "relayout.connector_style", &mut d.connector_style, &[("right_angle", "Right Angle"), ("straight", "Straight")], true, seen, t);
+        ui.label(RichText::new(tl!("Style")).font(theme::font(size::LABEL)).color(t.text));
+        choices(ui, "relayout.connector_style", &mut d.connector_style, &ROUTES, true, seen, t);
     });
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Appearance").font(theme::font(size::LABEL)).color(t.text));
-        choices(ui, "relayout.appearance", &mut d.appearance, &[("straight", "Straight"), ("curved", "Curved")], true, seen, t);
+        ui.label(RichText::new(tl!("Appearance")).font(theme::font(size::LABEL)).color(t.text));
+        choices(ui, "relayout.appearance", &mut d.appearance, &APPEARANCES, true, seen, t);
     });
     for (key, label, value) in [
-        ("relayout.apply_routing", "Apply routing style to connectors", &mut d.apply_routing),
-        ("relayout.enlarge", "Enlarge page to fit drawing", &mut d.enlarge),
+        ("relayout.apply_routing", tl!("Apply routing style to connectors"), &mut d.apply_routing),
+        ("relayout.enlarge", tl!("Enlarge page to fit drawing"), &mut d.enlarge),
     ] {
         let r = ui.checkbox(value, RichText::new(label).font(theme::font(size::LABEL)).color(t.text));
         seen.push((key.to_owned(), r.rect, true));
@@ -810,11 +769,12 @@ fn connectors_group(ui: &mut Ui, d: &mut RelayoutDialog, t: &Tokens, seen: &mut 
 }
 
 fn apply_group(ui: &mut Ui, d: &mut RelayoutDialog, has_selection: bool, t: &Tokens, seen: &mut Vec<(String, Rect, bool)>) {
-    ui.label(RichText::new("Apply settings to").font(theme::font(size::LABEL)).color(t.text_dim));
+    ui.label(RichText::new(tl!("Apply settings to")).font(theme::font(size::LABEL)).color(t.text_dim));
     ui.horizontal(|ui| {
-        for (which, key, label, enabled) in
-            [(Apply::Selection, "relayout.to_selection", "Selection", has_selection), (Apply::Page, "relayout.to_page", "Current page", true)]
-        {
+        for (which, key, label, enabled) in [
+            (Apply::Selection, "relayout.to_selection", tl!("Selection"), has_selection),
+            (Apply::Page, "relayout.to_page", tl!("Current page"), true),
+        ] {
             let r = ui.add_enabled(
                 enabled,
                 egui::RadioButton::new(

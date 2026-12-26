@@ -18,7 +18,7 @@ use diacraft_doc::Document;
 use diacraft_native::{Kind, Limits, State, WriteOptions};
 
 use crate::stencil::index::FileMaster;
-use crate::stencil::opened::{IconState, Listing, MasterEntry, ModelCost, OpenedStencil};
+use crate::stencil::opened::{IconState, LazyFile, Listing, MasterEntry, ModelCost, OpenedStencil};
 use crate::stencil::tree::{self, Folder};
 use crate::stencil::{MAX_BRING_DEPTH, MasterSpec, Units, bring, build_master_in, catalogue, find_any};
 
@@ -133,6 +133,7 @@ pub(crate) fn bundled_entries(source: &BundledSource) -> Result<Vec<FileMaster>,
     })
     .map_err(|e| format!("{}: {e}", source.id))?;
     let size = u64::try_from(source.bytes.len()).unwrap_or(u64::MAX);
+    let file = LazyFile::Native(Box::new(file));
     let opened = OpenedStencil::lazy(source.id.to_owned(), source.title.to_owned(), None, size, ModelCost::default(), file, listing);
     opened.entries().iter().map(|entry| file_master(&opened, entry)).collect()
 }
@@ -143,6 +144,7 @@ fn file_master(stencil: &OpenedStencil, entry: &MasterEntry) -> Result<FileMaste
         IconState::None => None,
         IconState::Listed(info) => Some((info.format.word().to_owned(), u32::try_from(info.bytes).map_err(|_| too_many("bytes in its picture"))?)),
         // A picture DiaCraft ships that it cannot show is a fault of the file, and is not written into the index as no picture.
+        // i18n: words = too large | not base64 | not read, since the stencil holds more icon text than is read | not read, since the master could not be read from the stencil's file
         IconState::Refused(problem) => return Err(format!("{}: the picture of `{}` is {}", stencil.id(), entry.name, problem.words())),
     };
     Ok(FileMaster {

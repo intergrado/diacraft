@@ -1,18 +1,19 @@
 //! Connectors: each a 1-D shape with its ends glued, its route, its line ends and its labels.
 //!
-//! They are made before the shapes of a page, so that the rows they add to a shape's connection points ([`points`](super::points)) are there when it is made.
-//! The frame is the one `connector.add` and the `.odg` reader write, in its group's frame inside a group. The ends are
-//! [`ends`](super::ends) and [`onto`], the route [`route`] and the line ends [`arrows`](super::arrows). A label other than the
-//! connector's own text is a shape tied to the route by formula, a figure or a text shape, so that it moves when the connector is routed again; past
-//! `Limits::max_tied_labels` a page, the rest hold plain values. The page's `Connect` rows and the connectors to route stay in the order of the connectors.
+//! They are made before the shapes of a page, so that the rows they add to a shape's connection points ([`points`](super::points)) are there when it is made. The frame is the one `connector.add` and
+//! the `.odg` reader write, in its group's frame inside a group. The ends are [`ends`](super::ends) and [`onto`], the route [`route`] and the line ends
+//! [`arrows`](super::arrows). A label other than the connector's own text is a shape tied to the route by formula, a figure or a text shape, so that it moves when the connector is routed again;
+//! past `Limits::max_tied_labels` a page, the rest hold plain values. The page's `Connect` rows and the connectors to route stay in the order of the connectors.
 //!
-//! **Work.** Each connector is charged by its points, its ends and the cells it makes; a label by one binary search of the route, which is measured once for the
-//! connector; a shape's rows are looked up in a grid. Nothing walks the route again for each label, nor the rows again for each end.
+//! **Work.** Each connector is charged by its points, its ends and the cells it makes; a label by one binary search of the route, which is measured once for the connector; a shape's rows are looked
+//! up in a grid. Nothing walks the route again for each label, nor the rows again for each end.
 
 mod figure;
+mod in_block;
 mod label_box;
 mod label_ways;
 mod line;
+mod line_ends;
 mod page;
 mod parts;
 mod space;
@@ -32,18 +33,16 @@ use diacraft_doc::{Cell as DocCell, CellAddr, Connect, Lookup, RawAttrs, RowKey,
 use diacraft_doc::{ShapeList, ShapeType, Sheet, Value as DocValue, round9};
 use diacraft_sort::SharedSort as _;
 
-use super::arrows::{Mark, arrow_size};
+use super::block::Block;
 use super::ends::{Conn, Ctx, End, Glue, Resolved};
 use super::labels::Way;
 use super::onto::{self, Rounds, Target};
 use super::route::{self, Kind};
 use crate::error::DrawioError;
-use crate::model::contents::text::{Block, TextIn};
-use crate::model::drawing::groups::Frame;
+use crate::model::contents::text::{Block as TextBlock, TextIn};
 use crate::model::figures::outlines::{self, Box2, Ctx as OutlineCtx, Family, Marks};
 use crate::model::passes::walk::{Place, Walk};
-use crate::model::{Builder, PageFacts, ShapeOut, contents::data::Props, passes::cost, warn};
-use crate::model::{contents, figures, passes, passes::shapes::ROOT_LINKS};
+use crate::model::{Builder, PageFacts, ShapeOut, contents, figures, passes, passes::cost, warn};
 use crate::read::cells::{Cell, CellId, Graph, Link, Role};
 use crate::read::geom::{Geometry, Pt, anchor_t, clamp_px};
 use crate::report::{Anchor, LabelTurn, OnConnector, Reading, ToRoute, Unit, page_case};
@@ -110,6 +109,8 @@ struct Made<'a> {
     hidden: bool,
     /// The straight span between terminal faces for a sized vertex attached to the connector.
     vertex_span: Option<[Pt; 2]>,
+    /// The wide arrow or the pair of lines that draw.io draws it as.
+    block: Option<Block>,
 }
 
 /// The shapes made so far, by the index of their cell.
@@ -198,7 +199,7 @@ impl Builder {
             if making.rounds.waits(pos) {
                 continue;
             }
-            let Some(draft) = self.draft(reading, pass, pos)? else { continue };
+            let Some(draft) = self.draft(reading, pass, pos, &mut *making.page)? else { continue };
             self.complete(reading, pass, &mut making, draft, [None, None])?;
             whole.push(pos);
         }
@@ -235,7 +236,7 @@ impl Builder {
                 let (draft, given) = match held.entry(pos) {
                     Entry::Occupied(slot) => slot.into_mut(),
                     Entry::Vacant(slot) => {
-                        let Some(draft) = self.draft(reading, pass, pos)? else { continue };
+                        let Some(draft) = self.draft(reading, pass, pos, &mut *making.page)? else { continue };
                         slot.insert((draft, [None, None]))
                     }
                 };
@@ -259,7 +260,7 @@ impl Builder {
             let (draft, given) = match held.remove(&pos) {
                 Some(found) => found,
                 None => {
-                    let Some(draft) = self.draft(reading, pass, pos)? else { continue };
+                    let Some(draft) = self.draft(reading, pass, pos, &mut *making.page)? else { continue };
                     (draft, [None, None])
                 }
             };
@@ -273,17 +274,17 @@ impl Builder {
     }
 
     /// The connector at place `pos` of the walk's list, read as far as its ends: its style and colours, its waypoints on the page and the kind of its route.
-    fn draft<'a>(&mut self, reading: &mut Reading<'_>, pass: Pass<'a, '_>, pos: usize) -> Result<Option<Draft<'a>>, DrawioError> {
+    fn draft<'a>(&mut self, reading: &mut Reading<'_>, pass: Pass<'a, '_>, pos: usize, page: &mut Page) -> Result<Option<Draft<'a>>, DrawioError> {
         let Pass { graph, walk, facts } = pass;
         let Some(cid) = walk.connectors.get(pos).copied() else { return Ok(None) };
         let (Some(cell), Some(place)) = (graph.cell(cid), walk.places.get(cid.index()).copied()) else { return Ok(None) };
-        let group = place.group.checked_sub(1).and_then(|g| walk.places.get(g as usize)).map(|g| Frame { rect: g.rect, rotation: g.rotation });
-        let space = Space { group, origin: facts.layout.origin, height: facts.layout.height };
+        let space = Space::of(walk, &place, &facts.layout);
         let style = self.styles.resolve(Some(&cell.style), CellKind::Connector, reading)?;
         let paints = Self::paints_of(graph, cell, &style, &walk.paints);
         let mids = waypoints(reading, cell, place.frame, &style)?;
         let same = matches!((cell.source, cell.target), (Link::Cell(a), Link::Cell(b)) if a == b);
-        let kind = route::kind_of(&style, same, mids.len());
+        let on_bottom = if same { Self::source_at_bottom_middle(reading, page, &Ctx { graph, walk }, cell.source, &style)? } else { false };
+        let kind = route::kind_of(&style, same, mids.len(), on_bottom);
         Ok(Some(Draft { pos, cell, cid, place, style, paints, mids, kind, space }))
     }
 
@@ -330,6 +331,7 @@ impl Builder {
             wanted: making.rounds.wanted(pos),
             hidden: facts.hidden_sole_layer || place.hidden,
             vertex_span,
+            block: Block::of_style(&style),
         };
         let (shape, labels) = self.assemble(reading, &ex, making.page, (cid, &made), &resolved, &route)?;
         if on_connector {
@@ -364,13 +366,7 @@ impl Builder {
         let line = Line { begin: ex.space.map(resolved.ends[0].at), end: ex.space.map(resolved.ends[1].at) };
         let ways = LabelWays { connector: Way::new(route), vertex: made.vertex_span.as_ref().map(|span| Way::new(span)) };
         let parts = self.label_parts(reading, ex, (cid, made.cell), !made.hidden)?;
-        let mut out = ShapeOut {
-            id: made.place.id,
-            sheet: Sheet { links: ROOT_LINKS, ..Sheet::default() },
-            text: None,
-            foreign: None,
-            props: contents::data::Props::default(),
-        };
+        let mut out = ShapeOut::new(made.place.id);
         self.frame_cells(&mut out.sheet, resolved, &line)?;
         // Routable, and dynamic glue allowed: the two cells a connector DiaCraft makes holds (as `connector.add` writes them).
         out.sheet.cells.put("ObjType", DocCell::number(2.0));
@@ -384,6 +380,9 @@ impl Builder {
             self.keep_label_border(&mut out.sheet, &made.paints);
         }
         self.route_section(&mut out.sheet, made, route, ex.space, &line)?;
+        if let Some(block) = &made.block {
+            self.block_cells(reading, &mut out.sheet, block, ex.facts.paper)?;
+        }
         contents::data::write(self, reading, &mut out, ex.facts, (made.cell, made.cid))?;
         let anchor = self.connector_text(reading, ex, page, &mut out, (made, parts.text.as_ref()), (&ways, &line))?;
         if let Some(anchor) = &anchor {
@@ -418,12 +417,7 @@ impl Builder {
 
     /// The charge of a finished shape, and the shape.
     fn finish_shape(&mut self, reading: &mut Reading<'_>, mut out: ShapeOut) -> Result<Arc<Shape>, DrawioError> {
-        out.sheet.fit_string_units();
-        let (bytes, items) = cost::sheet(&out.sheet);
-        reading.charge(Unit::ModelItems, u64::try_from(items).unwrap_or(u64::MAX))?;
-        let paid = std::mem::take(&mut self.paid);
-        self.tally.charge(bytes.saturating_sub(paid).saturating_add(cost::shape(0)))?;
-        self.let_go(&mut out.sheet, bytes, true)?;
+        self.charge_sheet(reading, &mut out, 0, true)?;
         Ok(Arc::new(Shape {
             kind: ShapeType::Shape,
             sheet: Arc::new(out.sheet),
@@ -464,20 +458,24 @@ impl Builder {
     /// The line, its bends, the line ends, the route's style and its fixing, the protection and a hidden connector's text (M-PROTECT).
     fn line_cells(&mut self, reading: &mut Reading<'_>, sheet: &mut Sheet, made: &Made<'_>, facts: &PageFacts<'_>) {
         let style = &made.style;
-        figures::fill::line(sheet, style, made.paints.stroke, facts.paper);
-        // **No Fill** (ours; no spec row sets it): a connector DiaCraft makes has `FillPattern` 0, so that a hollow line end takes the fill of the shape it belongs to and is
-        // see-through until a fill colour is picked. A file gives a connector no fill, so every connector has it, whatever its style says (as `connector.add` writes it).
-        sheet.cells.put("FillPattern", DocCell::number(0.0));
-        if let Some(radius) = style.bend_radius() {
+        if made.block.as_ref().is_some_and(|block| block.kind.is_closed()) {
+            // The outline of a wide arrow is painted as a shape is, and has bends of its own.
+            let opts = figures::fill::Opts { page_shadow: facts.shadow, dot: false, paper: facts.paper };
+            figures::fill::write(sheet, style, &made.paints, opts);
+        } else {
+            figures::fill::line(sheet, style, made.paints.stroke, facts.paper);
+            // **No Fill** (ours; no spec row sets it): a connector DiaCraft makes has `FillPattern` 0, so that a hollow line end takes the fill of the shape it belongs to and is
+            // see-through until a fill colour is picked. A file gives a connector no fill, so every connector has it, whatever its style says (as `connector.add` writes it).
+            sheet.cells.put("FillPattern", DocCell::number(0.0));
+        }
+        if let Some(radius) = style.bend_radius().filter(|_| made.block.is_none()) {
             sheet.cells.put("Rounding", DocCell::inches(round9(radius / 100.0)));
         }
-        // A `link` is drawn with no arrowheads, whatever its style gives the ends (M-KEEP).
-        if style.text(Key::Shape) == Some("link") {
-            sheet.cells.put("EndArrow", DocCell::number(0.0));
-        } else {
-            self.arrow_cells(reading, sheet, made, facts);
+        match &made.block {
+            Some(block) => line_ends::block_arrow_cells(sheet, style, block.kind),
+            None => self.arrow_cells(reading, sheet, made, facts),
         }
-        self.keep_connector_shape(sheet, style, made.paints.fill);
+        self.keep_connector_shape(sheet, style, made.paints.fill, made.block.is_some());
         if style.text(Key::JumpStyle).is_some() {
             // Line jumps have no place in the model (Q-M7): the connector is drawn with none, and the loss is counted.
             let label = &self.label;
@@ -501,35 +499,14 @@ impl Builder {
         }
     }
 
-    /// The marks at the ends: the end's always (a style that says `none` must override what a style sheet might give), the begin's when it has one; the size classes; a mark
-    /// that the model draws as something near is counted.
-    fn arrow_cells(&self, reading: &mut Reading<'_>, sheet: &mut Sheet, made: &Made<'_>, facts: &PageFacts<'_>) {
-        let style = &made.style;
-        for (begin, mark_key, fill_key, code_cell, size_cell) in [
-            (true, Key::StartArrow, Key::StartFill, "BeginArrow", "BeginArrowSize"),
-            (false, Key::EndArrow, Key::EndFill, "EndArrow", "EndArrowSize"),
-        ] {
-            let mark = Mark::of(style.text(mark_key));
-            let filled = style.flag(fill_key);
-            let code = mark.code(filled);
-            if mark.approximate(filled) {
-                let label = &self.label;
-                reading.note_lazy(warn::ARROW_APPROXIMATED, || page_case(label, &made.cell.id));
-            }
-            if code != 0 || !begin {
-                sheet.cells.put(code_cell, DocCell::number(f64::from(code)));
-            }
-            if code != 0 {
-                sheet.cells.put(size_cell, DocCell::number(f64::from(arrow_size(style.marker_size(begin), style.stroke_width(), facts.paper))));
-            }
-        }
-    }
-
     /// The route's `Geometry` section: an open path with no fill, its rows in the connector's own frame, the last row's `X` following `Width` for a route the person set.
     fn route_section(&mut self, sheet: &mut Sheet, made: &Made<'_>, route: &[Pt], space: &Space, line: &Line) -> Result<(), DrawioError> {
         let local: Vec<(f64, f64)> = route.iter().map(|p| line.to_frame(space.map(*p))).collect();
         let mut section = Section::new("Geometry", Some(0));
         section.cells.put("NoFill", DocCell::number(1.0));
+        if made.block.is_some() {
+            section.cells.put("NoLine", DocCell::number(1.0));
+        }
         if made.hidden {
             section.cells.put("NoShow", DocCell::number(1.0));
         }
@@ -584,6 +561,8 @@ impl Builder {
         let text_angle = format!("IF(FlipX=FlipY,1,-1)*({rotation} deg-Angle)");
         let (lx, ly) = line.to_frame(ex.space.map(at));
         let text_width = round9(g.width / 100.0);
+        // A block that is as wide as its text breaks no word.
+        out.whole_words = text_width > 0.0 && style.keeps_words_whole();
         let mut f = self.forms();
         let cells = &mut out.sheet.cells;
         cells.put("TxtPinX", DocCell::inches(round9(lx)));
@@ -602,15 +581,11 @@ impl Builder {
         }
         cells.put("TxtAngle", f.formula(&text_angle, rotation.to_radians() - line.angle(), Some("DEG"))?);
         let (text_paints, cid) = (label_cell.map_or(made.paints, |_| style.paints(Parent::Layer)), label.map_or(made.cid, |label| label.cid));
-        let input = TextIn { cell: source, cid, style, paints: &text_paints, block: Block::Connector, own: label_cell.is_none() };
+        let input = TextIn { cell: source, cid, style, paints: &text_paints, block: TextBlock::Connector, own: label_cell.is_none() };
         contents::text::write(self, reading, out, ex.facts, input)?;
-        // The background of the label's own style hides the line under the words: `default` is white.
-        match text_paints.label_background {
-            Some(c) => out.sheet.cells.put("TextBkgnd", DocCell::text_constant(&c.to_hex())),
-            None => {
-                out.sheet.remove_cell(&CellAddr::direct("TextBkgnd"));
-            }
-        }
+        // The background of the label's own style hides the line under the words: `default` is white. None is written too: gives white to a connector with no cell.
+        let ground = text_paints.label_background.map_or_else(|| DocCell::number(0.0), |c| DocCell::text_constant(&c.to_hex()));
+        out.sheet.cells.put("TextBkgnd", ground);
         let anchor = Anchor { t: anchor_t(g.x), d: round9(g.y / 100.0), offset: (round9(offset.x / 100.0), round9(-offset.y / 100.0)) };
         // Only a label cell's turn is tested against the line: draw.io never turns a connector's own label.
         if label_cell.is_some()
@@ -657,7 +632,9 @@ impl Builder {
         // A turn of whole turns is level, like a rotation of 0; a plain label with no rotation of its own follows its parent's frame.
         let label_rotation = if style.is_set(Key::Rotation) { turn.unwrap_or(0.0) } else { style.label_shape_rotation(vertex, parent_rotation) };
         page.label_box(at, g.width, g.height, label_rotation);
-        let mut out = ShapeOut { id, sheet: Sheet { links: ROOT_LINKS, ..Sheet::default() }, text: None, foreign: None, props: Props::default() };
+        let mut out = ShapeOut::new(id);
+        // A block that is as wide as its text breaks no word.
+        out.whole_words = w > 0.0 && text_style.keeps_words_whole();
         self.label_cells(ex, made, &mut out, ((w, h), (parent_rotation, label_rotation), tied, (g.x, g.y), offset, ex.space.map(at)))?;
         self.label_box(&mut out, (&style, &text_style, (g.width, g.height), (w, h), made.hidden || !label.visible), ex.facts)?;
         if made.hidden || !label.visible {
@@ -668,7 +645,8 @@ impl Builder {
             let anchor = Anchor { t: anchor_t(g.x), d: round9(g.y / 100.0), offset: (0.0, 0.0) };
             self.note_turn(reading, LabelTurn { page: ex.facts.position, connector: made.place.id, label: Some(id), rotation, anchor, tied })?;
         }
-        let input = TextIn { cell: label, cid: lid, style: &text_style, paints: &text_style.paints(Parent::Layer), block: Block::Label, own: true };
+        let input =
+            TextIn { cell: label, cid: lid, style: &text_style, paints: &text_style.paints(Parent::Layer), block: TextBlock::Label, own: true };
         contents::text::write(self, reading, &mut out, ex.facts, input)?;
         self.finish_shape(reading, out)
     }
@@ -701,18 +679,18 @@ impl Builder {
         Ok(())
     }
 
-    /// The box of a label shape when its style gives it a border: its outline, paint and protection, and its size when it has none of its own.
+    /// The box of a label shape: its outline, its paint (a pattern 0 for what it has not) and protection, and the size of a bordered one with none of its own.
     fn label_box(&mut self, out: &mut ShapeOut, p: (&Style, &Style, (f64, f64), (f64, f64), bool), facts: &PageFacts<'_>) -> Result<(), DrawioError> {
-        // A label with a border is a box, lined with it and filled with its background. Any other has no fill and no line: its box is there to be selected, and the text is drawn.
+        // A label with a border is a box, lined with it and filled with its background. Any other has the patterns 0: its box is there to be selected, and the text is drawn.
         let (style, text_style, (gw, gh), (w, h), hidden) = p;
         let border = style.paints(Parent::Layer).label_border;
         let filled = border.and(text_style.paints(Parent::Layer).label_background);
         let paths = outlines::paths(Family::Box, &OutlineCtx { style, w: gw, h: gh, direction: Direction::East, body_filled: false }, (false, false));
-        let marks = Marks { no_fill: filled.is_none(), no_line: border.is_none(), hidden };
+        let marks = Marks { hidden };
         out.sheet.sections.extend(outlines::sections(&mut self.forms(), &paths, Box2 { w, h, quarter: false }, marks)?);
         figures::protect::write(&mut out.sheet, style);
-        if let Some(border) = border {
-            box_cells(&mut out.sheet.cells, border, filled, facts.paper);
+        box_cells(&mut out.sheet.cells, border, filled, facts.paper);
+        if border.is_some() {
             // A box with no size of its own is as big as its text, as the file's border goes round the words.
             if w <= 0.0 {
                 out.sheet.cells.put("Width", self.forms().length("TEXTWIDTH(TheText)", 0.0)?);

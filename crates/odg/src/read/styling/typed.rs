@@ -8,6 +8,7 @@
 //! beside its typed reading: the keywords (`solid`, `center`, ...) are compared as written, which costs nothing when their length differs.
 mod prop;
 
+use super::marker::Stand;
 use super::styles::P;
 use crate::read::Reader;
 use crate::read::values::units::{self, Length};
@@ -58,8 +59,8 @@ pub(crate) enum Marker {
     Empty,
     /// No marker of that name.
     Missing,
-    /// A marker that is not one of DiaCraft's own.
-    Other,
+    /// Another program's marker, with the number that stands in for it.
+    Other(Stand),
     /// DiaCraft's own marker `DiaCraft_20_end_20_<n>`.
     Own(u32),
 }
@@ -117,7 +118,7 @@ impl Typed {
                 r.value_parses(1);
                 Typed::Length(units::length(text))
             }
-            P::Opacity | P::ShadowOpacity | P::TextScale => {
+            P::Opacity | P::ShadowOpacity | P::TextScale | P::TextOpacity => {
                 r.value_parses(1);
                 Typed::Percent(units::percent(text))
             }
@@ -185,6 +186,8 @@ impl Typed {
             P::MarkerStart | P::MarkerEnd => Typed::Marker(Marker::Unresolved),
             P::Fill
             | P::FillHatchSolid
+            | P::MarkerStartCenter
+            | P::MarkerEndCenter
             | P::Stroke
             | P::StrokeLinecap
             | P::Shadow
@@ -221,7 +224,9 @@ impl Typed {
             | P::LanguageComplex
             | P::ScriptComplex
             | P::CountryComplex
-            | P::RfcTagComplex => Typed::Word,
+            | P::RfcTagComplex
+            | P::WindowFontColor
+            | P::TextDisplay => Typed::Word,
         }
     }
 }

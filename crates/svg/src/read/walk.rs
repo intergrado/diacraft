@@ -414,13 +414,11 @@ impl<'t> Walker<'t> {
         self.expanding.push(id);
         let context = Context { map, ..placed.context.clone() };
         let mut items = Vec::new();
-        // The target's names are read by what is declared round it, not round the `use`.
+        // The target's names are read by what is declared round it, not round the `use`. What it declares itself is taken in once, by `element` or by `copy_viewport`.
         let around = self.scope.enter(self.declared_around.get(id).copied().flatten());
-        let own = self.scope.declare(target)?;
-        let viewport_of_its_own = matches!(self.scope.svg_name(target), Some("symbol" | "svg"));
+        let viewport_of_its_own = matches!(self.scope.svg_name_declaring(target)?, Some("symbol" | "svg"));
         let read =
             if viewport_of_its_own { self.copy_viewport(placed, target, context, &mut items) } else { self.element(target, &context, &mut items) };
-        self.scope.leave(own);
         self.scope.leave(around);
         self.expanding.pop();
         read?;
@@ -464,6 +462,7 @@ impl<'t> Walker<'t> {
                 None => side(target, "use", name, m)?.unwrap_or(whole),
             })
         };
+        self.scope.declare(target)?;
         let width = size("width", frame.x(), frame.width)?;
         let height = size("height", frame.y(), frame.height)?;
         let (left, top) = match self.scope.svg_name(target) {

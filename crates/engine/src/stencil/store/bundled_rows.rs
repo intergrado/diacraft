@@ -3,8 +3,6 @@
 //! each of its masters as opening the file would list it (`Bundled::listed`). The file itself is read like the file of any other built-in stencil (`store.rs`), and only
 //! when one of its shapes is wanted. A bundled stencil is never saved over, and it is listed as built in, so closing its title closes it as a built-in one.
 
-use std::sync::LazyLock;
-
 use crate::stencil::icon::{IconFormat, IconInfo};
 use crate::stencil::index;
 use crate::stencil::opened::{IconState, MasterEntry};
@@ -38,6 +36,15 @@ pub(crate) struct Listed {
 }
 
 impl Bundled {
+    /// The stencil as `stencil.list` answers it when it is open, with its masters, from the stencil index: nothing is read and the stencil is not opened.
+    pub fn listing(&self) -> serde_json::Value {
+        let mut value = listing_json(self);
+        if let Some(map) = value.as_object_mut() {
+            map.insert("masters".to_owned(), self.listed.iter().map(|master| master.entry.to_json()).collect());
+        }
+        value
+    }
+
     /// The masters of its file as opening it would list them, from the stencil index: nothing is read.
     pub(crate) fn listed(&self) -> &[Listed] {
         &self.listed
@@ -61,6 +68,7 @@ fn listed_of(position: usize, master: &'static index::FileMaster) -> Listed {
             // What a drop takes of a master: the listing of the open file says how many there are, and nothing else reads it here.
             top_shapes: 1,
             icon: icon.map_or(IconState::None, IconState::Listed),
+            pictured: false,
             part: master.part,
         },
         words: master.words.iter().map(String::as_str).collect(),
@@ -69,7 +77,8 @@ fn listed_of(position: usize, master: &'static index::FileMaster) -> Listed {
 
 /// The bundled stencils, in the order a listing offers them.
 pub fn rows() -> &'static [Bundled] {
-    static ROWS: LazyLock<Vec<Bundled>> = LazyLock::new(|| {
+    static ROWS: index::Made<Vec<Bundled>> = index::Made::new();
+    ROWS.get(|| {
         index::records()
             .unwrap_or_default()
             .iter()
@@ -84,8 +93,7 @@ pub fn rows() -> &'static [Bundled] {
                 })
             })
             .collect()
-    });
-    &ROWS
+    })
 }
 
 /// The bundled stencil of the id `key`, in any case, with white space round it.

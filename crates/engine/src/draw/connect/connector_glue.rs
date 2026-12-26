@@ -269,12 +269,23 @@ fn loop_refused(reader: &Reader<'_>, page: u32, id: u32, connector: Option<u32>)
     Ok(())
 }
 
-/// What bars every new end of connector `except` from shape `id` (at `at`), before a place on it is looked for: its layers allow no glue, or it
-/// is a connector or a line that would hang on itself ([`loop_refused`]).
-pub(in crate::draw) fn barred(reader: &Reader<'_>, page: u32, id: u32, at: &ShapeRef, except: Option<u32>) -> Result<(), Problem> {
+/// Refuses, in words, any new glue to shape `id` (at `at`), to its whole and to a point: its layers allow none, or it is a Raised Bed, which no connector joins.
+/// Glue a drawing holds already is kept: this is asked only when an end is glued anew.
+pub(in crate::draw) fn unglued(reader: &Reader<'_>, page: u32, id: u32, at: &ShapeRef) -> Result<(), Problem> {
     if let Some(layer) = crate::draw::layers::glue_barred(reader.worked(), page, at) {
         return Err(Problem::bad(crate::draw::layers::glue_words(id, &layer)));
     }
+    match crate::draw::unglued_at(reader, at) {
+        // i18n: part = a Raised Bed
+        Some(part) => Err(Problem::bad(format!("shape {id} is {part}, which no connector joins"))),
+        None => Ok(()),
+    }
+}
+
+/// What bars every new end of connector `except` from shape `id` (at `at`), before a place on it is looked for: it takes no glue at all ([`unglued`]), or it is a connector or a line
+/// that would hang on itself ([`loop_refused`]).
+pub(in crate::draw) fn barred(reader: &Reader<'_>, page: u32, id: u32, at: &ShapeRef, except: Option<u32>) -> Result<(), Problem> {
+    unglued(reader, page, id, at)?;
     if takes_places(reader, at) { loop_refused(reader, page, id, except) } else { Ok(()) }
 }
 

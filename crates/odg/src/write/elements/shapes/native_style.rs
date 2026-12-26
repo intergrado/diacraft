@@ -46,7 +46,7 @@ fn cells(sheet: &Sheet, allowed: &[&str], read: bool, edit: &mut StyleEdit, carr
         }
         // A line whose pattern is a master (254) is a solid stroke for another program, and the cell is tier 2.
         if crate::ext::fingerprint::is_custom_line_pattern(n, cell) {
-            edit.changes.push((c, Some(CellVal { text: "1".to_owned(), number: Some(1.0), unit: None })));
+            edit.changes.push((c, Some(CellVal { text: "1".to_owned(), number: Some(1.0), unit: None, automatic: false })));
             carried.push(c);
             continue;
         }
@@ -86,7 +86,18 @@ fn recast(cell: &Cell, read: bool) -> Option<CellVal> {
 /// A size beside no end is no attribute: the markers say how big an end is, and a file with no end says nothing of its size, so the reader gives the cell back as none. It is
 /// tier 2, as every cell the markup cannot say is (it was counted as written and dropped without a word).
 fn sizes_without_end(sheet: &Sheet, edit: &mut StyleEdit) {
-    edit.changes.retain(|(c, _)| !super::sizes_nothing(sheet, c));
+    edit.changes.retain(|(c, _)| !sizes_nothing(sheet, c));
+}
+
+/// Whether the style cell `name` is a line end's size that no end stands beside in `sheet`: the end's cell is none, or is the number 0 (no end). The file's markers cannot say
+/// such a size, so it is not a cell written natively.
+fn sizes_nothing(sheet: &Sheet, name: &str) -> bool {
+    let end = match name {
+        "BeginArrowSize" => "BeginArrow",
+        "EndArrowSize" => "EndArrow",
+        _ => return false,
+    };
+    sheet.cell(end).and_then(|c| c.value.as_ref()?.number()).is_none_or(|n| n == 0.0)
 }
 
 /// An inner shadow is written hidden, since ODF has none: the pattern the model holds is carried.

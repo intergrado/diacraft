@@ -4,6 +4,8 @@
 //! each cell read as saved, **and a cell that holds a formula and no saved value worked out** (as every cell the renderer reads: `read.rs`): a row of
 //! `X` of `Width` and no value is 2 inches and not 0. `geom` takes numbers, so this module is the one place a row's cells become a [`GeomRow`].
 
+mod faces;
+
 use diacraft_doc::{CellAddr, CellName, EffectiveRow, Resolved, Resolver, SectionKey, SheetRef};
 use diacraft_geom::kurbo::{BezPath, Size};
 use diacraft_geom::{BuiltPaths, GeomRow, Nurbs, Polyline, SectionFlags, build_paths};
@@ -11,6 +13,7 @@ use diacraft_geom::{BuiltPaths, GeomRow, Nurbs, Polyline, SectionFlags, build_pa
 use crate::cells::read::{Cx, Val};
 use crate::frames::limits::{ELEMENTS_PER_ROW, MAX_GEOMETRY_SECTIONS};
 use crate::frames::skips::SkipKind;
+pub(crate) use faces::PaintedSet;
 
 /// The paths of one `Geometry` section, in the shape's own frame (drawing units, x right, y up).
 pub(crate) struct SectionPaths {
@@ -25,6 +28,8 @@ pub(crate) struct SectionPaths {
 #[derive(Default)]
 pub(crate) struct ShapeGeometry {
     pub sections: Vec<SectionPaths>,
+    /// The sets of an outline with faces, each painted over the ones before it; none for a shape that is filled all at once.
+    pub faces: Vec<PaintedSet>,
     /// Rows built, for the frame's budget.
     pub rows: usize,
     /// Whether the shape has a `Geometry` section at all (a section of no rows draws nothing but still counts as a path).
@@ -199,6 +204,10 @@ pub(crate) fn build(cx: &Cx<'_, '_>, at: &SheetRef, size: Size, rows_left: usize
                 cx.note(SkipKind::GeometryFailed, || format!("{}: {error}", who()));
             }
         }
+    }
+    // The row counts every section of the shape: with one that was not built, no entry has its own.
+    if out.sections.len() == keys.len() {
+        out.faces = faces::painted_sets(cx, at, &out.sections);
     }
     Some(out)
 }

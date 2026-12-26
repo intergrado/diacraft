@@ -14,6 +14,7 @@ mod field_state;
 pub(crate) use field_state::FieldState;
 
 pub(crate) use box_look::BoxLook;
+use diacraft_i18n::reason;
 use egui::text::{CCursor, CCursorRange};
 use egui::{Id, Key, Rect, Ui, vec2};
 
@@ -24,13 +25,18 @@ use crate::window::theme::{self, Tokens, size};
 /// The width of the labels in front of the boxes of a pane, in points.
 pub(crate) const LABEL_W: f32 = 80.0;
 
-/// The most lines a label of the Shape Data window takes before it ends in an ellipsis.
+/// The narrowest a box or a list beside a label goes, in points: what a long label leaves it. A list shows a word such as "Nenhuma" in it whole, before its arrow.
+const NARROWEST_CONTROL: f32 = 82.0;
+
+/// The most lines a label takes before it ends in an ellipsis: a label of the Shape Data window, and a label of a pane that is
+/// too long for its row.
 const LABEL_LINES: usize = 3;
 
 /// The shapes a field shows: what a value typed in it is sent to.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Target<'a> {
     pub page: u32,
+    /// The shapes, or none for the page itself (its Shape Data, with nothing selected).
     pub ids: &'a [u32],
 }
 
@@ -44,8 +50,10 @@ pub(crate) struct Edit {
     rect: Rect,
     /// What the box holds: typed text, or what the field shows while nothing is typed.
     text: String,
-    /// What the field shows now (as long as it shows the shapes the edit is for): typed text equal to it is not sent.
+    /// What the field shows now (as long as it shows the shapes the edit is for): typed text equal to it is not sent, unless `send_same`.
     current: String,
+    /// The shapes do not all hold what the field shows, so that the same text typed is sent too.
+    send_same: bool,
     /// Something was typed in the box: only then is anything sent.
     typed: bool,
     /// The box was seen without the focus by the pane: it was let go of in an earlier frame, not as this one began.
@@ -138,13 +146,14 @@ impl DiacraftApp {
         let mut buffer = Self::pane_box_buffer(held, &shown_text);
         ui.horizontal(|ui| {
             let out = self.pane_box_draw(ui, t, &face, &mut buffer, after);
+            self.pane_box_greyed(ui, &out, &face);
             self.pane_box_focus(ui, &out, &face);
             self.pane_box_edit(ui, &out, &face, &buffer, escape);
         });
         if let Some(refusal) = &self.ui.panes.fields.error
             && refusal.field == name
         {
-            ui.add(egui::Label::new(egui::RichText::new(&refusal.words).font(theme::font(size::LABEL - 1.0)).color(t.notice_text)).wrap());
+            ui.add(egui::Label::new(egui::RichText::new(reason(&refusal.words)).font(theme::font(size::LABEL - 1.0)).color(t.notice_text)).wrap());
         }
     }
 
@@ -178,7 +187,7 @@ impl DiacraftApp {
                 label_column(ui, t, label, enabled);
             }
         }
-        let width = if look.stacked { ui.available_width() } else { (ui.available_width() - 6.0 - room).clamp(60.0, 170.0) };
+        let width = if look.stacked { ui.available_width() - room } else { (ui.available_width() - 6.0 - room).clamp(60.0, 170.0) };
         let edit = match look.rows {
             Some(rows) => egui::TextEdit::multiline(buffer).desired_rows(rows),
             None => egui::TextEdit::singleline(buffer),
@@ -202,7 +211,7 @@ impl DiacraftApp {
         self.note(name.to_owned(), out.rect, enabled);
         self.note_shown(name, buffer.as_str());
         let out = match why_not.filter(|_| !enabled) {
-            Some(why) => out.disabled_screen_tip(why),
+            Some(why) => out.disabled_screen_tip(reason(why).into_owned()),
             None => out,
         };
         let out = match tip.filter(|_| enabled) {
@@ -216,6 +225,35 @@ impl DiacraftApp {
         }
         after(self, ui, &out);
         out
+    }
+
+    /// A click on a box that cannot be changed: the box takes no keys, and they are not the drawing's either, which would write them into the shape selected.
+    fn pane_box_greyed(&mut self, ui: &Ui, out: &egui::Response, face: &BoxFace<'_>) {
+        if face.enabled {
+            return;
+        }
+        let clicked = ui.input(|i| i.pointer.any_click()) && ui.rect_contains_pointer(out.rect);
+        let fields = &mut self.ui.panes.fields;
+        if clicked {
+            fields.greyed = Some(face.name.to_owned());
+        }
+        if fields.greyed.as_deref() == Some(face.name) {
+            fields.greyed_drawn = true;
+        }
+    }
+
+    /// The greyed box that was clicked on lets go of the keys at the next click, at Escape, and when it is no longer drawn greyed.
+    fn let_go_of_the_greyed_box(&mut self, ctx: &egui::Context) {
+        let fields = &mut self.ui.panes.fields;
+        let drawn = std::mem::take(&mut fields.greyed_drawn);
+        if fields.greyed.is_none() {
+            return;
+        }
+        let (clicked, escape) = ctx.input(|i| (i.pointer.any_click(), i.key_pressed(Key::Escape)));
+        if clicked || escape || !drawn {
+            fields.greyed = None;
+            fields.took_escape = escape;
+        }
     }
 
     /// A box that has the focus has an edit: one that took the focus now, and one whose edit was finished or dropped while the box kept the focus (a click
@@ -237,6 +275,7 @@ impl DiacraftApp {
                 rect: out.rect,
                 text: face.shown_text.to_owned(),
                 current: face.shown_text.to_owned(),
+                send_same: face.look.send_same,
                 typed: false,
                 left: false,
                 page,
@@ -261,6 +300,7 @@ impl DiacraftApp {
             // Nothing typed and the drawing changed under the box (a command, Undo, a drag, a Tab from a field that sent): it shows the new value with
             // all of it selected, and is for the shapes that are shown now.
             edit.current = face.shown_text.to_owned();
+            edit.send_same = face.look.send_same;
             edit.text = face.shown_text.to_owned();
             if let Some(t) = face.target {
                 edit.page = t.page;
@@ -269,6 +309,7 @@ impl DiacraftApp {
             select_all(ui.ctx(), id, face.shown_text.chars().count());
         } else if same_shapes {
             edit.current = face.shown_text.to_owned();
+            edit.send_same = face.look.send_same;
         }
         if out.has_focus() {
             edit.left = false;
@@ -288,6 +329,7 @@ impl DiacraftApp {
     /// sends nothing when nothing was typed. **Run at the top of the frame, before anything else acts**, whether or not a pane is open.
     pub(crate) fn flush_edits(&mut self, ctx: &egui::Context) {
         self.ui.panes.fields.took_escape = false;
+        self.let_go_of_the_greyed_box(ctx);
         if self.ui.panes.fields.edits.is_empty() {
             return;
         }
@@ -306,7 +348,7 @@ impl DiacraftApp {
             if by_escape {
                 self.ui.panes.fields.took_escape = true;
             }
-            if by_escape || !edit.typed || edit.text.trim() == edit.current.trim() {
+            if by_escape || !edit.typed || (!edit.send_same && edit.text.trim() == edit.current.trim()) {
                 continue;
             }
             let typed = Typed { name: edit.name, text: edit.text, page: edit.page, ids: edit.ids };
@@ -314,9 +356,8 @@ impl DiacraftApp {
         }
     }
 
-    /// A desktop Open can arrive without a click in this window. Leave the pane field as a click on File would,
-    /// so its value is sent to the current drawing before Open checks for unsaved changes.
-    #[cfg(not(target_arch = "wasm32"))]
+    /// A desktop Open, or a switch to another drawing, can arrive without a click in this window. Leave the pane field as a click on File would,
+    /// so its value is sent to the current drawing before Open checks for unsaved changes, or the drawing goes to the back.
     pub(crate) fn finish_pane_edits_for_open(&mut self, ctx: &egui::Context) {
         ctx.memory_mut(|m| {
             for edit in &self.ui.panes.fields.edits {
@@ -331,11 +372,13 @@ impl DiacraftApp {
         self.ui.panes.fields.edits.clear();
         self.ui.panes.fields.error = None;
         self.ui.panes.fields.took_escape = false;
+        self.ui.panes.fields.greyed = None;
     }
 
-    /// Whether a field holds the keyboard in this frame: it has the focus, or an Escape has just ended its edit.
+    /// Whether a field holds the keyboard in this frame: it has the focus, it is greyed and was clicked on, or an Escape has just ended its edit.
     pub(crate) fn pane_keys_held(&self) -> bool {
-        self.ui.panes.fields.took_escape || !self.ui.panes.fields.edits.is_empty()
+        let fields = &self.ui.panes.fields;
+        fields.took_escape || fields.greyed.is_some() || !fields.edits.is_empty()
     }
 
     /// Sends a value typed in a pane's field to the shapes it was typed for.
@@ -345,6 +388,7 @@ impl DiacraftApp {
             name if name.starts_with("pane.format.") => self.send_format_typed(typed),
             name if name.starts_with("pane.data.") => self.send_data_typed(typed),
             name if name.starts_with("pane.alttext.") => self.send_alt_typed(typed),
+            name if name.starts_with("simulation.value.") => self.send_simulation_typed(typed),
             _ => {}
         }
     }
@@ -363,7 +407,9 @@ impl DiacraftApp {
     /// Forgets a refusal that was about shapes that are not the selection now.
     pub(crate) fn forget_stale_refusal(&mut self) {
         let page = self.ui.page;
-        let stale = self.ui.panes.fields.error.as_ref().is_some_and(|r| Some(r.page) != page || r.ids != self.ui.edit.selection());
+        // A refusal for a guide is for the guide selected.
+        let selected = |ids: &[u32]| ids == self.ui.edit.selection() || (self.ui.edit.selection().is_empty() && ids == self.ui.edit.guides());
+        let stale = self.ui.panes.fields.error.as_ref().is_some_and(|r| Some(r.page) != page || !selected(&r.ids));
         if stale {
             self.ui.panes.fields.error = None;
         }
@@ -395,21 +441,32 @@ pub(super) fn field_id(name: &str) -> Id {
     Id::unique(("pane_field", name))
 }
 
-/// A label in a column of the width every label of a pane has, so that the boxes, swatches and drop-downs of a pane line up.
+/// A label in a column of the width every label of a pane has, so that the boxes, swatches and drop-downs of a pane line up. A longer label pushes its control along while
+/// the control keeps [`NARROWEST_CONTROL`]; a label longer than that, as another language's can be in a narrow pane, breaks onto more lines like a
+/// [`label_column_lines`].
 pub(crate) fn label_column(ui: &mut Ui, t: &Tokens, label: &str, enabled: bool) {
+    let room = (ui.available_width() - NARROWEST_CONTROL - ui.spacing().item_spacing.x).max(LABEL_W);
+    let colour = if enabled { t.text } else { t.text_disabled };
+    if ui.painter().layout_no_wrap(label.to_owned(), theme::font(size::LABEL), colour).size().x > room {
+        return label_in_lines(ui, label, colour, room);
+    }
     ui.allocate_ui_with_layout(vec2(LABEL_W, 22.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
         ui.set_min_size(vec2(LABEL_W, 22.0));
-        ui.label(egui::RichText::new(label).font(theme::font(size::LABEL)).color(if enabled { t.text } else { t.text_disabled }));
+        ui.label(egui::RichText::new(label).font(theme::font(size::LABEL)).color(colour));
     });
 }
 
 /// [`label_column`] for a label of any length, which the fields of a shape have: it breaks at spaces onto more lines in the
 /// same column, [`LABEL_LINES`] at most, and then ends in an ellipsis. The tip of the field holds the whole label.
 pub(crate) fn label_column_lines(ui: &mut Ui, t: &Tokens, label: &str, enabled: bool) {
-    ui.allocate_ui_with_layout(vec2(LABEL_W, 22.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+    label_in_lines(ui, label, if enabled { t.text } else { t.text_disabled }, LABEL_W);
+}
+
+/// `label` in a column `width` wide: it breaks at spaces onto more lines, [`LABEL_LINES`] at most, and then ends in an ellipsis, with the whole label as its tip.
+fn label_in_lines(ui: &mut Ui, label: &str, colour: egui::Color32, width: f32) {
+    ui.allocate_ui_with_layout(vec2(width, 22.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
         ui.set_min_size(vec2(LABEL_W, 22.0));
-        let colour = if enabled { t.text } else { t.text_disabled };
-        let mut job = egui::text::LayoutJob::simple(label.to_owned(), theme::font(size::LABEL), colour, LABEL_W);
+        let mut job = egui::text::LayoutJob::simple(label.to_owned(), theme::font(size::LABEL), colour, width);
         job.wrap.max_rows = LABEL_LINES;
         job.break_on_newline = false;
         ui.add(egui::Label::new(job).wrap());

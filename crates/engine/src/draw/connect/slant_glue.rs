@@ -2,21 +2,22 @@
 //! the callers are in `glue.rs`. The rules are in `docs/commands/connectors.md`, "On a slant or side by side", and they fit the
 //! readings of the reference application.
 //!
-//! On a slant, the begin leaves by the top or the bottom side that faces the other box where the boxes are apart up and down by more than
-//! [`SIDE_GAP`], else by the left or the right side, and the end is at the middle of the side of its box that meets the begin's leg in one bend. Side
-//! by side, the ends are on the facing sides at the middle of the shared stretch, then moved onto the drawn outlines (
-//! `on_outline.rs`), or put at the facing connection points (`facing.rs`). Both rules hold only between two boxes square to the page
-//! with an area: boxes that overlap or touch at a corner keep the nearest places, and a connector of an `.odg` drawing keeps the
-//! places LibreOffice gives.
+//! On a slant, the begin leaves by the top or the bottom side that faces the other box where the boxes are apart up and down by more than [`SIDE_GAP`], else by the left or the
+//! right side, and the end is at the middle of the side of its box that meets the begin's leg in one bend. Side by side, [`share_sides`] picks the two sides and the line
+//! between them, `share.rs` puts the ends there, onto the drawn outlines (`on_outline.rs`) or at the facing connection points (`facing.rs`). Both
+//! rules hold only between two boxes square to the page with an area: boxes that overlap or touch at a corner keep the nearest places, and a connector of an `.odg`
+//! drawing keeps the places LibreOffice gives.
 
 mod facing;
 mod on_outline;
+mod share;
+
+pub(crate) use on_outline::Outlines;
+pub(crate) use share::{Whole, share_place};
 
 use crate::draw::glue::AT_POINT;
 use crate::draw::read::ConnectionPoint;
-use crate::draw::route::P;
-pub(crate) use facing::facing_pair;
-pub(crate) use on_outline::{Outlines, Work, on_outlines};
+use crate::draw::route::{Dir, P};
 
 /// Lengths closer than this are equal, as in `glue.rs`.
 const NEAR: f64 = 1.0e-9;
@@ -27,6 +28,31 @@ const SIDE_GAP: f64 = 0.375;
 
 /// A gap this near [`SIDE_GAP`] is on it: a pin and a width read from cells do not subtract to it exactly.
 const SIDE_GAP_TOLERANCE: f64 = 1.0e-6;
+
+/// Two middles this near each other line up, and a middle this near a side of the other box is on it: a millionth of a drawing unit, for a pin and a width read from cells do not
+/// add up to a side exactly.
+const LINED_UP: f64 = 1.0e-6;
+
+/// The line draws between two boxes that share a stretch of one axis.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Joint {
+    /// One straight leg through the middle of the shared stretch.
+    Stretch,
+    /// One straight leg between the middles of the two sides, which line up.
+    InLine,
+    /// One bend between the middles of the two sides.
+    Bend,
+    /// Three legs between the middles of the two sides, the middle one near the begin.
+    Z,
+}
+
+/// The side of its box each end of a connector is on, told by the way out of it, and the line between the two ([`share_sides`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Sides {
+    pub(crate) begin: Dir,
+    pub(crate) end: Dir,
+    pub(crate) joint: Joint,
+}
 
 /// A box on the page: its lower left and its upper right corner.
 pub(crate) type Box2 = (P, P);
@@ -92,15 +118,73 @@ pub(crate) fn slant_pair(a: Box2, b: Box2) -> Option<(P, P)> {
     [begin, end].iter().all(|p| p.0.is_finite() && p.1.is_finite()).then_some((begin, end))
 }
 
+/// The sides that a right-angle connector glued to the whole of boxes `a` (its begin) and `b` (its end) is on, and the line between them, when the boxes share a
+/// stretch of one axis and are apart on the other. `points` says of each whether its shape has a connection point. `None` for other boxes, and for numbers that are not ones.
+///
+/// Two shapes with no point are joined by one straight leg through the shared stretch. Where either has one, the ends are at the middles of sides. Of two boxes one above the other,
+/// R is the one whose middle lies farther right and L the other: where R's middle is not over L, one bend goes out of L's right side into the side of R that faces L; else, where
+/// L's middle is not over R, one goes out of R's left side into the side of L that faces R; else the line joins the two facing sides, straight where the middles line up and by a Z
+/// where they do not. Side by side, the same holds with up for right.
+pub(crate) fn share_sides(a: Box2, b: Box2, points: [bool; 2]) -> Option<Sides> {
+    let ((alo, ahi), (blo, bhi)) = (a, b);
+    if ![alo, ahi, blo, bhi].iter().all(|p| p.0.is_finite() && p.1.is_finite()) {
+        return None;
+    }
+    let (level, tall) = (((alo.0, ahi.0), (blo.0, bhi.0)), ((alo.1, ahi.1), (blo.1, bhi.1)));
+    // The stretches of the two on the axis they share, the way from `a` to `b` on the other, and the way toward greater numbers on the shared one.
+    let (across, toward_b, greater) = match (shared(level.0, level.1), shared(tall.0, tall.1)) {
+        (Some(_), None) if apart(tall.0, tall.1) => (level, if blo.1 > ahi.1 { Dir::Up } else { Dir::Down }, Dir::Right),
+        (None, Some(_)) if apart(level.0, level.1) => (tall, if blo.0 > ahi.0 { Dir::Right } else { Dir::Left }, Dir::Up),
+        _ => return None,
+    };
+    let facing = |joint| Some(Sides { begin: toward_b, end: toward_b.opposite(), joint });
+    if points == [false, false] {
+        return facing(Joint::Stretch);
+    }
+    let middle = |of: (f64, f64)| (of.0 + of.1) / 2.0;
+    let (of_a, of_b) = (middle(across.0), middle(across.1));
+    if !(of_a.is_finite() && of_b.is_finite()) {
+        return None;
+    }
+    if (of_a - of_b).abs() <= LINED_UP {
+        return facing(Joint::InLine);
+    }
+    let over = |at: f64, of: (f64, f64)| at >= of.0 - LINED_UP && at <= of.1 + LINED_UP;
+    // The middle and the stretch of R, then of L, and whether R is `a`.
+    let a_is_right = of_a > of_b;
+    let (right, left) = if a_is_right { ((of_a, across.0), (of_b, across.1)) } else { ((of_b, across.1), (of_a, across.0)) };
+    // Whether `a` is the box left by a side across the shared axis, and that side: L's right side, or R's left one.
+    let (from_a, side) = if !over(right.0, left.1) {
+        (!a_is_right, greater)
+    } else if !over(left.0, right.1) {
+        (a_is_right, greater.opposite())
+    } else {
+        return facing(Joint::Z);
+    };
+    let (begin, end) = if from_a { (side, toward_b.opposite()) } else { (toward_b, side) };
+    Some(Sides { begin, end, joint: Joint::Bend })
+}
+
+/// The middle of side `side` of the box from `lo` to `hi`.
+pub(crate) fn side_middle((lo, hi): Box2, side: Dir) -> P {
+    let middle = ((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0);
+    match side {
+        Dir::Right => (hi.0, middle.1),
+        Dir::Up => (middle.0, hi.1),
+        Dir::Left => (lo.0, middle.1),
+        Dir::Down => (middle.0, lo.1),
+    }
+}
+
 /// The stretch that `a0`..`a1` and `b0`..`b1` of one axis share, when it is longer than [`NEAR`].
 fn shared(a: (f64, f64), b: (f64, f64)) -> Option<(f64, f64)> {
     let (lo, hi) = (a.0.max(b.0), a.1.min(b.1));
     (hi - lo > NEAR).then_some((lo, hi))
 }
 
-/// The places of the begin, on box `a`, and of the end, on box `b`, of a right-angle connector glued to the whole of both, when the boxes share a stretch of
-/// one axis and are apart on the other: each on the side of its box that faces the other, at the middle of the shared stretch (see the module's words). `None` for boxes apart on
-/// both axes, boxes that overlap or touch, and numbers that are not ones.
+/// The straight leg ([`Joint::Stretch`]): the places of the begin, on box `a`, and of the end, on box `b`, when the boxes share a stretch of one axis and are
+/// apart on the other: each on the side of its box that faces the other, at the middle of the shared stretch. `None` for boxes apart on both axes, boxes that
+/// overlap or touch, and numbers that are not ones.
 pub(crate) fn shared_pair(a: Box2, b: Box2) -> Option<(P, P)> {
     let ((alo, ahi), (blo, bhi)) = (a, b);
     let (across, upright) = (((alo.0, ahi.0), (blo.0, bhi.0)), ((alo.1, ahi.1), (blo.1, bhi.1)));
@@ -123,3 +207,7 @@ pub(crate) fn shared_pair(a: Box2, b: Box2) -> Option<(P, P)> {
 #[cfg(test)]
 #[path = "../../../../../unit-tests/crates/engine/src/draw/connect/slant_glue/tests.rs"]
 mod tests;
+
+#[cfg(kani)]
+#[path = "../../../../../kani-tests/crates/engine/src/draw/connect/slant_glue/kani_proofs.rs"]
+mod kani_proofs;

@@ -27,12 +27,17 @@ thread_local! {
     static ISSUES_LOOKED_AT: Cell<usize> = const { Cell::new(0) };
     /// The rules put into the index an answer looks rules up in.
     static RULES_INDEXED: Cell<usize> = const { Cell::new(0) };
+    /// The pages read as processes to offer the fixes of their issues.
+    static GRAPHS_READ: Cell<usize> = const { Cell::new(0) };
+    /// The steps of making the model of a run.
+    static MODEL_STEPS: Cell<usize> = const { Cell::new(0) };
 }
 
 /// Sets every count back to zero.
 pub(crate) fn reset() {
     ISSUES_LOOKED_AT.with(|c| c.set(0));
     RULES_INDEXED.with(|c| c.set(0));
+    GRAPHS_READ.with(|c| c.set(0));
     WALKED.with(|c| c.set(0));
     RESOLVERS_MADE.with(|c| c.set(0));
     SECTION_PASSES.with(|c| c.set(0));
@@ -43,6 +48,7 @@ pub(crate) fn reset() {
     RUN_PARTS_SCANNED.with(|c| c.set(0));
     PARA_PARTS_SCANNED.with(|c| c.set(0));
     DEFAULTS_LOOKED_UP.with(|c| c.set(0));
+    MODEL_STEPS.with(|c| c.set(0));
 }
 
 /// Counts a character of the text `shown` has looked at.
@@ -150,4 +156,24 @@ pub(crate) fn rule_indexed() {
 /// The rules put into an answer's index.
 pub(crate) fn rules_indexed() -> usize {
     RULES_INDEXED.with(Cell::get)
+}
+
+/// Counts a page read as a process to offer the fixes of its issues.
+pub(crate) fn graph_read() {
+    GRAPHS_READ.with(|c| c.set(c.get() + 1));
+}
+
+/// The pages read as processes to offer the fixes of their issues.
+pub(crate) fn graphs_read() -> usize {
+    GRAPHS_READ.with(Cell::get)
+}
+
+/// Counts a step of making the model of a run.
+pub(crate) fn model_step() {
+    MODEL_STEPS.with(|c| c.set(c.get() + 1));
+}
+
+/// The steps of making the model of a run.
+pub(crate) fn model_steps() -> usize {
+    MODEL_STEPS.with(Cell::get)
 }

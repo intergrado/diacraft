@@ -1,0 +1,54 @@
+# DiaCraft's Help in Spanish: the topic `drawing-scales`, a row for each piece of help/topics/design/drawing-scales.md, in its order.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the Spanish style note of docs/translating.md and the glossary
+# i18n/app/locales/es/glossary.tsv. No other program's translation was consulted.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Set a page's drawing scale	Establecer la escala del dibujo de una página
+summary	Draw at a scale: choose no scale, a pre-defined scale of one of four families, or a custom scale, on the Drawing Scale tab of Page Setup.	Dibuje sin escala, con una escala predefinida de una de cuatro familias o con una personalizada, desde la pestaña Escala del dibujo de Configuración de página.
+keywords	drawing scale, scale, page setup, architectural, civil engineering, metric, mechanical engineering, custom scale, ratio, units, feet, millimeters, millimetres, floor plan, plan, 1:100	escala del dibujo, escala, configuración de página, arquitectura, ingeniería civil, métrica, ingeniería mecánica, escala personalizada, proporción, unidades, pies, milímetros, plano de planta, plano, 1:100
+para	A drawing scale lets a page stand for something larger or smaller than the paper, such as a room, a site or a machine part. At 1/4" = 1' 0", a quarter of an inch on the page stands for one foot. The rulers, the grid and the sizes of shapes are then given in the units of the drawing.	Una escala del dibujo permite que una página represente algo mayor o menor que el papel, como una habitación, un terreno o la pieza de una máquina. A 1/4" = 1' 0", un cuarto de pulgada en la página representa un pie. Las reglas, la cuadrícula y los tamaños de las formas se dan entonces en las unidades del dibujo.
+heading	Open the Drawing Scale tab	Abrir la pestaña Escala del dibujo
+item	Show the page.	Muestre la página.
+item	On the Design tab, choose [Page Setup](ctl:PageSetupDialog).	En la pestaña Diseño, elija [Configuración de página](ctl:PageSetupDialog).
+item	Choose the **Drawing Scale** tab.	Elija la pestaña **Escala del dibujo**.
+para	Each page has its own scale. A background page is set up on its own: show it, then open Page Setup.	Cada página tiene su propia escala. Una página de fondo se configura por separado: muéstrela y abra Configuración de página.
+heading	Choose a scale	Elegir una escala
+para	The tab has three choices, one under the other.	La pestaña tiene tres opciones, una debajo de otra.
+item	**No scale (1:1)**: a length on the page is the same length in the drawing. A new drawing starts with no scale.	**Sin escala (1:1)**: una longitud en la página es la misma longitud en el dibujo. Un dibujo nuevo empieza sin escala.
+item	**Pre-defined scale**: choose a family in the first box, then a scale of that family in the second box. Choosing a family puts its first scale in the second box, so you can choose OK at once or pick another scale of the family.	**Escala predefinida**: elija una familia en el primer cuadro y una escala de esa familia en el segundo. Al elegir una familia, el segundo cuadro muestra su primera escala, así que puede elegir Aceptar de inmediato u otra escala de la familia.
+item	**Custom scale**: type a length on paper and the length it stands for, and choose the unit of each. A custom ratio that one of the listed scales has shows as that scale the next time you open the tab.	**Escala personalizada**: escriba una longitud en el papel y la longitud que representa, y elija la unidad de cada una. Una proporción personalizada que coincide con una de las escalas de la lista aparece como esa escala la próxima vez que abre la pestaña.
+para	The boxes of a choice you have not made are grayed.	Los cuadros de las opciones que no eligió están atenuados.
+heading	The families	Familias
+cell	Family	Familia
+cell	Scales	Escalas
+cell	First scale	Primera escala
+cell	Architectural	Arquitectura
+cell	a length in inches to one foot, from 3/32" to 3", then 1' to one foot	una longitud en pulgadas por cada pie, de 3/32" a 3", y luego 1' por cada pie
+cell	3/32" = 1' 0"	3/32" = 1' 0"
+cell	Civil Engineering	Ingeniería civil
+cell	1" = 1", then one inch to 10 feet and on in steps of 10 to 100 feet	1" = 1", luego de una pulgada por cada 10 pies a una por cada 100, en pasos de 10
+cell	1" = 1"	1" = 1"
+cell	Metric	Métrica
+cell	1 : 1000 down to 1 : 1, then 10 : 1, 20 : 1 and 50 : 1	de 1 : 1000 a 1 : 1, luego 10 : 1, 20 : 1 y 50 : 1
+cell	1 : 1000	1 : 1000
+cell	Mechanical Engineering	Ingeniería mecánica
+cell	1/32 : 1 up to 10 : 1	de 1/32 : 1 a 10 : 1
+cell	1/32 : 1	1/32 : 1
+para	When you choose Pre-defined scale on a page that has no scale, or a custom one, the boxes show Metric and 1 : 1000, whatever units the page uses.	Cuando elige Escala predefinida en una página sin escala, o con una personalizada, los cuadros muestran Métrica y 1 : 1000, sean cuales sean las unidades de la página.
+para	While Pre-defined scale is chosen, the grayed Custom scale boxes show the scale you chose, such as 1 mm on paper = 1 m in the drawing. Cancel keeps the scale the page had, a custom one too.	Mientras está elegida Escala predefinida, los cuadros atenuados de Escala personalizada muestran la escala que eligió, como 1 mm en el papel = 1 m en el dibujo. Cancelar conserva la escala que tenía la página, también si es personalizada.
+heading	Give the page's size in the drawing	Dar el tamaño de la página en el dibujo
+para	Under the scale, **Page size (in measurement units)** shows how big the page is in the drawing. It gives the width and height at the scale, in the units the page measures in. At 1/4" = 1' 0", a page of 8.5 by 11 inches is 34 by 44 feet.	Debajo de la escala, **Tamaño de página (en unidades de medida)** muestra cuánto mide la página en el dibujo. Da el ancho y la altura según la escala, en las unidades en que mide la página. A 1/4" = 1' 0", una página de 8.5 por 11 pulgadas mide 34 por 44 pies.
+para	To make the page as big as what you draw, type its real size in the two boxes. A number with no unit is in the units the box shows. The page then has a custom size, which the Page Size tab shows.	Para que la página sea tan grande como lo que dibuja, escriba su tamaño real en los dos cuadros. Un número sin unidad está en las unidades que muestra el cuadro. La página tiene entonces un tamaño personalizado, que se ve en la pestaña Tamaño de página.
+item	At 1/4" = 1' 0", typing 144 ft and 96 ft makes a page of 36 by 24 inches on paper.	A 1/4" = 1' 0", si escribe 144 ft y 96 ft, la página mide 36 por 24 pulgadas en el papel.
+item	At 1 : 25, typing 7425 mm and 5250 mm makes a page of 297 by 210 mm.	A 1 : 25, si escribe 7425 mm y 5250 mm, la página mide 297 por 210 mm.
+para	The boxes are grayed under **No scale (1:1)**. They follow a scale or a size you choose on the other tabs. A length a box cannot read goes back to the page's size when you leave the box.	Los cuadros están atenuados con **Sin escala (1:1)**. Siguen la escala o el tamaño que elija en las demás pestañas. Una longitud que un cuadro no puede leer vuelve a ser el tamaño de la página cuando sale del cuadro.
+para	The preview at the side shows the drawing page on its printer paper ([the preview](topic:page-setup#preview)).	La vista previa del lado muestra la página de dibujo sobre el papel de la impresora ([la vista previa](topic:page-setup#preview)).
+heading	Apply the scale	Aplicar la escala
+para	Choose OK, or **Apply** to keep the dialog open. The dialog sends what you changed on every tab as one step, so [Ctrl+Z](key:Cmd+Z) takes it back. Cancel or [Esc](key:Escape) closes the dialog and changes nothing more. If you choose a family and then come back to the scale the page already has, OK changes nothing.	Elija Aceptar, o **Aplicar** para dejar abierto el cuadro de diálogo. El cuadro de diálogo envía en un solo paso lo que cambió en todas las pestañas, así que [Ctrl+Z](key:Cmd+Z) lo deshace. Cancelar o [Esc](key:Escape) cierra el cuadro de diálogo y no cambia nada más. Si elige una familia y luego vuelve a la escala que la página ya tiene, Aceptar no cambia nada.
+para	A new scale keeps the page's size on paper. A page of 11 by 8.5 inches stays that size, and at 1/4" = 1' 0" it holds 44 by 34 feet. The shapes already on the page keep their size in the drawing, so they print larger or smaller than before.	Una escala nueva conserva el tamaño de la página en el papel. Una página de 11 por 8.5 pulgadas sigue teniendo ese tamaño, y a 1/4" = 1' 0" abarca 44 por 34 pies. Las formas que ya están en la página conservan su tamaño en el dibujo, así que se imprimen más grandes o más pequeñas que antes.
+heading	Bring shapes to a page of another scale	Llevar formas a una página de otra escala
+para	A shape you drop from a stencil, [paste](topic:copy-and-paste#scale) or drag onto another page's tab adjusts to the page's scale.	Una forma que suelta desde un catálogo, que [pega](topic:copy-and-paste#scale) o que arrastra a la pestaña de otra página se adapta a la escala de la página.
+item	**The scales are close**, up to eight times apart: the shape keeps its size in the drawing. A chair of 500 mm is 500 mm at 1 : 20 and at 1 : 50.	**Las escalas son parecidas**, con una diferencia de hasta ocho veces: la forma conserva su tamaño en el dibujo. Una silla de 500 mm mide 500 mm a 1 : 20 y a 1 : 50.
+item	**The scales are further apart**: the shape keeps its size on paper. A rectangle of 2 by 1 inches from a page with no scale is 8 by 4 feet at 1/4" = 1' 0", and looks the same on paper.	**Las escalas son más distintas**: la forma conserva su tamaño en el papel. Un rectángulo de 2 por 1 pulgadas de una página sin escala mide 8 por 4 pies a 1/4" = 1' 0", y se ve igual en el papel.
+para	Its text and its lines keep their size on paper in both cases.	Su texto y sus líneas conservan su tamaño en el papel en los dos casos.
+heading	From a program	Desde un programa
+para	A program or a script sets a scale with [page.scale](cmd:page.scale), by the id of a listed scale or by two lengths and their units. It reads the page's scale with [page.setup](cmd:page.setup).	Un programa o un script establece una escala con [page.scale](cmd:page.scale), por el identificador de una escala de la lista o por dos longitudes y sus unidades. Lee la escala de la página con [page.setup](cmd:page.setup).

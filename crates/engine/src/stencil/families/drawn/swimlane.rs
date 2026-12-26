@@ -11,16 +11,17 @@
 
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, CellName, Shape, Value};
+use diacraft_doc::{Cell, CellAddr, CellName, Lookup, Row, RowKey, Section, Shape, Value};
 
-use diacraft_doc::{Row, Section};
-
+use crate::formatting::Rgb;
 use crate::stencil::container::{
-    BAND_ROW, HEADING_ROW, LOCK_ROW, MARGIN_ROW, Made, STYLE_ROW, Side, container_shape, drop_user_rows, find_style, put_user_rows,
+    BAND_ROW, HEADING_ROW, LOCK_ROW, MARGIN_ROW, Made, PHASE_BAR_STYLE, PHASE_STYLE, POOL_LANE_STYLE, POOL_STYLE, STYLE_ROW, Side, colour,
+    container_shape, drop_user_rows, find_style, put_user_rows,
 };
 use crate::stencil::dress::{Dress, FieldDef, decorate};
 use crate::stencil::group_master::Factor;
-use crate::stencil::{MasterSpec, More, Outline, connections, length, plain, pool_data, put, text_cell, xfunc};
+use crate::stencil::theme_call::{Quick, own_colour};
+use crate::stencil::{MasterSpec, More, Outline, Units, connections, length, plain, pool_data, put, text_cell, xfunc};
 
 /// The row that says what a shape is in a cross-functional flowchart.
 pub(crate) const ROLE_ROW: &str = "DiaCraftSwimlane";
@@ -51,45 +52,43 @@ pub(crate) const PHASE_LABEL: &str = "Phase";
 /// and its look is the one it was drawn with.
 pub(crate) const FLOWCHART_STYLE_ROW: &str = "DiaCraftSwimlaneStyle";
 
-/// The lane title band of a "3" style, in paper millimetres: a fifth wider than `XF_BAND_MM`, ours by the proportion of 48 px to 40 (the band's
-/// size in inches was not measured).
-pub(crate) const WIDE_BAND_MM: f64 = 12.0;
-
 /// The twelve tiles in the gallery's order, four rows of three: No Fill 1 to 3, with Fill 1 to 3, Side Title No Fill 1 to 3, Side Title with Fill 1 to 3.
 /// * **Every tile draws a dark line, #0C445E, on every edge of the frame and of each lane** (a solid one-pixel core on all twelve), as thin as
 ///   DiaCraft's outline is.
 /// * **An ordinary "2" differs from its "1"** by the frame's edge band: R260 reads its frame's near-left area in the inside colour, so it has none. Its lane bands, one pixel narrower, are
 ///   read as the same band.
-/// * **A "3" is its "1" with lane title bands a fifth wider** (48 px against 40): 12 mm against DiaCraft's 10 mm, `WIDE_BAND_MM`.
+/// * **A "3" is its "1" with lane title bands a fifth wider** (48 px against 40, ours by the proportion): 0.6 inch against 0.5, and 12 mm against 10 in a metric drawing
+///   ([`lane_strip_inches`]).
 pub const FLOWCHART_STYLES: [FlowchartStyle; 12] = [
-    flowchart("no-fill-1", "Style No Fill 1", (false, false), (true, true), XF_BAND_MM),
-    flowchart("no-fill-2", "Style No Fill 2", (false, false), (false, true), XF_BAND_MM),
-    flowchart("no-fill-3", "Style No Fill 3", (false, false), (true, true), WIDE_BAND_MM),
-    flowchart("fill-1", "Style with Fill 1", (false, true), (true, true), XF_BAND_MM),
-    flowchart("fill-2", "Style with Fill 2", (false, true), (false, true), XF_BAND_MM),
-    flowchart("fill-3", "Style with Fill 3", (false, true), (true, true), WIDE_BAND_MM),
-    flowchart("side-no-fill-1", "Style Side Title No Fill 1", (true, false), (true, true), XF_BAND_MM),
-    flowchart("side-no-fill-2", "Style Side Title No Fill 2", (true, false), (true, true), XF_BAND_MM),
-    flowchart("side-no-fill-3", "Style Side Title No Fill 3", (true, false), (true, true), WIDE_BAND_MM),
-    flowchart("side-fill-1", "Style Side Title with Fill 1", (true, true), (true, true), XF_BAND_MM),
-    flowchart("side-fill-2", "Style Side Title with Fill 2", (true, true), (true, true), XF_BAND_MM),
-    flowchart("side-fill-3", "Style Side Title with Fill 3", (true, true), (true, true), WIDE_BAND_MM),
+    flowchart("no-fill-1", "Style No Fill 1", (false, false), (true, true), false),
+    flowchart("no-fill-2", "Style No Fill 2", (false, false), (false, true), false),
+    flowchart("no-fill-3", "Style No Fill 3", (false, false), (true, true), true),
+    flowchart("fill-1", "Style with Fill 1", (false, true), (true, true), false),
+    flowchart("fill-2", "Style with Fill 2", (false, true), (false, true), false),
+    flowchart("fill-3", "Style with Fill 3", (false, true), (true, true), true),
+    flowchart("side-no-fill-1", "Style Side Title No Fill 1", (true, false), (true, true), false),
+    flowchart("side-no-fill-2", "Style Side Title No Fill 2", (true, false), (true, true), false),
+    flowchart("side-no-fill-3", "Style Side Title No Fill 3", (true, false), (true, true), true),
+    flowchart("side-fill-1", "Style Side Title with Fill 1", (true, true), (true, true), false),
+    flowchart("side-fill-2", "Style Side Title with Fill 2", (true, true), (true, true), false),
+    flowchart("side-fill-3", "Style Side Title with Fill 3", (true, true), (true, true), true),
 ];
 
 /// The tiles in a row of the gallery (four rows of three).
 pub const FLOWCHART_STYLE_COLUMNS: usize = 3;
 
 /// The line on every edge of the frame and of each lane of every style, #0C445E.
-pub const EDGE_INK: crate::formatting::Rgb = crate::formatting::Rgb(0x0C, 0x44, 0x5E);
+pub const EDGE_INK: Rgb = Rgb(0x0C, 0x44, 0x5E);
 
 /// The style a new structure has ("A new flowchart is Style No Fill 1").
 pub const DEFAULT_FLOWCHART_STYLE: &str = "no-fill-1";
 
 /// The inside of a "with Fill" style, #7098AA; a "No Fill" style's inside has no fill, and the page shows white.
-pub(crate) const FILL_INK: crate::formatting::Rgb = crate::formatting::Rgb(0x70, 0x98, 0xAA);
+pub(crate) const FILL_INK: Rgb = Rgb(0x70, 0x98, 0xAA);
 
-/// A lane's heading strip and margin, in paper millimetres (M18, M12).
+/// A lane's title strip and margin, in paper millimetres (M18, M12), and its title strip in inches in a drawing in US units.
 pub(crate) const XF_BAND_MM: f64 = 10.0;
+const XF_BAND_INCHES: f64 = 0.5;
 pub(crate) const XF_MARGIN_MM: f64 = 7.5;
 
 /// The reference's cells that hold a cross-functional flowchart's margin:
@@ -106,10 +105,23 @@ pub(crate) const PHASE_BAND_ROW: &str = "DiaCraftPhaseBand";
 
 /// The row a lane of a BPMN pool holds (M12): a pool's parts keep DiaCraft's own margin row.
 pub(crate) const BPMN_POOL_ROW: &str = "BPMNPool";
+/// The row of Shape Data by which a lane of a pool stands for two or more (M10), and the row of Shape Data that only the frame of a pool holds under this name (M10).
+pub(crate) const MULTI_INSTANCE: &str = "BpmnMultiInstance";
+pub(crate) const MAIN_POOL: &str = "BPMNMainPool";
+/// The one row of the menu of a pool's lane, and of its frame (M11).
+pub(crate) const LANE_ITEM: &str = "Row_1";
+pub(crate) const FRAME_ITEM: &str = "Row_1";
 /// The reference stencil file the parts name (M12), and a pool's (M12).
-const STENCIL_FILE: &str = "xfunc_m.vss";
+pub(crate) const STENCIL_FILE: &str = "xfunc_m.vss";
+/// The file the parts of a US drawing name, and the row that names it.
+pub(crate) const US_STENCIL_FILE: &str = "xfunc_u.vss";
+pub(crate) const STENCIL_ROW: &str = "visMasterStencil";
 const POOL_STENCIL_FILE: &str = "bpmn_u.vssx";
 const EXCLUDED: &str = "CFF Container;CFF List;Swimlane;Phase;NonCFF";
+
+/// The Quick Style of the frame, a lane and a phase of a cross-functional flowchart (M13): the third colour and style of a theme's variant, their words' too. The parts of a pool have the first of each (
+/// M13), which are the `Theme` style's own.
+pub(crate) const QUICK: Quick = Quick { colour: 102, matrix: 102, words: true };
 
 /// `ObjType` 1: placeable, the frame's. The lane, the phase and the lists hold [`NEITHER`].
 const PLACEABLE: f64 = 1.0;
@@ -131,8 +143,8 @@ pub struct FlowchartStyle {
     pub edge: bool,
     /// Every edge of the frame and of each lane is a line of [`EDGE_INK`] (on every one of the twelve).
     pub edge_line: bool,
-    /// How wide each lane's title band is, in paper millimetres: `XF_BAND_MM`, and a fifth more in the "3"s (`WIDE_BAND_MM`).
-    pub lane_band_mm: f64,
+    /// Whether each lane's title band is a fifth wider than usual, as in the "3"s ([`lane_strip_inches`]).
+    pub wide_lane_band: bool,
 }
 
 /// Whose part a shape is: a cross-functional flowchart's or a pool's, which hold the same rows with values of their own.
@@ -155,6 +167,18 @@ pub(crate) struct Part<'a> {
     pub text: &'a str,
     /// Drawing units to a paper inch.
     pub inch: f64,
+    /// Whether the part joins others that an earlier version drew and no theme has reached: it is then drawn as they are ([`as_before`]).
+    pub before: bool,
+}
+
+/// How deep a lane's title strip is in a drawing in `units`, in paper inches: 0.5 inch in US units and 10 mm in a metric one, and a fifth more, 0.6 inch and 12 mm, in the "3"
+/// styles (`wide`).
+pub(crate) fn lane_strip_inches(units: Units, wide: bool) -> f64 {
+    let grown = if wide { 1.2 } else { 1.0 };
+    match units {
+        Units::Us => XF_BAND_INCHES * grown,
+        Units::Metric => XF_BAND_MM * grown / 25.4,
+    }
 }
 
 const fn flowchart(
@@ -162,9 +186,9 @@ const fn flowchart(
     name: &'static str,
     (side_title, fill): (bool, bool),
     (edge, edge_line): (bool, bool),
-    lane_band_mm: f64,
+    wide_lane_band: bool,
 ) -> FlowchartStyle {
-    FlowchartStyle { id, name, side_title, fill, edge, edge_line, lane_band_mm }
+    FlowchartStyle { id, name, side_title, fill, edge, edge_line, wide_lane_band }
 }
 
 /// The style with this id.
@@ -172,13 +196,27 @@ pub fn find_flowchart_style(id: &str) -> Option<&'static FlowchartStyle> {
     FLOWCHART_STYLES.iter().find(|s| s.id == id)
 }
 
+/// The number by which other programs know the style: its place in the gallery, from 1.
+pub(crate) fn flowchart_style_number(style: &FlowchartStyle) -> Option<usize> {
+    FLOWCHART_STYLES.iter().position(|one| one.id == style.id)?.checked_add(1)
+}
+
+/// The container style that the lanes of the style `number` have in other programs: it goes by the column of the style's tile.
+pub(crate) fn lane_container_style(number: usize) -> f64 {
+    match number.saturating_sub(1) % FLOWCHART_STYLE_COLUMNS {
+        0 => 1.0,
+        1 => 4.0,
+        _ => 2.0,
+    }
+}
+
 /// Gives the list of phases `shape` a band of its own, `band` drawing units thick.
 pub(crate) fn keep_phase_band(shape: &mut Shape, band: f64) {
     put_user_rows(shape, vec![(PHASE_BAND_ROW, length(band))]);
 }
 
-/// Keeps on a phase how deep its title strip is. A layout that draws a phase's outline again reads it from the shape, and a phase that holds none gets the usual strip, so a strip of
-/// another depth is kept here.
+/// Keeps on a phase, or on a part of a pool, how deep its title strip is. A layout that draws its outline again reads it from the shape, and one that holds none gets the usual strip of its kind, so a
+/// strip of another depth is kept here.
 pub(crate) fn keep_strip(shape: &mut Shape, deep: f64) {
     put_user_rows(shape, vec![(BAND_ROW, length(deep))]);
 }
@@ -243,9 +281,40 @@ fn made(part: &Part<'_>, style: &str, role: &'static str, obj_type: f64) -> Shap
     shape
 }
 
+/// Gives a part of a cross-functional flowchart the numbers by which a theme colours it.
+pub(crate) fn number_for_themes(shape: &mut Shape) {
+    let cells = &mut Arc::make_mut(&mut shape.sheet).cells;
+    QUICK.cells().for_each(|(name, cell)| put(cells, name, cell));
+}
+
+/// Makes a part as an earlier version drew it: with DiaCraft's own colours alone, which no theme answers for, and no numbers.
+pub(crate) fn as_before(shape: &mut Shape) {
+    let words = CellAddr::in_row("Character", None, RowKey::Ix(0), "Color");
+    let addrs = ["LineColor", "FillForegnd"].map(CellAddr::direct).into_iter().chain([words]);
+    let mut counted = shape.counted_sheet();
+    for addr in addrs {
+        let Lookup::Found(cell) = counted.sheet.lookup(&addr) else { continue };
+        if let Some(own) = own_colour(cell) {
+            // (A cell that is there can be set.)
+            let _ = counted.set_cell(&addr, colour(own));
+        }
+    }
+    for (name, _) in QUICK.cells() {
+        counted.remove_cell(&CellAddr::direct(name));
+    }
+}
+
+fn of_its_time(mut shape: Shape, part: &Part<'_>) -> Shape {
+    if part.before {
+        as_before(&mut shape);
+    }
+    shape
+}
+
 /// The frame: a plain outline, no heading, holding the lists, with the thirty connection points of the specification.
 pub(crate) fn frame_shape(part: &Part<'_>) -> Shape {
     let mut shape = made(part, "frame", FRAME, PLACEABLE);
+    number_for_themes(&mut shape);
     as_cross_functional(&mut shape, 0.75, frame_rows(part, Kind::CrossFunctional));
     // A cross-functional part holds its margin in the reference's cell alone.
     drop_user_rows(&mut shape, &[MARGIN_ROW]);
@@ -314,9 +383,9 @@ fn frame_rows(part: &Part<'_>, kind: Kind) -> Vec<(&'static str, Cell)> {
     rows
 }
 
-/// A part's Shape Data rows, those it keeps hidden, and one menu row: what a pool's part holds of BPMN (M10, M11). The menu row has no effect DiaCraft runs on a part that has
-/// no master.
-fn with_data(shape: &mut Shape, data: &'static [FieldDef], hidden: &[&str], (row, menu): (&str, &str)) {
+/// A part's Shape Data rows, those it keeps hidden, and one menu row: what a pool's part holds of BPMN (M10, M11). The menu row takes its effect from the part's role
+/// (`draw/behavior/actions/own/pool_rows.rs`), and its tick from the Shape Data row `ticks`, where one is named.
+fn with_data(shape: &mut Shape, data: &'static [FieldDef], hidden: &[&str], (row, menu): (&str, &str), ticks: Option<&str>) {
     let sheet = Arc::make_mut(&mut shape.sheet);
     let _ = decorate(&Dress { data, ..Dress::NONE }, sheet, Factor::Shape);
     for section in sheet.sections.iter_mut().filter(|s| s.name.as_str() == "Property") {
@@ -329,6 +398,9 @@ fn with_data(shape: &mut Shape, data: &'static [FieldDef], hidden: &[&str], (row
     let mut actions = Section::new("Actions", None);
     let mut item = Row { name: Some(row.into()), ..Row::default() };
     put(&mut item.cells, "Menu", Cell::constant(Value::from_text(menu)).with_unit("STR"));
+    if let Some(data) = ticks {
+        put(&mut item.cells, "Checked", Cell::with_formula(&format!("Prop.{data}"), Some(Value::from_text("0"))).with_unit("BOOL"));
+    }
     actions.append_row(Arc::new(item));
     sheet.insert_section(usize::MAX, Arc::new(actions));
 }
@@ -336,11 +408,12 @@ fn with_data(shape: &mut Shape, data: &'static [FieldDef], hidden: &[&str], (row
 /// A lane of the list `list`: a strip look with its label on `part.side`.
 pub(crate) fn lane_shape(part: &Part<'_>, list: u32) -> Shape {
     let mut shape = made(part, "strip-centre", LANE, NEITHER);
+    number_for_themes(&mut shape);
     let mut rows = lane_rows(part, list, Kind::CrossFunctional);
     rows.push((BAND_ROW, length(part.band)));
     as_cross_functional(&mut shape, 0.75, rows);
     drop_user_rows(&mut shape, &[MARGIN_ROW]);
-    shape
+    of_its_time(shape, part)
 }
 
 /// The `User` rows of a lane of the list `list` (M12).
@@ -382,24 +455,26 @@ fn lane_rows(part: &Part<'_>, list: u32, kind: Kind) -> Vec<(&'static str, Cell)
 }
 
 /// A pool's frame: a container whose name is in a strip on `part.side`, **with a line between the strip and what the pool holds** (the
-/// `strip-centre` look). It is an outer container of the structure, so it holds `ObjType` 1 ([`PLACEABLE`]) as the cross-functional frame does
+/// look [`POOL_STYLE`]). It is an outer container of the structure, so it holds `ObjType` 1 ([`PLACEABLE`]) as the cross-functional frame does
 /// (`made`, which every shape of this file is made by). It takes the CFF Container's cells of BPMN Shapes: its `User` rows, 40 Shape Data
 /// rows, the BPMN Attributes item and thirty connection points.
 pub(crate) fn pool_frame_shape(part: &Part<'_>) -> Shape {
-    let mut shape = made(part, "strip-centre", POOL, PLACEABLE);
+    let mut shape = made(part, POOL_STYLE.id, POOL, PLACEABLE);
     as_cross_functional(&mut shape, 0.75, frame_rows(part, Kind::Pool));
+    keep_strip(&mut shape, part.band);
     with_frame_points(&mut shape, part);
-    with_data(&mut shape, &pool_data::DATA_POOL_FRAME, &pool_data::HIDDEN_POOL_FRAME, ("Row_1", "%BPMN Attributes..."));
+    with_data(&mut shape, &pool_data::DATA_POOL_FRAME, &pool_data::HIDDEN_POOL_FRAME, (FRAME_ITEM, "%BPMN Attributes..."), None);
     shape
 }
 
-/// A lane of the pool's list `list` (DD11): **no line between its label and its contents** (the `frame-centre` look: a box and a strip for the text), and `ObjType` 4, as
+/// A lane of the pool's list `list` (DD11): **no line between its label and its contents** (the look [`POOL_LANE_STYLE`]: a box and a strip for the text), and `ObjType` 4, as
 /// the reference's swimlanes hold ([`NEITHER`]), so that no route goes round it. It takes Pool / Lane's cells: its `User` rows, 14 Shape Data rows and the Multi-Instance item.
 pub(crate) fn pool_lane_shape(part: &Part<'_>, list: u32) -> Shape {
-    let mut shape = made(part, "frame-centre", LANE, NEITHER);
+    let mut shape = made(part, if part.before { "frame-centre" } else { POOL_LANE_STYLE.id }, LANE, NEITHER);
     as_cross_functional(&mut shape, 0.75, lane_rows(part, list, Kind::Pool));
-    with_data(&mut shape, &pool_data::DATA_POOL, &pool_data::HIDDEN_POOL, ("Row_1", "Multi-Instance"));
-    shape
+    keep_strip(&mut shape, part.band);
+    with_data(&mut shape, &pool_data::DATA_POOL, &pool_data::HIDDEN_POOL, (LANE_ITEM, "Multi-Instance"), Some(MULTI_INSTANCE));
+    of_its_time(shape, part)
 }
 
 /// The list of a pool's lanes: a list as a cross-functional flowchart's, which holds `ObjType` 4 already ([`bare_list`]), with the Swimlane List's cells of BPMN Shapes.
@@ -409,9 +484,10 @@ pub(crate) fn pool_list_shape(part: &Part<'_>, direction: f64) -> Shape {
     shape
 }
 
-/// A phase: a dashed edge and a divider under its label.
+/// A phase: a line at the edge where it ends and a divider under its label.
 pub(crate) fn phase_shape(part: &Part<'_>) -> Shape {
-    let mut shape = made(part, "phase", PHASE, NEITHER);
+    let mut shape = made(part, if part.before { PHASE_STYLE.id } else { PHASE_BAR_STYLE.id }, PHASE, NEITHER);
+    number_for_themes(&mut shape);
     // `ListDirection` is 0 for the phases of lanes that lie across the page, their labels along the top, and 2 for the others.
     let direction = if part.side == Side::Top { 0.0 } else { 2.0 };
     let rows = vec![
@@ -435,7 +511,7 @@ pub(crate) fn phase_shape(part: &Part<'_>) -> Shape {
         ("CFFVertical", plain(0.0)),
     ];
     as_cross_functional(&mut shape, 1.0, rows);
-    shape
+    of_its_time(shape, part)
 }
 
 /// A list of lanes (`role` is `lanes`) or of phases (`phases`) of a cross-functional flowchart, its direction as [`bare_list`] takes it.

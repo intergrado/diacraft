@@ -3,7 +3,7 @@
 
 use diacraft_doc::{CachedUnit, Cell, CellAddr, CellEdit, CellWrite, EffectiveRow, FormulaSlot, SectionKey, SheetRef, Value, WriteOrigin};
 
-use super::{MAX_PATHS, straight_stroke};
+use super::{MAX_PATHS, con_fixed, straight_stroke};
 use crate::draw::read::{Pose, Reader};
 use crate::draw::route::P;
 use crate::draw::style::{PathStyle, path_style};
@@ -20,9 +20,20 @@ const SIZES: [(&str, &str, &str, &str); 2] =
     [("Width", "LocPinX", "GUARD(EndX-BeginX)", "GUARD(Width*0.5)"), ("Height", "LocPinY", "GUARD(EndY-BeginY)", "GUARD(Height*0.5)")];
 
 /// Whether the connector of `sheet` of page `page` is a file's centre-to-centre one that draws a straight line: one whose first `Geometry` section, its own and no member's, is an open stroke
-/// of rows to write anew, whose other sections follow the first by their formulas, and whose box is its ends'. A connector of DiaCraft's is not asked: it follows its style as any other.
+/// of rows to write anew, whose other sections follow the first by their formulas, and whose box is its ends'. A connector of DiaCraft's is not asked: it follows its style as any other. One that
+/// keeps corners it had before its page took the style is none ([`keeps_its_corners`]).
 pub(in crate::draw) fn is_centre_line(reader: &Reader<'_>, page: u32, sheet: &SheetRef) -> bool {
-    !reader.is_routed(sheet) && path_style(reader, page, sheet) == PathStyle::CentreToCentre && draws_one_line(reader, page, sheet)
+    !reader.is_routed(sheet)
+        && path_style(reader, page, sheet) == PathStyle::CentreToCentre
+        && draws_one_line(reader, page, sheet)
+        && !keeps_its_corners(reader, page, sheet)
+}
+
+/// Whether the connector of `sheet` has no style of its own, is not set to reroute freely and draws a path with corners: a choice of the page's style leaves such a path, which
+/// then follows its ends square.
+fn keeps_its_corners(reader: &Reader<'_>, page: u32, sheet: &SheetRef) -> bool {
+    let has_corners = |rows: Vec<P>| matches!((rows.first(), rows.last()), (Some(first), Some(last)) if !on_one_stretch(&rows, *first, *last));
+    con_fixed(reader, sheet) && reader.number(sheet, "ShapeRouteStyle") == 0.0 && stroke_of(reader, page, sheet).is_some_and(has_corners)
 }
 
 /// Whether the shape of `sheet` draws one straight line along its ends (see [`is_centre_line`]), whatever its style and whoever made it. A line with members has a stroke of its own; a

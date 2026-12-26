@@ -9,21 +9,25 @@ use serde_json::{Map, Value};
 
 use super::{DrawingViews, ParkedView, ViewId, no_such_view, too_many};
 use crate::app::DiacraftApp;
+use crate::edit::typing::reopen::hand_over_closed_editors;
+use crate::state::drawings::{Tab, step};
 
 impl DiacraftApp {
     /// Runs one of the commands of the views (`window.newView`, `window.showView`, `window.nextView`, `window.previousView`, `window.closeView`).
     pub(crate) fn run_view_command(&mut self, id: &str, params: &Map<String, Value>) -> Result<()> {
+        // While the browser takes a file no tab switches and none closes: each of these does one or the other.
+        if let Some(words) = self.browser_is_saving() {
+            return Err(refused(id, words));
+        }
         match id {
             "window.newView" => self.open_view(),
             "window.showView" => {
                 let named = view_param(id, params, true)?.unwrap_or_default();
-                let view =
-                    known(&self.ui.drawing_views, named).ok_or_else(|| EngineError::BadParams { cmd: id.to_owned(), msg: no_such_view(named) })?;
-                self.make_active(view);
-                Ok(())
+                let tab = self.all_tabs().into_iter().find(|tab| u64::from(tab.view) == named);
+                self.show_tab(id, tab.ok_or_else(|| EngineError::BadParams { cmd: id.to_owned(), msg: no_such_view(named) })?)
             }
-            "window.nextView" => self.step_view(true),
-            "window.previousView" => self.step_view(false),
+            "window.nextView" => self.step_view(id, true),
+            "window.previousView" => self.step_view(id, false),
             _ => {
                 let named = view_param(id, params, false)?;
                 let view = match named {
@@ -40,17 +44,25 @@ impl DiacraftApp {
     /// New Window: a view of the drawing on the page on view, in front.
     fn open_view(&mut self) -> Result<()> {
         let parked = ParkedView::opened_like(&self.ui, &self.ui.drawing_views.source);
-        let Some(view) = self.ui.drawing_views.add(parked) else { return Err(refused("window.newView", too_many())) };
+        let Some(view) = self.ui.drawing_views.add(parked, || self.drawings.next_view()) else { return Err(refused("window.newView", too_many())) };
         self.make_active(view);
         Ok(())
     }
 
-    /// Next Window and Previous Window: the view after or before the one in front, in the order the views were opened.
-    fn step_view(&mut self, forward: bool) -> Result<()> {
+    /// Next Window and Previous Window: the view after or before the one in front, in the order of the row of tabs: the drawings as they were opened, the views of one together.
+    fn step_view(&mut self, cmd: &str, forward: bool) -> Result<()> {
+        let tabs = self.all_tabs();
         let active = self.ui.drawing_views.active();
-        if let Some(view) = self.ui.drawing_views.ring(active, forward) {
-            self.make_active(view);
+        let next = tabs.iter().find(|tab| tab.view == active).and_then(|at| step(&tabs, *at, forward));
+        next.map_or(Ok(()), |tab| self.show_tab(cmd, tab))
+    }
+
+    /// Brings the window `tab` to the front: its drawing first, when another is in front, and then the view.
+    fn show_tab(&mut self, cmd: &str, tab: Tab) -> Result<()> {
+        if self.drawings.held() != Some(tab.drawing) {
+            self.switch_drawing(tab.drawing).map_err(|why| refused(cmd, why))?;
         }
+        self.make_active(tab.view);
         Ok(())
     }
 
@@ -78,6 +90,8 @@ impl DiacraftApp {
         // The text box that is open is sent, as a change of page sends it, and a drag under way is called off, as Escape calls it off.
         self.commit_pending_text();
         self.ui.edit.call_off_drag();
+        // The shape walk's focus is of the view that goes to the back, and ends with it (`edit/keyboard/shape_focus.rs`).
+        self.ui.edit.focus_walk.end();
         self.swap_views(outgoing, id);
         // A page that is gone gives way to the first page, and what is selected is pruned against the drawing as it is, before the ribbon is drawn.
         if let Some(page) = self.current_page() {
@@ -89,26 +103,26 @@ impl DiacraftApp {
     fn swap_views(&mut self, outgoing: ViewId, incoming: ViewId) {
         let views = &mut self.ui.drawing_views;
         let Some(mut parked) = views.entries.iter_mut().find(|e| e.id == incoming).and_then(|e| e.parked.take()) else { return };
-        // What belongs to the window and not to one view goes with the front.
+        // What belongs to the window and not to one view goes with the front, and so do the editors that the steps of the drawing closed.
         self.ui.edit.hand_over(&mut parked.edit);
+        hand_over_closed_editors(&mut self.ui.edit, &mut parked.edit);
         parked.swap_with(&mut self.ui);
         // The view that went to the back is not shown: it gives up its worker and keeps its last image.
         parked.pictures.rest();
+        let stamp = self.drawings.next_stamp();
         let views = &mut self.ui.drawing_views;
-        views.stamp = views.stamp.saturating_add(1);
-        let stamp = views.stamp;
         if let Some(entry) = views.entries.iter_mut().find(|e| e.id == outgoing) {
             entry.parked = Some(parked);
             entry.hidden_at = stamp;
         }
         views.stack.retain(|s| *s != incoming);
         views.stack.push(incoming);
-        views.trim_hidden_images();
+        self.trim_hidden_images();
     }
 }
 
 /// The view that follows (`forward`) or precedes the view at `at` among `count`, wrapping round the ends. Always a place among `count` where there is one.
-pub(super) fn ring_step(count: usize, at: usize, forward: bool) -> usize {
+pub(crate) fn ring_step(count: usize, at: usize, forward: bool) -> usize {
     let last = count.saturating_sub(1);
     if forward {
         if at >= last { 0 } else { at + 1 }

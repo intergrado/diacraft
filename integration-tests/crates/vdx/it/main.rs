@@ -9,6 +9,7 @@
     reason = "the tests cast sizes and counts checked against the reader limits, and small test vectors"
 )]
 
+mod deep_groups;
 mod document;
 mod hostile;
 mod pictures;

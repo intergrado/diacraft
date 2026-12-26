@@ -27,6 +27,20 @@ pub(crate) const LINE_HEIGHTS: [f64; 2] = [0.1, 10.];
 /// The largest `strokeWidth`, px.
 pub(crate) const WIDEST_STROKE: f64 = 10_000.;
 
+/// The values of a shape drawn by hand, written by the reader, which does not know the engine. The first four are those
+/// `shape.sketch` turns a sketch on with, and a test of the engine holds the two together. The line's change above a `roughness` of 1 is ours.
+pub(crate) const SKETCH_AMOUNT: u32 = 5;
+pub(crate) const SKETCH_LINE_CHANGE: f64 = 0.2;
+pub(crate) const SKETCH_FILL_CHANGE: f64 = 0.2;
+pub(crate) const SKETCH_LINE_WEIGHT: f64 = 0.;
+pub(crate) const SKETCH_ROUGH_LINE_CHANGE: f64 = 0.35;
+/// A `SketchSeed` is the element's `seed` modulo this.
+pub(crate) const SKETCH_SEEDS: f64 = 65_536.;
+/// The most points a sketch moves in one shape, and the shortest piece of its outline that gets any, in scene pixels: a twentieth of an inch. A shape
+/// that needs more is drawn clean.
+pub(crate) const SKETCH_MAX_POINTS: u64 = 2_000;
+pub(crate) const SKETCH_SHORTEST_PX: f64 = 4.8;
+
 /// Every line end the source editor draws. Its bar is at the very end of the line, where the crossbar 24 sits 1.5 line weights back, and no solid long diamond is
 /// among a drawing's line ends.
 pub(crate) const HEADS: [Head; 14] = [

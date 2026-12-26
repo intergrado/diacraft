@@ -443,6 +443,9 @@ fn resolve(raw: &str) -> Result<Target, (Code, String)> {
     if let Some(id) = target.strip_prefix("cmd:") {
         return if valid_command(id) { Ok(Target::Command(id.to_owned())) } else { Err((Code::TargetId, target)) };
     }
+    if let Some(id) = target.strip_prefix("stencil:") {
+        return if valid_stencil(id) { Ok(Target::Stencil(id.to_owned())) } else { Err((Code::TargetId, target)) };
+    }
     if let Some(key) = target.strip_prefix("key:") {
         return Chord::parse(key).map(Target::Key).ok_or((Code::TargetKey, target));
     }
@@ -476,6 +479,13 @@ pub(crate) fn valid_id(s: &str) -> bool {
         && !s.starts_with('-')
         && !s.ends_with('-')
         && !s.contains("--")
+        && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// A built-in stencil's id: a lowercase letter, then lowercase letters, digits and dashes, at most 64 bytes.
+pub(crate) fn valid_stencil(s: &str) -> bool {
+    s.len() <= 64
+        && s.bytes().next().is_some_and(|b| b.is_ascii_lowercase())
         && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 

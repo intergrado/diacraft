@@ -8,7 +8,6 @@ fn around(limit: usize) -> Vec<usize> {
 /// The room a read spent from `start` leaves: what the build takes from the shared room as it reads.
 fn left(start: Room, spent: &Spent) -> Room {
     Room {
-        members: start.members + spent.members,
         vertices: start.vertices.saturating_sub(spent.vertices),
         bytes: start.bytes.saturating_sub(spent.bytes),
         visits: start.visits.saturating_sub(spent.visits),
@@ -20,16 +19,14 @@ fn left(start: Room, spent: &Spent) -> Room {
 #[test]
 fn a_room_that_spares_a_read_is_one_the_read_leaves_ample() {
     let mut checked = 0_u32;
-    for members in around(MAX_MEMBERS) {
-        for vertices in around(MAX_SHAPE_VERTICES) {
-            for bytes in around(SHAPE_CONSTRUCTOR_BYTES) {
-                for visits in [0, 1, 2, 50] {
-                    let spent = Spent { members: 3, vertices: 100, bytes: 5_000, visits: 1 };
-                    let start = Room { members, vertices, bytes, visits };
-                    if start.spares(&spent) {
-                        assert!(left(start, &spent).is_ample(), "{start:?} spares {spent:?} and leaves {:?}", left(start, &spent));
-                        checked += 1;
-                    }
+    for vertices in around(MAX_SHAPE_VERTICES) {
+        for bytes in around(SHAPE_CONSTRUCTOR_BYTES) {
+            for visits in [0, 1, 2, 50] {
+                let spent = Spent { vertices: 100, bytes: 5_000, visits: 1 };
+                let start = Room { vertices, bytes, visits };
+                if start.spares(&spent) {
+                    assert!(left(start, &spent).is_ample(), "{start:?} spares {spent:?} and leaves {:?}", left(start, &spent));
+                    checked += 1;
                 }
             }
         }
@@ -41,22 +38,17 @@ fn a_room_that_spares_a_read_is_one_the_read_leaves_ample() {
 /// leave bound.
 #[test]
 fn a_room_spares_a_read_exactly_when_the_read_leaves_ample_room() {
-    let spent = Spent { members: 3, vertices: 100, bytes: 5_000, visits: 1 };
-    for members in around(MAX_MEMBERS) {
-        for vertices in around(MAX_SHAPE_VERTICES) {
-            for bytes in around(SHAPE_CONSTRUCTOR_BYTES) {
-                for visits in [0, 1, 2, 50] {
-                    let start = Room { members, vertices, bytes, visits };
-                    // Ample at the end asks one visit more than the read took (`visits > spent`), and the other limits as much as a shape could ask for: the two agree.
-                    assert_eq!(
-                        start.spares(&spent),
-                        left(start, &spent).is_ample()
-                            && start.vertices >= spent.vertices
-                            && start.bytes >= spent.bytes
-                            && start.visits >= spent.visits,
-                        "{start:?}"
-                    );
-                }
+    let spent = Spent { vertices: 100, bytes: 5_000, visits: 1 };
+    for vertices in around(MAX_SHAPE_VERTICES) {
+        for bytes in around(SHAPE_CONSTRUCTOR_BYTES) {
+            for visits in [0, 1, 2, 50] {
+                let start = Room { vertices, bytes, visits };
+                // Ample at the end asks one visit more than the read took (`visits > spent`), and the other limits as much as a shape could ask for: the two agree.
+                assert_eq!(
+                    start.spares(&spent),
+                    left(start, &spent).is_ample() && start.vertices >= spent.vertices && start.bytes >= spent.bytes && start.visits >= spent.visits,
+                    "{start:?}"
+                );
             }
         }
     }
@@ -65,9 +57,8 @@ fn a_room_spares_a_read_exactly_when_the_read_leaves_ample_room() {
 /// A read that took the room to the limit is not ample, and one that left every limit untouched is.
 #[test]
 fn ample_means_every_limit_has_room_left() {
-    let full = Room { members: 0, vertices: 1_000_000, bytes: 32 * 1024 * 1024, visits: 20_000 };
+    let full = Room { vertices: 1_000_000, bytes: 32 * 1024 * 1024, visits: 20_000 };
     assert!(full.is_ample());
-    assert!(!Room { members: MAX_MEMBERS, ..full }.is_ample());
     assert!(!Room { vertices: MAX_SHAPE_VERTICES - 1, ..full }.is_ample());
     assert!(!Room { bytes: SHAPE_CONSTRUCTOR_BYTES - 1, ..full }.is_ample());
     assert!(!Room { visits: 0, ..full }.is_ample());

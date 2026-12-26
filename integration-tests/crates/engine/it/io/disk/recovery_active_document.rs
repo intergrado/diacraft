@@ -61,10 +61,10 @@ fn the_copy_holds_the_drawing_with_its_changes_while_a_master_window_is_active()
     assert!(copy.master(1).is_some(), "and the copy is of the drawing, which holds the master");
 }
 
-/// A drawing with no unsaved changes gives no copy, though the master window has some: the copy is of the drawing, and the master's changes are the window's own until Update. Catches a
-/// copy of the master window (a clean drawing would be offered back as a one-page master).
+/// A drawing with no unsaved changes gives a copy while its master window has some: the copy is of the drawing as it is, with the window's changes beside it, and the drawing itself stays
+/// clean. Catches a copy of the master window alone (a clean drawing would be offered back as a one-page master) and the loss of the window's changes.
 #[test]
-fn a_clean_drawing_gives_no_copy_though_the_master_window_has_changes() {
+fn a_clean_drawing_gives_a_copy_while_the_master_window_has_changes() {
     let dir = Dir::new();
     let mut s = saved_drawing(&dir);
     let version = s.drawing_version();
@@ -72,7 +72,9 @@ fn a_clean_drawing_gives_no_copy_though_the_master_window_has_changes() {
     change_in_the_window(&mut s);
     assert!(s.is_dirty(), "the active document, the master window, has changes");
     assert!(!s.drawing_is_dirty(), "the drawing has none");
-    assert!(s.recovery_capture().is_none(), "so no copy is made");
+    let copy = copy_of(&s, &dir);
+    assert_eq!(page_num(&copy, 1, 10, "PinX"), 3.0, "the copy is of the drawing");
+    assert_eq!(copy.masters.len(), 2, "with the window's changes in a master of their own");
     assert!(s.drawing_version().ptr_eq(&version), "and the version is the drawing's");
 }
 

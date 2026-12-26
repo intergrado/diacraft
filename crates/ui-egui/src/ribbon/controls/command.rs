@@ -6,14 +6,39 @@ use super::names_the_shape_clicked;
 use crate::app::DiacraftApp;
 use crate::ribbon::spec::{Ctl, Kind, Press};
 
+impl DiacraftApp {
+    /// Runs a command that asks for a file or about changes not saved, as the File view does. → whether `command` is one.
+    fn file_command(&mut self, ctx: &egui::Context, command: &str) -> bool {
+        match command {
+            "file.new" => self.ask_then(ctx, crate::files::save::Then::New),
+            "file.save" => self.save(ctx),
+            "file.save_as" => self.save_as(ctx),
+            "file.print" => self.open_print_view(),
+            "window.openView" if self.browser_files() => self.pick_and_open(ctx),
+            "window.closeDrawing" => self.close_front_drawing(ctx),
+            _ => return false,
+        }
+        true
+    }
+}
+
 /// The open text's Paste and the text strip's own buttons, which act on the text box.
 pub(super) fn text_command(app: &mut DiacraftApp, ctx: &egui::Context, ctl: &Ctl) -> bool {
     // The open text's Paste goes into the box, and the text strip's own buttons do what they do (`edit/typing/text_menu.rs`, `mini_toolbar/text.rs`).
-    app.text_menu_run(ctx, ctl) || app.mini_text_run(ctx, ctl)
+    app.text_menu_run(ctx, ctl) || app.mini_order_run(ctx, ctl)
 }
 
-/// Commands that need a file, asking for it with the native dialog first.
-pub(super) fn file_dialog_command(app: &mut DiacraftApp, ctx: &egui::Context, command: &str) -> bool {
+/// Commands that ask the person first: for a file, or what becomes of changes that are not saved.
+pub(super) fn asking_command(app: &mut DiacraftApp, ctx: &egui::Context, ctl: &Ctl, command: &str) -> bool {
+    // Add and Remove of the two menus of the Quick Access Toolbar are about what was right-clicked and carry no parameters of their own.
+    if command == "window.quickAccess" && ctl.args.is_empty() {
+        app.quick_access_from_menu();
+        return true;
+    }
+    // Save, New, Save As, Print, Open and Close Drawing ask as the File view and the search do, so a button of the Quick Access Toolbar does too.
+    if app.file_command(ctx, command) {
+        return true;
+    }
     // A command that needs a file (`file.export` takes a path) asks for one with the native dialog first, as the File view does.
     if command == "orgchart.import" {
         app.open_employee_import();
@@ -23,7 +48,38 @@ pub(super) fn file_dialog_command(app: &mut DiacraftApp, ctx: &egui::Context, co
         app.export_dialog(ctx);
         return true;
     }
+    // Close Window closes the drawing with its last window, where the command alone refuses (`state/drawings/close.rs`).
+    if command == "window.closeView" {
+        app.close_front_window(ctx);
+        return true;
+    }
     false
+}
+
+/// The verdict of Save, which has nowhere to save to in some windows.
+fn save_verdict(app: &DiacraftApp, ctl: &Ctl) -> Option<Result<(), String>> {
+    (ctl.command == Some("file.save") && !app.can_save()).then(|| Err("there is nothing to save to".to_owned()))
+}
+
+/// Why the simulation view refuses the control: its command would change the drawing. `None` when the view is off or lets the command run.
+pub(super) fn locked_verdict(app: &DiacraftApp, ctl: &Ctl) -> Option<Result<(), String>> {
+    ctl.command.and_then(|command| app.refused(command)).map(Err)
+}
+
+/// The verdict of Close Window, else that of a control of the Subprocess group.
+pub(super) fn other_verdict(app: &DiacraftApp, ctl: &Ctl) -> Option<Result<(), String>> {
+    close_window_verdict(app, ctl)
+        .or_else(|| save_verdict(app, ctl))
+        .or_else(|| app.subprocess_verdict(ctl))
+        .or_else(|| app.simulation_verdict(ctl))
+        .or_else(|| app.org_verdict(ctl))
+        .or_else(|| app.quick_access_row_verdict(ctl))
+        .or_else(|| app.word_tile_verdict(ctl))
+}
+
+/// Whether Close Window can be pressed: with a drawing open, also with one window, which its command alone refuses.
+fn close_window_verdict(app: &DiacraftApp, ctl: &Ctl) -> Option<Result<(), String>> {
+    (ctl.command == Some("window.closeView")).then(|| app.close_drawing_verdict())
 }
 
 /// Paste in the context menu, which goes where the right click was.
@@ -40,6 +96,10 @@ pub(super) fn context_paste_command(app: &mut DiacraftApp, ctx: &egui::Context, 
 
 /// The ShapeSheet and shape-clicked commands whose parameters come from the box, the click or the shape's row.
 pub(super) fn shape_context_command(app: &mut DiacraftApp, ctx: &egui::Context, ctl: &Ctl, command: &str) -> bool {
+    // The Subprocess buttons work on the shapes selected, and Browse to Other Document asks for a file (`features/subprocess.rs`).
+    if app.subprocess_press(ctl) {
+        return true;
+    }
     // A box of the ShapeSheet window's View group sends the other way from how it is; the right-click row opens the sheet of the shape under the click, or the page's.
     if command == "window.sheetView" {
         let params = app.sheet_view_press(ctl.args);
@@ -50,6 +110,20 @@ pub(super) fn shape_context_command(app: &mut DiacraftApp, ctx: &egui::Context, 
     if names_the_shape_clicked(ctl) {
         let params = app.ui.edit.context_hit().map_or_else(|| json!({}), |id| json!({ "id": id }));
         app.run_ribbon_params(ctx, command, &params);
+        return true;
+    }
+    // Resources... opens the card of every activity selected, not the card of the list, which the tile opens.
+    if ctl.id == "CanvasResources" {
+        if let Some((page, ids)) = app.selected_activities() {
+            app.run_ribbon_params(ctx, command, &json!({"ids": ids, "page": page}));
+        }
+        return true;
+    }
+    // Add Simulation Rows takes the shapes selected, which `simulation.rows_add` passes over where they take no row.
+    if command == "simulation.rows_add" {
+        if let Some((page, ids)) = app.shapes_for_simulation_rows() {
+            app.run_ribbon_params(ctx, command, &json!({"ids": ids, "page": page}));
+        }
         return true;
     }
     if ctl.id == "CanvasShowShapeSheet" {
@@ -100,6 +174,12 @@ pub(super) fn page_command(app: &mut DiacraftApp, ctx: &egui::Context, ctl: &Ctl
 
 /// The theme and Design tab commands.
 pub(super) fn design_command(app: &mut DiacraftApp, ctx: &egui::Context, ctl: &Ctl, command: &str) -> bool {
+    // The Hand-Drawn button is a toggle of the drawing: it sends the state the drawing is not in. The two rows of its menu carry theirs.
+    if ctl.press == Press::Sketch {
+        let params = app.sketch_toggle_params();
+        app.run_ribbon_params(ctx, command, &params);
+        return true;
+    }
     // Apply Theme to New Shapes is the person's setting: the box sends the state it is not in.
     if command == "theme.apply_to_new_shapes" {
         let on = !app.session.apply_theme_to_new_shapes();

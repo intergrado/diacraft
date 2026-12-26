@@ -7,7 +7,15 @@ fn paragraph(text: &str) -> Para {
 
 fn one(font: &str, text: &str) -> Rich {
     Rich {
-        looks: vec![CharLook { font: font.to_owned(), size: 10.5, color: Rgb(1, 2, 3), bold: false, italic: false, underline: false }],
+        looks: vec![CharLook {
+            font: font.to_owned(),
+            size: 10.5,
+            color: Rgb(1, 2, 3),
+            bold: false,
+            italic: false,
+            underline: false,
+            double_underline: false,
+        }],
         paragraphs: vec![paragraph(text)],
     }
 }

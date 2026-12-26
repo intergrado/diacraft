@@ -303,7 +303,7 @@ fn headed(request: &Request<'_>, source: &table::Source) -> Result<Headed, Probl
         let first = all.remove(0);
         table::headings(&first)
     } else {
-        (1..=width).map(|n| format!("Column {n}")).collect()
+        headings_by_place(width)
     };
     if all.is_empty() {
         return Err(empty());
@@ -320,7 +320,7 @@ pub(crate) fn read(request: &Request<'_>, source: &table::Source) -> Result<Read
     let found = Headings::new(&headings);
     let kept_columns = kept_columns(&found, headings.len(), request.columns.as_deref())?;
     let kept_rows = kept_rows(rows.len(), request.rows.as_deref())?;
-    let field_names = field_names(&kept_columns, &headings, request.headers);
+    let field_names = field_names(&kept_columns, &headings);
     let values: Vec<Vec<Cell>> = rows
         .iter()
         .map(|row| {
@@ -352,14 +352,20 @@ fn read_as(kind: ColumnType) -> table::ColumnType {
 }
 
 /// Reads the file again for a data set whose columns are `columns`, matched to the file's headings by identity: exactly, else ignoring case. A column the file adds
-/// after the import is not taken.
+/// after the import is not taken. With no headings row a column is found by the place its identity says ([`place_of`]).
 ///
 /// A heading that is blank or repeated in the file is named as the import named it (`table::headings`), so a column is found again by its identity.
 pub(crate) fn reread(request: &Request<'_>, file: &File, columns: &[Column]) -> Result<Reread, Problem> {
     let source = open(request, file)?;
     let Headed { selection, named_range, headings, rows, blank_formulas, .. } = headed(request, &source)?;
     let found = Headings::new(&headings);
-    let places: Vec<Option<usize>> = columns.iter().map(|c| found.place(&c.identity).ok()).collect();
+    let places: Vec<Option<usize>> = columns
+        .iter()
+        .map(|c| {
+            let by_place = (!request.headers).then(|| place_of(&c.identity, headings.len())).flatten();
+            by_place.or_else(|| found.place(&c.identity).ok())
+        })
+        .collect();
     let gone = columns.iter().zip(&places).filter(|(_, at)| at.is_none()).map(|(c, _)| Arc::clone(&c.identity)).collect();
     let rows = rows
         .iter()
@@ -410,16 +416,28 @@ fn kept_rows(count: usize, wanted: Option<&[u32]>) -> Result<Vec<usize>, Problem
     Ok(kept)
 }
 
-/// The field names of the kept columns (project rule): `_VisDM_` and the column's identity, the heading or the name gives a blank or a repeated
-/// one, with every character that is no ASCII letter, digit or `_` made `_`; with headings off the identity is `Column<n>`, so a column is `_VisDM_Column<n>`; a name
-/// another column has, ignoring case (a Shape Data row's name is compared so), gets `_2`, `_3` and so on.
-fn field_names(kept: &[usize], headings: &[String], headers: bool) -> Vec<String> {
+/// The headings of a table with no headings row: `F1`, `F2` and on, the place of each column.
+fn headings_by_place(width: usize) -> Vec<String> {
+    (1..=width).map(|n| format!("F{n}")).collect()
+}
+
+/// The place, from 0, that the identity `name` of a column of a table with no headings row says: `F2`, or `Column 2` as an earlier data set holds it. `None` for another name
+/// and for a place past the `count` columns of the file.
+fn place_of(name: &str, count: usize) -> Option<usize> {
+    let number = name.strip_prefix('F').or_else(|| name.strip_prefix("Column "))?;
+    number.parse::<usize>().ok()?.checked_sub(1).filter(|&at| at < count)
+}
+
+/// The field names of the kept columns (project rule): `_VisDM_` and the column's identity, the heading or the name give a column that has
+/// none or a repeated one, with every character that is no ASCII letter, digit or `_` made `_`; a name another column has, ignoring case (a Shape Data row's name is
+/// compared so), gets `_2`, `_3` and so on.
+fn field_names(kept: &[usize], headings: &[String]) -> Vec<String> {
     let mut taken = HashSet::new();
     // The next number to try for a name, so that many equal ones are named without trying each number again.
     let mut next = HashMap::<String, usize>::new();
     kept.iter()
         .map(|&at| {
-            let identity = if headers { headings.get(at).map_or("", String::as_str).to_owned() } else { format!("Column{}", at.saturating_add(1)) };
+            let identity = headings.get(at).map_or("", String::as_str);
             let body: String = identity.chars().take(MAX_FIELD_BODY).map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' }).collect();
             let base = format!("{FIELD_PREFIX}{body}");
             let key = base.to_ascii_lowercase();

@@ -6,6 +6,9 @@ use std::sync::Arc;
 /// The `Connect` elements of a page or master part. A shared list: a page's `Connects` are copied by an edit only if the edit is to them,
 /// so a snapshot of a page with a million of them (100 KB deflated) costs one pointer, not 62 MB.
 /// Cheap to clone, and a null pointer when there are none.
+///
+/// **The derived records ([`Connect::derived`]) stand after the others**, where an open of the page puts them, whatever the order an edit makes them in: the drawing that is saved is the one that is opened
+/// again.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Connects(Option<Arc<Vec<Connect>>>);
 
@@ -15,8 +18,13 @@ impl Connects {
         Connects(None)
     }
 
-    /// These connects, in this order.
-    pub fn from_vec(connects: Vec<Connect>) -> Connects {
+    /// These connects, in this order but for the derived ones, which go after the others.
+    pub fn from_vec(mut connects: Vec<Connect>) -> Connects {
+        if !connects.is_sorted_by_key(|connect| connect.derived) {
+            let (own, derived): (Vec<Connect>, Vec<Connect>) = connects.into_iter().partition(|connect| !connect.derived);
+            connects = own;
+            connects.extend(derived);
+        }
         if connects.is_empty() { Connects(None) } else { Connects(Some(Arc::new(connects))) }
     }
 
@@ -45,9 +53,11 @@ impl Connects {
         self.0.as_ref()
     }
 
-    /// Adds a connect after the others. Copies the list first if a snapshot shares it.
+    /// Adds a connect after the others, before the derived ones when it is none. Copies the list first if a snapshot shares it.
     pub fn push(&mut self, connect: Connect) {
-        Arc::make_mut(self.0.get_or_insert_with(|| Arc::new(Vec::new()))).push(connect);
+        let list = Arc::make_mut(self.0.get_or_insert_with(|| Arc::new(Vec::new())));
+        let at = if connect.derived { list.len() } else { list.partition_point(|held| !held.derived) };
+        list.insert(at, connect);
     }
 
     /// The records a writer stores: every one but the derived ([`Connect::derived`]), in order. The very list, shared, when none is derived.
@@ -86,3 +96,7 @@ impl<'a> IntoIterator for &'a Connects {
         self.iter()
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../unit-tests/crates/doc/src/parts/part/connects/tests.rs"]
+mod tests;

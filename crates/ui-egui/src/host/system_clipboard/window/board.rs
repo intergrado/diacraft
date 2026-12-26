@@ -30,6 +30,11 @@ pub(crate) struct Board {
 }
 
 impl Board {
+    /// The window's context, once the window has drawn a frame: for what a command does that runs with no context at hand.
+    pub(crate) fn context(&self) -> Option<egui::Context> {
+        self.ctx.clone()
+    }
+
     /// Whether a paste's read of the system clipboard is still waiting for its answer.
     pub(crate) fn waits_for_a_read(&self) -> bool {
         self.reading.is_some() || self.one.is_some()

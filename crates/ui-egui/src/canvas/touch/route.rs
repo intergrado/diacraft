@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
 use egui::{Context, Event, Order, PointerButton, Pos2, TouchPhase};
 
@@ -13,7 +14,8 @@ use crate::edit::{TapDo, Tool};
 
 impl DiacraftApp {
     /// A flag set while lifting the finger that is down will open a text for typing. A host that has to raise a phone's keyboard from inside the touch itself,
-    /// the browser, reads it there; the window clears it as soon as the finger moves or a second one comes.
+    /// the browser, reads it there; the window clears it as soon as the finger moves, a second one comes, it has rested longer than a tap, or a finger touches
+    /// something else while no text is open for typing.
     pub fn touch_keyboard_flag(&self) -> Arc<AtomicBool> {
         self.ui.touch.keyboard_flag()
     }
@@ -28,11 +30,15 @@ impl DiacraftApp {
         }
         let lost_window = events.iter().any(|e| matches!(e, Event::WindowFocused(false)));
         let mine_before = !self.ui.touch.mine.is_empty();
-        let mut touched = false;
+        let egui_held = !self.ui.touch.theirs.is_empty();
+        // Where each touch event of the frame is, and whether its finger is egui's, in the events' order.
+        let mut touches = Vec::new();
         for event in events.iter() {
             if let Event::Touch { id, phase, pos, .. } = event {
-                touched = true;
+                let was_egui = self.ui.touch.theirs.contains(&id.0);
                 self.touch_event(ctx, id.0, *phase, *pos);
+                let egui = if *phase == TouchPhase::Start { self.ui.touch.theirs.contains(&id.0) } else { was_egui };
+                touches.push((*pos, egui));
             }
         }
         if lost_window && self.ui.touch.fingers.any() {
@@ -41,8 +47,8 @@ impl DiacraftApp {
             self.touch_gestures(ctx, &out);
         }
         if mine_before || !self.ui.touch.mine.is_empty() {
-            self.strip_fingers(events);
-        } else if !touched && events.iter().any(is_pointer) {
+            self.strip_fingers(events, egui_held, &touches);
+        } else if touches.is_empty() && events.iter().any(is_pointer) {
             // A real mouse or a pen that the system sends as one has been used.
             self.ui.touch.in_use = false;
         }
@@ -54,19 +60,45 @@ impl DiacraftApp {
         }
     }
 
-    /// Takes the events of the window's own fingers, and the pointer events the system made of them, out of `events`.
-    fn strip_fingers(&mut self, events: &mut Vec<Event>) {
-        let mine = std::mem::take(&mut self.ui.touch.mine);
-        let theirs = &self.ui.touch.theirs;
-        events.retain(|e| match e {
-            Event::Touch { id, .. } => theirs.contains(&id.0),
-            Event::PointerMoved(_) | Event::PointerButton { .. } | Event::PointerGone => false,
+    /// Takes the events of the window's own fingers, and the pointer events the system made of them, out of `events`. The system's pointer follows one finger at
+    /// a time: its events are egui's while that finger is. `egui_held` says whether that finger was egui's as the frame began, and `touches` whose each touch event
+    /// is; a press, and the move before it, is of the finger that came down where it is. (The desktop gives a finger's touch event before its pointer events, the
+    /// browser after them.)
+    fn strip_fingers(&mut self, events: &mut Vec<Event>, egui_held: bool, touches: &[(Pos2, bool)]) {
+        let owner_at = |at: Pos2| touches.iter().find(|(pos, _)| *pos == at).map(|(_, egui)| *egui);
+        let mut in_order = touches.iter();
+        let mut pointer_is_egui = egui_held;
+        events.retain(|event| match event {
+            Event::Touch { .. } => in_order.next().is_some_and(|(_, egui)| *egui),
+            Event::PointerMoved(at) => owner_at(*at).unwrap_or(pointer_is_egui),
+            Event::PointerButton { pos, pressed: true, .. } => {
+                pointer_is_egui = owner_at(*pos).unwrap_or(pointer_is_egui);
+                pointer_is_egui
+            }
+            Event::PointerButton { .. } | Event::PointerGone => pointer_is_egui,
             _ => true,
         });
-        self.ui.touch.mine = mine;
         // The ids of fingers that were lifted or lost are forgotten.
         if !self.ui.touch.fingers.any() {
             self.ui.touch.mine.clear();
+        }
+    }
+
+    /// Whether a shape's text is open to be typed into: a reading view is not.
+    fn typing_a_text(&self) -> bool {
+        self.ui.edit.editing_text() && !self.reviewing()
+    }
+
+    /// A finger at rest longer than a tap opens the menu when it is lifted and no text: the flag is taken away then, in a frame asked for at that
+    /// moment. Called while the frame is drawn: egui forgets a delayed frame asked for before its pass begins, as the raw input is read.
+    pub(crate) fn keyboard_while_resting(&mut self, ctx: &Context) {
+        if !self.ui.touch.keyboard_wanted() || self.ui.touch.fingers.resting().is_none() {
+            return;
+        }
+        match self.ui.touch.fingers.tap_left(self.clock.now()) {
+            // Just past the end of the tap's time, which is the last moment of a tap.
+            Some(left) => ctx.request_repaint_after(left.saturating_add(Duration::from_millis(1))),
+            None => self.ui.touch.set_keyboard(false),
         }
     }
 
@@ -101,6 +133,10 @@ impl DiacraftApp {
         let theirs_down = !touch.theirs.is_empty();
         let mine_down = touch.fingers.any();
         if theirs_down || !mine_down && target.is_none() {
+            // A finger on a button or a menu opens no text; a text that is open for typing keeps its keyboard.
+            if !self.typing_a_text() {
+                self.ui.touch.set_keyboard(false);
+            }
             if self.ui.touch.theirs.len() < MOST_FINGERS {
                 self.ui.touch.theirs.push(id);
             }
@@ -114,7 +150,9 @@ impl DiacraftApp {
             Some(Target::Canvas) if self.finger_rests_on_a_shape(pos) => Under::Shape,
             _ => Under::Nothing,
         };
-        if !mine_down {
+        if mine_down {
+            self.ui.touch.set_keyboard(false);
+        } else {
             self.ui.touch.in_use = true;
             self.ui.touch.target = target;
             let opens = self.lift_opens_text(pos);

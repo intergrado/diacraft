@@ -9,6 +9,8 @@ pub const MAX_SHOWN: usize = 200;
 pub(super) struct Sink {
     pub(super) shown: Vec<Difference>,
     pub(super) count: u64,
+    /// How many of `count` are keyed children in another order.
+    pub(super) keyed_orders: u64,
     pub(super) part: String,
 }
 

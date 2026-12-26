@@ -5,8 +5,10 @@
 //! anything but the shape tree (at most 200 levels, one small frame each); a kept element is copied with a stack of its own (`kept.rs`).
 
 mod document;
+mod foreign;
 mod no_sink;
 mod shape_slot;
+mod text_parts;
 mod units;
 
 use std::collections::{HashMap, HashSet};
@@ -15,11 +17,11 @@ use std::sync::Arc;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use diacraft_container::limits::{MAX_XML_NODES, XML_DEPTH_CEILING};
 use diacraft_container::xml::{El, Node};
+use diacraft_doc::standin::StandIns;
 use diacraft_doc::{
-    Cell, CellExtra, CellName, CellPlace, Cells, Connect, DocProps, Document, FaceName, ForeignData, FormulaSlot, Kept, Links,
-    MAX_CELLS_PER_CONTAINER, MAX_COLOR_ENTRIES, MAX_MASTERS, MAX_NAME_BYTES, MAX_PAGES, MAX_ROWS_PER_SECTION, MAX_SECTIONS_PER_SHEET,
-    MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE, MAX_STYLES, Master, Media, Page, RawNode, Row, Section, Shape, ShapeType, Sheet, Style, Text, TextPart,
-    Theme,
+    Cell, CellExtra, CellName, CellPlace, Cells, Connect, DocProps, Document, FaceName, FormulaSlot, Kept, Links, MAX_CELLS_PER_CONTAINER,
+    MAX_COLOR_ENTRIES, MAX_MASTERS, MAX_NAME_BYTES, MAX_PAGES, MAX_ROWS_PER_SECTION, MAX_SECTIONS_PER_SHEET, MAX_SHAPE_DEPTH, MAX_SHAPES_PER_PAGE,
+    MAX_STYLES, Master, Page, RawNode, Row, Section, Shape, ShapeType, Sheet, Style, Text, TextPart, Theme,
 };
 
 use super::escape::{ATTR_MAX_BYTES, needs_base64};
@@ -71,6 +73,8 @@ pub(crate) struct Encoder<'b> {
     /// Whether the cells of each place are written in the order of their names, as the writer of version 1.0 did ([`Encoder::with_cells_by_name`]), and not in the order the place
     /// holds them.
     by_name: bool,
+    /// The stand-ins that the pictures written may have ([`Encoder::with_stand_ins`]); none where the walk is over the content alone.
+    stand_ins: StandIns,
 }
 
 /// The caps of the trees an encode makes: of the items and the bytes of the parts it holds at once, and of each part.
@@ -114,7 +118,14 @@ impl<'b> Encoder<'b> {
             shares: true,
             stamps: true,
             by_name: false,
+            stand_ins: StandIns::default(),
         }
+    }
+
+    /// This encoder, writing after each picture the PNG that a file held beside it, from `stand_ins`.
+    pub(super) fn with_stand_ins(mut self, stand_ins: &StandIns) -> Encoder<'b> {
+        self.stand_ins = stand_ins.clone();
+        self
     }
 
     /// This encoder, writing the cells of each place **in the order of their names** (the part of version 1.0 of the vocabulary): what the content stamp walks, which is over the
@@ -380,7 +391,7 @@ impl<'b> Encoder<'b> {
             return Err(limit("masters", MAX_MASTERS));
         }
         if doc.colors.len() > MAX_COLOR_ENTRIES {
-            return Err(limit("colour table entries", MAX_COLOR_ENTRIES));
+            return Err(limit("color table entries", MAX_COLOR_ENTRIES));
         }
         Ok(())
     }
@@ -409,8 +420,8 @@ impl<'b> Encoder<'b> {
             validation: _,
             shape_data_sets: _,
             data_sets: _,
-            // A cache of PNGs drawn from the pictures' own bytes, which the engine draws again (`diacraft_doc::standin`).
-            stand_ins: _,
+            stand_ins: _,  // Written with the pictures they stand for ([`Encoder::with_stand_ins`]).
+            file_lines: _, // How the drawing's `.drawio` file was read.
         } = doc;
         self.begin_part();
         self.units = self.units_of(std::iter::once(sheet).chain(styles.iter().map(|s| &s.sheet)), &[]);
@@ -650,6 +661,7 @@ impl<'b> Encoder<'b> {
                         self.add(&mut e, c)?;
                     }
                 }
+                TextPart::Hidden(words) => self.hidden_part(&mut e, words)?,
                 TextPart::Cp(ix) => self.marker(&mut e, el::CP, *ix)?,
                 TextPart::Pp(ix) => self.marker(&mut e, el::PP, *ix)?,
                 TextPart::Tp(ix) => self.marker(&mut e, el::TP, *ix)?,
@@ -664,12 +676,7 @@ impl<'b> Encoder<'b> {
                     let k = self.kept_wrapper(0, node)?;
                     self.add(&mut e, k)?;
                 }
-                TextPart::OdfRaw(node) => {
-                    let mut w = self.elem(el::ODF_RAW);
-                    let n = self.kept_node(node)?;
-                    self.add(&mut w, n)?;
-                    self.add(&mut e, w)?;
-                }
+                TextPart::OdfRaw(node) => self.odf_raw_part(&mut e, node)?,
                 // What a newer build wrote inside the text, as the XML it was read as, among the parts where it stood.
                 // An element as the XML it was; a text, a comment or an instruction in data form (`txt`, `comment`, `pi`), which a bare node would merge with
                 // the characters beside it or lose.
@@ -714,27 +721,6 @@ impl<'b> Encoder<'b> {
         if !content.is_empty() {
             self.add_text(&mut e, content)?;
         }
-        Ok(e)
-    }
-
-    fn foreign(&mut self, f: &ForeignData) -> Result<El, CodecError> {
-        let ForeignData { attrs, rel_id, picture, text, passthrough, ext } = f;
-        let mut e = self.elem(el::FOREIGN);
-        self.put_opt(&mut e, at::REL_ID, rel_id.as_ref())?;
-        self.put_opt(&mut e, at::TEXT, text.as_ref())?;
-        self.raw_attrs(&mut e, attrs)?;
-        if let Some(m) = picture {
-            let Media { part, content_type, bytes } = &**m;
-            let mut p = self.elem(el::PICTURE);
-            self.put_req(&mut p, at::PART, part)?;
-            self.put_req(&mut p, at::TYPE, content_type)?;
-            let id = self.blob(bytes, content_type)?;
-            p.attrs.push((at::BLOB.to_owned(), id.0.to_string()));
-            self.add(&mut e, p)?;
-        }
-        self.kept(&mut e, passthrough)?;
-        self.ext_kept(&mut e, ext)?;
-        self.native_end(&mut e, ext.get().map(|d| &d.native))?;
         Ok(e)
     }
 
@@ -963,7 +949,7 @@ pub(super) fn held_at_once(part_items: u64, part_bytes: u64) -> Caps {
 /// part of more than a part's own: so that a drawing that is too large is refused at the item or the byte that passes the figure, and not after the part that has
 /// it, or after every part.
 pub(super) fn encode_capped(doc: &Document, blobs: &mut dyn BlobSink, caps: Caps) -> Result<Encoded, CodecError> {
-    let mut enc = Encoder::new(blobs);
+    let mut enc = Encoder::new(blobs).with_stand_ins(&doc.stand_ins);
     enc.check_document(doc)?;
     enc.cap_for(&caps, 0, 0);
     let (mut document, doc_items) = enc.document_part(doc)?;

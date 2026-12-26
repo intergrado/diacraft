@@ -216,6 +216,25 @@ fn to_page(doc: &Document, res: &Resolver<'_>, sheet: &SheetRef, p: (f64, f64)) 
     })
 }
 
+/// How far `p` is from the boundary of the box with these corners.
+fn off_the_box(corners: &[(f64, f64); 4], (x, y): (f64, f64)) -> f64 {
+    (0..4)
+        .map(|i| {
+            let (a, b) = (corners[i], corners[(i + 1) % 4]);
+            let ab = (b.0 - a.0, b.1 - a.1);
+            let length_squared = ab.0 * ab.0 + ab.1 * ab.1;
+            let t = if length_squared > 0.0 { (((x - a.0) * ab.0 + (y - a.1) * ab.1) / length_squared).clamp(0.0, 1.0) } else { 0.0 };
+            (a.0 + ab.0 * t - x).hypot(a.1 + ab.1 * t - y)
+        })
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// The larger side of the box with these corners.
+fn larger_side(corners: &[(f64, f64); 4]) -> f64 {
+    let side = |a: usize, b: usize| (corners[b].0 - corners[a].0).hypot(corners[b].1 - corners[a].1);
+    side(0, 1).max(side(0, 3))
+}
+
 fn consistent(doc: &Document) -> Result<(), String> {
     let page = doc.page(1).ok_or("no page")?;
     let exists = |id: u32| doc.find_shape(Owner::Page(1), id).is_some();
@@ -230,25 +249,26 @@ fn consistent(doc: &Document) -> Result<(), String> {
         // The end cells are in the frame of the connector's parent: a group's, for a connector in one.
         let (x, y) = to_page(doc, &res, &sheet, (number(&res, &sheet, x_cell), number(&res, &sheet, y_cell)));
         // Glued to the whole of a shape (a shape with no connection point): the end is where the shape draws, which is on its box for a box and on the curve it draws
-        // inside the box for an ellipse or a triangle, or a little beyond it where the members of a group, or an outline that did not follow a resize, draw out of the frame.
-        // The check holds the end to the shape (a stale end is far off): within half the box's larger side and a quarter inch of its boundary.
+        // inside the box for an ellipse or a triangle, or a little beyond it where an outline that did not follow a resize draws out of the frame. The members of a group draw for it, each on
+        // its own box, and one stands far out of the group's frame after a move of its own where the group is left alone (a group that was not the box of its members).
+        // The check holds the end to the shape and what is in it (a stale end is far off): within half a box's larger side and a quarter inch of its boundary.
         if part == 3 {
-            let corners = shape_corners(doc, 1, c.to_sheet).ok_or("a whole-shape glue to a shape with no box")?;
-            let off = (0..4)
-                .map(|i| {
-                    let (a, b) = (corners[i], corners[(i + 1) % 4]);
-                    let ab = (b.0 - a.0, b.1 - a.1);
-                    let length_squared = ab.0 * ab.0 + ab.1 * ab.1;
-                    let t = if length_squared > 0.0 { (((x - a.0) * ab.0 + (y - a.1) * ab.1) / length_squared).clamp(0.0, 1.0) } else { 0.0 };
-                    (a.0 + ab.0 * t - x).hypot(a.1 + ab.1 * t - y)
-                })
-                .fold(f64::INFINITY, f64::min);
-            let side = (corners[1].0 - corners[0].0)
-                .hypot(corners[1].1 - corners[0].1)
-                .max((corners[3].0 - corners[0].0).hypot(corners[3].1 - corners[0].1));
-            if off.is_nan() || off > side / 2.0 + 0.25 {
+            let target = doc.find_shape(Owner::Page(1), c.to_sheet).and_then(|at| doc.shape(&at)).ok_or("gone")?;
+            let mut drawn = vec![target];
+            let mut offs = Vec::new();
+            while let Some(shape) = drawn.pop() {
+                let corners = shape_corners(doc, 1, shape.id).ok_or("a whole-shape glue to a shape with no box")?;
+                let off = off_the_box(&corners, (x, y));
+                if off <= larger_side(&corners) / 2.0 + 0.25 {
+                    offs.clear();
+                    break;
+                }
+                offs.push((shape.id, off, corners));
+                drawn.extend(shape.children.iter());
+            }
+            if !offs.is_empty() {
                 return Err(format!(
-                    "{x_cell} of {} is ({x}, {y}), which is {off} from the boundary of the box {corners:?} of shape {} it is glued to the whole of",
+                    "{x_cell} of {} is ({x}, {y}), which is far from the shape {} it is glued to the whole of (shape, distance from the boundary of its box, box): {offs:?}",
                     c.from_sheet, c.to_sheet
                 ));
             }
@@ -301,6 +321,27 @@ fn page_size(s: &Session) -> (f64, f64) {
     (n("PageWidth"), n("PageHeight"))
 }
 
+/// The top-level shapes that reach on to the last sheet at the right of a page of whole sheets, 11 wide each; none on a page of one sheet across.
+fn on_the_last_sheet(s: &Session) -> Vec<u32> {
+    let doc = s.document().unwrap();
+    let from = page_size(s).0 - 11.0;
+    let reaches = |id: &u32| shape_corners(doc, 1, *id).is_some_and(|corners| corners.iter().any(|(x, _)| *x > from + 1e-6));
+    if from < 1.0 { Vec::new() } else { doc.page(1).unwrap().shapes.iter().map(|shape| shape.id).filter(reaches).collect() }
+}
+
+/// The page of a walk with Auto Size on was at most `biggest` and got smaller `smaller` times: it followed its shapes both ways, and does so with the last of them.
+fn assert_page_followed(s: &mut Session, seed: u64, biggest: (f64, f64), smaller: usize) {
+    // The page grew, by whole sheets of its Letter landscape paper, and it grew on both axes at some point.
+    assert!(biggest.0 > 11.0 && biggest.1 > 8.5, "seed {seed}: the page was never bigger than {biggest:?}");
+    // It lost sheets again on the way, and with its last shape every sheet but one.
+    assert!(smaller >= 1, "seed {seed}: the page never got smaller");
+    let left: Vec<u32> = s.document().unwrap().page(1).unwrap().shapes.iter().map(|shape| shape.id).collect();
+    if !left.is_empty() {
+        s.execute("shape.delete", &json!({"ids": left, "page": 1})).unwrap();
+        assert_eq!(page_size(s), (11.0, 8.5), "seed {seed}: a page with nothing on it is one sheet");
+    }
+}
+
 /// [`run_sequence`], with Auto Size on from the first command when `auto_size`: the page grows as shapes are dropped, moved and pasted past its
 /// edge, and carries what is on it when it grows on the left or the bottom, so every glued end must still be on its connection point. With the shape
 /// operations among them (`shape_ops`), the shapes dropped are the legacy ones (`synthetic::legacy`), the known boxes and polygons its seeds were chosen
@@ -320,7 +361,9 @@ fn run_sequence_with(
     if auto_size {
         s.execute("page.auto_size", &json!({"on": true})).unwrap();
     }
+    let whole = |size: f64, sheet: f64| ((size / sheet).round() * sheet - size).abs() < 1e-6;
     let mut biggest = page_size(&s);
+    let mut smaller = 0;
     let mut done = 0;
     let mut by_command: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
     let mut most_connects = 0;
@@ -330,7 +373,13 @@ fn run_sequence_with(
         } else {
             s.document().unwrap().page(1).unwrap().shapes.iter().map(|shape| shape.id).collect()
         };
-        let (id, mut params) = command(&mut r, &live, arrange, clipboard, shape_ops);
+        let (mut id, mut params) = command(&mut r, &live, arrange, clipboard, shape_ops);
+        if auto_size && step % 100 == 99 {
+            let last = on_the_last_sheet(&s);
+            if !last.is_empty() {
+                (id, params) = ("shape.delete", json!({"ids": last, "page": 1}));
+            }
+        }
         if shape_ops && id == "shape.drop" {
             let legacy = params["master"].as_str().map(|master| format!("legacy.{}", master.replace(' ', "_")));
             params["master"] = json!(legacy);
@@ -341,6 +390,7 @@ fn run_sequence_with(
             continue;
         }
         let before = s.document().cloned();
+        let was = page_size(&s);
         let outcome = s.execute(id, &params);
         match &outcome {
             Err(EngineError::Internal { .. }) => panic!("seed {seed} step {step}: {id} {params} hit a bug: {outcome:?}"),
@@ -353,6 +403,8 @@ fn run_sequence_with(
         most_connects = most_connects.max(s.document().unwrap().page(1).unwrap().connects.len());
         let size = page_size(&s);
         biggest = (biggest.0.max(size.0), biggest.1.max(size.1));
+        smaller += usize::from(size.0 < was.0 || size.1 < was.1);
+        assert!(whole(size.0, 11.0) && whole(size.1, 8.5), "seed {seed} step {step}: {id} {params} left a page of {size:?}, not whole sheets");
         assert_eq!(s.panics_caught(), 0, "seed {seed} step {step}: {id} {params}");
         check_session(&s).unwrap_or_else(|e| panic!("seed {seed} step {step}: {id} {params}: {e}"));
         consistent(s.document().unwrap()).unwrap_or_else(|e| panic!("seed {seed} step {step}: after {id} {params}: {e}"));
@@ -377,14 +429,11 @@ fn run_sequence_with(
         }
     }
     if auto_size {
-        // The page grew, by whole sheets of its Letter landscape paper, and it grew on both axes at some point.
-        assert!(biggest.0 > 11.0 && biggest.1 > 8.5, "seed {seed}: the page was never bigger than {biggest:?}");
-        let whole = |size: f64, sheet: f64| ((size / sheet).round() * sheet - size).abs() < 1e-6;
-        assert!(whole(biggest.0, 11.0) && whole(biggest.1, 8.5), "seed {seed}: the page is {biggest:?}, not whole sheets");
+        assert_page_followed(&mut s, seed, biggest, smaller);
     } else {
         assert_eq!(biggest, (11.0, 8.5), "seed {seed}: with Auto Size off the page is never bigger");
     }
-    eprintln!("seed {seed:#x}: {by_command:?}, up to {most_connects} Connect rows, the page up to {biggest:?}");
+    eprintln!("seed {seed:#x}: {by_command:?}, up to {most_connects} Connect rows, the page up to {biggest:?} and smaller {smaller} times");
     while s.execute("edit.undo", &json!({})).is_ok() {}
     // Undo takes back everything to the blank page: the same pages, no masters.
     assert_eq!(s.document().unwrap(), &blank, "seed {seed}: undoing every step does not give the blank page back");
@@ -438,9 +487,10 @@ fn the_same_with_copies_pastes_groups_and_ungroups_among_them() {
 
 #[test]
 fn the_same_with_auto_size_growing_and_carrying_the_page_among_them() {
-    // With Auto Size on, drops, moves, pastes and the rest that pass the page's edge grow it by whole sheets, and a growth on the left or the
-    // bottom carries every shape: every glued end stays on its connection point and every route is as it was drawn, and undo takes every step
-    // (the growth with its command) back to the blank page.
+    // With Auto Size on, drops, moves, pastes and the rest that pass the page's edge grow it by whole sheets, and what leaves a sheet at an edge
+    // empty takes it away, as a delete of all that is on the last sheet does every hundred steps. A sheet that comes or goes on the left or the
+    // bottom carries every shape: every glued end stays on its connection point and every route is as it was drawn, and undo takes every step (the
+    // growth with its command) back to the blank page.
     for seed in [0x6A09_E667_F3BC_C908, 0xBB67_AE85_84CA_A73B, 0x3C6E_F372_FE94_F82B, 0xA54F_F53A_5F1D_36F1] {
         run_sequence_with(seed, 500, true, true, true, false);
     }
@@ -453,8 +503,8 @@ fn the_same_with_auto_size_growing_and_carrying_the_page_among_them() {
 /// every glued end stays on its connection point, and undo takes every step (an operation is one) back to the
 /// blank page.
 fn the_same_with_the_shape_operations_among_them(group: usize) {
-    // The seeds above all run. Group takes one shape, so a draw that was refused may now run, and every draw after it is another one: Intersect, which
-    // needs shapes that all overlap, is then reached once only.
+    // The seeds above all run. What a command takes or refuses changes with the commands, and every draw after one that ran where it was refused before is another one. So an
+    // operation that needs shapes in a certain place, as Intersect needs shapes that all overlap, may be reached by none of them.
     let mut ran: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
     for seed in SHAPE_OPERATION_GROUPS[group] {
         for (kind, n) in run_sequence_with(*seed, 1_200, true, true, false, true) {
@@ -462,25 +512,21 @@ fn the_same_with_the_shape_operations_among_them(group: usize) {
         }
     }
     let shows_intersect = matches!(group, 0 | 2);
-    if shows_intersect {
-        // Intersect needs shapes that all overlap, so the groups that show it run further seeds until it runs.
-        let further = (1..=40_u64).map(|n| n.wrapping_mul(0xA54F_F53A_5F1D_36F1));
-        for seed in further {
-            if ran.get("shape.intersect").copied().unwrap_or(0) > 0 {
-                break;
-            }
-            for (kind, n) in run_sequence_with(seed, 1_200, true, true, false, true) {
-                *ran.entry(kind).or_default() += n;
-            }
+    let to_run: Vec<&str> = SHAPE_OPERATIONS.into_iter().filter(|kind| *kind != "shape.intersect" || shows_intersect).collect();
+    // The group runs further seeds until each of its operations ran.
+    let further = (1..=40_u64).map(|n| n.wrapping_mul(0xA54F_F53A_5F1D_36F1));
+    for seed in further {
+        if to_run.iter().all(|kind| ran.get(kind).copied().unwrap_or(0) > 0) {
+            break;
+        }
+        for (kind, n) in run_sequence_with(seed, 1_200, true, true, false, true) {
+            *ran.entry(kind).or_default() += n;
         }
     }
     // Each operation really made or changed shapes, over the seeds, whatever else it was refused for.
     // Every group runs each non-Intersect operation at least once; groups 1 and 3 show Intersect once each,
     // so together the groups run every operation at least twice.
-    for kind in SHAPE_OPERATIONS {
-        if kind == "shape.intersect" && !shows_intersect {
-            continue;
-        }
+    for kind in to_run {
         assert!(ran.get(kind).copied().unwrap_or(0) > 0, "{kind} ran {:?} times: {ran:?}", ran.get(kind));
     }
 }

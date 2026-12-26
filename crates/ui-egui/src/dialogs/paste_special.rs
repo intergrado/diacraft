@@ -16,6 +16,7 @@ use list::List;
 
 use diacraft_engine::EngineError;
 use diacraft_engine::doc::{Owner, ShapeType};
+use diacraft_i18n::{filled, n_, reason, tl};
 use egui::{Context, Id, Key, Modifiers, RichText, vec2};
 use serde_json::{Value, json};
 
@@ -26,7 +27,7 @@ use crate::window::theme::{self, Tokens, size};
 const COMMAND: &str = "window.pasteSpecial";
 
 /// What the dialog says when the clipboard changed between its list and OK.
-pub const CHANGED: &str = "The clipboard changed after its formats were listed, so nothing was pasted. The list shows what it holds now.";
+pub const CHANGED: &str = n_!("The clipboard changed after its formats were listed, so nothing was pasted. The list shows what it holds now.");
 
 /// The height of the As list, in points: six rows show at once, and more scroll.
 const LIST_H: f32 = 6.0 * 22.0;
@@ -69,8 +70,10 @@ impl DiacraftApp {
         if self.session().document().is_none() {
             Err("no document open".to_owned())
         } else if self.ui.edit.editing_text() {
+            // i18n: A key is a key of the keyboard.
             Err("a text box is open: its text is pasted by its own key".to_owned())
         } else if self.automated() {
+            // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
             Err("a program's call does not read the system clipboard: clipboard.paste pastes the window's own copy".to_owned())
         } else if !self.system_clipboard.as_ref().is_some_and(|host| host.lists_formats()) {
             Err("there is no system clipboard here whose formats can be listed".to_owned())
@@ -192,7 +195,7 @@ impl DiacraftApp {
                     dialog.phase = Phase::Listed(listed);
                 }
                 Err(why) => {
-                    dialog.said = Some(format!("The system clipboard could not be read: {why}"));
+                    dialog.said = Some(filled(tl!("The system clipboard could not be read: {why}"), &[("why", &reason(&why))]));
                     dialog.phase = Phase::Unlisted;
                 }
             }
@@ -229,10 +232,10 @@ impl DiacraftApp {
         }
         let pasted = match answer {
             OneRead::Changed if dialog => {
-                self.list_again(CHANGED);
+                self.list_again(diacraft_i18n::text(CHANGED));
                 return;
             }
-            OneRead::Changed => Err("Nothing was pasted: the system clipboard changed while it was read".to_owned()),
+            OneRead::Changed => Err(tl!("Nothing was pasted: the system clipboard changed while it was read").to_owned()),
             OneRead::Read(offer) => self.paste_one(&offer, ask),
         };
         match pasted {
@@ -248,16 +251,16 @@ impl DiacraftApp {
     /// Pastes what one format held where `ask` says: the shapes by `edit.paste`, another program's content by `edit.paste_external`; a refusal in words.
     fn paste_one(&mut self, offer: &ShapesOffer, ask: Ask) -> Result<(), String> {
         if *offer == ShapesOffer::Unavailable {
-            return Err("The system clipboard cannot be reached.".to_owned());
+            return Err(tl!("The system clipboard cannot be reached.").to_owned());
         }
-        self.paste_offer_at(offer, ask).map_err(|e| sentence(&e))
+        self.paste_offer_at(offer, ask).map_err(|e| crate::commands::refusal::refusal_words(&e))
     }
 
     /// The dialog over the window, and its keys: Escape is Cancel, Enter is OK, and the arrows move the selection in the list.
     pub(crate) fn paste_special_dialog(&mut self, ctx: &Context, t: Tokens) {
         let Some(mut dialog) = self.board.special.take() else { return };
         let reading = self.board.one.as_ref().is_some_and(|r| r.dialog);
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 60.0).clamp(260.0, 380.0);
         let list_h = (screen.height() - 290.0).clamp(44.0, LIST_H);
         let formats: Vec<PasteFormat> = match &dialog.phase {
@@ -267,15 +270,15 @@ impl DiacraftApp {
         let can_ok = !reading && dialog.selected.is_some_and(|f| formats.contains(&f));
         let mut asked = Asked::default();
         let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("paste_special_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("paste_special_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
-            ui.label(RichText::new("Paste Special").font(theme::font(size::TAB + 1.0)).color(t.text));
+            ui.label(RichText::new(tl!("Paste Special")).font(theme::font(size::TAB + 1.0)).color(t.text));
             ui.add_space(4.0);
-            ui.label(RichText::new("Source: the system clipboard").font(theme::font(size::LABEL)).color(t.text_dim));
+            ui.label(RichText::new(tl!("Source: the system clipboard")).font(theme::font(size::LABEL)).color(t.text_dim));
             ui.add_space(6.0);
             choices(ui, t, &mut seen);
             ui.add_space(4.0);
-            ui.label(RichText::new("As:").font(theme::font(size::LABEL)).color(t.text_dim));
+            ui.label(RichText::new(tl!("As:")).font(theme::font(size::LABEL)).color(t.text_dim));
             let mut list = List { dialog: &mut dialog, formats: &formats, reading, t, seen: &mut seen };
             let frame = egui::Frame::group(ui.style()).show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -292,7 +295,7 @@ impl DiacraftApp {
             ui.add_space(4.0);
             // Shown and always quiet: DiaCraft makes no embedded object.
             let mut icon = false;
-            let icon_box = ui.add_enabled(false, egui::Checkbox::new(&mut icon, label(t, "Display as icon")));
+            let icon_box = ui.add_enabled(false, egui::Checkbox::new(&mut icon, label(t, tl!("Display as icon"))));
             seen.push(("paste_special.icon".to_owned(), icon_box.rect, false));
             ui.add_space(6.0);
             said_lines(ui, t, &dialog, &formats, reading, &mut seen);
@@ -304,7 +307,7 @@ impl DiacraftApp {
             self.note(name, rect, enabled);
         }
         if !egui::Popup::is_any_open(ctx) {
-            asked = asked.or(keys(ctx, &mut dialog, &formats, reading));
+            asked = asked.or(keys(ctx, &mut dialog, &formats, reading, self.ui.menu_was_open));
         }
         self.board.special = Some(dialog);
         if asked.cancel {
@@ -320,26 +323,13 @@ impl DiacraftApp {
         if let Err(e) = self.execute(COMMAND, &json!({"format": format.id()}))
             && let Some(open) = self.board.special.as_mut()
         {
-            open.said = Some(sentence(&e));
+            open.said = Some(crate::commands::refusal::refusal_words(&e));
         }
     }
 }
 
 fn failed(msg: impl Into<String>) -> EngineError {
     EngineError::Failed { cmd: COMMAND.to_owned(), msg: msg.into() }
-}
-
-/// An engine error as the dialog says it: its words, as a sentence.
-fn sentence(e: &EngineError) -> String {
-    let words = match &e.clone().without_past_steps() {
-        EngineError::Failed { msg, .. }
-        | EngineError::BadParams { msg, .. }
-        | EngineError::StencilUnavailable { msg, .. }
-        | EngineError::NotLoaded { msg, .. } => msg.clone(),
-        EngineError::Disabled { reason, .. } => reason.clone(),
-        other => other.to_string(),
-    };
-    crate::window::sentence::sentence(&words)
 }
 
 fn label(t: Tokens, words: &str) -> RichText {
@@ -349,10 +339,10 @@ fn label(t: Tokens, words: &str) -> RichText {
 /// Paste, chosen, and Paste link, shown and always quiet: DiaCraft links to no other program's data.
 fn choices(ui: &mut egui::Ui, t: Tokens, seen: &mut Vec<(String, egui::Rect, bool)>) {
     ui.horizontal(|ui| {
-        let paste = ui.radio(true, label(t, "Paste"));
+        let paste = ui.radio(true, label(t, tl!("Paste")));
         seen.push(("paste_special.paste".to_owned(), paste.rect, true));
         ui.add_space(12.0);
-        let link = ui.add_enabled(false, egui::RadioButton::new(false, label(t, "Paste link")));
+        let link = ui.add_enabled(false, egui::RadioButton::new(false, label(t, tl!("Paste link"))));
         seen.push(("paste_special.link".to_owned(), link.rect, false));
     });
 }
@@ -367,11 +357,12 @@ fn said_lines(
     seen: &mut Vec<(String, egui::Rect, bool)>,
 ) {
     if let Some(format) = dialog.selected.filter(|f| formats.contains(f)) {
-        let r = ui.add(egui::Label::new(label(t, &format!("Result: {}", format.result()))).wrap());
+        let words = filled(tl!("Result: {result}"), &[("result", diacraft_i18n::text(format.result()))]);
+        let r = ui.add(egui::Label::new(label(t, &words)).wrap());
         seen.push(("paste_special.result".to_owned(), r.rect, true));
     }
     if reading {
-        ui.label(RichText::new("Reading the format chosen…").font(theme::font(size::LABEL)).color(t.text_dim));
+        ui.label(RichText::new(tl!("Reading the format chosen…")).font(theme::font(size::LABEL)).color(t.text_dim));
     }
     if let Some(said) = &dialog.said {
         ui.add_space(4.0);
@@ -385,7 +376,7 @@ fn buttons(ui: &mut egui::Ui, can_ok: bool, seen: &mut Vec<(String, egui::Rect, 
     let mut asked = Asked::default();
     ui.horizontal(|ui| {
         crate::window::widgets::dialog_help(ui, "paste_special", None);
-        for (words, key, primary) in [("OK", "paste_special.ok", true), ("Cancel", "paste_special.cancel", false)] {
+        for (words, key, primary) in [(tl!("OK"), "paste_special.ok", true), (tl!("Cancel"), "paste_special.cancel", false)] {
             let enabled = !primary || can_ok;
             let b = ui.add_enabled(enabled, egui::Button::new(RichText::new(words).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
             seen.push((key.to_owned(), b.rect, enabled));
@@ -398,9 +389,9 @@ fn buttons(ui: &mut egui::Ui, can_ok: bool, seen: &mut Vec<(String, egui::Rect, 
 }
 
 /// The dialog's keys: Escape is Cancel, Enter is OK, and Up and Down move the selection in the list.
-fn keys(ctx: &Context, dialog: &mut SpecialDialog, formats: &[PasteFormat], reading: bool) -> Asked {
-    let cancel = ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
-    let ok = crate::window::widgets::take_default_enter(ctx);
+fn keys(ctx: &Context, dialog: &mut SpecialDialog, formats: &[PasteFormat], reading: bool, list_was_open: bool) -> Asked {
+    let cancel = crate::window::widgets::take_escape(ctx, list_was_open);
+    let ok = crate::window::widgets::take_default_enter(ctx, list_was_open);
     let down = ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowDown));
     let up = ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowUp));
     if (down || up) && !reading {
@@ -417,7 +408,3 @@ fn keys(ctx: &Context, dialog: &mut SpecialDialog, formats: &[PasteFormat], read
     }
     Asked { ok, cancel }
 }
-
-#[cfg(test)]
-#[path = "../../../../unit-tests/crates/ui-egui/src/dialogs/paste_special/tests.rs"]
-mod tests;

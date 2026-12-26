@@ -694,15 +694,15 @@ fn a_page_drawn_at_one_to_a_hundred_measures_the_gap_on_the_paper() {
 }
 
 #[test]
-fn a_page_scale_that_is_no_scale_is_read_as_one_to_one_and_says_so_once() {
-    for (paper, drawing) in [("0", "100"), ("-1", "100"), ("1", "0"), ("1", "-5")] {
-        let page = PageBuilder::new().cell("PageScale", paper).cell("DrawingScale", drawing).shape(edge_with_points(1, 1.0, &[0.5]));
+fn a_page_scale_cell_that_is_no_number_is_read_as_one_inch_and_says_so_once() {
+    for (paper, drawing, k) in [("0", "100", 100.0), ("-1", "100", 100.0), ("1", "0", 1.0), ("1", "-5", 1.0), ("2", "0", 0.5)] {
+        let page = PageBuilder::new().cell("PageScale", paper).cell("DrawingScale", drawing).shape(edge_with_points(1, 100.0, &[0.5]));
         let mut s = session_with(DocBuilder::new().page(1, page).build());
         let answer = query(&mut s, json!({"ids": [1]}));
-        assert_eq!(answer["units_per_inch"], 1.0, "{paper}:{drawing}");
+        assert_eq!(answer["units_per_inch"], k, "{paper}:{drawing}");
         let note = answer["scale_note"].as_str().unwrap_or_else(|| panic!("{paper}:{drawing}: no note: {answer}"));
-        assert!(note.contains("1:1"), "{note}");
-        assert_near("compared in drawing inches", f(&answer["shapes"][0]["edges"][0]["gap"]), 0.25);
+        assert_eq!(note, "a cell of the page's drawing scale is not a usable number and is read as one inch", "{paper}:{drawing}");
+        assert_near("compared in paper inches", f(&answer["shapes"][0]["edges"][0]["gap"]), 25.0 / k);
     }
     // A page with no scale cells at all is plainly one to one: nothing to say.
     let mut s = session_with(page_of(vec![edge_with_points(1, 1.0, &[0.5])]));

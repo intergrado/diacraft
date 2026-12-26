@@ -8,6 +8,7 @@ use std::sync::Arc;
 use diacraft_doc::{Cell, CellAddr, CellName, FormulaSlot, MAX_SHAPE_DEPTH, Shape, ShapeList, ShapeRef, Sheet, SheetRef, Source, Text, Value};
 use diacraft_odg::{StyleLook, StyleLooks};
 
+use super::super::empty_groups::{is_kept_in_an_entry, shows_its_masters_shapes};
 use super::super::work::Look;
 use super::text_of_styles::{RowsAs, takes_the_themes};
 use super::{ARROW_CELLS, Flattener, PageBasis, Work};
@@ -34,6 +35,13 @@ impl Looks {
     pub(in super::super) fn note_plain(&mut self, page: u32, copy: &Arc<Shape>, plain: &Arc<Shape>) {
         if !Arc::ptr_eq(copy, plain) {
             self.plain.insert((page, copy.id), (Arc::clone(copy), Arc::clone(plain)));
+        }
+    }
+
+    /// Notes for the shape `to` of the page `page` the look that `theirs` holds for the shape `of` of that page.
+    pub(super) fn note_as(&mut self, page: u32, (theirs, of): (&Looks, u32), to: u32) {
+        if let Some(look) = theirs.said.get(&(page, of)) {
+            Arc::make_mut(&mut self.said).insert((page, to), look.clone());
         }
     }
 
@@ -229,6 +237,10 @@ impl Flattener<'_, '_, '_> {
             return Ok(copy.map(Arc::new));
         }
         if work.look == Look::LeftOut || shape.del {
+            return Ok(None);
+        }
+        // The element of a group says no look, with members of its own or with none.
+        if is_kept_in_an_entry(shape, self.page_held) || (!work.flat_file && shows_its_masters_shapes(shape, at, self.look)) {
             return Ok(None);
         }
         let on = SheetRef::Shape(at.clone());

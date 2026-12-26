@@ -1,11 +1,22 @@
 //! The drawing a BPMN file opens as: the test vectors. The reader's own tests (`crates/bpmn`) hold the language and its values.
 
+mod boundary;
 mod diagrams;
 mod ends;
+mod kept;
 mod kinds;
 mod limits;
+mod looks;
+mod on_flows;
+mod own;
+mod own_hostile;
+mod own_kinds;
 mod pools;
+mod roles;
 mod saved;
+mod scopes;
+mod sub_process_pages;
+mod sub_process_sizes;
 
 use diacraft_doc::{CellAddr, Document, Owner, Resolver, RowKey, Shape, SheetRef, TextPart};
 use diacraft_engine::Session;
@@ -15,7 +26,7 @@ use crate::draw::shapes::edit::num;
 use crate::run;
 use crate::support::native_common::Dir;
 
-const DEFS: &str = r#"<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" targetNamespace="urn:t">"#;
+const DEFS: &str = r#"<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:diacraft="urn:app.diacraft:extension" targetNamespace="urn:t">"#;
 
 /// The process.
 const V1: &str = r#"<bpmn:process id="p"><bpmn:startEvent id="s" name="Order in"/><bpmn:task id="t" name="Check"/><bpmn:endEvent id="e"/><bpmn:sequenceFlow id="f1" sourceRef="s" targetRef="t"/><bpmn:sequenceFlow id="f2" sourceRef="t" targetRef="e"/></bpmn:process>"#;
@@ -45,10 +56,7 @@ impl Opened {
     }
 
     fn cell(&self, id: u32, addr: &CellAddr) -> String {
-        let at = self.doc().find_shape(Owner::Page(1), id).unwrap();
-        let resolver = Resolver::new(self.doc());
-        let found = resolver.resolve(&SheetRef::Shape(at), addr).and_then(|found| found.value.cell.and_then(|cell| cell.value.clone()));
-        found.map(|value| value.text().to_owned()).unwrap_or_default()
+        value_of(self.doc(), &SheetRef::Shape(self.doc().find_shape(Owner::Page(1), id).unwrap()), addr)
     }
 
     /// The value of a row of the Shape Data of `id`.
@@ -60,6 +68,16 @@ impl Opened {
     fn rows<const N: usize>(&self, of: &str, rows: [&str; N]) -> [String; N] {
         let id = self.of(of);
         rows.map(|row| self.data(id, row))
+    }
+
+    /// The value of the `User` row `row` of the shape of the element `of`, empty when it has none.
+    fn user(&self, of: &str, row: &str) -> String {
+        self.cell(self.of(of), &user_row(row))
+    }
+
+    /// The value of the cell `addr` of the page `id`, empty when it has none.
+    fn page_cell(&self, id: u32, addr: &CellAddr) -> String {
+        value_of(self.doc(), &SheetRef::Page(id), addr)
     }
 
     fn num(&self, id: u32, cell: &str) -> f64 {
@@ -86,10 +104,10 @@ impl Opened {
         master.name.as_deref().unwrap_or_default().to_owned()
     }
 
-    /// The text a person reads on the shape of `of`: its own, or its last member's.
+    /// The text a person reads on the shape of `of`: its own, or its last member's where it holds none.
     fn text(&self, of: &str) -> String {
         let shape = self.shape(self.of(of));
-        let held = shape.children.iter().next_back().map_or(shape, AsRef::as_ref);
+        let held = shape.children.iter().next_back().filter(|_| shape.text.is_none()).map_or(shape, AsRef::as_ref);
         let parts = held.text.iter().flat_map(|text| text.parts.iter());
         parts.filter_map(|part| if let TextPart::Chars(chars) = part { Some(chars.as_ref()) } else { None }).collect()
     }
@@ -141,6 +159,22 @@ impl Opened {
         let told = run(&mut self.s, "container.info", json!({"page": 1, "ids": [id]}));
         told["containers"][0]["members"].as_array().unwrap().iter().map(|id| id.as_u64().unwrap()).collect()
     }
+}
+
+/// The text of the value of a cell, empty when there is none.
+fn value_of(doc: &Document, sheet: &SheetRef, addr: &CellAddr) -> String {
+    let found = Resolver::new(doc).resolve(sheet, addr).and_then(|found| found.value.cell.and_then(|cell| cell.value.clone()));
+    found.map(|value| value.text().to_owned()).unwrap_or_default()
+}
+
+fn user_row(row: &str) -> CellAddr {
+    CellAddr::in_row("User", None, RowKey::name(row), "Value")
+}
+
+/// The extension of an element with DiaCraft's own Shape Data: the attributes of each row.
+fn own(rows: &[&str]) -> String {
+    let rows: String = rows.iter().map(|row| format!("<diacraft:row {row}/>")).collect();
+    format!("<bpmn:extensionElements><diacraft:shapeData>{rows}</diacraft:shapeData></bpmn:extensionElements>")
 }
 
 fn defs(body: &str) -> String {

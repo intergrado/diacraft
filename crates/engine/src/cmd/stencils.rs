@@ -2,13 +2,14 @@
 //!
 //! **A stencil is read like a drawing** (`file.open`): the path goes through `file::read_file_stamped` (a folder, a device and a pipe are
 //! refused before a byte is read, a pipe swapped in later is opened without waiting and refused, a file past the cap is refused from its size
-//! and from the bytes that came), then `diacraft_vsdx::read` with its default limits. A link is read through to the file it leads to, as
-//! `file.open` reads it (gaps A2: with the automation roots in force the path must lie in a read root, `file_access`, and with none a program names any path the user can read; unlike a
+//! and from the bytes that came), then `diacraft_vsdx::LazyStencil::open_checked` with the reader's default limits. A link is read through to
+//! the file it leads to, as `file.open` reads it (gaps A2: with the automation roots in force the path must lie in a read root, `file_access`, and with none a program names any path the user can read; unlike a
 //! save, a read changes nothing on the disk). **Macros never run**: a `.vssm`'s project is a part the reader does not take, and nothing here
 //! looks at one. Nothing in an error holds the path.
 //!
 //! What a stencil is kept as, and what it answers, is `stencil/store/opened.rs`.
 
+mod drop_built;
 pub(super) mod master_add;
 pub(super) mod master_window;
 pub(super) mod masters;
@@ -18,28 +19,29 @@ pub(super) mod read_model;
 mod refusals;
 pub(super) mod stencil_copy;
 pub(super) mod stencil_edit;
+mod vsdx_stencil;
 
 use std::borrow::Cow;
 use std::path::Path;
 use std::sync::Arc;
 
 use diacraft_sheetxml::model::held_bytes_of;
-use diacraft_vsdx::{Kind, check_extension};
 use serde_json::{Value, json};
 
 use self::read_model::ReadModel;
-use super::file::{can_not_open, file_problem, load_for_read, read_package};
+use super::file::{can_not_open, file_problem, load_for_read};
 use super::params::{optional_bool, optional_whole};
 use super::{CommandSpec, always, has_document, optional_text, required_text};
 use crate::draw::Problem;
 use crate::error::{Result, bad, cannot_open, failed, shown, stencil_unavailable};
 use crate::memory::Reservation;
 use crate::nativefile;
-use crate::stencil::{self, Awaited, ModelCost, OpenedStencil};
-use crate::undo_label;
+use crate::stencil::{self, Awaited, LazyFile, ModelCost, OpenedStencil};
 use crate::{EngineError, Session};
+pub(super) use drop_built::drop_built;
 use quick_access::{add_quick, icon, quick, remove_quick, reset_stencil};
 use refusals::{NO_ROOM, bundled_refused, file_refused, refuse_if_full};
+use vsdx_stencil::read_vsdx_stencil;
 
 /// The most warnings an open reports one by one; the report counts the rest.
 const WARNINGS_SHOWN: usize = 20;
@@ -140,11 +142,13 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             ["Home", "Shapes", "More Shapes"],
             None,
             "text: text, the words to look for, at most 256 characters and 16 different words of at most 64 characters (a word is a run of letters and digits and case does \
-             not matter). A word matches a whole word of a master's name or of its search words (a stencil file's `ShapeKeywords`) and never a part of one. Every built-in \
+             not matter). A word matches a whole word of a master's name or of its search words (a stencil file's `ShapeKeywords`) and never a part of one. When no shape matches \
+             so, a word of five letters or more may be one letter from a whole word (added, left out, changed or swapped with the next, while the first letter stays, and not a word \
+             with a digit, or in Chinese or Japanese letters), and the answer says `near: true`. Every built-in \
              and bundled stencil, open or not, and every open stencil file is searched (a stencil's own name is not, and no file is read). The answer has one group for \
              each stencil with a match, the groups in the order of the stencils' names and the masters of each in the order of theirs. A master that is hidden is not \
              found. At most 100,000 masters and 16 MiB of names and search words are read (the answer's `complete` says whether the search reached the end), and at most \
-             500 masters are listed (`matches` counts them all); mode: text, optional. It is `all` (the default: a master must have every word, AND) or `any` (one word is \
+             500 masters are listed (`matches` counts them all, `stencils_left_out` the stencils that got no place); mode: text, optional. It is `all` (the default: a master must have every word, AND) or `any` (one word is \
              enough, OR); page: whole number, optional. A page of the open drawing whose units size a built-in master that has a US and a metric size, as stencil.list",
             always,
             search
@@ -293,7 +297,7 @@ fn open(s: &mut Session, p: &Value) -> Result<Value> {
     let loaded = load_for_read(s, ID, path, crate::memory::reserve_read_brief)?;
     let size = u64::try_from(loaded.bytes.len()).unwrap_or(u64::MAX);
     // The file's own bytes decide, and a `.diacraft` file first. The read holds what is left of the process's budget while it runs, and the stencil makes its own
-    // hold: the reservation is kept until it has (`loaded.room`, dropped when this ends), for either reader. A `.diacraft` stencil keeps the bytes; a VSDX one lets them go.
+    // hold: the reservation is kept until it has (`loaded.room`, dropped when this ends), for either reader. The stencil keeps the bytes.
     let read = if diacraft_native::sniff(&loaded.bytes).is_some() {
         read_native_stencil(s, Cow::Owned(loaded.bytes), path, &loaded.room)?
     } else if diacraft_mxfile::sniff(&loaded.bytes) == Some(diacraft_mxfile::Kind::Library) {
@@ -304,9 +308,7 @@ fn open(s: &mut Session, p: &Value) -> Result<Value> {
             "this is a library of shapes, which DiaCraft does not open: choose a .diacraft-stencil, .vssx or .vssm file",
         ));
     } else {
-        let read = read_vsdx_stencil(s, &loaded.bytes, path, &loaded.room)?;
-        drop(loaded.bytes);
-        read
+        read_vsdx_stencil(s, loaded.bytes, path, &loaded.room)?
     };
     let ReadStencil { model, cost, warnings, warning_count, skipped_count, variant, title } = read;
     let stamp = loaded.stamp;
@@ -352,43 +354,6 @@ fn unchanged(s: &mut Session, path: &str, held: &Arc<OpenedStencil>) -> Option<V
     Some(answer(held, false, json!({ "bytes": held.file_bytes() })))
 }
 
-/// A VSDX stencil (`.vssx` or `.vssm`): read by the VSDX reader under a brief reservation (a slice beside the read that runs, none waited for), and refused in words when it is a drawing
-/// or a template.
-fn read_vsdx_stencil(s: &Session, bytes: &[u8], path: &Path, reservation: &Reservation) -> Result<ReadStencil> {
-    const ID: &str = "stencil.open";
-    stencil::note_model_parse();
-    let (doc, report) = read_package(s, ID, bytes, reservation, path.extension().and_then(|e| e.to_str()))?;
-    match report.variant {
-        Some(v) if v.kind == Kind::Stencil => {}
-        Some(v) => {
-            return Err(failed(
-                ID,
-                format!(
-                    "this is a {}, not a stencil: open it with file.open, or choose a .diacraft-stencil, .vssx or .vssm file",
-                    v.kind_word_macros()
-                ),
-            ));
-        }
-        None => return Err(failed(ID, "this is not a stencil: choose a .diacraft-stencil, .vssx or .vssm file")),
-    }
-    // What the model took of the reader's limits, and not the size of the file: a small file may inflate to a very large model (S6).
-    let cost = ModelCost::of(&report.stats);
-    let mut warnings: Vec<String> = report.warnings.iter().take(WARNINGS_SHOWN).cloned().collect();
-    let mut warning_count: u64 = report.warning_counts.values().sum();
-    if let Some(extension) = path.extension().and_then(|e| e.to_str())
-        && let Some(why) = check_extension(report.variant, extension)
-    {
-        warnings.insert(0, why);
-        warnings.truncate(WARNINGS_SHOWN);
-        warning_count = warning_count.saturating_add(1);
-    }
-    let skipped_count: u64 = report.skipped_counts.values().sum();
-    // The title a stencil's core properties give it is what a window calls it (F1); the file's name where there is none.
-    let title = Some(doc.title.trim()).filter(|t| !t.is_empty()).map(shown);
-    let model = ReadModel::Whole(Box::new(doc));
-    Ok(ReadStencil { model, cost, warnings, warning_count, skipped_count, variant: report.variant.map(|v| v.extension()), title })
-}
-
 /// A `.diacraft` file: read by `nativefile` **under the same kind of reservation** as a VSDX stencil's (`reserve_read_brief`), and refused in words when it is a drawing or a template.
 /// Its masters are read once, one at a time, for the listing, and none is kept: the stencil keeps the file's bytes. What it cost is what the codec's work says (the bytes that came
 /// out of the archive, the events the XML reader read) and what is held of it: the bytes of a file a person opened (the program's own are in the program), its document part and the listing.
@@ -409,6 +374,8 @@ fn read_native_stencil(s: &Session, bytes: Cow<'static, [u8]>, path: &Path, read
     if kind != diacraft_native::Kind::Stencil {
         return Err(failed(
             ID,
+            // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
+            // i18n: word = drawing | template
             format!("this is a DiaCraft {}, not a stencil: open it with file.open, or choose a .diacraft-stencil, .vssx or .vssm file", kind.word()),
         ));
     }
@@ -427,7 +394,7 @@ fn read_native_stencil(s: &Session, bytes: Cow<'static, [u8]>, path: &Path, read
     let skipped_count = u64::try_from(file.kept_parts()).unwrap_or(u64::MAX);
     // The title a stencil's core properties give it is what a window calls it (F1); the file's name where there is none.
     let title = Some(file.skeleton().title.trim()).filter(|t| !t.is_empty()).map(shown);
-    let model = ReadModel::Lazy(Box::new(file), listing);
+    let model = ReadModel::new(LazyFile::Native(Box::new(file)), listing);
     Ok(ReadStencil { model, cost, warnings, warning_count, skipped_count, variant: Some(nativefile::variant_word(kind)), title })
 }
 
@@ -508,7 +475,7 @@ pub(super) fn open_listed(s: &mut Session, ids: &[&str]) -> Vec<String> {
     for row in ids.iter().filter_map(|id| stencil::bundled_rows::find(id)) {
         // A file the browser could not get is said in its own words, and not asked for again here: the window asked once more before it made the drawing.
         if let stencil::store::LoadState::Failed(failure) = stencil::store::load_state(row.id) {
-            let said = format!("the stencil `{}` was not opened: {failure}", row.title);
+            let said = format!(crate::said!("the stencil `{title}` was not opened: {why}"), title = row.title, why = &failure);
             waiting.push((row.id, said.clone()));
             failed.push(said);
             unopened.push(row.id);
@@ -522,7 +489,7 @@ pub(super) fn open_listed(s: &mut Session, ids: &[&str]) -> Vec<String> {
                 EngineError::NotLoaded { msg, .. } => msg.clone(),
                 other => other.to_string(),
             };
-            let said = format!("the stencil `{}` was not opened: {why}", row.title);
+            let said = format!(crate::said!("the stencil `{title}` was not opened: {why}"), title = row.title, why = &why);
             if matches!(e, EngineError::NotLoaded { .. }) {
                 waiting.push((row.id, said.clone()));
             }
@@ -558,25 +525,6 @@ fn arrive(s: &mut Session, id: &str) -> Option<Arrived> {
     Some(Arrived { id: row.id, note: awaited.note().map(str::to_owned), refused })
 }
 
-/// The drop of a master that stands for a group a rule builds (`shape.drop`): the group is placed at (`x`, `y`) paper inches on `page`, in one undo step, and
-/// no shape of the master is placed → `{id, master: null, built, page, width, height}`.
-pub(super) fn drop_built(s: &mut Session, group: &'static stencil::BuiltGroup, page: u32, (x, y): (f64, f64)) -> Result<Value> {
-    const ID: &str = "shape.drop";
-    if s.document().and_then(|doc| doc.page(page)).is_none() {
-        return Err(bad(ID, format!("there is no page {page}")));
-    }
-    let above = s.id_floor(page);
-    let k = s.document().map_or(1.0, |doc| crate::draw::units_per_inch(doc, page));
-    let made = s.edit(undo_label::DROP_ON_PAGE, |doc| {
-        let made = (group.build)(doc, page, (x * k, y * k), k, above).map_err(|p| p.into_engine(ID))?;
-        crate::draw::layers::join_active(doc, page, made.id).map_err(|p| p.into_engine(ID))?;
-        crate::draw::fit_page(doc, page, &[made.id]).map_err(|p| p.into_engine(ID))?;
-        Ok(made)
-    })?;
-    s.note_id(page, made.highest);
-    Ok(json!({ "id": made.id, "master": null, "built": group.id, "page": page, "width": made.width, "height": made.height }))
-}
-
 fn answer(stencil: &OpenedStencil, already_open: bool, file: Value) -> Value {
     let mut v = stencil.to_json();
     if let Some(map) = v.as_object_mut() {
@@ -601,15 +549,17 @@ fn close(s: &mut Session, p: &Value) -> Result<Value> {
         None => s.stencils_mut().close(id) || s.stencils_mut().close_awaited(id),
     };
     if !closed {
+        // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
         return Err(bad(ID, format!("no stencil `{}` is open (see stencil.list)", shown(id))));
     }
     Ok(json!({ "id": id, "closed": true }))
 }
 
-/// Searches the stencils for the words of `text` -> `{text, mode, words, matches, listed, truncated, searched, total, complete, results: [{id, name, builtin, open, masters}], notes?}`:
+/// Searches the stencils for the words of `text` -> `{text, mode, words, matches, listed, truncated, stencils_left_out, searched, total, complete, results: [{id, name, builtin, open, masters}], near?, notes?}`:
 /// `results` has a group for each stencil that holds a match, in the order of the stencils' names (a built-in stencil before a stencil file of the same name), and each group's masters
 /// in the order of their names (to -4). A master matches by its own name and search words, never by its stencil's name. A master is as `stencil.list` has
-/// it, so it drops by its `id` (with `stencil` for a stencil file, and for a bundled stencil, open or closed). A query that is not one (no words, too long, too many words) is refused in words. Nothing is changed, and no
+/// it, so it drops by its `id` (with `stencil` for a stencil file, and for a bundled stencil, open or closed). When no master matches as typed, `results` holds the masters that are one letter
+/// from the words, and `near` is true. A query that is not one (no words, too long, too many words) is refused in words. Nothing is changed, and no
 /// document is needed.
 fn search(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "stencil.search";

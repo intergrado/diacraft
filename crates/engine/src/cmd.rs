@@ -65,9 +65,11 @@ mod text;
 mod theme;
 
 pub use batch::MAX_BATCH_STEPS;
-pub use clipboard::{COPY_DRAWIO_LABEL, COPY_EXCALIDRAW_LABEL, COPY_PAGE_EXCALIDRAW_LABEL};
+pub use clipboard::{COPY_DRAWIO_LABEL, COPY_EXCALIDRAW_LABEL, COPY_MERMAID_LABEL, COPY_PAGE_EXCALIDRAW_LABEL, COPY_PAGE_MERMAID_LABEL};
 pub use data::file_work::FileWork;
 pub use data::files_read::FilesRead;
+pub use file::save_job::{MadeSave, SaveJob};
+pub use format::{LETTER_KEYS, parse_text_format};
 pub use print::print_snapshot;
 pub use stencils::Arrived;
 
@@ -97,17 +99,23 @@ use data::data_refresh;
 pub(crate) use data::files_read::ReadHalf;
 use data::shapedata;
 use data::shapedata_sets;
+use diagrams::bpmn;
 use diagrams::garden;
 use diagrams::orgchart;
 use diagrams::panel;
 use diagrams::process;
+pub(crate) use diagrams::process::import_sets;
+use diagrams::process_document;
 use diagrams::relayout;
 use diagrams::schedule;
+use diagrams::simulation;
+use diagrams::subprocess;
 use drawing::conn_points;
 use drawing::control;
 use drawing::draw_tools;
 use drawing::edit_points;
 use drawing::hand_drawn;
+use drawing::handwriting;
 use drawing::path;
 use drawing::shapeops;
 use file::documents;
@@ -115,6 +123,7 @@ use file::print;
 use file::report;
 use file::sample;
 pub(crate) use file::save_as_allows;
+pub(crate) use file::save_job::{BeginSave, DRAWING_GONE};
 use format::effects;
 use format::next_shape;
 use format::shape_effects;
@@ -133,6 +142,7 @@ use shape::group;
 use shape::group::members;
 use shape::group_drop;
 pub(crate) use shape::locked;
+use shape::off_page;
 use shape::placement;
 pub(crate) use shape::properties;
 use shape::protect;
@@ -142,10 +152,12 @@ use shape::select;
 use stencils::master_add;
 use stencils::master_window;
 use stencils::masters;
+pub(crate) use stencils::masters::apart as free_master_name;
 use stencils::my_shapes;
 pub(crate) use stencils::reopen_file as reopen_stencil_file;
 use stencils::stencil_copy;
 use stencils::stencil_edit;
+use text::autocorrect;
 use text::dictionary;
 use text::find;
 use text::language;
@@ -256,6 +268,8 @@ pub fn command_specs() -> &'static [CommandSpec] {
         let mut specs = Vec::new();
         specs.extend(app::specs());
         specs.extend(file::specs());
+        specs.extend(file::unshown_objects::specs());
+        specs.extend(file::remove_settings::specs());
         specs.extend(documents::specs());
         specs.extend(properties::specs());
         specs.extend(edit::specs());
@@ -295,9 +309,11 @@ pub fn command_specs() -> &'static [CommandSpec] {
         specs.extend(spelling::specs());
         specs.extend(dictionary::specs());
         specs.extend(proofing::specs());
+        specs.extend(autocorrect::specs());
         specs.extend(next_shape::specs());
         specs.extend(effects::specs());
         specs.extend(hand_drawn::specs());
+        specs.extend(handwriting::specs());
         specs.extend(shape_effects::specs());
         specs.extend(clipboard::specs());
         specs.extend(group::specs());
@@ -321,8 +337,13 @@ pub fn command_specs() -> &'static [CommandSpec] {
         specs.extend(report::specs());
         specs.extend(compare::specs());
         specs.extend(actions::specs());
+        specs.extend(off_page::specs());
         specs.extend(alt_text::specs());
         specs.extend(process::specs());
+        specs.extend(process_document::specs());
+        specs.extend(subprocess::specs());
+        specs.extend(bpmn::specs());
+        specs.extend(simulation::specs());
         specs.extend(sheet::specs());
         specs.extend(sheet_rows::specs());
         specs.extend(callout::specs());
@@ -404,7 +425,7 @@ fn unknown_key_message(key: &str, keys: &[&str]) -> String {
 }
 
 /// The edits (insert, delete, replace, swap of neighbours) that turn `a` into `b`, ignoring case.
-fn distance(a: &str, b: &str) -> usize {
+pub(crate) fn distance(a: &str, b: &str) -> usize {
     let (a, b): (Vec<char>, Vec<char>) = (a.chars().map(|c| c.to_ascii_lowercase()).collect(), b.chars().map(|c| c.to_ascii_lowercase()).collect());
     let (mut before, mut prev): (Vec<usize>, Vec<usize>) = (Vec::new(), (0..=b.len()).collect());
     for (i, ca) in a.iter().enumerate() {
@@ -513,6 +534,19 @@ pub(crate) fn from_doc(cmd: &str, error: diacraft_doc::DocError) -> EngineError 
         | DocError::Deleted(_)
         | DocError::EvaluationEdit => failed(cmd, error.to_string()),
     }
+}
+
+/// How the save that is the command `id` is begun; `None` for a command that is no save of three calls ([`Session::begin_save`]).
+pub(crate) fn save_begun_by(id: &str) -> Option<BeginSave> {
+    let begin: BeginSave = match id {
+        "file.save" => file::begin_save,
+        "file.save_as" => file::begin_save_as,
+        "file.check_compatibility" => file::begin_check,
+        "stencil.save" => stencil_edit::begin_save,
+        "stencil.save_as" => stencil_edit::begin_save_as,
+        _ => return None,
+    };
+    Some(begin)
 }
 
 /// Whether `path` is the place of a file of My Shapes, which the session's store keeps, and not a path of the disk.

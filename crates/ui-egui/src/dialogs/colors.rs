@@ -3,20 +3,25 @@
 //! A Standard tab of colour cells, and a Custom tab with a colour field, a lightness bar, the RGB and HSL models and a Hex box: the two models
 //! and the grid are ours. It opens on the colour the selection has, and OK sends the command of its target
 //! (`command_for`) with the colour as `#rrggbb`: a fixed colour, which no theme changes, and the newest of the Recent Colors. A refusal
-//! is said in the dialog, which stays open, and Cancel and Escape change nothing. Over New Theme Colors (`theme_colours.rs`) and Edit Item, OK
-//! gives the colour to the dialog under it and sends nothing. `window.colorsDialog` and its targets are in `docs/commands/window.md`, and the
+//! is said in the dialog, which stays open, and Cancel and Escape change nothing. Over New Theme Colors (`theme_colours.rs`), Edit Item and the output
+//! options card of Export (`files/picture_options.rs`), OK gives the colour to the dialog under it and sends nothing. `window.colorsDialog` and its targets are in `docs/commands/window.md`, and the
 //! rules are in `docs/commands/themes.md`.
 
 mod hex_text;
 mod open;
+mod rows;
+
+use rows::{NumberRow, hex_row, number_row, swatches};
 
 use diacraft_engine::Result;
 use diacraft_engine::formatting::Rgb;
-use egui::{Context, CornerRadius, Id, Key, Modifiers, Rect, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+use diacraft_i18n::{tc, tl};
+use egui::{Context, CornerRadius, Id, Rect, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
 use crate::commands::bad;
+use crate::commands::refusal::refusal_words;
 use crate::help::ScreenTips as _;
 use crate::window::theme::{self, Tokens, size};
 
@@ -69,15 +74,6 @@ pub(crate) struct ColorsDialog {
     theme_slot: Option<usize>,
     /// Opened for a colour of Edit Item's Color assignments, the text's when true, the fill's when false: OK writes the colour into the row last used and sends no command.
     data_graphic: Option<bool>,
-}
-
-/// A number box of the colour model: its label, element name, value, range and step.
-struct NumberRow<'a> {
-    label: &'a str,
-    key: &'a str,
-    value: &'a mut f64,
-    range: std::ops::RangeInclusive<f64>,
-    speed: f64,
 }
 
 /// The text box that was open: the page, the shape and the characters selected in it.
@@ -190,8 +186,9 @@ impl DiacraftApp {
 
     /// Closes the dialog; a text box that was open when it was asked for opens again, over the same characters.
     pub(crate) fn close_colors_dialog(&mut self) {
-        // A dialog that applied its colour has told the mini toolbar; one closed otherwise gives it none.
-        self.mini_dialog_closed("", None);
+        self.forget_picture_colour();
+        // A dialog that applied its colour has told the split buttons; one closed otherwise gives them none.
+        self.split_dialog_closed("", None);
         if let Some(dialog) = self.ui.colors_dialog.take()
             && let Some((page, id, range)) = dialog.text
         {
@@ -203,6 +200,14 @@ impl DiacraftApp {
     fn apply_colors_dialog(&mut self, ctx: &Context) {
         // The Hex box is read before anything is sent: OK gives the colour it holds, or nothing.
         if !self.ui.colors_dialog.as_mut().is_none_or(hex_text::take) {
+            return;
+        }
+        // A color box of Export's output options card: the color goes into the card.
+        if let Some(new) = self.ui.colors_dialog.as_ref().map(|d| d.new)
+            && self.take_picture_colour(new)
+        {
+            self.close_colors_dialog();
+            ctx.request_repaint();
             return;
         }
         if let Some((slot, new)) = self.ui.colors_dialog.as_ref().and_then(|d| d.theme_slot.map(|slot| (slot, d.new))) {
@@ -236,13 +241,13 @@ impl DiacraftApp {
         match result {
             Ok(_) => {
                 self.remember_colour(new);
-                self.mini_dialog_closed(key, Some(new));
+                self.split_dialog_closed(key, Some(new));
                 self.close_colors_dialog();
                 ctx.request_repaint();
             }
             Err(e) => {
                 if let Some(d) = self.ui.colors_dialog.as_mut() {
-                    d.error = Some(e.to_string());
+                    d.error = Some(refusal_words(&e));
                 }
             }
         }
@@ -253,14 +258,16 @@ impl DiacraftApp {
         let typing = ctx.text_edit_focused();
         let (mut ok, mut cancel) = (false, false);
         let mut seen: Vec<(String, Rect, bool)> = Vec::new();
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 40.0).clamp(260.0, 470.0);
-        let modal = egui::Modal::new(Id::unique("colors_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("colors_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
-            ui.label(RichText::new("Colors").font(theme::font(size::TAB + 1.0)).color(t.text));
+            ui.label(RichText::new(tl!("Colors")).font(theme::font(size::TAB + 1.0)).color(t.text));
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                for (tab, label, key) in [(Tab::Standard, "Standard", "colors.tab.standard"), (Tab::Custom, "Custom", "colors.tab.custom")] {
+                for (tab, label, key) in
+                    [(Tab::Standard, tc!("dialog.colors", "Standard"), "colors.tab.standard"), (Tab::Custom, tl!("Custom"), "colors.tab.custom")]
+                {
                     let b = ui.add(
                         egui::Button::new(RichText::new(label).font(theme::font(size::LABEL)).color(t.text))
                             .selected(dialog.tab == tab)
@@ -288,7 +295,7 @@ impl DiacraftApp {
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 crate::window::widgets::dialog_help(ui, "colors", Some(if dialog.tab == Tab::Standard { "Standard" } else { "Custom" }));
-                for (label, key, primary) in [("OK", "colors.ok", true), ("Cancel", "colors.cancel", false)] {
+                for (label, key, primary) in [(tl!("OK"), "colors.ok", true), (tl!("Cancel"), "colors.cancel", false)] {
                     let b = ui.add(egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
                     seen.push((key.to_owned(), b.rect, true));
                     if b.clicked() {
@@ -301,13 +308,11 @@ impl DiacraftApp {
         for (name, rect, enabled) in seen {
             self.note(name, rect, enabled);
         }
-        if !egui::Popup::is_any_open(ctx) {
-            if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-                cancel = true;
-            }
-            if !typing && crate::window::widgets::take_default_enter(ctx) {
-                ok = true;
-            }
+        if crate::window::widgets::take_escape(ctx, self.ui.menu_was_open) {
+            cancel = true;
+        }
+        if !typing && crate::window::widgets::take_default_enter(ctx, self.ui.menu_was_open) {
+            ok = true;
         }
         self.ui.colors_dialog = Some(dialog);
         if cancel {
@@ -437,8 +442,8 @@ fn custom_tab(ui: &mut Ui, t: &Tokens, dialog: &mut ColorsDialog, seen: &mut Vec
         // The colour field and the lightness bar.
         let (field, field_resp) = ui.allocate_exact_size(vec2(FIELD_W, FIELD_H), Sense::click_and_drag());
         let (bar, bar_resp) = ui.allocate_exact_size(vec2(BAR_W, FIELD_H), Sense::click_and_drag());
-        field_resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Colour field: hue across, saturation down"));
-        bar_resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Lightness"));
+        field_resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Color field: hue across, saturation down")));
+        bar_resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Lightness")));
         let (h, s, l) = dialog.hsl;
         paint_field(ui.painter(), field, l, t);
         paint_bar(ui.painter(), bar, h, s, t);
@@ -465,8 +470,8 @@ fn custom_tab(ui: &mut Ui, t: &Tokens, dialog: &mut ColorsDialog, seen: &mut Vec
             ui.spacing_mut().item_spacing.y = 4.0;
             // The colour model.
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Color model").font(theme::font(size::LABEL)).color(t.text));
-                for (model, label, key) in [(Model::Rgb, "RGB", "colors.model.rgb"), (Model::Hsl, "HSL", "colors.model.hsl")] {
+                ui.label(RichText::new(tl!("Color model")).font(theme::font(size::LABEL)).color(t.text));
+                for (model, label, key) in [(Model::Rgb, tl!("RGB"), "colors.model.rgb"), (Model::Hsl, tl!("HSL"), "colors.model.hsl")] {
                     let b = ui.add(
                         egui::Button::new(RichText::new(label).font(theme::font(size::LABEL)).color(t.text))
                             .selected(dialog.model == model)
@@ -483,7 +488,9 @@ fn custom_tab(ui: &mut Ui, t: &Tokens, dialog: &mut ColorsDialog, seen: &mut Vec
                     let Rgb(r, g, b) = dialog.new;
                     let mut values = [f64::from(r), f64::from(g), f64::from(b)];
                     let mut changed = false;
-                    for (n, (label, key)) in [("Red", "colors.red"), ("Green", "colors.green"), ("Blue", "colors.blue")].into_iter().enumerate() {
+                    for (n, (label, key)) in
+                        [(tl!("Red"), "colors.red"), (tl!("Green"), "colors.green"), (tl!("Blue"), "colors.blue")].into_iter().enumerate()
+                    {
                         changed |= number_row(ui, t, NumberRow { label, key, value: &mut values[n], range: 0.0..=255.0, speed: 1.0 }, seen);
                     }
                     if changed {
@@ -496,7 +503,9 @@ fn custom_tab(ui: &mut Ui, t: &Tokens, dialog: &mut ColorsDialog, seen: &mut Vec
                     let ranges = [0.0..=359.0, 0.0..=100.0, 0.0..=100.0];
                     let mut changed = false;
                     for (n, (label, key)) in
-                        [("Hue", "colors.hue"), ("Saturation", "colors.saturation"), ("Lightness", "colors.lightness")].into_iter().enumerate()
+                        [(tl!("Hue"), "colors.hue"), (tl!("Saturation"), "colors.saturation"), (tl!("Lightness"), "colors.lightness")]
+                            .into_iter()
+                            .enumerate()
                     {
                         changed |= number_row(ui, t, NumberRow { label, key, value: &mut values[n], range: ranges[n].clone(), speed: 1.0 }, seen);
                     }
@@ -507,64 +516,6 @@ fn custom_tab(ui: &mut Ui, t: &Tokens, dialog: &mut ColorsDialog, seen: &mut Vec
             }
             hex_row(ui, t, dialog, seen);
         });
-    });
-}
-
-/// A labelled number box: a drag value with its arrows. → whether the person changed it.
-fn number_row(ui: &mut Ui, t: &Tokens, row: NumberRow<'_>, seen: &mut Vec<(String, Rect, bool)>) -> bool {
-    let NumberRow { label, key, value, range, speed } = row;
-    let (before, mut held, shown) = (*value, (*value).clamp(*range.start(), *range.end()), (*value).round().clamp(*range.start(), *range.end()));
-    ui.horizontal(|ui| {
-        ui.add_sized([70.0, 22.0], egui::Label::new(RichText::new(label).font(theme::font(size::LABEL)).color(t.text)));
-        let r = ui.add(egui::DragValue::new(&mut held).range(range).clamp_existing_to_range(false).speed(speed).max_decimals(0));
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, label));
-        seen.push((key.to_owned(), r.rect, true));
-        *value = if r.changed() && (held != shown || r.dragged()) { held } else { *value };
-    });
-    *value != before
-}
-
-/// The Hex box: a colour as `#rrggbb`, taken when the box loses the keyboard or Enter is pressed. What is not a colour is told in words.
-fn hex_row(ui: &mut Ui, t: &Tokens, dialog: &mut ColorsDialog, seen: &mut Vec<(String, Rect, bool)>) {
-    ui.horizontal(|ui| {
-        ui.add_sized([70.0, 22.0], egui::Label::new(RichText::new("Hex").font(theme::font(size::LABEL)).color(t.text)));
-        let mut out = egui::TextEdit::singleline(&mut dialog.hex).desired_width(86.0).char_limit(9).font(theme::font(size::LABEL)).show(ui);
-        // The box takes the keyboard with its text selected, so that typing a colour replaces the one shown.
-        if out.response.gained_focus() {
-            let end = egui::text::CCursor::new(dialog.hex.chars().count());
-            out.state.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(0), end)));
-            out.state.store(ui.ctx(), out.response.id);
-        }
-        let edit = out.response;
-        edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Hex"));
-        seen.push(("colors.hex".to_owned(), edit.rect, true));
-        if edit.lost_focus() {
-            hex_text::take(dialog);
-        }
-    });
-}
-
-/// The New and the Current swatch side by side.
-fn swatches(ui: &mut Ui, t: &Tokens, dialog: &ColorsDialog, seen: &mut Vec<(String, Rect, bool)>) {
-    ui.horizontal(|ui| {
-        for (label, key, colour) in [("New", "colors.new", Some(dialog.new)), ("Current", "colors.current", dialog.current)] {
-            ui.label(RichText::new(label).font(theme::font(size::LABEL)).color(t.text));
-            let (rect, resp) = ui.allocate_exact_size(vec2(44.0, 22.0), Sense::hover());
-            resp.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{label} {}", colour.map_or_else(|| "none".to_owned(), Rgb::hex)))
-            });
-            match colour {
-                Some(Rgb(r, g, b)) => {
-                    ui.painter().rect_filled(rect, CornerRadius::same(2), theme::document_colour(r, g, b));
-                }
-                None => {
-                    ui.painter().line_segment([rect.left_bottom(), rect.right_top()], Stroke::new(1.25, t.text_dim));
-                }
-            }
-            ui.painter().rect_stroke(rect, CornerRadius::same(2), Stroke::new(1.0, t.input_border), StrokeKind::Inside);
-            seen.push((key.to_owned(), rect, true));
-            ui.add_space(8.0);
-        }
     });
 }
 

@@ -5,7 +5,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use diacraft_engine::Session;
-use diacraft_engine::doc::{Document, Owner, Resolver, TextPart};
+use diacraft_engine::doc::{Document, Owner, TextPart};
 use diacraft_engine::draw::shown_parts_with;
 use diacraft_engine::native_fragment;
 use diacraft_ui_egui::DiacraftApp;
@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 
 use crate::edit::clipboard::clipboard_shapes::{Host, Shared, key_event, released, select, send, settle, shapes, window};
 use crate::support::{Rest, Window, call, click, controlled_with, fast_window, run_command};
+use diacraft_engine::draw::worked::Worked;
 
 const TEXT: &str = "text/plain;charset=utf-8";
 const SHAPES: &str = "application/x-diacraft-shapes";
@@ -95,9 +96,9 @@ fn says(w: &Window, words: &str) -> bool {
 }
 
 fn words(d: &Document, id: u32) -> String {
-    let res = Resolver::new(d);
+    let worked = Worked::new(d);
     let at = d.find_shape(Owner::Page(1), id).unwrap();
-    shown_parts_with(&res, &at).iter().filter_map(|p| if let TextPart::Chars(t) = p { Some(t.to_string()) } else { None }).collect()
+    shown_parts_with(&worked, &at).iter().filter_map(|p| if let TextPart::Chars(t) = p { Some(t.to_string()) } else { None }).collect()
 }
 
 fn links(w: &mut Window, id: u32) -> Vec<Value> {

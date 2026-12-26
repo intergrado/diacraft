@@ -1,9 +1,10 @@
 //! What a shape, a page and the drawing say beside the shapes, shared by Copy as draw.io Diagram and Save As: the wrapper's properties, tooltip and
 //! link, the page's data and the file's `vars` (M-OUT-DATA, W-R9).
 //!
-//! A shape that keeps a draw.io library name (`User.drawio_shape`) writes only the `Prop` rows it holds itself, so a draw.io file opened and saved
-//! gains no data from DiaCraft's master. A section of more than [`MAX_ROWS_PER_SECTION`] rows, a shape's and its master's together, refuses the write
-//! in words, as does a drawing past one budget of `Prop` rows for all its shapes and pages (`DRAWING_DATA_ROWS`); a shape's row text past
+//! A shape that keeps a draw.io library name (`User.drawio_shape`) writes only the `Prop` rows it holds itself, and of a BPMN one not the kind rows
+//! its style says, so a draw.io file opened and saved gains no data from DiaCraft's master. A section of more than [`MAX_ROWS_PER_SECTION`] rows, a
+//! shape's and its master's together, refuses the write in words, as does a drawing past one budget of `Prop` rows for all its shapes and pages
+//! (`DRAWING_DATA_ROWS`); a shape's row text past
 //! [`MAX_PROPERTY_BYTES`] refuses the page.
 
 use std::collections::{HashMap, HashSet};
@@ -14,7 +15,7 @@ use diacraft_mxfile::write_html::placeholder_text;
 
 use super::layers::rows::LayerRows;
 use super::outline;
-use super::shape::keeps_library_name;
+use super::shape::{keeps_library_name, said_by_style};
 use super::text;
 use crate::draw::read::Reader;
 use crate::draw::{Problem, links, shapedata};
@@ -87,7 +88,14 @@ pub(super) fn wrapper(
 ) -> Result<(Wrapper, Option<String>, PropNames), Problem> {
     let sheet = SheetRef::Shape(at.clone());
     let case = text::case_of(reader, at);
-    let own = keeps_library_name(reader, &sheet).then(|| own_rows(reader, at));
+    let own = keeps_library_name(reader, &sheet).then(|| {
+        let mut own = own_rows(reader, at);
+        if !own.is_empty() {
+            let said = said_by_style(reader, at);
+            own.retain(|row| !said.contains(row.as_str()));
+        }
+        own
+    });
     let data = properties(reader, &sheet, &case, budget, own.as_ref(), None)?;
     if data.as_text {
         let case = case.clone();
@@ -121,8 +129,8 @@ pub(super) fn page_data(
 }
 
 /// The words of a section of more rows than are read.
-fn too_many_rows(what: &str, rows: usize) -> Problem {
-    Problem::too_large(format!("{what} has {rows} rows of shape data, more than the {MAX_ROWS_PER_SECTION} that can be written"))
+fn too_many_rows(holder: &str, rows: usize) -> Problem {
+    Problem::too_large(format!("{holder} has {rows} rows of shape data, more than the {MAX_ROWS_PER_SECTION} that can be written"))
 }
 
 /// The words of a write whose shapes and pages hold more `Prop` rows than a drawing's budget: the number is the budget, as [`too_many_rows`] names the section's.

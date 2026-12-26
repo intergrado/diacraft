@@ -17,7 +17,7 @@ pub(super) fn suffix(number: u32, several: bool) -> String {
 
 /// `name` cut to `room` points before `suffix`, never through it: the name is shortened and ends in an ellipsis, and `suffix` stays whole after it. `width` measures a text in the
 /// font the name is drawn in. A name that fits is returned whole. Where not even the ellipsis and the suffix fit, they are returned alone.
-pub(super) fn fit(name: &str, suffix: &str, room: f32, width: impl Fn(&str) -> f32) -> String {
+pub(crate) fn fit(name: &str, suffix: &str, room: f32, width: impl Fn(&str) -> f32) -> String {
     let whole = format!("{name}{suffix}");
     if width(&whole) <= room {
         return whole;

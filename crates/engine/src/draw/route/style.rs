@@ -3,8 +3,8 @@
 //!
 //! A connector reads its own `ShapeRouteStyle` and `ConLineRouteExt`, or the page's `RouteStyle` and `LineRouteExt` where its own is 0
 //! ([`connector_style`]): style 2 is straight, appearance 2 on any other style is curved (`rows.rs`, `rows/cubic.rs`), anything else right angle,
-//! and centre to centre (16) is one straight stretch. [`RouteStyle`] holds the 22 codes ([`route_style_of`], [`RouteStyle::code`],
-//! [`RouteStyle::family`], [`RouteStyle::direction`]); a directional style draws as right angle. The Connectors menu's three
+//! and centre to centre (16), which Straight writes, is one straight stretch. [`RouteStyle`] holds the 22 codes ([`route_style_of`], [`RouteStyle::code`],
+//! [`RouteStyle::family`], [`RouteStyle::direction`]); a directional style draws as right angle and leans ([`lean_of`]). The Connectors menu's three
 //! choices are [`StyleChoice`].
 
 mod flow;
@@ -22,6 +22,8 @@ use diacraft_doc::{CellEdit, Document, SheetRef, Value};
 
 use crate::draw::connector_split::is_connector;
 use crate::draw::read::Reader;
+use crate::draw::route::Dir;
+use crate::draw::route::routing::followers;
 use crate::draw::scan;
 use crate::draw::settle::settle_forced;
 use crate::draw::{Problem, write_cells};
@@ -33,7 +35,7 @@ pub enum PathStyle {
     RightAngle,
     Straight,
     Curved,
-    /// `ShapeRouteStyle` 16: one straight stretch between the ends; a figure drawn along a line of this style keeps its rows.
+    /// `ShapeRouteStyle` 16, which Straight writes: one straight stretch between the ends; a figure drawn along a line of this style keeps its rows.
     CentreToCentre,
 }
 
@@ -148,9 +150,18 @@ fn is(value: f64, number: f64) -> bool {
 
 /// What the connector `sheet` draws.
 pub(crate) fn path_style(reader: &Reader<'_>, page: u32, sheet: &SheetRef) -> PathStyle {
+    path_style_and_lean(reader, page, sheet).0
+}
+
+/// What the connector `sheet` draws, and the way it leans when it goes round a shape: the flow of its routing style, for one that draws right angles and
+/// for a curved one, whose curve runs along the right-angle route. A straight and a centre-to-centre one go round nothing.
+pub(crate) fn path_style_and_lean(reader: &Reader<'_>, page: u32, sheet: &SheetRef) -> (PathStyle, Option<Dir>) {
     let style = effective(reader, page, sheet, "ShapeRouteStyle", "RouteStyle");
     let appearance = effective(reader, page, sheet, "ConLineRouteExt", "LineRouteExt");
-    style_of(style, appearance)
+    match style_of(style, appearance) {
+        drawn @ (PathStyle::RightAngle | PathStyle::Curved) => (drawn, lean_of(route_style_of(style))),
+        drawn @ (PathStyle::Straight | PathStyle::CentreToCentre) => (drawn, None),
+    }
 }
 
 /// What a connector draws whose route style is `style` and whose appearance is `appearance`, each the connector's own or, where that is 0, the page's.
@@ -163,12 +174,17 @@ pub(crate) fn style_of(style: f64, appearance: f64) -> PathStyle {
     }
 }
 
+/// Whether a connector whose `ShapeRouteStyle` is `code` is one straight leg: straight (2), or centre to centre (16), which Straight writes.
+pub(crate) fn is_one_leg(code: f64) -> bool {
+    matches!(route_style_of(code), RouteStyle::Straight | RouteStyle::CentreToCentre)
+}
+
 /// The value cell edit for a whole number.
 fn number(n: f64) -> CellEdit {
     CellEdit::Value(Value::from_text(&number_text(n)))
 }
 
-/// Gives connectors `ids` the style `choice` and routes them again; a hand edit (`ConFixedCode` 3) is undone. → how many connectors changed. A shape
+/// Gives connectors `ids` the cells of `choice` and routes them again; a hand edit (`ConFixedCode` 3) is undone. → how many connectors changed. A shape
 /// that is not a connector is an error and nothing changes. A connector that has the style already, and no hand edit, is left alone.
 pub(crate) fn set_connector_style(doc: &mut Document, page: u32, ids: &[u32], choice: StyleChoice) -> Result<usize, Problem> {
     set_connector_cells(doc, page, ids, choice.cells())
@@ -218,13 +234,30 @@ fn set_connector_cells(doc: &mut Document, page: u32, ids: &[u32], (style, appea
     Ok(changed.len())
 }
 
-/// Gives the page the default style `choice`: new connectors take it, and so do existing ones at their next route. Nothing is
-/// routed again. → whether a cell changed.
-pub(crate) fn set_page_style(doc: &mut Document, page: u32, choice: StyleChoice) -> Result<bool, Problem> {
-    set_page_cells(doc, page, choice.cells())
+/// Gives the page the style `choice`, as the Connectors menu does with nothing selected: the page's cells, for new connectors, and the connectors there that take their look from
+/// the page are routed by the new one now. → how many connectors those are, and whether a cell of the page changed.
+pub(crate) fn set_page_style(doc: &mut Document, page: u32, choice: StyleChoice) -> Result<(usize, bool), Problem> {
+    let before = doc.clone();
+    if !set_page_cells(doc, page, choice.cells())? {
+        return Ok((0, false));
+    }
+    let ids = restyled_followers(&before, doc, page)?;
+    if !ids.is_empty() {
+        settle_forced(doc, &before, page, &[], &ids, &ids)?;
+    }
+    Ok((ids.len(), true))
 }
 
-/// [`set_page_style`] for a routing style with its direction: `RouteStyle` is its code and `LineRouteExt` 1. Nothing is routed again.
+/// The connectors of the page that may take a new path ([`followers`]) and whose look is another in `doc` than in `before`, where only the page's cells differ: one with a style and an appearance of its own
+/// keeps them, and one whose look is the same, as Right Angle leaves a page with no style, keeps its route.
+fn restyled_followers(before: &Document, doc: &Document, page: u32) -> Result<Vec<u32>, Problem> {
+    let now = Reader::new(doc);
+    let look = |reader: &Reader<'_>, sheet: &SheetRef| (route_style(reader, page, sheet), path_style(reader, page, sheet));
+    followers(before, page, |was, sheet| look(was, sheet) != look(&now, sheet))
+}
+
+/// The page's default for a routing style with its direction, which the menu does not have: `RouteStyle` is its code and `LineRouteExt` 1. New connectors take it, and nothing is routed
+/// again. → whether a cell changed.
 pub(crate) fn set_page_route_style(doc: &mut Document, page: u32, style: RouteStyle) -> Result<bool, Problem> {
     set_page_cells(doc, page, (f64::from(style.code()), 1.0))
 }
@@ -255,7 +288,7 @@ pub fn page_style(doc: &Document, page: u32) -> StyleChoice {
     let reader = Reader::new(doc);
     let sheet = SheetRef::Page(page);
     let (style, appearance) = (reader.number(&sheet, "RouteStyle"), reader.number(&sheet, "LineRouteExt"));
-    if is(style, 2.0) {
+    if is_one_leg(style) {
         StyleChoice::Straight
     } else if is(appearance, 2.0) {
         StyleChoice::Curved
@@ -303,6 +336,15 @@ pub fn route_style_of(code: f64) -> RouteStyle {
         21 => RouteStyle::SimpleLevelFirst,
         22 => RouteStyle::SimpleUprightFirst,
         _ => RouteStyle::RightAngle,
+    }
+}
+
+/// The way a routing style leans ("direction is a lean, not a rule"): the flow of an organization chart, a flowchart, a tree and a simple style that has one (the codes
+/// 3 to 8, 10 to 15 and 17 to 20), and none for the others.
+fn lean_of(style: RouteStyle) -> Option<Dir> {
+    match style {
+        RouteStyle::OrgChart(flow) | RouteStyle::Flowchart(flow) | RouteStyle::Tree(flow) | RouteStyle::Simple(flow) => Some(flow.way()),
+        _ => None,
     }
 }
 

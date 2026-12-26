@@ -1,5 +1,5 @@
 use super::super::tests::{arrow, drawn, row};
-use super::super::{TABLE, box_values, choose, clauses, find, rows_of};
+use super::super::{PACK, TABLE, box_values, choose, clauses, find, rows_of};
 use super::*;
 
 const VECTORS: &str = include_str!("tests.tsv");
@@ -28,6 +28,14 @@ fn every_row_of_the_table_is_read_and_a_key_is_found_exactly() {
     assert_eq!(find("mxgraph.flowchart.annotation_1 ", None), None);
     assert_eq!(find("mxgraph.flowchart.loop_limit", None), None);
     assert_eq!(find("", None), None);
+}
+
+/// The program holds the table deflated, at less than a fifth of its text, and reads it back to the letter.
+#[test]
+fn the_packed_table_is_the_table_of_the_repository() {
+    let text = include_str!("../../../../../../../../crates/mxfile/src/model/library_keys.tsv");
+    assert_eq!(TABLE.as_str(), text);
+    assert!(PACK.len() * 5 < text.len(), "{} bytes packed and {} as text", PACK.len(), text.len());
 }
 
 /// The flowchart library's rows, by name, with their targets; `start_1` and `start_2` are the figure `ellipse`, and the six names DiaCraft has no symbol of have no row.
@@ -185,8 +193,8 @@ fn what_a_save_writes_of_a_row_reads_back_as_that_row() {
     assert_eq!(of("mxgraph.basic.rect", "rectangle"), Some(vec![]));
     let notched = rows_of("mxgraph.arrows2.arrow", None).find(|r| r.when == Some("dy>0;notch>0;direction=east")).map(Row::written);
     assert_eq!(notched, Some(vec![("notch", "15")]));
-    // A `figure` row has no condition: it is the one thing the reader draws without the engine's step.
-    assert!(rows().iter().filter(|r| r.kind == Kind::Figure).all(|r| r.when.is_none()));
+    // A `figure` row asks nothing of the style: it is the one thing the reader draws without the engine's step.
+    assert!(rows().iter().filter(|r| r.kind == Kind::Figure).all(|r| r.when == Some("any")), "a figure is drawn for every `direction`");
 }
 
 /// A call activity is DiaCraft's Call Activity, though as first written gave it no row.
@@ -217,24 +225,31 @@ fn a_save_writes_the_files_own_value_of_a_row_that_has_several() {
     let intermediate = row("bpmn.event", "bpmn.intermediate-event");
     let gateway = row("bpmn.shape", "bpmn.gateway");
     let owned = |list: &[(&'static str, &str)]| list.iter().map(|(k, v)| (*k, (*v).to_owned())).collect::<Vec<_>>();
-    // What the reader keeps: only what the row itself cannot say.
+    // What the reader keeps: every value of the library's keys that the style sets.
     let catching = |key: &str| (key == "outline").then_some("catching");
-    assert_eq!(intermediate.kept_values(catching).as_deref(), Some("outline=catching"));
+    assert_eq!(box_values(intermediate.key, catching).as_deref(), Some("outline=catching"));
     let parallel = |key: &str| match key {
         "outline" => Some("none"),
         "symbol" => Some("parallelGw"),
         _ => None,
     };
-    assert_eq!(gateway.kept_values(parallel).as_deref(), Some("symbol=parallelGw"));
-    assert_eq!(row("bpmn.event", "bpmn.end-event").kept_values(|_| Some("end")), None);
-    assert_eq!(row("bpmn.task", "bpmn.task").kept_values(|_| None), None);
-    assert_eq!(row("arrows2.twoWayArrow", "arrows.left-right").kept_values(|_| Some("west")), None, "a block arrow keeps nothing");
+    assert_eq!(box_values(gateway.key, parallel).as_deref(), Some("outline=none;symbol=parallelGw"));
+    let end = |key: &str| match key {
+        "outline" => Some("end"),
+        "symbol" => Some("terminate2"),
+        _ => None,
+    };
+    assert_eq!(box_values(row("bpmn.event", "bpmn.end-event").key, end).as_deref(), Some("outline=end;symbol=terminate2"));
+    assert_eq!(box_values(row("bpmn.task", "bpmn.task").key, |_| None), None);
+    assert_eq!(box_values(row("arrows2.twoWayArrow", "arrows.left-right").key, |_| Some("west")), None, "a block arrow keeps nothing here");
+    // A value that would read as more than one pair is no value.
+    assert_eq!(box_values(row("bpmn.event", "bpmn.start-event").key, |key| (key == "symbol").then_some("a;shape=x")), None);
     // What a save writes.
     assert_eq!(intermediate.written_from(Some("outline=catching")), owned(&[("outline", "catching")]));
-    assert_eq!(intermediate.written_from(None), owned(&[("outline", "eventInt")]), "a shape with none kept has the first");
+    assert_eq!(intermediate.written_from(None), owned(&[("outline", "catching")]), "a shape with none kept has the first");
     assert_eq!(
         intermediate.written_from(Some("outline=end")),
-        owned(&[("outline", "eventInt")]),
+        owned(&[("outline", "catching")]),
         "a kept value the row does not meet is not written"
     );
     assert_eq!(gateway.written_from(Some("symbol=parallelGw")), owned(&[("outline", "none"), ("symbol", "parallelGw")]));
@@ -246,6 +261,38 @@ fn a_save_writes_the_files_own_value_of_a_row_that_has_several() {
     assert_eq!(row("bpmn.gateway2", "bpmn.gateway").written_from(None), owned(&[]));
     assert_eq!(row("c4.person2", "c4.person").written_from(None), owned(&[]));
     assert_eq!(row("arrows2.arrow", "arrows.left").written_from(None), owned(&[("direction", "west")]));
+    let left = row("arrows2.arrow", "arrows.left");
+    assert_eq!(left.written_from(Some("direction=west;dy=0.4;notch=0")), owned(&[("direction", "west"), ("dy", "0.4"), ("notch", "0")]));
+    assert_eq!(left.written_from(Some("direction=east;dy=0.4;notch=0")), owned(&[("direction", "west")]), "the shaft of another arrow of the name");
+    assert_eq!(row("arrows2.arrow", "arrows.notched").written_from(Some("dy=0.6;notch=20")), owned(&[("notch", "20"), ("dy", "0.6")]));
+    assert_eq!(row("arrows2.arrow", "arrows.notched").written_from(Some("dy=0.6;notch=<b>")), owned(&[("notch", "15")]));
+}
+
+/// A save writes the other values the file's shape had, once each, while the row is still the one they chose: a shape changed to another master of the same name writes none of them.
+#[test]
+fn a_save_writes_the_other_kept_values_while_the_row_still_takes_them() {
+    let owned = |list: &[(&'static str, &str)]| list.iter().map(|(k, v)| (*k, (*v).to_owned())).collect::<Vec<_>>();
+    let intermediate = row("bpmn.event", "bpmn.intermediate-event");
+    assert_eq!(intermediate.written_from(Some("outline=catching;symbol=timer")), owned(&[("outline", "catching"), ("symbol", "timer")]));
+    assert_eq!(
+        row("bpmn.gateway2", "bpmn.gateway").written_from(Some("outline=none;symbol=none;gwType=parallel")),
+        owned(&[("outline", "none"), ("symbol", "none"), ("gwType", "parallel")])
+    );
+    assert_eq!(row("bpmn.task2", "bpmn.task").written_from(Some("taskMarker=user")), owned(&[("taskMarker", "user")]));
+    assert_eq!(
+        row("bpmn.task2", "bpmn.task").written_from(Some("bpmnShapeType=none;taskMarker=user")),
+        owned(&[("bpmnShapeType", "none"), ("taskMarker", "user")]),
+        "a `none` chooses the plain task, as an absent key does"
+    );
+    assert_eq!(
+        row("bpmn.task2", "bpmn.sub-process").written_from(Some("bpmnShapeType=subprocess;taskMarker=user")),
+        owned(&[("bpmnShapeType", "subprocess"), ("taskMarker", "user")])
+    );
+    // The row of another master than the one the values chose.
+    assert_eq!(row("bpmn.event", "bpmn.end-event").written_from(Some("outline=standard;symbol=timer")), owned(&[("outline", "end")]));
+    assert_eq!(row("bpmn.task2", "bpmn.sub-process").written_from(Some("taskMarker=user")), owned(&[("bpmnShapeType", "subprocess")]));
+    // A hostile text: nothing but the library's keys with such values.
+    assert_eq!(row("bpmn.gateway2", "bpmn.gateway").written_from(Some("symbol=a;shape=x;gwType=b c")), owned(&[("symbol", "a")]));
 }
 
 /// A BPMN or C4 shape left as a box keeps the values that drew it, and a save writes back only those keys with such values.
@@ -258,11 +305,15 @@ fn only_the_values_that_drew_a_bpmn_or_c4_box_are_kept_and_written() {
         "bpmnShapeType" => Some("call"),
         "taskMarker" => Some("user"),
         "gwType" => Some("a b"),
+        "isLoopStandard" => Some("1"),
+        "isAdHoc" => Some("0"),
+        "bpmnTransferType" => Some("input"),
+        "isLoopSub" | "isLoopMultiParallel" | "isLoopMultiSeq" | "isLoopComp" | "isCollection" => None,
         _ => Some("red"),
     };
     assert_eq!(
         box_values("mxgraph.bpmn.shape", style).as_deref(),
-        Some("direction=south;outline=none;symbol=message;bpmnShapeType=call;taskMarker=user")
+        Some("direction=south;outline=none;symbol=message;bpmnShapeType=call;taskMarker=user;isLoopStandard=1;isAdHoc=0;bpmnTransferType=input")
     );
     assert_eq!(box_values("mxgraph.c4.person2", style).as_deref(), Some("direction=south"));
     assert_eq!(box_values("mxgraph.basic.rect", style), None, "another library");

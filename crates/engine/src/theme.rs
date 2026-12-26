@@ -3,7 +3,7 @@
 //! `catalogue.rs` holds the five original themes (`docs/provenance.md`) and `color_sets.rs` the 24 colour sets; `schemes.rs` and
 //! `scheme_catalogue.rs` the effect and connector schemes, kept in a copy of a page's part (`composite.rs`), and [`scheme_sample`] the drawing a
 //! menu's tile of one shows; `custom.rs` a drawing's own colour sets. `apply.rs` gives pages a theme, a variant or a set, an instance through its
-//! master (`masters.rs`), and a shape put on a page its theme ([`new_shapes`]). `allow.rs` is Allow Themes
+//! master (`masters.rs`), and a shape put on a page its theme ([`new_shapes`], or [`new_shapes_above`] for what a builder made). `allow.rs` is Allow Themes
 //! and `remove.rs` Remove Theme.
 //!
 //! The commands are in `cmd/theme.rs`, and Quick Styles in `formatting/quick.rs`.
@@ -15,6 +15,7 @@ mod catalogue;
 mod color_sets;
 mod composite;
 mod custom;
+mod figure_groups;
 mod kit;
 mod masters;
 mod new_colours;
@@ -24,12 +25,14 @@ mod remove;
 mod sample;
 mod scheme_catalogue;
 mod schemes;
+mod seeds;
+mod structures;
 mod style;
 
 pub use allow::{Allowed, themes_allowed};
 pub use apply::{
-    Applied, Choice, FollowWork, SELECTORS, Selection, apply, follow_page_theme, follow_page_theme_all, follow_work, new_shapes, reset_follow_work,
-    selection_of,
+    Applied, Choice, FollowWork, SELECTORS, Selection, apply, follow_page_theme, follow_page_theme_all, follow_work, new_shapes, new_shapes_above,
+    reset_follow_work, selection_of, shapes_floor,
 };
 pub use catalogue::{CatalogueTheme, VARIANT_NAMES, by_scheme, catalogue, find};
 pub use color_sets::{ColorSet, color_sets, find_color_set};
@@ -48,14 +51,17 @@ pub use style::{Base, DEFAULT_GRAPHIC_STYLE_NAME, THEME_STYLE_NAME, default_grap
 pub(crate) use allow::set_allowed;
 pub(crate) use apply::recalculate_after_styles;
 pub(crate) use apply::{
-    EMBELLISHMENT_LEVELS, MAX_FOLLOWED_SHAPES, apply_within, embellishment_of, follow_page_theme_refs, reads_theme_style, set_embellishment,
-    set_scheme, set_variants,
+    EMBELLISHMENT_LEVELS, MAX_FOLLOWED_SHAPES, apply_within, embellishment_of, follow_page_theme_figures, follow_page_theme_refs, keep_what_it_read,
+    reads_theme_style, set_embellishment, set_scheme, set_variants,
 };
 pub(crate) use carry::carry_parts;
 pub(crate) use color_sets::color_set_by_scheme;
 pub(crate) use custom::{SetEdit, duplicate_set, edit_set, has_custom_set, pages_missing_their_set, parsed};
+pub(crate) use masters::from_odg;
+pub(crate) use new_colours::{work_out, work_out_pasted};
 pub(crate) use palette::{PICK_PREFIX, evaluate_colour_formulas};
 pub(crate) use preview::{PREVIEW_STEPS, made as made_preview, shapes_up_to, within_shapes};
 pub(crate) use schemes::theme_refusal;
+pub(crate) use seeds::{renew_seeds, seeded_shapes};
 #[cfg(feature = "stencil-tables")]
 pub(crate) use style::selection_numbers;

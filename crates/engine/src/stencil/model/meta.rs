@@ -79,13 +79,13 @@ pub(crate) enum Tiling {
 /// How a line pattern covers the line: the bits of `PatternFlags` beside 1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum LineMode {
-    /// Tiled and deformed along a curve (no bit).
+    /// Copies bent to the line (no bit).
     Deformed,
-    /// Tiled (16).
+    /// Copies placed and turned, not bent (16).
     Tiled,
-    /// Stretched to a whole count (32).
+    /// One copy over the whole line (32).
     Stretched,
-    /// Annotated (48).
+    /// Copies on top of the line, which keeps its own look (48).
     Annotated,
 }
 
@@ -247,9 +247,8 @@ impl MasterSpec {
         (self.identity.0, renewed::ordinal_of(self.id).unwrap_or(self.identity.1))
     }
 
-    /// Every identity a drawing may hold this master by, which are the ones a drop writes ([`MasterSpec::guid_for`]): each size's for a master with
-    /// two sizes, else the one. An identity another version of DiaCraft wrote for the master is none of them: before 1.0.0 no version owes another
-    /// compatibility.
+    /// Every identity a drop writes for this master ([`MasterSpec::guid_for`]): each size's for a master with two sizes, else the one. An identity
+    /// another version of DiaCraft wrote for it is none of them; those of 0.2.8 and 0.3.0 are in `catalogue/former_identities.rs`.
     pub(crate) fn identities(&self) -> Vec<String> {
         if self.has_unit_sizes() { vec![self.guid_for(Units::Us), self.guid_for(Units::Metric)] } else { vec![self.guid()] }
     }

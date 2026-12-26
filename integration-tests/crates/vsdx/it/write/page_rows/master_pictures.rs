@@ -16,6 +16,7 @@ use diacraft_testkit::picture::{SVG_RED, webp_2x2};
 use diacraft_vsdx::{Kind, OriginalBytes, Variant, WriteOptions, Written, write_with};
 
 use crate::read_ok;
+use crate::support::spliced;
 use crate::write::model::model_writer::{NOW, new_picture_shape, picture};
 
 const PNG: [u8; 8] = [0x89, b'P', b'N', b'G', 1, 2, 3, 4];
@@ -44,7 +45,7 @@ fn write_new(doc: &Document) -> Written {
 /// The save into `original`, the file the drawing was read from.
 fn save_into(doc: &Document, original: &[u8]) -> Written {
     let original = OriginalBytes { bytes: original, baseline: None };
-    write_with(doc, Some(&original), &options()).unwrap_or_else(|e| panic!("{e}"))
+    spliced::save_into(doc, &original, &options()).unwrap_or_else(|e| panic!("{e}"))
 }
 
 fn media(part: &str, content_type: &str, bytes: &[u8]) -> Arc<Media> {
@@ -310,7 +311,7 @@ fn a_picture_put_on_a_master_the_file_holds_is_refused_and_not_lost() {
         } else {
             master.shapes.set(0, Arc::new(new_picture_shape(5, &picture("art.png", &PNG)))).unwrap();
         }
-        let refused = write_with(&doc, Some(&OriginalBytes { bytes: &original, baseline: None }), &options()).expect_err("refused");
+        let refused = spliced::save_into(&doc, &OriginalBytes { bytes: &original, baseline: None }, &options()).expect_err("refused");
         assert!(refused.to_string().contains("a picture new to"), "added {added}: {refused}");
     }
 }

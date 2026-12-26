@@ -13,6 +13,7 @@ mod scenarios;
 
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
+use std::time::Instant;
 
 use diacraft_testkit::package::{
     CT_MASTER, CT_MASTERS, MasterSpec, NS_2012, NS_R, PageSpec, Pkg, VIS, VsdxBuilder, cell, cell_f, cell_u, nested_shapes, shape, shape_with,
@@ -31,6 +32,9 @@ const LIMIT_KIB: u64 = 3_000_000;
 
 /// The refusal a read that would pass the pool is.
 const REFUSED_FOR_MEMORY: &str = "refused:too_much_memory";
+
+/// The limits of a child that reads every page from its tree, however large it is: what the price of a tree is measured on.
+const FROM_TREES: &str = "stream_from=18446744073709551615";
 
 /// What the child prints, parsed.
 #[derive(Debug, Default)]
@@ -90,7 +94,7 @@ pub(crate) fn run_child(name: &str, bytes: &[u8], limit_kib: Option<u64>, limits
 }
 
 /// The file a child reads: the one named in the environment (a run by hand), else what the parent writes to its input.
-fn child_input() -> Vec<u8> {
+pub(crate) fn child_input() -> Vec<u8> {
     if let Ok(path) = std::env::var(INPUT) {
         return std::fs::read(path).expect("the input read");
     }
@@ -114,6 +118,7 @@ fn child() {
     }
     let bytes = child_input();
     let mut limits = Limits::default();
+    let mut stream_from = None;
     for pair in std::env::var(LIMITS).unwrap_or_default().split(',').filter(|p| !p.is_empty() && *p != "default") {
         let (field, value) = pair.split_once('=').expect("a field and a value");
         let value: u64 = value.parse().expect("a number");
@@ -123,12 +128,18 @@ fn child() {
             "max_cells" => limits.max_cells = value as usize,
             "max_shapes" => limits.max_shapes = value as usize,
             "max_media_bytes" => limits.max_media_bytes = value,
+            "stream_from" => stream_from = Some(value as usize),
             other => panic!("no limit {other}"),
         }
     }
     let _ = std::fs::write("/proc/self/clear_refs", "5");
     let before = cost::status_kib("VmRSS:").unwrap_or(0);
-    let (result, report) = read_partial(&bytes, &limits);
+    let begun = Instant::now();
+    let (result, report) = match stream_from {
+        Some(bytes_of_part) => diacraft_vsdx::work::streaming_from(bytes_of_part, || read_partial(&bytes, &limits)),
+        None => read_partial(&bytes, &limits),
+    };
+    let seconds = begun.elapsed().as_secs_f64();
     let after_hwm = cost::status_kib("VmHWM:").unwrap_or(0);
     let peak = cost::status_kib("VmPeak:").unwrap_or(0);
     let outcome = match &result {
@@ -138,6 +149,7 @@ fn child() {
     let s = &report.stats;
     println!();
     println!("OUTCOME {outcome}");
+    println!("SECONDS {seconds:.1}");
     println!("ADDED {}", after_hwm.saturating_sub(before));
     println!("VMPEAK {peak}");
     println!("FILE {}", bytes.len());
@@ -298,6 +310,8 @@ pub(crate) fn scenario(name: &str) -> Vec<u8> {
         "unknown_million" => scenarios::scenario_unknown_million(),
         "unknown_one_part_of_six_million" => scenarios::scenario_unknown_one_part_of_six_million(),
         "unknown_four_parts" => scenarios::scenario_unknown_four_parts(),
+        "unknown_in_sixty_thousand_shapes" => scenarios::scenario_unknown_in_sixty_thousand_shapes(),
+        "chains_in_thirty_thousand_shapes" => scenarios::scenario_chains_in_thirty_thousand_shapes(),
         "empty_cells_million" => scenarios::scenario_empty_cells_million(),
         "empty_cells_four_parts" => scenarios::scenario_empty_cells_four_parts(),
         "empty_rows_million" => scenarios::scenario_empty_rows_million(),
@@ -335,6 +349,13 @@ pub(crate) fn scenario(name: &str) -> Vec<u8> {
         "utf16_text_after_cells_2500k" => scenarios::scenario_utf16_text_after_cells_2500k(),
         "utf16_text_after_cells_3500k" => scenarios::scenario_utf16_text_after_cells_3500k(),
         "utf16_text_alone" => scenarios::scenario_utf16_text_alone(),
+        "part_of_equal_sheets" => scenarios::scenario_part_of_equal_sheets(),
+        "part_of_unknown_elements" => scenarios::scenario_part_of_unknown_elements(),
+        "part_of_chains" => scenarios::scenario_part_of_chains(),
+        "most_items_in_equal_sheets" => scenarios::scenario_most_items_in_equal_sheets(),
+        "most_cells_in_equal_sheets" => scenarios::scenario_most_cells_in_equal_sheets(),
+        "most_cells_in_sheets_of_their_own" => scenarios::scenario_most_cells_in_sheets_of_their_own(),
+        "two_pages_of_250_mib" => scenarios::scenario_two_pages_of_250_mib(),
         other => panic!("no scenario {other}"),
     }
 }
@@ -359,8 +380,9 @@ fn probe() {
                 }
             };
             println!(
-                "\nPROBE {name} limit={limit:?} outcome={} added={} vmpeak={} file={} package={} charged_peak={} charged_end={} items={} cells={} shapes={} xml_items={} tree={} nodes={}",
+                "\nPROBE {name} limit={limit:?} outcome={} seconds={} added={} vmpeak={} file={} package={} charged_peak={} charged_end={} items={} cells={} shapes={} xml_items={} tree={} nodes={}",
                 get("OUTCOME "),
+                get("SECONDS "),
                 get("ADDED "),
                 get("VMPEAK "),
                 get("FILE "),
@@ -393,9 +415,9 @@ fn save_inputs() {
 
 /// A kind of file read in a process of its own with no limit: **the bytes charged to the pool at the most, with the package they were read from, are not under
 /// the growth of the process at its peak** (the package is inflated during the read, so it is in the growth), and not more than twice it either, so that a price
-/// that has run away is found too. The figures of the report are these.
+/// that has run away is found too. The figures of the report are these. Every page is read from its tree, the dearest way to read it: [`shape_by_shape_the_price_is_not_under`] is the other.
 fn the_price_holds(name: &str, least_growth: u64) {
-    let out = run_child(name, &scenario(name), None, "default");
+    let out = run_child(name, &scenario(name), None, FROM_TREES);
     assert!(out.ended_well, "{name}: the child did not end well");
     assert_eq!(out.word("OUTCOME "), "read", "{name}: {}", out.stdout);
     let growth = out.number("ADDED ") * 1024;
@@ -413,6 +435,31 @@ fn the_price_holds(name: &str, least_growth: u64) {
     assert!(growth >= least_growth, "{name}: the file is too small to measure ({growth} bytes)");
     assert!(charged + growth_room >= growth, "{name}: {charged} bytes charged and held, and the process grew {growth}");
     assert!(charged <= growth.saturating_mul(2), "{name}: {charged} bytes charged and held, and the process grew only {growth}");
+}
+
+/// A kind of file whose page is read shape by shape in a process of its own with no limit: the bytes charged at the most, with the package, are not under the growth of the process. (They may be more
+/// than twice it: a model is charged at its worst, and no tree, which is charged at what it is, stands beside it.)
+fn shape_by_shape_the_price_is_not_under(name: &str, least_growth: u64) {
+    let out = run_child(name, &scenario(name), None, "stream_from=0");
+    assert!(out.ended_well, "{name}: the child did not end well");
+    assert_eq!(out.word("OUTCOME "), "read", "{name}: {}", out.stdout);
+    let (growth, charged) = (out.number("ADDED ") * 1024, out.number("CHARGED_PEAK ") + out.number("PACKAGE "));
+    eprintln!(
+        "[memory] {name}, shape by shape: the process grew {growth}, {charged} charged and held in the package ({:.2} times), the largest tree {}",
+        charged as f64 / growth as f64,
+        out.number("MAX_TREE_BYTES ")
+    );
+    assert!(growth >= least_growth, "{name}: the file is too small to measure ({growth} bytes)");
+    assert!(charged + diacraft_vsdx::cost::GROWTH_BYTES >= growth, "{name}: {charged} bytes charged and held, and the process grew {growth}");
+    assert!(out.number("MAX_TREE_BYTES ") < 8_000_000, "{name}: one child at a time: {}", out.stdout);
+}
+
+#[test]
+#[cfg_attr(target_os = "macos", ignore = "the growth of the process is read from `/proc/self/status`, which macOS does not have")]
+fn the_price_of_a_page_read_shape_by_shape_is_not_under_what_it_adds() {
+    for name in ["typical_20k", "empty_shapes_million", "text", "connects"] {
+        shape_by_shape_the_price_is_not_under(name, 50_000_000);
+    }
 }
 
 #[test]
@@ -502,7 +549,12 @@ fn the_price_of_two_hundred_thousand_pictures_shown_and_not_there_is_not_under_w
 /// A kind of file read in a child under `ulimit -v 3000000`: **it ends**, as a read or as a refusal in words with one of `classes`, and never as an abort, and
 /// the address space it reached is under the limit. Whatever the child printed is the report's figures.
 fn under_the_limit(name: &str, classes: &[&str]) -> Outcome {
-    let out = run_child(name, &scenario(name), Some(LIMIT_KIB), "default");
+    under_the_limit_with(name, "default", classes)
+}
+
+/// [`under_the_limit`] in a child with these limits.
+fn under_the_limit_with(name: &str, limits: &str, classes: &[&str]) -> Outcome {
+    let out = run_child(name, &scenario(name), Some(LIMIT_KIB), limits);
     assert!(out.ended_well, "{name}: the child ended in an abort or a crash under `ulimit -v {LIMIT_KIB}`");
     let outcome = out.word("OUTCOME ");
     eprintln!(
@@ -543,8 +595,9 @@ fn the_most_items_a_document_may_keep_in_four_parts_of_five_million_are_refused_
     ignore = "macOS cannot limit a process's address space (`ulimit -v` fails there), and this test runs its child under that limit"
 )]
 fn the_most_empty_cells_a_document_may_keep_in_four_parts_are_refused_in_words_under_the_address_limit() {
-    // The reader shares what is equal: the empty sheets of these shapes are one, so the memory these cells take is less, and what refuses the read is the cap of cells.
-    under_the_limit("empty_cells_four_parts", &[REFUSED_FOR_MEMORY, "refused:too_many_cells"]);
+    // The reader shares what is equal: the empty sheets of these shapes are one, so the memory these cells take is less, and what refuses the read is the cap of cells. It is made a quarter of what it
+    // is, so that the test is short: `the_files_at_the_caps_...` reads as many cells as a document may have.
+    under_the_limit_with("empty_cells_four_parts", "max_cells=4000000", &[REFUSED_FOR_MEMORY, "refused:too_many_cells"]);
 }
 
 #[test]
@@ -553,8 +606,58 @@ fn the_most_empty_cells_a_document_may_keep_in_four_parts_are_refused_in_words_u
     ignore = "macOS cannot limit a process's address space (`ulimit -v` fails there), and this test runs its child under that limit"
 )]
 fn the_worst_a_package_of_a_gigabyte_of_xml_costs_is_refused_in_words_under_the_address_limit() {
-    let out = under_the_limit("gigabyte", &[REFUSED_FOR_MEMORY]);
+    let out = under_the_limit_with("gigabyte", FROM_TREES, &[REFUSED_FOR_MEMORY]);
     assert!(out.number("PACKAGE ") > 1_000_000_000, "the package is a gigabyte of XML: {}", out.number("PACKAGE "));
+}
+
+// macOS cannot limit a process's address space (`ulimit -v` fails there), and this test runs its child under that limit.
+#[cfg(not(target_os = "macos"))]
+fn a_gigabyte_of_xml_in_sixteen_parts_read_shape_by_shape_is_refused_in_words_under_the_address_limit(share: diacraft_testkit_base::parts::Part) {
+    // Parts of 63 MiB hold no tree to speak of when they are read shape by shape: the parts are read until a budget is spent, the bytes of XML, the shapes of the document or the memory.
+    // Each of the two files is a test of its own, so that they run beside each other.
+    for name in share.of(["gigabyte", "gigabyte_dear_parts"]) {
+        let out = under_the_limit(name, &[REFUSED_FOR_MEMORY, "refused:too_much_xml", "refused:too_many_shapes"]);
+        assert!(out.number("PACKAGE ") > 1_000_000_000, "{name}: the package is a gigabyte of XML: {}", out.number("PACKAGE "));
+        let (shapes, tree) = (out.number("SHAPES "), out.number("MAX_TREE_BYTES "));
+        assert!(shapes > 400_000 && tree < 1_000_000, "{name}: more than a part was read, one shape at a time: {}", out.stdout);
+    }
+}
+#[cfg(not(target_os = "macos"))]
+diacraft_testkit_base::in_parts!(a_gigabyte_of_xml_in_sixteen_parts_read_shape_by_shape_is_refused_in_words_under_the_address_limit: part_1, part_2);
+
+#[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "macOS cannot limit a process's address space (`ulimit -v` fails there), and this test runs its child under that limit"
+)]
+fn a_page_of_six_million_items_in_sixty_thousand_shapes_ends_as_a_read_or_a_refusal_in_words_under_the_address_limit() {
+    // The most items a tree may have, in small shapes; and the dearest tree for its items, a chain of 190 elements, in each of thirty thousand.
+    for (name, items) in [("unknown_in_sixty_thousand_shapes", 5_999_000), ("chains_in_thirty_thousand_shapes", 0)] {
+        let out = under_the_limit(name, &["read", REFUSED_FOR_MEMORY]);
+        assert!(out.number("MAX_TREE_BYTES ") < 1_000_000, "{name}: one shape at a time: {}", out.stdout);
+        assert!(out.word("OUTCOME ") != "read" || out.number("MAX_XML_ITEMS ") > items, "{name}: {}", out.stdout);
+    }
+}
+
+/// The files that come to a cap of the reader and not over the one before it: the items of a part, in equal sheets, in unknown elements and in the dearest trees, the items of a document, its cells, equal
+/// and each of its own, and two parts of nearly the bytes a part may be.
+#[test]
+#[ignore = "reads some two gigabytes of XML: run by hand, in release"]
+fn the_files_at_the_caps_of_items_cells_and_bytes_end_as_a_read_or_a_refusal_in_words_under_the_address_limit() {
+    let read = ["read", REFUSED_FOR_MEMORY];
+    for (name, classes) in [
+        ("part_of_equal_sheets", ["read", "read"]),
+        ("part_of_unknown_elements", read),
+        ("part_of_chains", read),
+        ("most_items_in_equal_sheets", ["refused:too_many_items"; 2]),
+        ("most_cells_in_equal_sheets", ["refused:too_many_cells"; 2]),
+        ("most_cells_in_sheets_of_their_own", [REFUSED_FOR_MEMORY; 2]),
+        ("two_pages_of_250_mib", read),
+    ] {
+        let out = under_the_limit(name, &classes);
+        eprintln!("[memory] {name}: {} seconds", out.word("SECONDS "));
+        assert!(out.number("MAX_TREE_BYTES ") < 8_000_000, "{name}: one shape at a time: {}", out.stdout);
+    }
 }
 
 #[test]
@@ -564,7 +667,7 @@ fn the_worst_a_package_of_a_gigabyte_of_xml_costs_is_refused_in_words_under_the_
 )]
 fn a_gigabyte_of_xml_in_parts_the_pool_cannot_hold_the_tree_of_is_refused_before_the_first_is_parsed_under_the_address_limit() {
     // 400,000 shapes in a part: the bound of the parse is more than the pool a gigabyte of package leaves, and nothing is made of the part.
-    let out = under_the_limit("gigabyte_dear_parts", &[REFUSED_FOR_MEMORY]);
+    let out = under_the_limit_with("gigabyte_dear_parts", FROM_TREES, &[REFUSED_FOR_MEMORY]);
     assert!(out.number("PACKAGE ") > 1_000_000_000, "the package is a gigabyte of XML: {}", out.number("PACKAGE "));
     assert!(out.number("SHAPES ") == 0, "no part was read: {}", out.stdout);
 }
@@ -607,7 +710,9 @@ fn large_embeddings_open_or_refuse_in_a_child_under_ulimit() {
     ignore = "macOS cannot limit a process's address space (`ulimit -v` fails there), and this test runs its child under that limit"
 )]
 fn a_hundred_thousand_shapes_of_a_diagram_are_refused_in_words_under_the_address_limit() {
+    // Its pages are read shape by shape: what the shapes keep spends the memory.
     under_the_limit("typical_100k", &[REFUSED_FOR_MEMORY]);
+    under_the_limit_with("typical_100k", FROM_TREES, &[REFUSED_FOR_MEMORY]);
 }
 
 #[test]
@@ -616,6 +721,7 @@ fn a_hundred_thousand_shapes_of_a_diagram_are_refused_in_words_under_the_address
     ignore = "macOS cannot limit a process's address space (`ulimit -v` fails there), and this test runs its child under that limit"
 )]
 fn the_most_items_one_part_may_hold_all_kept_as_unknown_elements_are_read_under_the_address_limit() {
+    // In one shape: as many as one tree may have, however many the part may.
     under_the_limit("unknown_one_part_of_six_million", &["read"]);
 }
 

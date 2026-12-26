@@ -39,8 +39,8 @@ pub use craft_settings::{Location, Probe};
 #[cfg(not(target_arch = "wasm32"))]
 pub use dictionaries_dir::{dictionaries_dir, dictionaries_dir_from_env};
 #[cfg(not(target_arch = "wasm32"))]
-pub use disk::{NO_PREFS, OpenOptions, location_for};
-pub use files::{Edit, FileHost, FileKind, FileName, MAX_STEM_CHARS, PrefsError};
+pub use disk::{NO_PREFS, OpenOptions, interface_language, location_for};
+pub use files::{Edit, FileEdit, FileHost, FileKind, FileName, MAX_STEM_CHARS, PrefsError, SharedFileEdit};
 pub use host::{MEMORY_FILES_BYTES, MemoryHost, PrefsHost};
 pub use locale::{LocaleSource, MAX_TAG_BYTES, canonical_tag, tag_of_locale};
 #[cfg(not(target_arch = "wasm32"))]
@@ -52,13 +52,13 @@ pub use profile::{Profile, ProfileChange, Report, Tick};
 #[cfg(not(target_arch = "wasm32"))]
 pub use recent::disk::{Os, RecentOptions, RecentPlace, RecentReport, RecentRule, recent_dir};
 pub use recent::{RecentEntry, RecentError, RecentStore, RecentTick};
-pub use safe::shown_chars;
+pub use safe::{hidden_escaped, shown_chars};
 pub use sections::{
     ALL_LANGUAGES, AutoCorrectExceptions, AutoCorrectPrefs, DEFAULT_LANGUAGE, DictionaryEntry, EnginePrefs, LanguagePrefs, MAX_DICTIONARIES,
     MAX_DICTIONARY_NAME_CHARS, MAX_EDITING_LANGUAGES, MAX_EXCEPTION_CHARS, MAX_EXCEPTIONS, Prefs, ProofingPrefs, ThemesPrefs,
 };
 pub use words::{MAX_DICT_FILE_BYTES, MAX_WORD_CHARS, MAX_WORDS, WordError, WordFile};
-pub use written::written;
+pub use written::{Landed, landed, written};
 
 pub(crate) use safe::shown;
 

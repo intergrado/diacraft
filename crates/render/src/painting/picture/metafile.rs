@@ -1,8 +1,8 @@
 //! Metafile pictures: the display list of `diacraft-metafile` drawn through the [`Target`] seam, so that the window, the PNG, the SVG and
 //! the PDF all get the same picture.
 //!
-//! The items are filled and stroked paths (solid colours and the gradients of EMF+), bitmaps (decoded once, when the picture is kept, however
-//! many items draw them) and text. Text goes through the font database: the family is found ignoring case, the letters are placed where the
+//! The items are filled and stroked paths (solid colours and the gradients of EMF+, a path gradient as `shading.rs` makes it), bitmaps
+//! (decoded once, when the picture is kept, however many items draw them) and text. Text goes through the font database: the family is found ignoring case, the letters are placed where the
 //! file says (by the advances it gives, or the face's when it gives none), sized from the em or the cell, and written as outlines.
 //! What the crate left out (`Picture::report`) and what is left out here (a symbol font that cannot be found, a bitmap that does not decode,
 //! the frame's time running out) become one row for the picture, naming the first detail of the list.
@@ -10,6 +10,8 @@
 mod decode_room;
 mod meta_picture;
 mod meta_text;
+mod shading;
+mod waiting;
 
 pub(crate) use decode_room::DecodeRoom;
 pub(crate) use meta_picture::{MAX_DECODING_FRAMES, MetaPicture};
@@ -18,9 +20,10 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use diacraft_color::Rgba;
-use diacraft_fonts::{Cover, Face};
+use diacraft_fonts::{Cover, Face, FontStyle, MatchKind, Resolved};
 use diacraft_metafile as mf;
 use kurbo::{Affine, BezPath, Point, Rect, Stroke};
+use meta_text::Letter;
 use vello_cpu::Pixmap;
 
 use crate::frames::frame::{Frame, ShapeCtx};
@@ -87,14 +90,16 @@ struct TextInk<'a> {
     descent: f64,
     em: f64,
     right: [f64; 2],
+    /// The way up of the line, leaning as the text's own face has it.
     up: [f64; 2],
+    /// The way up with no lean, from which each letter leans as its own face has it.
+    upright: [f64; 2],
     first: [f64; 2],
     end: [f64; 2],
     color: Rgba,
-    glyphs: &'a [Option<(Face, u32)>],
+    glyphs: &'a [Option<Arc<Letter>>],
     origins: &'a [[f64; 2]],
     chars: &'a [char],
-    synthetic_bold: bool,
 }
 
 impl<T: Target> Frame<'_, '_, '_, T> {
@@ -130,8 +135,13 @@ impl<T: Target> Frame<'_, '_, '_, T> {
                 drawing.report.note(mf::Detail::CapReached, || "the frame's work ran out while the picture was drawn".to_owned());
                 break;
             }
-            // The clock is looked at every few items, and at every bitmap: one can cover the whole view.
-            if (n % ITEMS_PER_TIME_CHECK == 0 || matches!(item.drawn, mf::Drawn::Bitmap(_))) && self.over_budget() {
+            // The clock is looked at every few items, and at every bitmap and every shading: one can cover the whole view.
+            let is_picture = match &item.drawn {
+                mf::Drawn::Bitmap(_) => true,
+                mf::Drawn::Path(p) => p.fill.as_ref().is_some_and(|f| matches!(f.paint, mf::Paint::Boundary(_))),
+                mf::Drawn::Text(_) => false,
+            };
+            if (n % ITEMS_PER_TIME_CHECK == 0 || is_picture) && self.over_budget() {
                 drawing.report.note(mf::Detail::CapReached, || "the frame's time ran out while the picture was drawn".to_owned());
                 break;
             }
@@ -139,7 +149,7 @@ impl<T: Target> Frame<'_, '_, '_, T> {
                 continue;
             }
             match &item.drawn {
-                mf::Drawn::Path(p) => self.meta_path(p, to_paper, &mut drawing, who),
+                mf::Drawn::Path(p) => self.meta_path(p, (meta, to_paper), &mut drawing, who),
                 mf::Drawn::Bitmap(b) => self.meta_bitmap(b, meta, to_paper, &mut drawing, who),
                 mf::Drawn::Text(t) => self.meta_text(t, to_paper, &mut drawing, who),
             }
@@ -192,12 +202,14 @@ impl<T: Target> Frame<'_, '_, '_, T> {
         !state.hidden
     }
 
-    fn meta_path(&mut self, p: &mf::PathItem, to_paper: Affine, drawing: &mut Drawing, who: &dyn Fn() -> String) {
+    fn meta_path(&mut self, p: &mf::PathItem, (meta, to_paper): (&MetaPicture, Affine), drawing: &mut Drawing, who: &dyn Fn() -> String) {
         let paper = to_paper * bez_of(&p.path);
         if paper.is_empty() {
             return;
         }
-        if let Some(fill) = &p.fill {
+        if let Some(fill) = &p.fill
+            && !self.meta_shading(fill, &paper, (meta, to_paper), drawing, who)
+        {
             let (paint, transform) = paint_of(&fill.paint, to_paper, &mut drawing.stops);
             match self.canvas.bring_in(paper.clone(), false, 0.0) {
                 Ok(Some((path, _))) => match transform {
@@ -318,34 +330,41 @@ impl<T: Target> Frame<'_, '_, '_, T> {
         }
     }
 
-    /// A face for `c` in the family's face, or in another that draws it, and the glyph. A face draws a character it has as a picture only if
-    /// the picture's outline has ink ([`Face::draws`]), the test the search for a fallback makes of every face.
-    fn meta_glyph(&self, face: &Face, c: char, symbol: bool, found: &mut HashMap<char, Option<(Face, u32)>>) -> Option<(Face, u32)> {
+    /// `c` in the text's own face `own`, which has it or builds it from its own letter and mark, or in another that does, with what
+    /// is made up for that face. A face draws a character it has as a picture only if the picture's outline has ink ([`Face::draws`]), the test
+    /// the search for a fallback makes of every face. The search asks for the weight and slant of the text, and a bold or slant is made
+    /// up only over a face that lacks it.
+    fn meta_glyph(&self, own: &Resolved, font: &mf::Font, c: char, found: &mut HashMap<char, Option<Arc<Letter>>>) -> Option<Arc<Letter>> {
         if let Some(known) = found.get(&c) {
             return known.clone();
         }
-        let answer = if face.draws(c) {
-            Some((face.clone(), face.glyph_for(c)))
-        } else if symbol && (c as u32) < 0x100 && face.draws(char::from_u32(0xF000 + c as u32).unwrap_or(c)) {
-            // A symbol font maps its codes into the private area.
-            let shifted = char::from_u32(0xF000 + c as u32).unwrap_or(c);
-            Some((face.clone(), face.glyph_for(shifted)))
+        let face = &own.face;
+        // A symbol font maps its codes into the private area.
+        let shifted = char::from_u32(0xF000 + c as u32).unwrap_or(c);
+        let of_own = if face.draws(c) {
+            Some(Letter::of(own.clone(), c))
+        } else if font.symbol && (c as u32) < 0x100 && face.draws(shifted) {
+            Some(Letter::of(own.clone(), shifted))
         } else {
-            match self.fonts.covering_checked(&[c]) {
-                Cover::Found(other) => {
-                    let gid = other.glyph_for(c);
-                    Some((other, gid))
-                }
-                Cover::Missing | Cover::Cut => None,
-            }
+            face.builds(&[c]).then(|| Letter::of(own.clone(), c))
         };
+        let asked = FontStyle { bold: font.bold, italic: font.italic };
+        let answer = of_own.or_else(|| match self.fonts.covering_styled(&[c], asked) {
+            Cover::Found(other) => {
+                let (synthetic_bold, synthetic_italic) = (asked.bold && !other.is_bold(), asked.italic && !other.is_italic());
+                Some(Letter::of(Resolved { face: other, synthetic_bold, synthetic_italic, kind: MatchKind::Default }, c))
+            }
+            Cover::Missing | Cover::Cut => None,
+        });
+        let answer = answer.map(Arc::new);
         found.insert(c, answer.clone());
         answer
     }
 
     fn meta_text(&mut self, t: &mf::TextItem, to_paper: Affine, drawing: &mut Drawing, who: &dyn Fn() -> String) {
         let started = self.clock.now();
-        let Some((face, synthetic_italic, synthetic_bold, chars)) = self.text_room(t, drawing, who) else { return };
+        let Some((own, chars)) = self.text_room(t, drawing, who) else { return };
+        let face = &own.face;
         // A clear text paints nothing, so no glyph of it is looked for. It is counted as other text is.
         let color = rgba(t.color);
         if color.a == 0 {
@@ -354,12 +373,12 @@ impl<T: Target> Frame<'_, '_, '_, T> {
         let (ascent, descent) = (face.ascent_share(), face.descent_share());
         // The size is an em, or the cell of a line: the cell is the face's ascent and descent together.
         let em = if t.cell && ascent + descent > 0.0 { t.size / (ascent + descent) } else { t.size };
-        let slant = if synthetic_italic { SLANT } else { 0.0 };
         let right = [t.basis[0] * em, t.basis[1] * em];
-        let up = [t.basis[2] * em + right[0] * slant, t.basis[3] * em + right[1] * slant];
-        let glyphs = self.glyphs_of(&face, t.font.symbol, &chars, started, drawing);
+        let upright = [t.basis[2] * em, t.basis[3] * em];
+        let up = leaning(upright, right, own.synthetic_italic);
+        let glyphs = self.glyphs_of(&own, &t.font, &chars, started, drawing);
         // The advance of each character in ems, from the glyph's own face.
-        let advance = |g: &Option<(Face, u32)>| g.as_ref().map_or(0.5, |(f, gid)| f.advance(*gid) / f.units_per_em().max(1.0));
+        let advance = |g: &Option<Arc<Letter>>| g.as_ref().map_or(0.5, |l| l.advance / l.own.face.units_per_em().max(1.0));
         let shares: Vec<f64> = glyphs.iter().map(advance).collect();
         let mut origins = meta_text::origins_of(&t.placement, right, &shares);
         // Where the reference point sits against the line: the baseline is an ascent below the top, or a descent above the bottom.
@@ -381,20 +400,20 @@ impl<T: Target> Frame<'_, '_, '_, T> {
         let end = [last[0] + right[0] * shares.last().copied().unwrap_or(0.0), last[1] + right[1] * shares.last().copied().unwrap_or(0.0)];
         let ink = TextInk {
             t,
-            face: &face,
+            face,
             to_paper,
             ascent,
             descent,
             em,
             right,
             up,
+            upright,
             first,
             end,
             color,
             glyphs: &glyphs,
             origins: &origins,
             chars: &chars,
-            synthetic_bold,
         };
         self.paint_glyphs(&ink, drawing);
         self.paint_rules(&ink, drawing);
@@ -421,8 +440,7 @@ impl<T: Target> Frame<'_, '_, '_, T> {
     /// One row for the picture, naming the first detail that applies, and the others in its words.
     fn note_metafile(&self, drawing: &Drawing, who: &dyn Fn() -> String) {
         if drawing.out_of_range > 0 {
-            self.cx
-                .note(SkipKind::OutOfRange, || format!("{}: {} parts of an EMF or WMF picture too far from the page", who(), drawing.out_of_range));
+            self.cx.note(SkipKind::OutOfRange, || format!("{}: {} parts of a metafile picture too far from the page", who(), drawing.out_of_range));
         }
         let Some(first) = drawing.report.first() else { return };
         let kind = match first {
@@ -440,6 +458,12 @@ impl<T: Target> Frame<'_, '_, '_, T> {
             format!("{}: {}", who(), all.join("; "))
         });
     }
+}
+
+/// The way up of a letter from its way up with no lean: a made-up italic leans along the line.
+fn leaning(upright: [f64; 2], right: [f64; 2], synthetic_italic: bool) -> [f64; 2] {
+    let slant = if synthetic_italic { SLANT } else { 0.0 };
+    [upright[0] + right[0] * slant, upright[1] + right[1] * slant]
 }
 
 fn key_of(image: &mf::Image) -> usize {
@@ -535,15 +559,18 @@ fn paint_of(p: &mf::Paint, to_paper: Affine, cache: &mut HashMap<usize, Vec<Grad
                 Some(to_paper * own),
             )
         }
+        // Its shading is not made: the ellipse nearest to it.
+        mf::Paint::Boundary(b) => paint_of(&mf::Paint::Radial(Arc::new(b.nearest_radial())), to_paper, cache),
     }
 }
 
-/// The colour that stands for a paint where only a colour can be used (a stroke by a radial gradient): its first stop.
+/// The colour that stands for a paint where only a colour can be used (a stroke by a radial or a path gradient): its first stop.
 fn flat_of(p: &mf::Paint) -> Rgba {
     match p {
         mf::Paint::Solid(c) => rgba(*c),
         mf::Paint::Linear(l) => l.stops.first().map_or(Rgba::BLACK, |s| rgba(s.1)),
         mf::Paint::Radial(r) => r.stops.first().map_or(Rgba::BLACK, |s| rgba(s.1)),
+        mf::Paint::Boundary(b) => b.boundary.nearest.stops.first().map_or(Rgba::BLACK, |s| rgba(s.1)),
     }
 }
 

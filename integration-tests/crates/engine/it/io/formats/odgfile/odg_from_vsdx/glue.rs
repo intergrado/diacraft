@@ -7,6 +7,7 @@ use diacraft_doc::{Connect, Document};
 use serde_json::{Value, json};
 
 use super::{Trip, differences, page, rect, root_style};
+use crate::io::formats::odgfile::odg_file::assert_clean;
 use crate::run;
 use crate::support::odg_build::{content_of, package, part_bytes, read_back};
 use diacraft_testkit::package::{DIR, Pkg, VsdxBuilder};
@@ -336,6 +337,45 @@ fn a_point_added_to_a_picture_of_the_file_is_an_element_too() {
     let content = content_of(&trip.bytes());
     assert_eq!(content.matches("<draw:glue-point ").count(), 6, "{added}: {content}");
     assert_eq!(differences(&edited, &trip.after()), Vec::<String>::new());
+}
+
+/// **A picture of a VSDX drawing turned in the `.odg` it was saved as** has each of its points written again for the box it takes up on the page then: DiaCraft's data holds its rows, and its
+/// elements are still the points other programs end the connector on. Point *r* is *r* tenths of an inch right of a place half an inch left of the middle, and a quarter below it.
+///
+/// The save's own check finds nothing. The drawing in hand still holds the elements as the file had them before the turn, for which a shape that a save into the file rewrote does not answer, so
+/// the comparison made here, which asks every shape for them, may name those of the picture and nothing else.
+#[test]
+fn a_picture_turned_in_its_file_takes_its_points_with_it() {
+    const WRITTEN_AGAIN: &str = "the shape's kept markup: attributes [], elements [] (or an element of the same name that differs)";
+    for degrees in [30.0_f64, 90.0, -120.0] {
+        let trip = Trip::of(&to_picture(6, 4, ""));
+        let mut s = trip.open();
+        run(&mut s, "shape.rotate", json!({ "ids": [6], "angle": degrees }));
+        let edited = s.document().unwrap().clone();
+        let said = run(&mut s, "file.save", json!({}));
+        assert_clean(&said, &format!("at {degrees}"));
+        let content = content_of(&trip.bytes());
+        assert_eq!(content.matches("<draw:glue-point ").count(), 6, "at {degrees}: {content}");
+        let (sn, cs) = degrees.to_radians().sin_cos();
+        for row in 0..6 {
+            let from = content
+                .find(&format!(r#"<draw:glue-point draw:id="{}""#, row + 4))
+                .unwrap_or_else(|| panic!("at {degrees}: no point {row}: {content}"));
+            let tag = &content[from..from + content[from..].find('>').expect("its end")];
+            let cm = |name: &str| {
+                let at = tag.find(&format!(r#" {name}=""#)).expect("a place") + name.len() + 3;
+                tag[at..at + tag[at..].find("cm").expect("centimetres")].parse::<f64>().expect("a number")
+            };
+            let (across, up) = (f64::from(row) / 10.0 - 0.5, -0.25);
+            let (x, y) = (across * cs - up * sn, across * sn + up * cs);
+            let want = (10.0 * x / (2.0 * cs.abs() + sn.abs()), -10.0 * y / (2.0 * sn.abs() + cs.abs()));
+            let got = (cm("svg:x"), cm("svg:y"));
+            assert!((got.0 - want.0).abs() < 2.0e-5 && (got.1 - want.1).abs() < 2.0e-5, "at {degrees}: {tag}, {want:?} is wanted");
+        }
+        let mut found = differences(&edited, &trip.after());
+        found.retain(|line| !(line.contains(", shape 6 ") && line.ends_with(WRITTEN_AGAIN)));
+        assert_eq!(found, Vec::<String>::new(), "at {degrees}");
+    }
 }
 
 /// The file of `trip` with the text `from` of its part `part` put as `to`, read again: what a file that lost it would give.

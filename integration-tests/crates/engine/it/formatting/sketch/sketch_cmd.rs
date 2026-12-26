@@ -378,6 +378,73 @@ fn a_shape_on_a_locked_layer_refuses_the_whole_call() {
     assert!(msg.contains("\"Frozen\"") && msg.contains("locked") && msg.contains(&format!("shape {b} ")), "{msg}");
 }
 
+// ---- a seed drawn at random ----------------------------------------------------------------------------------------
+
+/// A whole number from 1 to 65,535 that is not `held`.
+fn is_fresh(seed: f64, held: f64) -> bool {
+    seed.fract() == 0.0 && (1.0..=65_535.0).contains(&seed) && seed != held
+}
+
+#[test]
+fn fresh_seed_draws_another_seed_than_the_one_held_at_each_call_in_one_step() {
+    let (mut s, id) = rectangle();
+    s.pin_sketch_seeds(Some(3));
+    run(&mut s, "shape.sketch", json!({"ids": [id], "seed": 100}));
+    let before = undo_steps(&s);
+    assert_eq!(run(&mut s, "shape.sketch", json!({"ids": [id], "fresh_seed": true}))["formatted"], 1);
+    let first = six(&s, 1, id)[5].unwrap();
+    assert!(is_fresh(first, 100.0), "{first}");
+    assert_eq!(undo_steps(&s), before + 1);
+    run(&mut s, "shape.sketch", json!({"ids": [id], "fresh_seed": true}));
+    assert!(is_fresh(six(&s, 1, id)[5].unwrap(), first), "a third: {:?}", six(&s, 1, id));
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(six(&s, 1, id)[5], Some(first));
+}
+
+#[test]
+fn fresh_seed_with_only_writes_the_seed_and_no_other_cell() {
+    let (mut s, id) = rectangle();
+    s.pin_sketch_seeds(Some(3));
+    run(&mut s, "shape.sketch", json!({"ids": [id], "fresh_seed": true, "only": true}));
+    let held = six(&s, 1, id);
+    assert_eq!(held[..5], [None; 5], "{held:?}");
+    assert!(is_fresh(held[5].unwrap(), 0.0), "{held:?}");
+}
+
+#[test]
+fn fresh_seed_is_refused_beside_seed_or_new_seed_and_takes_true_or_false() {
+    let (mut s, id) = rectangle();
+    for (params, words) in [
+        (json!({"ids": [id], "seed": 3, "fresh_seed": true}), "`seed` or `fresh_seed`"),
+        (json!({"ids": [id], "new_seed": true, "fresh_seed": true}), "`new_seed` or `fresh_seed`"),
+        (json!({"ids": [id], "fresh_seed": false}), "nothing to set"),
+        (json!({"ids": [id], "fresh_seed": "yes"}), "`fresh_seed` must be true or false"),
+    ] {
+        let said = refused(&mut s, params.clone());
+        assert!(said.contains(words), "{params}: {said}");
+    }
+}
+
+#[test]
+fn fresh_seed_leaves_a_guarded_seed() {
+    let (mut s, id) = rectangle();
+    run(&mut s, "sheet.set_cell", json!({"id": id, "page": 1, "cell": "SketchSeed", "formula": "GUARD(5)"}));
+    run(&mut s, "shape.sketch", json!({"ids": [id], "on": true, "fresh_seed": true}));
+    assert_eq!(six(&s, 1, id)[5], Some(5.0));
+}
+
+#[test]
+fn fresh_seed_on_a_group_gives_each_member_its_own() {
+    let (mut s, a) = rectangle();
+    let b = drop_shape(&mut s, "rectangle", 6.0, 4.0);
+    s.pin_sketch_seeds(Some(3));
+    let g = u32::try_from(run(&mut s, "shape.group", json!({"ids": [a, b]}))["id"].as_u64().unwrap()).unwrap();
+    assert_eq!(run(&mut s, "shape.sketch", json!({"ids": [g], "fresh_seed": true}))["formatted"], 2);
+    let (first, second) = (six(&s, 1, a)[5].unwrap(), six(&s, 1, b)[5].unwrap());
+    assert!(is_fresh(first, 0.0) && is_fresh(second, first), "{first} {second}");
+    assert_eq!(six(&s, 1, g), [None; 6], "the group's own sheet");
+}
+
 // ---- groups -------------------------------------------------------------------------------------------------------
 
 #[test]

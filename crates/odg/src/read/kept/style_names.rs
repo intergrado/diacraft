@@ -21,18 +21,17 @@ impl StyleNames {
     /// looked at. Gives how many styles are noted that were not.
     pub(crate) fn note(&mut self, names: &Names<'_>, el: &El) -> usize {
         let before = self.here.len();
-        let ns_of = |name: &str| names.uri_of(name).map_or(Ns::None, ns_of_uri);
         let mut stack = vec![el];
         while let Some(here) = stack.pop() {
-            for (name, value) in here.attrs.iter().filter(|(name, _)| name.ends_with("style-name")) {
-                let Some((_, local)) = name.split_once(':') else { continue };
-                if let Some(family) = family(names.element(here), (ns_of(name), local)) {
-                    self.here.insert((family, hash(value)));
-                }
-            }
+            self.here.extend(named_by(names, here).map(|(family, name)| (family, hash(name))));
             stack.extend(here.elements());
         }
         self.here.len().saturating_sub(before)
+    }
+
+    /// Notes the paragraph style `name`, which a shape names for its text and which the shape's rows do not say alone. Gives whether it was not noted yet.
+    pub(crate) fn note_paragraph(&mut self, name: &str) -> bool {
+        self.here.insert((Family::Paragraph, hash(name)))
     }
 
     /// The master pages of a flat drawing are read, and its pages come next: the two are written in different parts of a package.
@@ -51,6 +50,15 @@ impl StyleNames {
         self.here.clear();
         self.masters.clear();
     }
+}
+
+/// The styles that the attributes of `el` name, each with its family. A prefix stands for what `names` says.
+pub(crate) fn named_by<'e>(names: &'e Names<'_>, el: &'e El) -> impl Iterator<Item = (Family, &'e str)> {
+    el.attrs.iter().filter(|(name, _)| name.ends_with("style-name")).filter_map(move |(name, value)| {
+        let (_, local) = name.split_once(':')?;
+        let ns = names.uri_of(name).map_or(Ns::None, ns_of_uri);
+        Some((family(names.element(el), (ns, local))?, value.as_str()))
+    })
 }
 
 fn hash(name: &str) -> u64 {

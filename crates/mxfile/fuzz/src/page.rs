@@ -30,7 +30,7 @@ const STYLES: [&str; 36] = [
     "shape=card;rotation=nan;locked=1",
     "shape=line;strokeWidth=0;dashed=1;dashPattern=0 0 0 0",
     "shape=image;image=data:image/png,AAAA;html=1",
-    "shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.x;sketch=1;glass=1",
+    "shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.x;sketch=1;glass=1;dx=40;link=x;mainText=a=b;a=1;a=2;size=-1e9",
     "shape=stencil(AAAA)",
     "text;fontSize=0;movable=0;resizable=0;rotatable=0;deletable=0;editable=0",
     "group;container=1",
@@ -49,6 +49,25 @@ const STYLES: [&str; 36] = [
     "points=[];endArrow=banana;endSize=1e9;strokeWidth=-5;startArrow=cross;",
     "curved=1;strokeColor=none;dashed=1;labelBackgroundColor=default;defaultLabelBackgroundColor=page;inheritText=1;",
 ];
+
+/// The shapes draw.io draws itself, each with what its style always says and the keys whose values a recipe picks from [`NUMS`]: the styles of the pool past [`STYLES`]
+/// ([`own_outline`]).
+const OWN_OUTLINES: [(&str, &[&str]); 10] = [
+    ("shape=cloud;perimeter=cloudPerimeter", &["size"]),
+    ("shape=singleArrow;rounded=1", &["arrowWidth", "arrowSize", "arcSize"]),
+    ("shape=doubleArrow", &["arrowWidth", "arrowSize"]),
+    ("shape=curlyBracket;rounded=1", &["size", "arcSize"]),
+    ("shape=module", &["jettyWidth", "jettyHeight"]),
+    ("shape=folder;tabPosition=left;folderSymbol=triangle;boundedLbl=1;labelInHeader=1;rounded=1", &["tabWidth", "tabHeight", "arcSize"]),
+    ("shape=cube;boundedLbl=1", &["size", "darkOpacity", "darkOpacity2"]),
+    ("shape=umlFrame;fillColor=#fff2cc;swimlaneFillColor=#fff2cc", &["width", "height"]),
+    ("shape=callout;perimeter=calloutPerimeter;rounded=1", &["size", "position", "position2", "base", "arcSize"]),
+    ("shape=umlLifeline;perimeter=lifelinePerimeter;participant=umlActor;lifelineMirror=1", &["size", "lifelineDashed"]),
+];
+
+/// What turns and mirrors such a shape in its box.
+const TURNS: [&str; 8] =
+    ["", ";direction=south", ";direction=west", ";direction=north", ";flipH=1", ";flipV=1", ";direction=south;flipH=1", ";direction=north;flipV=1"];
 
 /// The numbers a recipe's geometry picks from, bad ones included.
 const NUMS: [&str; 14] = ["0", "10", "-5", "1e9", "nan", "0.5", "-1", "1e999", "12.5", " 7 ", "", "-1e30", "250", "1000000"];
@@ -77,6 +96,18 @@ const DATA: [&str; 6] = [
     " placeholders=\"1\" link=\"file:///etc/passwd\" tooltip=\"\" tags=\"\" owner=\"\"",
 ];
 
+/// The style of the `at`th of [`OWN_OUTLINES`], with the values of its keys and its turn chosen by `pick`.
+fn own_outline(at: usize, pick: u8) -> String {
+    let (style, keys) = OWN_OUTLINES.get(at).copied().unwrap_or(("", &[]));
+    let mut out = style.to_owned();
+    for (n, key) in keys.iter().enumerate() {
+        let value = NUMS.get((usize::from(pick) + 3 * n) % NUMS.len()).copied().unwrap_or("0");
+        out.push_str(&format!(";{key}={value}"));
+    }
+    out.push_str(TURNS.get(usize::from(pick / 14) % TURNS.len()).copied().unwrap_or(""));
+    out
+}
+
 /// The ids of the parents a recipe's cells name: the layers, and cells by number.
 fn parent_of(pick: u8, i: usize, count: usize) -> String {
     match pick % 8 {
@@ -90,7 +121,7 @@ fn parent_of(pick: u8, i: usize, count: usize) -> String {
 }
 
 /// The cells a recipe of `bytes` makes: six bytes a cell, at most 200 of them. A cell's bytes choose a style out of a pool that includes every shape of the
-/// table and the bad numbers, its parent out of the cells before and after it and the layers, a box out of a pool of numbers that includes the hostile ones,
+/// table, the shapes draw.io draws itself with every value of theirs, and the bad numbers, its parent out of the cells before and after it and the layers, a box out of a pool of numbers that includes the hostile ones,
 /// and flags: a connector, a cell that is neither vertex nor edge, a relative geometry, hidden, collapsed with an alternate box, a label. A connector, one
 /// cell in seven, names a source and a target among the cells (or a cell that is none, or itself), and may have a waypoint.
 fn recipe(bytes: &[u8]) -> String {
@@ -98,7 +129,13 @@ fn recipe(bytes: &[u8]) -> String {
     let count = bytes.len() / 6;
     for (i, six) in bytes.as_chunks::<6>().0.iter().take(200).enumerate() {
         let [s, p, g, h, f, n] = *six;
-        let style = STYLES.get(usize::from(s) % STYLES.len()).copied().unwrap_or("");
+        // The shapes draw.io draws itself come after the pool's own styles.
+        let pool = STYLES.len() + OWN_OUTLINES.len();
+        let picked = usize::from(s) % pool;
+        let style = match picked.checked_sub(STYLES.len()) {
+            Some(at) => own_outline(at, g.wrapping_add(p.wrapping_mul(17))),
+            None => STYLES.get(picked).copied().unwrap_or("").to_owned(),
+        };
         let num = |k: u8| NUMS.get(usize::from(g.wrapping_add(k.wrapping_mul(h))) % NUMS.len()).copied().unwrap_or("0");
         let label = LABELS.get(usize::from(n) % LABELS.len()).copied().unwrap_or("");
         let kind = match f % 7 {
@@ -127,11 +164,11 @@ fn recipe(bytes: &[u8]) -> String {
         } else {
             format!("<Array as=\"points\"><mxPoint x=\"{}\" y=\"{}\"/></Array>", num(9), num(10))
         };
-        // A wrapper with data for a byte past the styles' (`s / 36` is 0 for the pool's own), the data the label's byte picks.
-        let (open, close) = match s / 36 % 4 {
+        // A wrapper with data for a byte past the styles', the data the label's byte picks.
+        let (open, close) = match usize::from(s) / pool % 4 {
             0 => (format!("<mxCell id=\"c{i}\" value=\"{label}\""), "</mxCell>"),
             w => {
-                let data = DATA.get(usize::from(n >> 4).wrapping_add(usize::from(w)) % DATA.len()).copied().unwrap_or("");
+                let data = DATA.get(usize::from(n >> 4).wrapping_add(w) % DATA.len()).copied().unwrap_or("");
                 (format!("<object id=\"c{i}\" label=\"{label}\"{data}><mxCell"), "</mxCell></object>")
             }
         };

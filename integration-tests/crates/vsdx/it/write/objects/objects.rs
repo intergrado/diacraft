@@ -24,9 +24,9 @@ use crate::write::model::model_writer::{CT_OLE, NOW, package};
 // ------------------------------------------------------------------------------------------------------------------------------- the inputs
 
 /// The class V1 of the spec invents.
-const CLASS: [u8; 16] = [0xDE, 0xC0, 0xA0, 0xD1, 0x01, 0x00, 0x00, 0x40, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0xBE, 0xEF];
-const PNG: [u8; 12] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4];
-const PNG_B: [u8; 12] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 5, 6, 7, 8];
+pub(super) const CLASS: [u8; 16] = [0xDE, 0xC0, 0xA0, 0xD1, 0x01, 0x00, 0x00, 0x40, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0xBE, 0xEF];
+pub(super) const PNG: [u8; 12] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4];
+pub(super) const PNG_B: [u8; 12] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 5, 6, 7, 8];
 
 const PATHS: [Path; 3] = [Path::Skeleton, Path::Model, Path::Splice];
 const PAGE_NAME: &str = "Objects";
@@ -70,7 +70,7 @@ type OdfPart = (String, String, PartRole, Vec<(String, String)>, Vec<u8>);
 type Case = (&'static str, Shape, Vec<Arc<Part>>, usize);
 
 /// V1 of the spec: 1,536 bytes, all zero but the header's signature, version, byte order mark, sector shift and first directory sector, and the root entry's type and class.
-fn compound(class: [u8; 16]) -> Vec<u8> {
+pub(super) fn compound(class: [u8; 16]) -> Vec<u8> {
     let mut bytes = vec![0u8; 1536];
     bytes[..8].copy_from_slice(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]);
     bytes[0x1A..0x1C].copy_from_slice(&3u16.to_le_bytes());
@@ -82,12 +82,12 @@ fn compound(class: [u8; 16]) -> Vec<u8> {
     bytes
 }
 
-fn element(name: &str, attrs: &[(&str, &str)], children: Vec<RawNode>) -> RawNode {
+pub(super) fn element(name: &str, attrs: &[(&str, &str)], children: Vec<RawNode>) -> RawNode {
     RawNode::Element(RawElement { name: Arc::from(name), attrs: RawAttrs::from_pairs(attrs.iter().copied()), children })
 }
 
 /// An entry of an `.odg` package as the reader holds it: a part of the format `Odf`, typed by its manifest row.
-fn entry(name: &str, media: &str, bytes: &[u8]) -> Arc<Part> {
+pub(super) fn entry(name: &str, media: &str, bytes: &[u8]) -> Arc<Part> {
     // The role the `.odg` reader gives an entry by its name: a file of a folder or the folder is an object's, an entry named `Object <n>` (an object's own file) is no role.
     let role = if name.starts_with("Object ") && name.contains('/') { PartRole::ObjectFile } else { PartRole::Other };
     Arc::new(Part {
@@ -102,12 +102,12 @@ fn entry(name: &str, media: &str, bytes: &[u8]) -> Arc<Part> {
 }
 
 /// The replacement picture of a frame as the reader holds it: the entry's name for the part, and the manifest's type or the one its bytes say.
-fn replacement(entry_name: &str, bytes: &[u8]) -> Arc<Media> {
+pub(super) fn replacement(entry_name: &str, bytes: &[u8]) -> Arc<Media> {
     Arc::new(Media { part: Arc::from(entry_name), content_type: Arc::from("image/png"), bytes: Arc::from(bytes) })
 }
 
 /// What a frame says of its object: the `draw:object-ole` element the `.odg` reader keeps beside the shape, with the three link attributes LibreOffice writes.
-fn object_element(href: &str, class: Option<&str>) -> RawNode {
+pub(super) fn object_element(href: &str, class: Option<&str>) -> RawNode {
     let mut attrs = vec![("xlink:href", href), ("xlink:type", "simple"), ("xlink:show", "embed"), ("xlink:actuate", "onLoad")];
     if let Some(class) = class {
         attrs.push(("draw:class-id", class));
@@ -116,7 +116,7 @@ fn object_element(href: &str, class: Option<&str>) -> RawNode {
 }
 
 /// An object frame of 4 cm by 2 cm: a `Foreign` shape that shows `picture` and keeps `object` as the frame's own element, with the automatic style name `gr1`.
-fn frame(id: u32, object: RawNode, picture: Option<&Arc<Media>>) -> Shape {
+pub(super) fn frame(id: u32, object: RawNode, picture: Option<&Arc<Media>>) -> Shape {
     let foreign = diacraft_doc::ForeignData {
         attrs: if picture.is_some() { RawAttrs::from_pairs([("ForeignType", "Bitmap")]) } else { RawAttrs::new() },
         picture: picture.cloned(),
@@ -145,13 +145,13 @@ fn frame(id: u32, object: RawNode, picture: Option<&Arc<Media>>) -> Shape {
 }
 
 /// The frame V6 describes: the object `./Object 3` and the picture `./ObjectReplacements/Object 3`.
-fn frame_6(id: u32) -> (Shape, Vec<Arc<Part>>) {
+pub(super) fn frame_6(id: u32) -> (Shape, Vec<Arc<Part>>) {
     let picture = replacement("ObjectReplacements/Object 3", &PNG);
     (frame(id, object_element("./Object 3", None), Some(&picture)), vec![entry("Object 3", "application/vnd.sun.star.oleobject", &compound(CLASS))])
 }
 
 /// The package a drawing read from a file starts as: one page with a box.
-fn base() -> Vec<u8> {
+pub(super) fn base() -> Vec<u8> {
     VsdxBuilder::new().page(PageSpec::new(1, "One").shapes(&shape(1, &cell("PinX", "1")))).build()
 }
 
@@ -174,7 +174,7 @@ fn world(path: Path, frames: Vec<Shape>, parts: Vec<Arc<Part>>) -> (Document, Ve
     (doc, original)
 }
 
-fn options() -> WriteOptions {
+pub(super) fn options() -> WriteOptions {
     WriteOptions { now: Some(NOW), ..WriteOptions::default() }
 }
 
@@ -192,7 +192,7 @@ fn save(path: Path, doc: &Document, original: &[u8]) -> Written {
 // ------------------------------------------------------------------------------------------------------------------------------ what a file holds
 
 /// The parts of the package under `embeddings/`, and which hold `content`.
-fn embeddings(bytes: &[u8]) -> Vec<String> {
+pub(super) fn embeddings(bytes: &[u8]) -> Vec<String> {
     let pkg = package(bytes);
     let mut names: Vec<String> = pkg.parts().filter(|n| n.contains("/embeddings/")).map(str::to_owned).collect();
     names.sort();
@@ -1210,7 +1210,7 @@ fn lo_files() {
 // ---------------------------------------------------------------------------------------------------------------- a page the file has
 
 /// A frame put on a page that has a part already (a page of the file the drawing was read from) is written by the model writer as an embedding too: the page part's own relationships gain the one
-/// row to the object, none to the picture. (The save into a file writes a shape put on a part the file has without its picture, as it does any picture: gaps F11.)
+/// row to the object, none to the picture. (`new_to_a_page.rs` is about the save into the file.)
 #[test]
 fn a_frame_on_a_page_that_has_a_part_is_written_as_an_embedding_by_the_model_writer() {
     let original = base();

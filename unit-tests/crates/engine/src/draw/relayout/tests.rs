@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use diacraft_layout::{Align, Direction, Side, Style};
 
 use super::{alignment_name, choose, direction_name, kind_name, place_code, style_of_code};
+use diacraft_testkit::fixtures::stencil_box_steps;
 
 /// The chart of three positions for the commands of the connector, relayout and org chart groups, whose second link is on a locked layer: `head` and its reports `report` (linked by
 /// `linked`) and `other` (linked by `held`, on the locked layer).
@@ -120,14 +121,17 @@ fn a_page_command_leaves_the_drawing_of_a_glued_line_that_is_no_connector() {
             ("page.set_routing", json!({"style": "straight"})),
             ("shape.rotate_diagram", json!({"how": "rotate_right"})),
         ] {
-            let mut s = session_with(&[
-                ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[1, 1], [2, 2]]})),
-                ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[5, 4], [6, 5]]})),
-                ("connector.add", json!({"from": {"id": 1}, "to": {"id": 2}})),
-                line.clone(),
-                ("connector.reconnect", json!({"id": 4, "end": "begin", "target": {"id": 1, "point": 2}})),
-                ("connector.reconnect", json!({"id": 4, "end": "end", "target": {"id": 2, "point": 3}})),
-            ]);
+            let steps = [
+                &stencil_box_steps(1, [[1.0, 1.0], [2.0, 2.0]])[..],
+                &stencil_box_steps(2, [[5.0, 4.0], [6.0, 5.0]]),
+                &[
+                    ("connector.add", json!({"from": {"id": 1, "point": 1}, "to": {"id": 2, "point": 3}})),
+                    line.clone(),
+                    ("connector.reconnect", json!({"id": 4, "end": "begin", "target": {"id": 1, "point": 0}})),
+                    ("connector.reconnect", json!({"id": 4, "end": "end", "target": {"id": 2, "point": 1}})),
+                ],
+            ];
+            let mut s = session_with(&steps.concat());
             let before = drawn_rows(&s, 4);
             assert!(before.iter().flatten().any(|kind| !matches!(kind.as_str(), "MoveTo" | "LineTo")), "the {what} draws a curve: {before:?}");
             s.execute(command, &params).unwrap();
@@ -190,20 +194,20 @@ fn holds(doc: &diacraft_doc::Document, id: u32, names: &BTreeSet<String>) -> Vec
 }
 
 /// Every built-in figure that keeps a reroute off it, glued at both ends, is left as it is by a move of a shape it is glued to and by a command on the page.
-#[test]
-fn a_page_command_leaves_every_glued_figure_that_is_not_routed_as_it_is() {
+fn a_page_command_leaves_every_glued_figure_that_is_not_routed_as_it_is(part: diacraft_testkit_base::parts::Part) {
     use serde_json::json;
     let (mut checked, mut lost) = (0, Vec::new());
-    for spec in fixed_figures() {
-        let mut s = session_with(&[
-            ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[1, 1], [2, 2]]})),
-            ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[5, 4], [6, 5]]})),
-            ("connector.add", json!({"from": {"id": 1}, "to": {"id": 2}})),
-        ]);
+    for spec in part.of(fixed_figures()) {
+        let steps = [
+            &stencil_box_steps(1, [[1.0, 1.0], [2.0, 2.0]])[..],
+            &stencil_box_steps(2, [[5.0, 4.0], [6.0, 5.0]]),
+            &[("connector.add", json!({"from": {"id": 1, "point": 1}, "to": {"id": 2, "point": 3}}))],
+        ];
+        let mut s = session_with(&steps.concat());
         // A figure that stands only on another shape (an expanded timeline zooms into a timeline) is not dropped on this page.
         let Ok(made) = s.execute("shape.drop", &json!({"master": spec.id, "page": 1, "x": 4, "y": 8})) else { continue };
         let id = u32::try_from(made["id"].as_u64().unwrap()).unwrap();
-        let glued = [("begin", 1, 2), ("end", 2, 3)]
+        let glued = [("begin", 1, 0), ("end", 2, 1)]
             .into_iter()
             .all(|(end, to, point)| s.execute("connector.reconnect", &json!({"id": id, "end": end, "target": {"id": to, "point": point}})).is_ok());
         if !glued {
@@ -233,6 +237,8 @@ fn a_page_command_leaves_every_glued_figure_that_is_not_routed_as_it_is() {
     assert!(lost.is_empty(), "{} of {checked}: {lost:#?}", lost.len());
 }
 
+diacraft_testkit_base::in_parts!(a_page_command_leaves_every_glued_figure_that_is_not_routed_as_it_is: part_1, part_2);
+
 /// The words shape `id` of page 1 shows: its own, or else its master's.
 fn words_shown(doc: &diacraft_doc::Document, id: u32) -> String {
     let reader = crate::draw::read::Reader::new(doc);
@@ -255,14 +261,15 @@ fn words_shown(doc: &diacraft_doc::Document, id: u32) -> String {
 fn a_layout_that_routes_a_result_line_keeps_its_glue_its_words_and_its_two_ends() {
     use serde_json::json;
     for (master, words) in [("tqm.result", "Yes"), ("tqm.no-result", "No")] {
-        let mut s = session_with(&[
-            ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[1, 1], [2, 2]]})),
-            ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[5, 4], [6, 5]]})),
-            ("connector.add", json!({"from": {"id": 1}, "to": {"id": 2}})),
-        ]);
+        let steps = [
+            &stencil_box_steps(1, [[1.0, 1.0], [2.0, 2.0]])[..],
+            &stencil_box_steps(2, [[5.0, 4.0], [6.0, 5.0]]),
+            &[("connector.add", json!({"from": {"id": 1, "point": 1}, "to": {"id": 2, "point": 3}}))],
+        ];
+        let mut s = session_with(&steps.concat());
         let made = s.execute("shape.drop", &json!({"master": master, "page": 1, "x": 4, "y": 8})).unwrap();
         let id = u32::try_from(made["id"].as_u64().unwrap()).unwrap();
-        for (end, to, point) in [("begin", 1, 2), ("end", 2, 3)] {
+        for (end, to, point) in [("begin", 1, 0), ("end", 2, 1)] {
             let target = json!({"id": id, "end": end, "target": {"id": to, "point": point}});
             s.execute("connector.reconnect", &target).unwrap_or_else(|e| panic!("{master} {end}: {e}"));
         }
@@ -297,15 +304,18 @@ fn a_layout_writes_nothing_on_a_connector_of_a_locked_layer() {
         ),
         ("shape.rotate_diagram", json!({"how": "rotate_right"})),
     ] {
-        let mut s = session_with(&[
-            ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[1, 8], [2, 8.5]]})),
-            ("shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[4, 6], [5, 6.5]]})),
-            ("connector.add", json!({"from": {"id": 1, "point": 3}, "to": {"id": 2, "point": 1}})),
-            ("connector.edit_path", json!({"id": 3, "leg": 1, "to": 2.5})),
-            ("layer.add", json!({"name": "L"})),
-            ("layer.assign", json!({"ids": [3], "layers": ["L"]})),
-            ("layer.set", json!({"layer": "L", "lock": true})),
-        ]);
+        let boxes = [stencil_box_steps(1, [[1.0, 8.0], [2.0, 8.5]]), stencil_box_steps(2, [[4.0, 6.0], [5.0, 6.5]])].concat();
+        let steps = [
+            &boxes[..],
+            &[
+                ("connector.add", json!({"from": {"id": 1, "point": 1}, "to": {"id": 2, "point": 3}})),
+                ("connector.edit_path", json!({"id": 3, "leg": 1, "to": 2.5})),
+                ("layer.add", json!({"name": "L"})),
+                ("layer.assign", json!({"ids": [3], "layers": ["L"]})),
+                ("layer.set", json!({"layer": "L", "lock": true})),
+            ],
+        ];
+        let mut s = session_with(&steps.concat());
         let held = |s: &crate::Session| {
             let doc = s.document().unwrap();
             let glue: Vec<_> = doc.page(1).unwrap().connects.iter().map(|c| (c.from_cell.clone(), c.to_sheet, c.to_part)).collect();
@@ -397,16 +407,16 @@ fn a_spacing_leaves_every_member_of_a_container_inside_its_box() {
     }
 }
 
-/// A locked container keeps its members: a layout that would take one out is refused, as `shape.move` refuses it.
+/// A locked container keeps its members wherever a layout puts them, as `shape.move` does.
 #[test]
-fn a_layout_that_would_take_a_member_out_of_a_locked_container_is_refused() {
+fn a_layout_that_takes_a_member_out_of_a_locked_container_leaves_it_its_member() {
     let mut s = chain_in_a_container();
     s.execute("container.lock", &serde_json::json!({"ids": [4], "locked": true})).unwrap();
-    let before = s.document().unwrap().clone();
-    let refused = s.execute("page.relayout", &serde_json::json!({"ids": [1, 2, 3], "style": "flowchart", "direction": "left_to_right"}));
-    let words = refused.map(|told| told.to_string()).unwrap_err().to_string();
-    assert!(words.contains("locked container 4"), "{words}");
-    assert_eq!(*s.document().unwrap(), before, "nothing changed");
+    let members = |s: &mut crate::Session| s.execute("container.info", &serde_json::json!({"ids": [4]})).unwrap()["containers"][0]["members"].clone();
+    let was = members(&mut s);
+    s.execute("page.relayout", &serde_json::json!({"ids": [1, 2, 3], "style": "flowchart", "direction": "left_to_right"})).unwrap();
+    assert!(!members_outside(&mut s).is_empty(), "the layout takes one out");
+    assert_eq!(members(&mut s), was);
 }
 
 fn locked_chart() -> (crate::Session, Locked) {
@@ -468,9 +478,23 @@ fn commands_of(chart: &Locked, table: &str, style: &str) -> Vec<(&'static str, s
         ("orgchart.picture_delete", json!({"id": other})),
         ("orgchart.picture_hide", json!({"id": other})),
         ("orgchart.picture_set", json!({"id": other, "path": table})),
+        ("orgchart.pictures_from_folder", json!({"folder": photo_folder()})),
         ("orgchart.relayout", json!({"spacing": 1.0})),
         ("orgchart.styles", json!({})),
     ]
+}
+
+/// A folder of one picture, named as a position dropped from the stencil is (`Name`), for the command that reads a folder.
+fn photo_folder() -> std::path::PathBuf {
+    let folder = std::env::temp_dir().join(format!("diacraft-locked-photos-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut png = Vec::new();
+    let mut encoder = png::Encoder::new(&mut png, 4, 4);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.write_header().unwrap().write_image_data(&[180u8; 64]).unwrap();
+    std::fs::write(folder.join("Name.png"), png).unwrap();
+    folder
 }
 
 /// The glue and the sheet of connector `id`: its own cells (a cell with a formula by the formula) and its geometry.
@@ -512,6 +536,7 @@ fn every_command_of_connectors_layouts_and_org_charts_leaves_a_connector_on_a_lo
         }
     }
     std::fs::remove_file(&table).unwrap();
+    std::fs::remove_dir_all(photo_folder()).unwrap();
     assert!(ran > count / 2, "only {ran} of {count} commands ran");
     assert!(wrong.is_empty(), "{wrong:#?}");
 }

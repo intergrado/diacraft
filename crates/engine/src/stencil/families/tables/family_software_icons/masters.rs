@@ -3,7 +3,7 @@
 
 #![allow(clippy::approx_constant, reason = "sizes in millimetres as the specs give them, such as 3.14 mm, are no constant of mathematics")]
 
-use super::art::{self, Pic};
+use super::art::Pic;
 use super::{MIDDLE, NONE, icon, own};
 use crate::draw::actions::Behaviour;
 use crate::stencil::MasterSpec;
@@ -482,7 +482,7 @@ pub(super) static CURSORS_ART: [Pic; 14] = [
     Pic::Tabler(&tabler::ARROWS_DIAGONAL),
     Pic::Tabler(&tabler::CURSOR_TEXT),
     Pic::Tabler(&tabler::CROSSHAIR),
-    Pic::Pair(&art::POINTER_AND_HOURGLASS),
+    Pic::Drawing,
     Pic::Tabler(&tabler::BAN),
     Pic::Tabler(&tabler::POINTER_QUESTION),
     Pic::Own(own::tooltip),
@@ -927,11 +927,11 @@ pub(super) static WIRE_CURSORS_ART: [Pic; 26] = [
     Pic::Tabler(&tabler::ARROWS_DIAGONAL),
     Pic::Tabler(&tabler::CURSOR_TEXT),
     Pic::Tabler(&tabler::CROSSHAIR),
-    Pic::Pair(&art::POINTER_AND_HOURGLASS),
+    Pic::Drawing,
     Pic::Tabler(&tabler::BAN),
     Pic::Tabler(&tabler::POINTER_QUESTION),
     Pic::Tabler(&tabler::HAND_CLICK),
-    Pic::Own(own::double_tap),
+    Pic::Drawing,
     Pic::Own(own::touch_and_hold),
     Pic::Own(own::vertical_scroll),
     Pic::Own(own::horizontal_scroll),

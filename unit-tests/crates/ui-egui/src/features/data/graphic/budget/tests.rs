@@ -38,7 +38,7 @@ fn gallery_pictures_of_another_width_are_let_go() {
     app.execute("file.new", &json!({})).unwrap();
     let ctx = Context::default();
     let designs = data_graphic::designs().iter().filter(|d| d.follows.is_none()).count();
-    let graphic = GraphicTile { name: "Mine".to_owned(), hidden: false, json: json!(null) };
+    let graphic = GraphicTile { name: "Mine".to_owned(), hidden: false, json: json!(null), sampled: json!(null), samples: Vec::new() };
     let frame = |app: &mut DiacraftApp, width: u32| {
         let mut out = ctx.run_ui(RawInput::default(), |ui| {
             let _ = app.data_graphic_pictures(ui.ctx(), (width, width));

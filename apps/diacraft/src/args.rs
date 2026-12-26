@@ -1,4 +1,4 @@
-//! The command line: `diacraft [--control <port> [--automation-open-links]] [--lang <code>] [--reset-graphics] [--version] [--help] [FILE]`.
+//! The command line: `diacraft [--control <port> [--automation-open-links]] [--lang <code>] [--new-window] [--reset-graphics] [--version] [--help] [FILE]`.
 //!
 //! Every option is checked before a window opens, and a mistake stops the start: nothing is ignored, since a mistyped option that started
 //! the app without its control channel would look like a channel that does not answer. `FILE` is one drawing, after `--` if its name begins
@@ -7,6 +7,10 @@
 //! `docs/control-protocol.md` gives `--control`, the automation roots and `--automation-open-links`, and `docs/localization-parity.md` gives
 //! `--lang`. The root flags and `--automation-open-links` need `--control`, but the root variables are left unused by a start with no channel,
 //! so a person who sets them for every start is not stopped. `--reset-graphics` forgets the adapters earlier starts left out ([`crate::marker`]).
+//! `--new-window` keeps a start from handing its file to the window that runs (`single_instance`).
+
+pub mod help_language;
+pub mod usage;
 
 use std::ffi::OsString;
 
@@ -19,79 +23,6 @@ const MOST_SHOWN: usize = 64;
 /// The flag that lets `window.followLink` open an address.
 pub const OPEN_LINKS_FLAG: &str = "--automation-open-links";
 
-/// `diacraft --help`.
-pub const USAGE: &str = "\
-Usage: diacraft [options] [FILE]
-
-Opens the DiaCraft window, on FILE (a .vsdx or another drawing file) if one is named, else on an empty drawing.
-
-Options:
-  --control <port>   Start the control server on 127.0.0.1:<port>, a port from 1 to 65535
-                     (or DIACRAFT_CONTROL_PORT). Examples use 7997. The port has no password:
-                     use it only while you drive the app, on a machine you trust.
-  --automation-read-root <folder>
-                     Keep the files the control channel reads (a drawing, a stencil, a template or a
-                     picture that a request names) to this folder and the folders in it. Give it again
-                     for more folders. Needs --control. Links and .. are followed before the check, and
-                     a refusal says so in words. The window's own Open dialog is not kept to it.
-  --automation-write-root <folder>
-                     The same for the files the control channel writes (a save, an export, a print, a
-                     screenshot). A kind with no folder grants no access of its kind: give both, or
-                     give / (and a drive's root on Windows) to keep no limit. With neither flag the
-                     channel may reach any path you can.
-  --automation-open-links
-                     Let window.followLink, on the control channel, open a web or mail address of a
-                     link of the drawing (and FTP). Needs --control. Without it the command answers
-                     the address and opens nothing. A click that a program sends never opens an
-                     address, with or without it. No command and no settings file turns it on.
-  --lang <code>      Show the window in this language for this start: auto (the system's preferred
-                     languages) or a code that Options > Language lists, such as en or de (or
-                     DIACRAFT_LANG). It is not saved
-  --reset-graphics   Start after forgetting the graphics adapters that earlier starts left out. When a
-                     start ends (a driver crashes or blocks) while DiaCraft tests an adapter, the next
-                     start leaves that adapter out, and says so in the log; this tests it again
-  --version          Print the version and exit
-  -h, --help         Print this help and exit
-  --                 What follows is the file, even if its name begins with a dash (--help too)
-
-Environment:
-  DIACRAFT_CONTROL_PORT   The port of --control, when the flag is not given
-  DIACRAFT_LANG           The language of --lang, when the flag is not given
-  DIACRAFT_I18N_DIR       A folder of translation catalogs (<code>/diacraft.tsv) read at start, whose rows
-                          replace the built-in ones: to see a correction before it is built in. What
-                          is wrong with a catalog goes to the log
-  DIACRAFT_AUTOMATION_READ_ROOT, DIACRAFT_AUTOMATION_WRITE_ROOT
-                          The folders of the two flags above, a list written as PATH is (: between
-                          folders, ; on Windows), for the kind that has no flag. Used only with --control
-  DIACRAFT_NO_PREFS       Set it (to anything, empty too) to read and write no settings (config.toml, the
-                          dictionaries) and keep no log file; log to standard error only. The run keeps
-                          what it changes in memory until it ends
-  DIACRAFT_CONFIG_DIR     The folder of the settings and of the log, in place of the platform's
-                          (~/.config/diacraft on Linux, ~/Library/Application Support/diacraft
-                          on macOS, %APPDATA%\\diacraft on Windows); with it unset, a file named
-                          portable next to the program keeps them in config beside it instead. Set but
-                          empty, it does what DIACRAFT_NO_PREFS does. A settings file that is broken, too
-                          big, from a newer build or not writable is said once in the status bar, and the
-                          app goes on
-  DIACRAFT_NO_SPLASH      Set it to start without the splash popup (the octopus, the version, the
-                          git release and the licence); About DiaCraft in the File view shows it
-  DIACRAFT_NO_ERROR_BOX   Set it (to anything) to never open the message box that says DiaCraft could
-                          not start (no graphics adapter can show the window, say): the failure goes
-                          to the log and standard error, and the exit code is 1. A start with
-                          --control opens none either, and neither does one run from a terminal
-  WGPU_BACKEND            Which graphics DiaCraft draws with: dx12, vulkan, gl (or metal on a Mac), or
-                          a list with commas. Left unset, DiaCraft picks (DirectX 12 before Vulkan
-                          on Windows), and falls back to the others when the first does not work.
-                          Set, it is the only one tried
-  DIACRAFT_GPU_PROBE_FAIL A diagnostic, for trying the defences against a graphics driver that
-                          crashes or blocks while DiaCraft tests it: <part of an adapter's name>:abort
-                          or :hang makes the test of that adapter end the process, or block (the start
-                          gives up after 12 s and leaves it out). The part is looked for, in any case,
-                          in the adapter as the log writes it, e.g. UHD:abort, or Intel(R) UHD
-                          Graphics (dx12):hang. Start again to see the adapter left out, and use
-                          --reset-graphics to test it again. Leave it unset otherwise
-";
-
 /// What to do, as the command line says.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -99,7 +30,7 @@ pub enum Action {
     Run(Options),
     /// Print the version and exit.
     Version,
-    /// Print [`USAGE`] and exit.
+    /// Print the page of [`usage`] and exit.
     Help,
 }
 
@@ -117,6 +48,8 @@ pub struct Options {
     pub roots: RootRequest,
     /// `--reset-graphics`: forget the adapters earlier starts left out before this start tests any.
     pub reset_graphics: bool,
+    /// `--new-window`: the file is not handed to a window that is open already.
+    pub new_window: bool,
     /// `--automation-open-links`: `window.followLink` may open an address.
     pub open_links: bool,
     /// The language to start the window in (`--lang`, else `DIACRAFT_LANG`): `auto` or an offered code; `None` leaves the person's setting.
@@ -180,6 +113,7 @@ pub fn parse_with<A: Into<OsString>>(args: impl IntoIterator<Item = A>, env: Env
         non_unicode_file: None,
         roots: RootRequest::default(),
         reset_graphics: false,
+        new_window: false,
         open_links: false,
         language: None,
     };
@@ -209,6 +143,19 @@ fn scan(options: &[String]) -> Option<Action> {
     None
 }
 
+/// What `--lang` gave before a `--` that ends the options, looked at alone, for the help: `--help` wins over every mistake, a `--lang` with no usable value too.
+pub fn lang_option(args: &[OsString]) -> Option<String> {
+    let mut found = None;
+    let mut rest = args.iter().filter_map(|arg| arg.to_str()).take_while(|arg| *arg != "--");
+    while let Some(arg) = rest.next() {
+        let value = if arg == "--lang" { rest.next() } else { arg.strip_prefix("--lang=") };
+        if let Some(value) = value.filter(|value| !value.starts_with('-')) {
+            found = Some(value.to_owned());
+        }
+    }
+    found
+}
+
 /// Takes the options out of `args` → where `FILE` stands among them, if one was named.
 fn arguments(args: &[String], options: &mut Options) -> Result<Option<usize>, String> {
     let mut only_files = false;
@@ -229,6 +176,10 @@ fn arguments(args: &[String], options: &mut Options) -> Result<Option<usize>, St
         }
         if arg == "--reset-graphics" {
             options.reset_graphics = true;
+            continue;
+        }
+        if arg == "--new-window" {
+            options.new_window = true;
             continue;
         }
         if arg == OPEN_LINKS_FLAG {

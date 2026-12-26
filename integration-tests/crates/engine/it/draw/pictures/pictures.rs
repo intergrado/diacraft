@@ -239,7 +239,7 @@ fn each_format_is_told_by_its_bytes_sized_by_its_header_and_typed_for_the_files(
     let mut s = blank_session();
     let cases: Vec<Case> = vec![
         ("a.jpg", jpeg_header(192, 96), "jpeg", "Bitmap", "image/jpeg", true, 2.0, 1.0),
-        ("a.gif", gif_header(96, 96), "gif", "Bitmap", "image/gif", false, 1.0, 1.0),
+        ("a.gif", gif_header(96, 96), "gif", "Bitmap", "image/gif", true, 1.0, 1.0),
         ("a.bmp", bmp_header(144, -72), "bmp", "Bitmap", "image/bmp", true, 1.5, 0.75),
         ("a.tif", tiff_header(288, 96), "tiff", "Bitmap", "image/tiff", false, 3.0, 1.0),
         ("a.emf", emf_header(5_080, 2_540), "emf", "EnhMetaFile", "image/x-emf", true, 2.0, 1.0),

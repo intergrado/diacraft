@@ -1,0 +1,43 @@
+# DiaCraft's Help in Spanish: the topic `touch-screens`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the Spanish style note of docs/translating.md
+# and by i18n/app/locales/es/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Use a touch screen	Usar una pantalla táctil
+summary	Move and zoom the page with your fingers, tap shapes for the toolbar and text, and add shapes from the Shapes window.	Mueva la página y cambie el zoom con los dedos, toque las formas para abrir la barra de herramientas y el texto, y agregue formas desde la ventana Formas.
+keywords	touch, touch screen, finger, fingers, tap, hold, pinch, phone, tablet, mobile, drag, scroll, on-screen keyboard	táctil, pantalla táctil, tocar, dedo, dedos, toque, mantener, pellizcar, teléfono, tableta, móvil, celular, arrastrar, desplazar, teclado en pantalla
+para	On a touch screen, one finger moves the page and two fingers zoom it. A tap picks a shape, and a second tap opens its toolbar. A mouse and a trackpad keep working as they do on any computer.	En una pantalla táctil, un dedo mueve la página y dos dedos cambian el zoom. Un toque elige una forma, y un segundo toque abre su barra de herramientas. El ratón y el panel táctil siguen funcionando como en cualquier equipo.
+para	A pen that your system sends as a touch counts as a finger: a drag from an empty place moves the page and does not draw a selection net.	Una pluma que su sistema envía como un toque cuenta como un dedo: si la arrastra desde un lugar vacío, mueve la página y no dibuja un recuadro de selección.
+heading	Move and zoom the page	Mover la página y cambiar el zoom
+item	Drag one finger on the page to move it. A finger on a shape you have not tapped moves the page too.	Arrastre un dedo por la página para moverla. Un dedo sobre una forma que no ha tocado antes también mueve la página.
+item	Draw two fingers together to zoom out, and apart to zoom in. The page moves with the point between them.	Junte dos dedos para alejar la vista, y sepárelos para acercarla. La página se mueve con el punto que queda entre ellos.
+item	Tap a shape first, then drag it, to move the shape. Its handles and a connector's ends drag the same way.	Toque primero una forma y arrástrela después para moverla. Sus tiradores y los extremos de un conector se arrastran de la misma manera.
+para	With a drawing tool, the Connector tool or a selection tool, one finger does what a mouse drag does. Two fingers still move and zoom.	Con una herramienta de dibujo, la herramienta Conector o una herramienta de selección, un dedo hace lo mismo que arrastrar con el ratón. Dos dedos siguen moviendo la página y cambiando el zoom.
+heading	Tap	Tocar
+para	A tap is a finger put down and lifted within half a second, without sliding.	Un toque es un dedo que se apoya y se levanta antes de medio segundo, sin deslizarlo.
+cell	Tap on	Toque en
+cell	Result	Resultado
+cell	A shape that is not selected	Una forma que no está seleccionada
+cell	It is selected. Its handles and AutoConnect arrows show.	Se selecciona. Aparecen sus tiradores y las flechas de Autoconexión.
+cell	The selected shape	La forma seleccionada
+cell	The mini toolbar opens above it. The arrow at its end opens the menu.	Se abre encima la minibarra de herramientas. La flecha de su extremo abre el menú.
+cell	The selected shape again	La forma seleccionada, otra vez
+cell	Its text opens for typing.	Se abre su texto para escribir.
+cell	One of several selected shapes	Una de varias formas seleccionadas
+cell	The mini toolbar opens for all. Another tap edits the tapped shape's text.	Se abre la minibarra de herramientas para todas. Otro toque edita el texto de la forma tocada.
+cell	A shape of the selected group	Una forma del grupo seleccionado
+cell	That shape is selected, if the group lets you.	Se selecciona esa forma, si el grupo lo permite.
+cell	An empty place	Un lugar vacío
+cell	The selection is cleared and the toolbar closes.	Se quita la selección y se cierra la barra de herramientas.
+para	A shape whose text is locked keeps the toolbar open. The status bar says why.	Una forma con el texto bloqueado deja abierta la barra de herramientas. La barra de estado dice por qué.
+heading	Hold	Mantener el dedo
+item	Hold a finger for half a second and lift it to open the menu that a right click opens, with the mini toolbar above it.	Mantenga un dedo apoyado medio segundo y levántelo para abrir el mismo menú que abre un clic con el botón derecho, con la minibarra de herramientas encima.
+item	Hold an AutoConnect arrow and lift to open its strip of shapes. Tap one to add it.	Mantenga el dedo en una flecha de Autoconexión y levántelo para abrir su tira de formas. Toque una para agregarla.
+item	Rest one finger on a shape and tap others with another finger. Each tap adds a shape to the selection, or takes it out.	Deje un dedo apoyado en una forma y toque otras con otro dedo. Cada toque agrega una forma a la selección o la quita.
+heading	Add shapes	Agregar formas
+item	Tap a shape in the Shapes window to put it in the middle of the page. Tap again for a second one beside it.	Toque una forma en la ventana Formas para ponerla en el centro de la página. Toque otra vez para agregar una segunda a su lado.
+item	Rest a finger on a shape in the window and tap the page. Each tap drops one there.	Deje un dedo apoyado en una forma de la ventana y toque la página. Cada toque suelta una allí.
+item	Drag a finger across the list to take a shape to the page. Drag along the list to scroll it.	Arrastre un dedo a través de la lista para llevar una forma a la página. Arrastre a lo largo de la lista para desplazarla.
+heading	Tabs of drawings	Pestañas de los dibujos
+para	Drag a finger along the row of tabs to scroll it. Hold a tab to open its menu, then slide your finger to move the tab. See [Work with several drawings at once](topic:several-drawings#order).	Arrastre un dedo a lo largo de la fila de pestañas para desplazarla. Mantenga el dedo en una pestaña para abrir su menú, y después deslícelo para mover la pestaña. Vea [Trabajar con varios dibujos a la vez](topic:several-drawings#order).
+heading	Type on a phone	Escribir en un teléfono
+para	The keyboard should come up when the text opens. If it does not, tap the text once more.	El teclado debe aparecer cuando se abre el texto. Si no aparece, toque el texto una vez más.

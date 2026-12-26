@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="60.00" height="60.00" viewBox="0 0 60.00 60.00">
+  <path class="outline" d="M 56.4 30 C 60.209 34.875 55.081 47.53 48.668 48.668 C 47.914 54.808 35.34 60.131 30 56.4 C 25.125 60.209 12.47 55.081 11.332 48.668 C 5.192 47.914 -0.131 35.34 3.6 30 C -0.209 25.125 4.919 12.47 11.332 11.332 C 12.086 5.192 24.66 -0.131 30 3.6 C 34.875 -0.209 47.53 4.919 48.668 11.332 C 54.808 12.086 60.131 24.66 56.4 30 Z" fill="white" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 56.4 30 C 50.071 33.652 41.711 32.619 32.962 30.478" fill="none" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 49.198 29.731 L 47.253 32.255 L 49.232 34.706" fill="none" stroke="black" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 48.668 48.668 C 41.609 46.774 36.429 40.133 31.756 32.432" fill="none" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 43.765 43.385 L 40.605 43.795 L 40.271 46.927" fill="none" stroke="black" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 30 56.4 C 26.348 50.071 27.381 41.711 29.522 32.962" fill="none" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 30.269 49.198 L 27.745 47.253 L 25.294 49.232" fill="none" stroke="black" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 11.332 48.668 C 13.226 41.609 19.867 36.429 27.568 31.756" fill="none" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 16.615 43.765 L 16.205 40.605 L 13.073 40.271" fill="none" stroke="black" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 3.6 30 C 9.929 26.348 18.289 27.381 27.038 29.522" fill="none" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 10.802 30.269 L 12.747 27.745 L 10.768 25.294" fill="none" stroke="black" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 11.332 11.332 C 18.391 13.226 23.571 19.867 28.244 27.568" fill="none" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 16.235 16.615 L 19.395 16.205 L 19.729 13.073" fill="none" stroke="black" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 30 3.6 C 33.652 9.929 32.619 18.289 30.478 27.038" fill="none" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 29.731 10.802 L 32.255 12.747 L 34.706 10.768" fill="none" stroke="black" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 48.668 11.332 C 46.774 18.391 40.133 23.571 32.432 28.244" fill="none" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 43.385 16.235 L 43.795 19.395 L 46.927 19.729" fill="none" stroke="black" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 27 30 A 3 3 0 1 1 33 30 A 3 3 0 1 1 27 30 Z" fill="white" stroke="black" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

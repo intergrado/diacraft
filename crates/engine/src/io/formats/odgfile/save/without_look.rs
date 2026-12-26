@@ -1,5 +1,6 @@
 //! **A save that the look of a theme makes impossible is made without it.** The look is in the markup for other programs alone, and DiaCraft reads the drawing the same without it.
 
+use crate::said;
 use diacraft_doc::Document;
 
 use super::super::flatten::Look;
@@ -7,7 +8,9 @@ use super::Saved;
 use crate::error::NotMade;
 
 /// What such a save says.
-pub(crate) const LEFT_OUT: &str = "The colors, lines and fonts that the theme gives the shapes could not be written for other programs, which may show older ones or none. DiaCraft shows the drawing as it is.";
+pub(crate) const LEFT_OUT: &str = said!(
+    "The colors, lines and fonts that the theme gives the shapes could not be written for other programs, which may show older ones or none. DiaCraft shows the drawing as it is."
+);
 
 /// What `make` saves of `doc` with the look, or, **where that is refused and the drawing has a theme's style, what it saves without it**, with the words for it. A drawing that is refused both times is
 /// refused in the words of the first.

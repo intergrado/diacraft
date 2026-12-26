@@ -6,13 +6,54 @@ use super::catalog_of;
 use crate::stencil::flowchart::FLOW_ACTIONS;
 use crate::stencil::{self, MasterSpec, find_master};
 
+/// The masters whose size on a US page was read, but for Process and Decision.
+const SIZES_READ: [&str; 37] = [
+    "terminator",
+    "data",
+    "document",
+    "predefined_process",
+    "on_page_reference",
+    "off_page_reference",
+    "database",
+    "external_data",
+    "custom_1",
+    "custom_2",
+    "custom_3",
+    "custom_4",
+    "arrows.bent",
+    "arrows.simple",
+    "arrows.simple-double",
+    "arrows.modern",
+    "arrows.flexible",
+    "arrows.notched",
+    "arrows.striped",
+    "arrows.multi-line",
+    "arrows.multi-arrow",
+    "arrows.multi-line-2d",
+    "arrows.block",
+    "arrows.quad",
+    "arrows.quad-block",
+    "arrows.left-right-block",
+    "arrows.left-right-up",
+    "arrows.sharp-bent",
+    "arrows.u-turn",
+    "arrows.curved-right",
+    "arrows.curved-left",
+    "arrows.circular",
+    "xfunc.swimlane",
+    "xfunc.swimlane-vertical",
+    "xfunc.frame",
+    "xfunc.lane-list",
+    "xfunc.phase-list",
+];
+
 pub(super) fn decision() -> &'static MasterSpec {
     find_master("decision").unwrap()
 }
 
 #[test]
 fn process_and_decision_alone_have_two_sizes_and_the_extras_hold_no_data() {
-    // The sizes of Process and Decision are observed in both unit files; every other master's US size is not known.
+    // The sizes of Process and Decision are observed in both unit files; the other masters with two sizes are held by the filters below.
     // The General batch's variants are its own (the next test), and so are the Business visual stencils' (its SV2 test)
     // and the Network batch's (its family's tests).
     let general: std::collections::BTreeSet<&str> = stencil::family_general::fixtures::own_ids()
@@ -43,11 +84,16 @@ fn process_and_decision_alone_have_two_sizes_and_the_extras_hold_no_data() {
         .filter(|m| !stencil::family_drawing_aids::fixtures::owns(m.id))
         // The Raised Bed has a starting size of each unit system (held by its family's tests).
         .filter(|m| !m.id.starts_with("garden-planning."))
+        // The parts of Drain, Waste and Vent Fittings are masters of two sizes, each at the scale of its units (held by its family's tests).
+        .filter(|m| !m.id.starts_with("dwv-fittings."))
         // UML Class's Class takes the US size read on a US page (held by the drop size table).
         .filter(|m| m.id != "uml-class.class")
+        // The other masters of Basic Flowchart, Arrow Shapes and the lanes take the US sizes read from drops (held by the drop size table).
+        .filter(|m| !SIZES_READ.contains(&m.id))
         .map(|m| m.id)
         .collect();
     assert_eq!(held, ["process", "decision"]);
+    assert!(SIZES_READ.iter().all(|id| find_master(id).unwrap().has_unit_sizes()), "each has the two sizes read");
     let extra = find_master("multiple_documents").unwrap();
     assert_eq!(extra.data_keys(), Vec::new(), "no extra is given invented data");
     assert!(extra.unknown().is_empty());

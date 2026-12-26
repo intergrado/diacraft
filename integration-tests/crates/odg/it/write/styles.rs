@@ -2,11 +2,15 @@
 
 pub(crate) mod custom_patterns;
 pub(crate) mod fuzz_tier2;
+pub(crate) mod fx_ground;
 pub(crate) mod fx_native;
+pub(crate) mod hidden_words;
 pub(crate) mod page_cell_formulas;
 pub(crate) mod page_cells_in_styles;
 pub(crate) mod section_order;
+pub(crate) mod shadow_defaults;
 pub(crate) mod style_ids;
+pub(crate) mod styles_with_vsdx_data;
 pub(crate) mod tier2_budget;
 pub(crate) mod tier2_copy;
 pub(crate) mod tier2_edit;
@@ -14,6 +18,7 @@ pub(crate) mod tier2_fuzz;
 pub(crate) mod tier2_more;
 pub(crate) mod tier2_write;
 pub(crate) mod unnamed_styles;
+pub(crate) mod write_group_links;
 pub(crate) mod write_links;
 pub(crate) mod write_new_links;
 pub(crate) mod write_style;

@@ -2,7 +2,7 @@
 id: floor-plans
 title: Draw a floor plan, a site plan or a map
 summary: Use the Building Plan and Map stencils: walls, doors, furniture, crime scenes, parking, roads, planting, ducts, pipes, security symbols and maps.
-keywords: floor plan, building plan, office layout, wall, door, window, stairs, furniture, crime scene, site plan, landscape, garden, parking, road, metro, map, directional map, hvac, duct, plumbing, pipe, valve, plant layout, warehouse, security, camera, scale, classic, join walls, dimension, auto size
+keywords: floor plan, building plan, office layout, wall, room, door, window, stairs, furniture, crime scene, site plan, landscape, garden, parking, road, metro, map, directional map, hvac, duct, plumbing, pipe, valve, plant layout, warehouse, security, camera, scale, classic, join walls, dimension, auto size
 site: no
 ---
 The Building Plan stencils hold the shapes of a building, its site and its services, drawn to scale. The Map stencils hold the shapes of a map. Each shape's right-click menu holds its own items.
@@ -12,6 +12,8 @@ The Building Plan stencils hold the shapes of a building, its site and its servi
 1. In the Shapes window, choose **More Shapes**.
 2. Choose **Maps and Floor Plans**, then **Building Plan** or **Map**.
 3. Choose a stencil. It opens beside the others.
+
+To see the shapes of a stencil first, choose its name in [All stencils and their shapes](topic:stencils-all#building-plan).
 
 | For | Stencils such as |
 |---|---|
@@ -39,7 +41,7 @@ Text and line weights keep their size on paper. To give a page a scale, choose D
 
 Most shapes carry Shape Data that a plan's reports read, such as the kind of shape. Furniture and equipment also carry an asset number, a serial number, a department and a space. Right-click a shape and choose **Properties** to open its Shape Data.
 
-A shape's menu can flip a sink, reverse the side a door opens to, show a stair's handrails or a duct's flow arrows, or choose a column's material. An item that DiaCraft does not do is greyed.
+A shape's menu can flip a sink, reverse the side a door opens to, show a stair's handrails or a duct's flow arrows, or choose a column's material. An item that DiaCraft does not do is grayed.
 
 When you drop a shape, DiaCraft puts it on the layers of its kind, such as Building Envelope and Door. It makes those layers on the page if they are not there.
 
@@ -49,9 +51,13 @@ Stairs, lifts and the L-shaped countertop size themselves from their Shape Data.
 
 Drag a wall's ends to where the wall should run. Where a wall's end meets another wall, at a corner or partway along it, the two walls join: their outlines become one. The length of the selected wall shows in the status bar and in the Size & Position window.
 
-Drop a door, a window or an opening on a wall. It turns to the wall, takes the wall's thickness and opens the wall across its width. It moves and turns with the wall, also when you move, turn, flip or copy both. Drag it along the wall to slide it, or off the wall to take it out.
+Drag a door, a window or an opening onto a wall or onto the side of a room. It turns to the wall, takes the wall's thickness and opens the wall across its width. Drag it along the wall to slide it, or off the wall to take it out.
 
-- Switches, outlets and other wall fixtures dropped on a wall turn to it and sit against the side you dropped them on.
+It moves and turns with the wall or the room, also when you move, turn, flip or copy both.
+
+- The sides of **Room**, **"L" Room** and **"T" Room** are walls, the inner ones too. To turn a door that opens the wrong way, right-click it and choose **Reverse In/Out Opening**. When you resize the room, the door stays in its wall and keeps its distance from one corner.
+- Drag a yellow **Reposition Wall** handle of an "L" or a "T" Room to move a wall between its corners. The doors in the wall go with it.
+- Switches, outlets and other wall fixtures dropped on a wall or on the side of a room turn to it. They sit against the side you dropped them on.
 - **Flip Wall on Reference Line** puts the wall's thickness on the other side of the line between its ends.
 - **Add a Dimension** puts a dimension line beside the wall that shows its length and follows it. Select the dimension and type a length, such as *4 m* or *3500 mm*: the wall takes it, and its start stays where it is.
 
@@ -63,7 +69,9 @@ Door schedule, Window schedule, Space report, Asset report and Move report are n
 
 ## Crime scenes {#evidence}
 
-Drop a **Reference point**, then evidence markers. Drag a marker's handle onto the reference point: a line joins them, and the marker's data hold its distance and angle from the point. When the point moves, the line and the data follow. **Hide Reference Line** hides the line and keeps the data.
+A dropped evidence marker draws a line to the corner of the page where the coordinates begin. Its data hold the marker's distance and bearing from that place. The place stays put when you move the marker. **Hide Reference Line** hides the line and keeps the data.
+
+To measure from somewhere else, drop a **Reference point** and drag the marker's handle onto it. The line joins the two, and both the line and the data follow the point when it moves. Drag the handle to an empty place, and its end moves along with the marker.
 
 ## Roads and metro lines {#roads}
 
@@ -71,7 +79,7 @@ Right-click a road or a metro line to make it **thin**, **standard** or **thick*
 
 The widths are multiples of a base width that the whole page shares. The first road you drop adds a **Road Width** row, or a **Metro Width** row, to the page's own Shape Data. Change that row, with nothing selected, and every road that follows it changes width.
 
-Smart roads in Transportation Shapes take their width and colour from their class. Choose Motorway, Dual Carriageway, Primary Route, Secondary Route or Narrow Road/Street from the menu. A smart junction's arms follow the classes you give its roads in its Shape Data.
+Smart roads in Transportation Shapes take their width and color from their class. Choose Motorway, Dual Carriageway, Primary Route, Secondary Route or Narrow Road/Street from the menu. A smart junction's arms follow the classes you give its roads in its Shape Data.
 
 ## Parking, paths and signs {#parking}
 
@@ -102,7 +110,8 @@ The letters at the corners of a security symbol come from its Shape Data. The mo
 ## Limits {#limits}
 
 - Curved walls, curtain walls, window walls and cubicle panels do not join other walls or hold doors.
-- **Convert to Walls**, **Add a Guide** and **Set Display Options** are greyed.
-- A wall's justification is kept as data only: walls are drawn centred on the line between their ends.
-- **Configure Road...**, **Configure Junction...** and **Change Line End...** are greyed.
+- A room does not join the walls it touches.
+- **Convert to Walls**, **Add a Guide** and **Set Display Options** are grayed.
+- A wall's justification is kept as data only: walls are drawn centered on the line between their ends.
+- **Configure Road...**, **Configure Junction...** and **Change Line End...** are grayed.
 - Dragging a handle that bends a road, moves a side road or moves a road's text does nothing.

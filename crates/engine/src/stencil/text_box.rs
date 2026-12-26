@@ -2,8 +2,8 @@
 
 pub use crate::stencil::model::text_box::{text_box_click_offset, text_box_size};
 
-pub(crate) use crate::stencil::model::text_box::{TEXT_BOX_HEIGHT, text_box_shape, text_transform_cells};
-pub(in crate::stencil) use crate::stencil::model::text_box::{rectangle, sides};
+pub(in crate::stencil) use crate::stencil::model::text_box::rectangle;
+pub(crate) use crate::stencil::model::text_box::{TEXT_BOX_HEIGHT, sides, text_box_shape, text_transform_cells};
 
 /// The text block as shares of the box: left, bottom, width, height.
 #[derive(Clone, Copy)]

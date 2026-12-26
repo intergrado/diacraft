@@ -6,7 +6,7 @@ the same thing wherever it comes from. [The command line](../cli.md), [the MCP s
 protocol](../control-protocol.md) say how to call a command. These pages say what it does.
 
 <!-- generated: commands index -->
-402 engine commands and 259 window commands.
+451 engine commands and 280 window commands.
 <!-- end generated -->
 
 ## The pages
@@ -68,6 +68,9 @@ Our rule. **A command that leaves the drawing as it was is no change**, whicheve
   so a pin that holds a formula keeps it. The commands that answer with a count of the shapes they changed count only those
   whose cells differ.
 - A drawing that holds a number that is not a number (`NaN`) is never equal to itself, so an edit of it is judged a change.
+- `shape.update_alignment_box` makes its step also when every box fits already ([draw.md](draw.md), "Update Alignment Box").
+  The step holds no change and marks nothing unsaved. It moves the revision and ends the redo steps, as any step does. In a
+  batch that step is no edit: a batch whose edits net nothing is no step also when the batch holds this command.
 
 Our rule. **A batch (`command.batch`) is all or nothing.**
 
@@ -77,12 +80,19 @@ Our rule. **A batch (`command.batch`) is all or nothing.**
   the system clipboard, and its count of copies, stay as the steps left them.
 - A command whose change is saved to the person's files is refused inside a batch or other undo group, in words, as a save
   is. These are `dictionary.add_word`, `remove_word`, `new`, `attach`, `detach`, `set_default`, `set_language` and `clear`,
-  `proofing.options`, `language.add_dictionary` and `language.remove_dictionary`. So are `drawing.compare` with `results`
+  `proofing.options`, `language.add_dictionary`, `language.remove_dictionary`, `autocorrect.options`, `set_entry`,
+  `remove_entry` and `exceptions`. So are `drawing.compare` with `results`
   and `master.add_to_my_shapes` to a file on disk.
 - In the window the status bar shows what the steps' own answers say as it does of a command sent alone: the words of the
   first step that had some, and how many more steps had words. A batch in a batch is read the same way.
 
+Our rule. **The window shows a refusal's reason without the command's name**, and without the step of a batch: "The page is locked."
+What a program is answered with, and the log, keep the whole text.
+
 **FOLLOW-NOTES** (ours). **A command whose edit the garden's or the panel's rules followed carries their words.** So does one
-whose line jumps were left out. The words stand under `follow_notes` in its answer: at most 64
-notes of 512 characters, with `follow_notes_unlisted` counting the rest. The window shows them as a notice. No command opens
-anything for a program.
+whose line jumps were left out, and one that gave a shape a field whose data graphic could not be
+drawn again. An edit of an off-page reference whose partner is locked carries them in `says` too,
+and one that a locked mark did not go along with carries them in `notes` too.
+The words stand under `follow_notes` in its answer: at most 64 notes of 512 characters, with
+`follow_notes_unlisted` counting the rest. The window shows them as a notice; after a drop that asks for data, once the drop's
+card is closed. No command opens anything for a program.

@@ -1411,7 +1411,7 @@ mod guard_of_an_edit {
         s.save_room = small(1, 64 << 20);
         // What the window draws while the words of a new box are typed, or a shape is dragged, is made on a copy by the engine's reads: no edit, whatever the keys and the pointer.
         for text in ["h", "he", "hello"] {
-            assert!(s.preview_text_box(1, (2.0, 2.0), (None, None), text, false).is_some());
+            assert!(s.preview_text_box(1, (2.0, 2.0), (None, None), text, false, (&[], &[])).is_ok());
         }
         assert_eq!(s.save_checks, 0);
         s.execute("text.box", &json!({"page": 1, "x": 2.0, "y": 2.0, "text": "hello"})).unwrap();
@@ -1949,8 +1949,7 @@ mod guard_of_an_edit {
 
     #[test]
     fn every_built_in_master_dropped_is_saved_within_its_figures_groups_hold_every_master_once() {
-        let mut walked = 0;
-        let mut ids = std::collections::BTreeSet::new();
+        let (mut walked, mut ids) = (0, std::collections::BTreeSet::new());
         for group in 0..MASTER_GROUPS {
             assert!(masters_of_group(group).next().is_some(), "group {group} holds a master");
             for master in masters_of_group(group) {
@@ -1973,6 +1972,7 @@ mod guard_of_an_edit {
             ("items", kept.items, whole.items),
             ("part items", kept.part_items, whole.part_items),
             ("child items", kept.child_items, whole.child_items),
+            ("child bytes", kept.child_bytes, whole.child_bytes),
             ("document items", kept.document_items, whole.document_items),
             ("blob bytes", kept.blob_bytes, whole.blob_bytes),
             ("blobs", kept.blobs, whole.blobs),

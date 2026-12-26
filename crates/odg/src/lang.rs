@@ -13,6 +13,7 @@ use diacraft_doc::{Document, Value};
 use diacraft_fonts::script::{FontSlot, script_of, slot_of_script};
 
 use crate::read::values::names::Ns;
+use crate::write::styling::stylemap::is_colour;
 
 /// The letters of a text, counted by the script type each belongs to. A letter is a character of a script of its own: digits, punctuation and spaces are of none, and are no vote.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -211,13 +212,33 @@ fn root_properties(doc: &Document) -> String {
     paragraph
 }
 
+/// The colour of the root style's first run as `#rrggbb`, black for a root that states none or one that names no colour, which is what the renderer draws. `None` for an automatic colour, which is what a style
+/// that says nothing gives.
+#[expect(clippy::cast_possible_truncation, reason = "a palette index is checked whole and below 1e9")]
+fn root_colour(doc: &Document) -> Option<String> {
+    use diacraft_doc::{CellAddr, Lookup, RowKey};
+    const BLACK: &str = "#000000";
+    let cell = match doc.style(0).map(|root| root.sheet.lookup(&CellAddr::in_row("Character", None, RowKey::Ix(0), "Color"))) {
+        Some(Lookup::Found(cell)) => cell,
+        _ => return Some(BLACK.to_owned()),
+    };
+    if cell.is_automatic_colour() {
+        return None;
+    }
+    let value = cell.value.as_ref();
+    let named = || value.and_then(Value::number).filter(|n| n.fract() == 0.0 && n.abs() < 1e9).and_then(|n| doc.color(n as i64));
+    let written = value.map(Value::text).filter(|text| is_colour(text)).map(str::to_ascii_lowercase);
+    Some(written.or_else(|| named().map(|c| format!("#{}", c.hex().to_ascii_lowercase()))).unwrap_or_else(|| BLACK.to_owned()))
+}
+
 /// The default graphic style a drawing with no default style of its own is written with: **the root style's text defaults** and the drawing's language.
 ///
 /// DiaCraft's root style centres a paragraph that says nothing and spaces its lines 1.2 to the line (`diacraft_doc::root_text`). A shape's text with no row of its own says neither in the markup, and
 /// LibreOffice draws such text left and at a single line (a plain rectangle's words, and a Class's keyword line, which DiaCraft centres). The reader makes the root from the default graphic style,
 /// so saying the two there changes nothing that DiaCraft reads, and puts them on the page of a program that draws the markup: LibreOffice applies the paragraph properties of the default graphic
 /// style to the text of every shape (measured, 26.8.3.1), and the height of the words (`draw:textarea-vertical-align`), which is said only for a root that states none: the words of a shape stand
-/// in the middle of their block then, and each shape says the height that a root states. The language is the triplet of the Latin type, which is where a run with no
+/// in the middle of their block then, and each shape says the height that a root states. The colour of the root's letters is said too, since LibreOffice draws letters that no style colours black or white
+/// by the fill under them. The language is the triplet of the Latin type, which is where a run with no
 /// letters, and every run that no style of its own says, reads its language from. `None` for a drawing that holds a default graphic style (it says its own), and for one read from an
 /// `.odg` that declares no language.
 pub(crate) fn default_style(doc: &Document) -> Option<String> {
@@ -230,7 +251,9 @@ pub(crate) fn default_style(doc: &Document) -> Option<String> {
     let from_odg = doc.ext.get().is_some_and(|d| d.odf != diacraft_doc::OdfDoc::default());
     let paragraph = if from_odg { String::new() } else { root_properties(doc) };
     let in_the_middle = !from_odg && !root_holds(doc, None, "VerticalAlign");
-    let mut text = String::new();
+    // The colour of letters that state none, which LibreOffice would draw white on a dark shape.
+    let colour = if from_odg { None } else { root_colour(doc) };
+    let mut text = colour.map(|colour| format!(" fo:color=\"{colour}\"")).unwrap_or_default();
     // **A run no style of its own says reads the root style's language**, which is the drawing's when the drawing was made and stays where it was when the drawing's language is changed
     // (changing it rewrites no run): the default style says that one, and the drawing's where the root states none.
     if let Some(said) = root_language(doc).or_else(|| declared(doc)).and_then(|tag| said(tag.as_str())) {

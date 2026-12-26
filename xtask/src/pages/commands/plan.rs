@@ -29,7 +29,7 @@ impl Plan {
         let defs = Defs::collect(&files);
         let engine = engine_rows::rows(&files, &defs)?;
         at_least(engine.len(), floors.engine, "engine")?;
-        let window = window_rows::rows(&sources::window(root)?, &defs)?;
+        let window = window_rows::rows(root, &defs)?;
         at_least(window.len(), floors.window, "window")?;
         unique(engine.iter().chain(&window))?;
         let groups = Groups::read(root)?;

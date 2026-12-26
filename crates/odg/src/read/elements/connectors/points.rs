@@ -1,13 +1,15 @@
-//! The point helpers of a glue point: the outline extent's page coordinates, the held element of a row and the markup of a shape without its glue points.
+//! The point helpers of a glue point: the outline extent's page coordinates, the held element of a row, the markup of a shape without its glue points, and where an element's words put its point.
 
 use std::sync::Arc;
 
-use diacraft_doc::{Passthrough, RawAttrs, RawNode, Row};
+use diacraft_doc::{Cell, Passthrough, RawAttrs, RawNode, Row};
 
-use super::{Boxed, Linear, Place};
+use super::{Boxed, HUNDREDTHS_PER_INCH, Linear, Place, Pos, Side, aligned, placed, pos};
 use crate::error::OdgError;
+use crate::ext::connects::glue_way::cells_for;
 use crate::read::Reader;
 use crate::read::cost;
+use crate::read::values::cells::plain;
 use crate::read::values::names::{Attrs, Ns};
 
 pub(super) fn on_page(place: Place, flip: (bool, bool), p: (f64, f64)) -> (Linear, Linear) {
@@ -45,7 +47,16 @@ pub(super) fn take_point(place: Place, flip: (bool, bool), size: (f64, f64), bes
     }
 }
 
-pub(super) fn glue_direction(attrs: &Attrs<'_>, place: Place) -> Option<(f64, f64)> {
+/// Puts the direction of a glue point after its `X` and `Y` in `cells`: the one its way out gives a point there on a shape of `size` ([`cells_for`]). None for a point that says no way.
+pub(super) fn put_direction(cells: &mut Vec<(&'static str, Cell)>, attrs: &Attrs<'_>, place: Place, size: (f64, f64)) {
+    let Some(way) = glue_direction(attrs, place) else { return };
+    let at = |axis: usize| cells.get(axis).and_then(|(_, cell)| cell.value.as_ref()?.number()).unwrap_or(f64::NAN);
+    let (dx, dy) = cells_for((at(0), at(1)), size, way);
+    cells.push(("DirX", plain(dx)));
+    cells.push(("DirY", plain(dy)));
+}
+
+fn glue_direction(attrs: &Attrs<'_>, place: Place) -> Option<(f64, f64)> {
     let direction = match attrs.peek(Ns::Draw, "escape-direction") {
         Some("left") => Some((-1.0, 0.0)),
         Some("right") => Some((1.0, 0.0)),
@@ -85,4 +96,35 @@ pub(in crate::read) fn without_points(kept: &Passthrough) -> Passthrough {
         }
     }
     out
+}
+
+/// Where a `draw:glue-point` whose `svg:x`, `svg:y` and `draw:align` say `x`, `y` and `align` is on a shape of `size` that stands as `place` says: inches from the bottom left of the shape's own
+/// frame, as [`super::glue_point_row`] reads it. `None` for a position it cannot read. The writer asks it whether an element it is about to write gives the row back.
+pub(crate) fn place_said((x, y, align): (&str, &str, Option<&str>), size: (f64, f64), place: Place) -> Option<(f64, f64)> {
+    match (pos(Some(x))?, pos(Some(y))?) {
+        (Pos::Percent(x), Pos::Percent(y)) => Some((size.0 * (0.5 + x / 100.0), size.1 * (0.5 - y / 100.0))),
+        (Pos::Length(x), Pos::Length(y)) => {
+            // A shape whose box is not measured is read in its own frame, as one square on the page is.
+            let place = if place.is_own() { Place { angle: 0.0, flip: (false, false), boxed: Boxed::Frame } } else { place };
+            let (xy, sides) = match align {
+                None => ((x.inches * HUNDREDTHS_PER_INCH, y.inches * HUNDREDTHS_PER_INCH), None),
+                Some(word) => ((x.inches, y.inches), Some(aligned(word))),
+            };
+            let (across, up) = placed(place, size, xy, sides);
+            Some((across.at(size), up.at(size)))
+        }
+        _ => None,
+    }
+}
+
+/// The side or corner of the box `draw:align` names, as steps from the box's middle on the page: 1 is right and up, -1 is left and down, 0 is the middle.
+pub(crate) fn side_steps(word: &str) -> (f64, f64) {
+    let (across, down) = aligned(word);
+    let step = |side: Side| match side {
+        Side::Start => -1.0,
+        Side::Middle => 0.0,
+        Side::End => 1.0,
+    };
+    // The axis `draw:align` counts along runs down the page.
+    (step(across), 0.0 - step(down))
 }

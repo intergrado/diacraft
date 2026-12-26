@@ -212,11 +212,14 @@ fn a_fragment_is_a_container_that_takes_a_dropped_shape_and_moves_it_and_the_tag
     let was = draw::shape_frame(s.document().unwrap(), 1, fragment).unwrap();
     let fitted = run(&mut s, "container.fit", json!({ "ids": [fragment] }));
     assert_eq!(draw::shape_frame(s.document().unwrap(), 1, fragment).unwrap(), was, "a group is not resized by Fit to Contents: {fitted}");
-    // A wider fragment keeps its tag 0.6 by 0.25 inch: the tag is a fixed size, whatever the frame.
+    // A wider fragment keeps its tag 20 by 8 mm: the tag is a fixed size, whatever the frame.
     run(&mut s, "shape.resize", json!({ "id": fragment, "x": 3.0, "y": 3.5, "width": 6.0, "height": 2.4 }));
     let doc = s.document().unwrap();
     let tag = members(doc, 1, fragment)[1];
-    assert!((number(doc, 1, tag, "Width") - 0.6).abs() < 1e-6 && (number(doc, 1, tag, "Height") - 0.25).abs() < 1e-6, "the tag is 0.6 by 0.25 inch");
+    assert!(
+        (number(doc, 1, tag, "Width") - 20.0 / 25.4).abs() < 1e-5 && (number(doc, 1, tag, "Height") - 8.0 / 25.4).abs() < 1e-5,
+        "the tag is 20 by 8 mm"
+    );
     // The tag is at the frame's top left corner: its top left is the group's.
     let frame = draw::shape_frame(doc, 1, fragment).unwrap();
     let (left, top) = (frame.pin_x - frame.width / 2.0, frame.pin_y + frame.height / 2.0);
@@ -227,6 +230,66 @@ fn a_fragment_is_a_container_that_takes_a_dropped_shape_and_moves_it_and_the_tag
         (tag_left - left).abs() < 1e-6 && (tag_top - top).abs() < 1e-6,
         "the tag's corner is the frame's: ({tag_left}, {tag_top}) for ({left}, {top})"
     );
+}
+
+/// Whether the formula `condition` holds on the shape `id`, worked out on it.
+fn holds(s: &mut Session, id: u32, condition: &str) -> bool {
+    let answer = run(s, "sheet.evaluate", json!({"id": id, "page": 1, "formula": format!("IF({condition},1,0)")}));
+    answer["value"].as_f64().is_some_and(|v| v > 0.5)
+}
+
+/// The six fragments and the interaction use of the stencil have one tag: 20 mm wide at the frame's top left, 8 mm tall (the alternative's is as tall as its list header),
+/// and its words in 12 pt regular.
+#[test]
+fn the_tags_of_the_fragments_and_of_the_interaction_use_are_one_size_and_in_one_type() {
+    let five = [
+        "uml-sequence.fragment",
+        "uml-sequence.interaction-use",
+        "uml-sequence.loop-fragment",
+        "uml-sequence.optional-fragment",
+        "uml-sequence.other-fragment",
+    ];
+    let mut wrong = Vec::new();
+    for id in five.into_iter().chain(["uml-sequence.alternative-fragment"]) {
+        let mut s = session();
+        let shape = put(&mut s, id, (5.0, 5.0));
+        let tag = members(s.document().unwrap(), 1, shape)[1];
+        let high = if id == "uml-sequence.alternative-fragment" { 6.21 } else { 8.0 };
+        let doc = s.document().unwrap();
+        let [width, height, pin_x, pin_y, at_x, at_y] =
+            ["Width", "Height", "PinX", "PinY", "LocPinX", "LocPinY"].map(|name| number(doc, 1, tag, name));
+        let frame =
+            [width, height, pin_x - at_x, pin_y - at_y + height - number(doc, 1, shape, "Height")].map(|v| (v * 25.4 * 100.0).round() / 100.0);
+        if frame != [20.0, high, 0.0, 0.0] {
+            wrong.push(format!("{id}: the tag is {frame:?} mm (width, height, left, above the top), not [20, {high}, 0, 0]"));
+        }
+        // The words of the alternative's tag are the shape's own.
+        let words = if id == "uml-sequence.alternative-fragment" { shape } else { tag };
+        if !holds(&mut s, words, "AND(ABS(Char.Size-12 pt)<0.01 pt,Char.Style=0)") {
+            wrong.push(format!("{id}: the words are not 12 pt regular"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// `critical` is the longest operator: it stands on one line in the combined fragment's tag, and the guard stands right of the tag, at the drop size and on a narrow fragment.
+#[test]
+fn the_longest_operator_is_one_line_in_the_tag_and_the_guard_stands_right_of_it() {
+    crate::measure::use_bundled_fonts();
+    let mut s = session();
+    let fragment = put(&mut s, "uml-sequence.fragment", (5.0, 5.0));
+    run(&mut s, "shapedata.set", json!({"id": fragment, "row": "Operator", "value": "critical"}));
+    let parts = members(s.document().unwrap(), 1, fragment);
+    let (tag, guard) = (parts[1], parts[2]);
+    assert!(holds(&mut s, tag, "ABS(TEXTHEIGHT(TheText,TxtWidth)-TEXTHEIGHT(TheText,100 in))<0.001"), "critical wraps in the tag");
+    for width in [3.0, 1.5] {
+        run(&mut s, "shape.resize", json!({"id": fragment, "x": 5.0, "y": 5.0, "width": width, "height": 1.6}));
+        let doc = s.document().unwrap();
+        let left = |id: u32| number(doc, 1, id, "PinX") - number(doc, 1, id, "LocPinX");
+        let right = left(tag) + number(doc, 1, tag, "Width");
+        assert!(left(guard) >= right, "at {width} in the guard starts at {} in, and the tag ends at {right} in", left(guard));
+        assert!(left(guard) + number(doc, 1, guard, "Width") <= width + 1e-6, "at {width} in the guard passes the frame");
+    }
 }
 
 // ---- the activation, the lifelines' width and the words -------------------------------------------------------------------------------

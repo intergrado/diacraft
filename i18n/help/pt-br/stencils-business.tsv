@@ -1,0 +1,24 @@
+# DiaCraft's Help in Brazilian Portuguese: the topic `stencils-business`.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the Brazilian Portuguese style note in
+# docs/translating.md and the glossary i18n/app/locales/pt-br/glossary.tsv. No other program's translation was consulted.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Business stencils	Estênceis de negócios
+summary	Shapes for ideas and plans: brainstorming topics, sticky notes, legend marks, business frameworks such as the 5 Whys, and a node for drill-down diagrams.	Formas para ideias e planos: tópicos de brainstorming, notas adesivas, marcas de legenda, modelos de estratégia como os 5 Porquês e um nó para diagramas de detalhamento.
+keywords	business, brainstorming, mind map, ideas, topics, sticky notes, notes, board, legend, priority, frameworks, 5 whys, five forces, value chain, marketing mix, strategy, drill down, pivot	negócios, brainstorming, mapa mental, ideias, tópicos, notas adesivas, notas, quadro, legenda, prioridade, modelos de estratégia, 5 porquês, cinco forças, cadeia de valor, mix de marketing, estratégia, detalhamento
+description	Every shape in DiaCraft's Business stencils, for brainstorming and drill-down diagrams: a picture of each stencil and the names of its shapes.	Todas as formas dos estênceis de negócios do DiaCraft, para brainstorming e diagramas de detalhamento: uma imagem de cada estêncil e os nomes das formas dele.
+para	Collect ideas as topics and subtopics, stick notes on a page, or fill in a business framework. Start with [Brainstorming Shapes](stencil:brainstorming) or with the template **Brainstorming Diagram** in File, New. The template **Business Frameworks** opens the frameworks. [Brainstorming, charts and business figures](topic:business-figures) explains how to add topics.	Reúna ideias em tópicos e subtópicos, cole notas em uma página ou preencha um modelo de estratégia. Comece com [Brainstorming Shapes](stencil:brainstorming) ou com o modelo **Diagrama de brainstorming** em Arquivo, Novo. O modelo **Modelos de estratégia** abre os quadros de estratégia. [Brainstorming, gráficos e figuras de negócios](topic:business-figures) explica como adicionar tópicos.
+heading	Brainstorming Shapes	Brainstorming Shapes
+para	5 shapes. [Open this stencil](stencil:brainstorming)	5 formas. [Abrir este estêncil](stencil:brainstorming)
+alt	Shapes of Brainstorming Shapes	Formas do estêncil Brainstorming Shapes
+heading	Business Frameworks	Business Frameworks
+para	10 shapes. [Open this stencil](stencil:business-frameworks)	10 formas. [Abrir este estêncil](stencil:business-frameworks)
+alt	Shapes of Business Frameworks	Formas do estêncil Business Frameworks
+heading	Drill-down Diagram Shapes	Drill-down Diagram Shapes
+para	1 shape. [Open this stencil](stencil:drill-down)	1 forma. [Abrir este estêncil](stencil:drill-down)
+alt	Shapes of Drill-down Diagram Shapes	Formas do estêncil Drill-down Diagram Shapes
+heading	Legend Shapes	Legend Shapes
+para	24 shapes. [Open this stencil](stencil:legend)	24 formas. [Abrir este estêncil](stencil:legend)
+alt	Shapes of Legend Shapes	Formas do estêncil Legend Shapes
+heading	Sticky Notes	Sticky Notes
+para	12 shapes. [Open this stencil](stencil:sticky-notes)	12 formas. [Abrir este estêncil](stencil:sticky-notes)
+alt	Shapes of Sticky Notes	Formas do estêncil Sticky Notes

@@ -4,48 +4,59 @@
 //!
 //! DiaCraft's lists say their direction in `User.DiaCraftListDirection` (0 one under the next, 1 side by side); a list of lanes a file holds is read
 //! from its own cells and boxes ([`FileParts`]) and given no row of ours. The layout is one pass in memory: the lanes lie in order from the list's
-//! top left corner, at least [`MIN_INCHES`] thick and all as long as the longest, and the phases lie across them, titled in a band
-//! [`PHASE_BAND_INCHES`] thick along their first side; right to left is the same layout in a mirror ([`right_to_left`], [`side_title`]).
+//! top left corner, at least [`MIN_INCHES`] thick and all as long as the longest, and the phases lie across them, titled in a band along their
+//! first side ([`band`]); right to left is the same layout in a mirror ([`right_to_left`], [`side_title`]).
 //! [`after_move`], [`after_resize`] and [`after_delete`] run it within the edit's one budget (`page::Work`), and a list of more than
 //! [`MAX_LIST_MEMBERS`] members is refused in words.
 
+mod band;
+mod carried;
+mod corner;
 mod dir;
+mod follow;
+mod lane_place;
+mod last_phases;
 mod margin_cell;
+pub(super) mod phase_spans;
+mod phases_alone;
 mod plan;
 mod plan_phases;
 mod role;
+mod sized_parts;
+mod stays;
+mod title_room;
 
 pub use dir::Dir;
+pub use lane_place::{LaneDrag, lane_drag};
 
+pub(crate) use band::phase_band_inches;
+pub(super) use band::{PHASE_BAND_LIMITS, band_beside};
+pub(super) use follow::{after_delete, after_move, after_reorder, after_resize, holding_lists, is_laid};
+use lane_place::order_by_place;
+pub(crate) use last_phases::last_phases;
 pub(super) use margin_cell::MarginCell;
+pub(crate) use phases_alone::phases_alone;
 pub(super) use plan::Plan;
 pub(crate) use role::Role;
+pub(crate) use stays::stays;
+pub(super) use title_room::{first_start, near_edge, start_side, title_room};
 
 use std::collections::{HashMap, HashSet};
 
-use diacraft_doc::{CellAddr, Document, RowKey};
-use diacraft_sort::SharedSort as _;
+use diacraft_doc::{Cell, CellAddr, Document, RowKey, Section};
 
-use super::page::{Page, Rect, Unique, Work};
+use super::page::{Page, Rect, Work};
 use super::settings::Settings;
 use crate::draw::shapes::{move_each, resize_cells};
 use crate::draw::{Problem, settle};
-use crate::stencil::container::{Bars, EDGE_SHARE, Side, StyleSpec, edge_side, find_style};
-use crate::stencil::swimlane::{
-    BPMN_POOL_ROW, DIRECTION_ROW, FRAME_MARGIN_ROW, LIST_DIRECTION_ROW, PHASE_BAND_ROW, POOL, RIGHT_TO_LEFT_ROW, ROLE_ROW,
-};
+use crate::stencil::container::{Side, StyleSpec, fills_its_bar, find_style};
+use crate::stencil::swimlane::{BPMN_POOL_ROW, DIRECTION_ROW, FRAME_MARGIN_ROW, LIST_DIRECTION_ROW, POOL, RIGHT_TO_LEFT_ROW, ROLE_ROW};
 
 /// The most members of a list that are laid out. A list of more is refused in words (a file may hold a list of any length, and it is moved with its members as any other).
 pub const MAX_LIST_MEMBERS: usize = 512;
 
 /// The least a lane is thick and a phase is wide, in paper inches.
-pub(crate) const MIN_INCHES: f64 = 0.4;
-
-/// The thickness of the band a phase list lies in, along the first side of the lanes, in paper inches, when the list says none of its own.
-pub const PHASE_BAND_INCHES: f64 = 0.35;
-
-/// The least and the most paper inches a phase list's own band may be: `swimlane.create` takes no other, and a list that says otherwise has the usual one.
-pub(super) const PHASE_BAND_LIMITS: (f64, f64) = (0.1, 4.0);
+pub const MIN_INCHES: f64 = 0.4;
 
 /// Boxes that differ by less than this (in drawing units) are the same.
 const EPS: f64 = 1.0e-9;
@@ -124,12 +135,18 @@ pub(crate) struct Structure {
 /// What a layout is asked for: what changed.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Trigger {
-    /// The lanes (or their order, or their number) changed: every lane is as long as the longest, and the last phase takes what is left.
+    /// The lanes (or their order, or their number), or the number of the phases changed: every lane is as long as the longest, every line between two phases stays, and the last phase ends with the
+    /// lanes.
     Lanes,
+    /// The phases have another order: each keeps its width, the first begins where the titles end, and what stands in a phase goes with it.
+    Order,
+    /// Phases were moved away from their boxes and what stands in them was not: they are put back, one after the other.
+    Moved,
     /// The lanes are this long, in drawing units.
     Length(f64),
-    /// This phase was made wider or narrower: the phase after it, or before it for the last, takes the difference and the lanes keep their length.
-    Phase(u32),
+    /// This phase was sized: it alone changes its width, or the one before it when its near edge was dragged, and all behind it move along with what stands in them. `width` is the width asked for,
+    /// in drawing units, where one was; else its box says it.
+    Phase { id: u32, width: Option<f64> },
 }
 
 /// Where the layout begins: the list's own top left corner (a lane that was moved is put back), or the box of the lanes as they are now (a lane resized takes the room it needs, on the side
@@ -145,12 +162,10 @@ struct Write {
     id: u32,
     to: Rect,
     outline: Option<Outline>,
-}
-
-/// The members of a list in the order they have and in the order their middles lie.
-pub(super) struct Order {
-    pub now: Vec<u32>,
-    pub wanted: Vec<u32>,
+    /// Cells written with the box: a thinner title strip that the shape is to keep.
+    also: Vec<(CellAddr, Cell)>,
+    /// The sections that are to draw the shape, at its place in the page's list, where no look says them (the corner above the lanes' titles, `corner`).
+    geometry: Option<(usize, Vec<Section>)>,
 }
 
 /// What makes the outline of a shape of the gallery's looks again for a new size: where the shape is in the page's list, its style, the side of its heading and its strip's thickness.
@@ -211,13 +226,6 @@ impl Screen {
     }
 }
 
-/// The band of a phase list that holds the length `held` (its `User.DiaCraftPhaseBand`) in drawing units where a paper inch is `k` of them: `held` where it is
-/// a length within [`PHASE_BAND_LIMITS`], else [`PHASE_BAND_INCHES`]. A number that is none (not finite) is no length.
-pub(super) fn band_of(held: Option<f64>, k: f64) -> f64 {
-    let (least, most) = (PHASE_BAND_LIMITS.0 * k, PHASE_BAND_LIMITS.1 * k);
-    held.filter(|b| b.is_finite() && *b >= least - EPS && *b <= most + EPS).unwrap_or(PHASE_BAND_INCHES * k)
-}
-
 /// The side a heading is on when its structure is seen in a mirror from the side: left and right change places, the top and the bottom stay.
 pub(super) fn mirrored_side(side: Side) -> Side {
     match side {
@@ -238,7 +246,7 @@ pub(super) fn across_list(s: &Structure, dir: Dir) -> Option<u32> {
 }
 
 /// What the cell `row` of the shape `id` holds, as a number; `None` for no such cell or no number. The read is charged.
-fn number_of(page: &Page<'_>, id: u32, name: &str) -> Result<Option<f64>, Problem> {
+pub(super) fn number_of(page: &Page<'_>, id: u32, name: &str) -> Result<Option<f64>, Problem> {
     page.work.charge(4)?;
     Ok(page.sheet(id).and_then(|s| page.reader.worked().number_at(page.reader.resolver(), &s, &row(name))))
 }
@@ -339,76 +347,57 @@ pub(super) fn frame_margin(page: &Page<'_>, frame: u32) -> Result<Option<f64>, P
     Ok(Some(page.reader.addr_number(&sheet, &row(FRAME_MARGIN_ROW))).filter(|m| m.is_finite() && *m >= 0.0))
 }
 
-/// How thick the band of the list of phases `list` is, in drawing units ([`band_of`]). The read is charged.
-fn phase_band(page: &Page<'_>, list: u32) -> Result<f64, Problem> {
-    page.work.charge(2)?;
-    let held = page.sheet(list).and_then(|s| page.reader.worked().number_at(page.reader.resolver(), &s, &row(PHASE_BAND_ROW)));
-    Ok(band_of(held, page.k))
-}
-
 /// Whether the shape holds the `User` row `name` (of its own or its master's).
 fn holds_row(page: &Page<'_>, id: u32, name: &str) -> bool {
     page.sheet(id).is_some_and(|s| page.reader.is_set(&s, &row(name)))
 }
 
-/// The strips a frame keeps round its lists: **a pool's name strip** on the side of its heading, and **a styled frame's title bar** on the side of its heading and, for a style with
-/// one, its edge band beside it (ours: the frame grows outside its lists for its bars, so the lanes do not move). Any other frame (one with no style, such as
-/// a file's) is the box of its lists, and keeps none.
-fn strips(page: &Page<'_>, frame: u32) -> Result<Vec<(Side, f64)>, Problem> {
+/// The strip a frame keeps round its lists: **a pool's name strip** on the side of its heading, and **a styled frame's title bar** on the side of its heading
+/// (ours: the frame grows outside its lists for its title bar, so the lanes do not move, and it has their edges on the three other sides). Any other frame (one with no
+/// style, such as a file's) is the box of its lists, and keeps none.
+fn strip(page: &Page<'_>, frame: u32) -> Result<Option<(Side, f64)>, Problem> {
     let settings = Settings::read(page, frame)?;
     if is_pool(page, frame)? {
-        return Ok(vec![(settings.heading, settings.band)]);
+        return Ok(Some((settings.heading, settings.band)));
     }
-    let bars = settings.style.as_deref().and_then(find_style).map_or(Bars::None, |s| s.bars);
-    if bars == Bars::None || own_role(page, frame)?.is_none() {
-        return Ok(Vec::new());
+    let filled = settings.style.as_deref().and_then(find_style).is_some_and(fills_its_bar);
+    if !filled || own_role(page, frame)?.is_none() {
+        return Ok(None);
     }
-    let mut out = vec![(settings.heading, settings.band)];
-    if bars == Bars::StripAndEdge {
-        out.push((edge_side(settings.heading), settings.band * EDGE_SHARE));
-    }
-    Ok(out)
+    Ok(Some((settings.heading, settings.band)))
 }
 
 /// The title of the frame `frame` when it is down one side of it: a pool's name strip, and a styled frame's title bar in the Side Title styles. → the side it is on and how thick it is; `None`
 /// for a frame whose title is across its top or its bottom, and for one that keeps no bar. A flowchart seen in a mirror has this title on the other side, and the frame's box moves by its
 /// thickness so that the lanes stay where they are. The reads are charged.
 pub(super) fn side_title(page: &Page<'_>, frame: u32) -> Result<Option<(Side, f64)>, Problem> {
-    Ok(strips(page, frame)?.first().copied().filter(|(side, depth)| side.is_vertical() && depth.is_finite() && *depth > 0.0))
+    Ok(strip(page, frame)?.filter(|(side, depth)| side.is_vertical() && depth.is_finite() && *depth > 0.0))
 }
 
-/// Whether the frame keeps strips round its lists ([`strips`]): a pool's name strip, a styled structure's bars.
+/// Whether the frame keeps a strip round its lists ([`strip`]): a pool's name strip, a styled structure's title bar.
 pub(super) fn has_strips(page: &Page<'_>, frame: u32) -> Result<bool, Problem> {
-    Ok(!strips(page, frame)?.is_empty())
+    Ok(strip(page, frame)?.is_some())
 }
 
-/// The box of a frame round the box of its lists, `to`, with the strips it keeps ([`strips`]).
+/// The box of a frame round the box of its lists, `to`, with the strip it keeps ([`strip`]).
 pub(super) fn with_strip(page: &Page<'_>, frame: u32, to: Screen) -> Result<Screen, Problem> {
-    let mut out = to;
-    for (side, depth) in strips(page, frame)? {
-        out = match side {
-            Side::Left => Screen { l: out.l - depth, ..out },
-            Side::Right => Screen { r: out.r + depth, ..out },
-            Side::Top => Screen { t: out.t - depth, ..out },
-            Side::Bottom => Screen { b: out.b + depth, ..out },
-        };
-    }
-    Ok(out)
+    Ok(match strip(page, frame)? {
+        Some((Side::Left, depth)) => Screen { l: to.l - depth, ..to },
+        Some((Side::Right, depth)) => Screen { r: to.r + depth, ..to },
+        Some((Side::Top, depth)) => Screen { t: to.t - depth, ..to },
+        Some((Side::Bottom, depth)) => Screen { b: to.b + depth, ..to },
+        None => to,
+    })
 }
 
-/// How much of a frame's size across the lanes (`dir`) is its strips ([`strips`]): the lanes are the rest. Nothing for a frame with none, and for a strip that lies along the lanes.
+/// How much of a frame's size across the lanes (`dir`) is its strip ([`strip`]): the lanes are the rest. Nothing for a frame with none, and for a strip that lies along the lanes.
 fn strip_across(page: &Page<'_>, frame: u32, dir: Dir) -> Result<f64, Problem> {
-    let mut total = 0.0;
-    for (side, depth) in strips(page, frame)? {
-        let across = match dir {
-            Dir::Down => matches!(side, Side::Left | Side::Right),
-            Dir::Across => matches!(side, Side::Top | Side::Bottom),
-        };
-        if across {
-            total += depth;
-        }
-    }
-    Ok(total)
+    Ok(strip(page, frame)?
+        .filter(|(side, _)| match dir {
+            Dir::Down => side.is_vertical(),
+            Dir::Across => !side.is_vertical(),
+        })
+        .map_or(0.0, |(_, depth)| depth))
 }
 
 /// The direction of a list that DiaCraft lays out: its `User.DiaCraftListDirection`, and for a list of a file that has none, the way its lanes lie ([`file_direction`]); `None` for a shape
@@ -426,7 +415,7 @@ pub(super) fn direction(page: &Page<'_>, id: u32) -> Result<Option<Dir>, Problem
 }
 
 fn named_by(name: &str) -> Option<Named> {
-    let name = name.trim();
+    let name = crate::stencil::store::taken_names::unnumbered(name.trim());
     NAMES.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, named)| *named)
 }
 
@@ -722,7 +711,7 @@ fn write_for(page: &Page<'_>, id: u32, now: Screen, to: Screen) -> Result<Option
     if !to.differs(now) {
         return Ok(None);
     }
-    Ok(Some(Write { id, to: to.rect(), outline: outline_of(page, id)? }))
+    Ok(Some(Write { id, to: to.rect(), outline: outline_of(page, id)?, also: Vec::new(), geometry: None }))
 }
 
 /// A box a shape has, as one of the screen's.
@@ -745,7 +734,7 @@ pub(super) fn plan(page: &Page<'_>, s: &Structure, trigger: Trigger, anchor: Anc
         return Ok(None);
     }
     plan_phases::lane_length(&mut layout);
-    plan_phases::phase_widths(&mut layout)?;
+    plan_phases::span_phases(&mut layout)?;
     let Some(lanes_box) = plan_phases::place_lanes(&mut layout)? else { return Ok(None) };
     Ok(Some(plan_phases::finish(layout, lanes_box)?))
 }
@@ -754,7 +743,7 @@ pub(super) fn plan(page: &Page<'_>, s: &Structure, trigger: Trigger, anchor: Anc
 fn write_for_list(page: &Page<'_>, id: u32, to: Screen) -> Result<Option<Write>, Problem> {
     match screen_of(page, id)? {
         Some(now) => write_for(page, id, now, to),
-        None => Ok(Some(Write { id, to: to.rect(), outline: None })),
+        None => Ok(Some(Write { id, to: to.rect(), outline: None, also: Vec::new(), geometry: None })),
     }
 }
 
@@ -783,12 +772,26 @@ pub(super) fn apply(doc: &mut Document, page: u32, plan: Plan) -> Result<bool, P
             resize_cells(doc, page, w.id, w.to.x0, w.to.y0, w.to.width(), w.to.height())?;
             if let Some((at, style, side, band)) = w.outline {
                 super::regeometry(doc, page, at, style, side, (w.to.width(), w.to.height()), band)?;
+                write_also(doc, page, at, &w.also)?;
+            }
+            if let Some((at, sections)) = &w.geometry {
+                super::outline::put_sections(doc, page, *at, sections.clone())?;
             }
             done.push(w.id);
         }
         settle(doc, &before, page, &done, &[])?;
     }
     Ok(true)
+}
+
+/// Writes `cells` on the shape at `at` of the page's list.
+fn write_also(doc: &mut Document, page: u32, at: usize, cells: &[(CellAddr, Cell)]) -> Result<(), Problem> {
+    let index = u32::try_from(at).map_err(|_| Problem::failed("a shape's place is out of range"))?;
+    for (addr, cell) in cells {
+        let shape = crate::draw::shape_mut(doc, page, &[index]).ok_or_else(|| Problem::failed("a shape went away"))?;
+        shape.counted_sheet().set_cell(addr, cell.clone()).map_err(|e| Problem::failed(e.to_string()))?;
+    }
+    Ok(())
 }
 
 /// Lays out the structure `s` (read, planned and written). → whether anything changed.
@@ -801,154 +804,6 @@ pub(super) fn relayout(doc: &mut Document, page: u32, s: &Structure, trigger: Tr
         Some(plan) => apply(doc, page, plan),
         None => Ok(false),
     }
-}
-
-/// The members of the list `list` in the order their middles lie along the way the list runs (the order they have now settles a tie): where a lane was let go decides its place. `None` when
-/// the list is not one DiaCraft lays out, or a member has no box.
-pub(super) fn order_by_place(page: &Page<'_>, list: u32) -> Result<Option<Order>, Problem> {
-    let Some(dir) = direction(page, list)? else { return Ok(None) };
-    let members = page.list_members_of(list)?;
-    if members.len() > MAX_LIST_MEMBERS {
-        return Err(too_many(list, members.len()));
-    }
-    // A list that runs across a flowchart from right to left has its first member at the right.
-    let backwards = dir == Dir::Across && list_says_right_to_left(page, list)? == Some(true);
-    let mut placed: Vec<(f64, usize, u32)> = Vec::with_capacity(members.len());
-    for (n, id) in members.iter().enumerate() {
-        page.work.charge(2)?;
-        let Some(b) = screen_of(page, *id)? else { return Ok(None) };
-        placed.push((if backwards { -b.middle(dir) } else { b.middle(dir) }, n, *id));
-    }
-    placed.shared_sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-    Ok(Some(Order { now: members, wanted: placed.into_iter().map(|(_, _, id)| id).collect() }))
-}
-
-/// The lists that the shapes `ids` are in, each once, among the lists DiaCraft lays out.
-fn lists_of(page: &Page<'_>, ids: &[u32]) -> Result<Vec<u32>, Problem> {
-    let mut out = Unique::new();
-    for id in ids {
-        if !page.has(*id) {
-            continue;
-        }
-        if let Some(list) = page.list_of(*id)?
-            && direction(page, list)?.is_some()
-        {
-            out.push(list);
-        }
-    }
-    Ok(out.into_vec())
-}
-
-/// Whether the shape is a member of a list DiaCraft lays out: a membership step leaves it to the list (a lane is not made a member of the frame that holds its list).
-pub(super) fn is_laid(page: &Page<'_>, id: u32) -> Result<bool, Problem> {
-    match page.list_of(id)? {
-        Some(list) => Ok(direction(page, list)?.is_some()),
-        None => Ok(false),
-    }
-}
-
-/// After shapes were moved: each list that holds one of them is put in the order of where its members lie, and laid out again. A page with no list costs nothing.
-pub(super) fn after_move(doc: &mut Document, page: u32, ids: &[u32]) -> Result<(), Problem> {
-    let found: Vec<(Structure, Vec<u32>, u32)> = {
-        let p = Page::read(doc, page)?;
-        let mut found = Vec::new();
-        for list in lists_of(&p, ids)? {
-            let Some(s) = of_list(&p, list)? else { continue };
-            let Some(order) = order_by_place(&p, list)? else { continue };
-            found.push((s, if order.now == order.wanted { Vec::new() } else { order.wanted }, list));
-        }
-        found
-    };
-    for (s, wanted, list) in found {
-        if !wanted.is_empty() {
-            super::swimlane::set_order(doc, page, list, &wanted)?;
-        }
-        relayout(doc, page, &s, Trigger::Lanes, Anchor::List)?;
-    }
-    Ok(())
-}
-
-/// After shapes were resized: a lane makes the lanes after it make room, a phase takes from the next one, the list of lanes or the frame sets the length of the lanes.
-pub(super) fn after_resize(doc: &mut Document, page: u32, ids: &[u32]) -> Result<(), Problem> {
-    let mut found: Vec<(Structure, Trigger)> = Vec::new();
-    let mut at: HashMap<u32, usize> = HashMap::new();
-    {
-        let p = Page::read(doc, page)?;
-        for id in ids {
-            if !p.has(*id) {
-                continue;
-            }
-            let kind = role(&p, *id)?;
-            let trigger = match kind {
-                Role::Lane => Trigger::Lanes,
-                Role::Phase => Trigger::Phase(*id),
-                // A frame of a file is a container that holds the lists with room round them: resized by hand it is fitted as one, and the lanes keep their length.
-                Role::Frame if own_role(&p, *id)?.is_none() => continue,
-                Role::Lanes | Role::Frame => match structure_of(&p, *id)? {
-                    Some(s) => match (direction(&p, s.lanes)?, screen_of(&p, *id)?) {
-                        // A pool's frame is its lanes and the strip of its name: the lanes are as long as the rest.
-                        (Some(dir), Some(b)) => {
-                            Trigger::Length(b.cross(dir) - if role(&p, *id)? == Role::Frame { strip_across(&p, *id, dir)? } else { 0.0 })
-                        }
-                        _ => continue,
-                    },
-                    None => continue,
-                },
-                Role::Phases | Role::Other => continue,
-            };
-            let Some(s) = structure_of(&p, *id)? else { continue };
-            // A structure is laid out once, by the strongest thing that changed in it.
-            let strength = |t: &Trigger| match t {
-                Trigger::Phase(_) => 2,
-                Trigger::Length(_) => 1,
-                Trigger::Lanes => 0,
-            };
-            match at.get(&s.lanes).copied().and_then(|n| found.get_mut(n)) {
-                Some(known) => {
-                    if strength(&trigger) > strength(&known.1) {
-                        known.1 = trigger;
-                    }
-                }
-                None => {
-                    at.insert(s.lanes, found.len());
-                    found.push((s, trigger));
-                }
-            }
-        }
-    }
-    for (s, trigger) in found {
-        relayout(doc, page, &s, trigger, Anchor::Lanes)?;
-    }
-    Ok(())
-}
-
-/// After shapes were taken out of lists (a delete): each list among `lists` that DiaCraft lays out is laid out again, so that the lanes after the one that went close the gap.
-pub(super) fn after_delete(doc: &mut Document, page: u32, lists: &[u32]) -> Result<(), Problem> {
-    let found: Vec<Structure> = {
-        let p = Page::read(doc, page)?;
-        let mut found: Vec<Structure> = Vec::new();
-        let mut seen: HashSet<u32> = HashSet::new();
-        for list in lists {
-            if !p.has(*list) || direction(&p, *list)?.is_none() {
-                continue;
-            }
-            if let Some(s) = of_list(&p, *list)?
-                && seen.insert(s.lanes)
-            {
-                found.push(s);
-            }
-        }
-        found
-    };
-    for s in found {
-        relayout(doc, page, &s, Trigger::Lanes, Anchor::List)?;
-    }
-    Ok(())
-}
-
-/// The lists that hold the shapes `ids` and that DiaCraft lays out: what a delete lays out again after it.
-pub(super) fn holding_lists(page: &Page<'_>, ids: &[u32]) -> Result<Vec<u32>, Problem> {
-    lists_of(page, ids)
 }
 
 #[cfg(test)]

@@ -11,15 +11,30 @@ use super::{
 use crate::app::DiacraftApp;
 use crate::edit::Cx;
 use crate::edit::drags::gesture::{Gesture, Mode};
+use crate::edit::drags::group_stretch::resized_paths;
 use crate::edit::drags::set_stretch::Stretch;
 use crate::edit::geom::{self, P};
 use crate::edit::scene::Scene;
 use crate::window::theme::Tokens;
 
 impl DiacraftApp {
+    /// Reads, when a drag of `mode` first draws its outlines, whether the fill of each shape they are of shows on white paper (`Scene::read_fills`).
+    pub(super) fn read_drag_fills(&self, scene: &Scene, mode: &Mode) {
+        let ids: &[u32] = match mode {
+            Mode::Move { ids, .. } | Mode::ResizeSet { ids, .. } | Mode::RotateSet { ids, .. } => ids,
+            Mode::Guide { held, .. } | Mode::GuidePoint { held, .. } => held,
+            Mode::Resize { id, .. } | Mode::Rotate { id, .. } => std::slice::from_ref(id),
+            _ => return,
+        };
+        if let Some(doc) = self.session.document() {
+            scene.read_fills(doc, ids);
+        }
+    }
+
     pub(super) fn paint_move_ghost(&self, painter: &Painter, t: &Tokens, cx: &Cx, scene: &Scene, gesture: &Gesture, ids: &[u32]) {
         let delta = gesture.move_delta();
-        for item in ids.iter().filter_map(|id| scene.get(*id)).filter(|i| i.moves_by_itself()) {
+        // What stands on a timeline, and the parts of a chart whose frame is dragged, go along as the release takes them.
+        for item in ids.iter().chain(gesture.along()).filter_map(|id| scene.get(*id)).filter(|i| i.moves_by_itself()) {
             // The ghost of a shape goes only where its move locks let it: where the release puts it.
             let (dx, dy) = gesture.gone(item.id, delta);
             for path in preview_paths(item) {
@@ -30,6 +45,8 @@ impl DiacraftApp {
             }
         }
         paint_marks(painter, t, cx, &gesture.landing.marks);
+        // The side of the activity an event would attach to (`paint/attach.rs`).
+        super::attach::paint_attach(painter, t, cx, gesture.landing.attach.as_ref());
         // Where Members and Separators would join a classifier list (`list_place.rs`).
         crate::edit::drawing::list_place::paint_places(painter, t, cx, &gesture.landing.places);
         // The group that will take the shapes if the button comes up now.
@@ -59,21 +76,10 @@ pub(super) fn paint_resize_preview(painter: &Painter, t: &Tokens, cx: &Cx, scene
     let Mode::Resize { id, handle, basis } = &gesture.mode else { return };
     // The drag works in the shape's own frame, so a turned shape's preview is turned too.
     let (lo, hi) = gesture.new_frame(*handle, *basis);
-    let (w0, h0) = (basis.w.max(1e-9), basis.h.max(1e-9));
-    let (sx, sy) = ((hi.0 - lo.0) / w0, (hi.1 - lo.1) / h0);
-    for item in preview_items(scene, &[*id]) {
-        for path in preview_paths(item) {
-            let scaled: Vec<P> = path
-                .iter()
-                .map(|p| {
-                    let q = basis.to_local(*p);
-                    basis.to_page((lo.0 + q.0 * sx, lo.1 + q.1 * sy))
-                })
-                .collect();
-            let points = screen_path(cx, &scaled);
-            fill_path(painter, t, &points);
-            paint_path(painter, points, Stroke::new(1.5, t.edit_line));
-        }
+    for path in resized_paths(scene, *id, *basis, (lo, hi)) {
+        let points = screen_path(cx, &path);
+        fill_path(painter, t, &points);
+        paint_path(painter, points, Stroke::new(1.5, t.edit_line));
     }
     dashed(painter, &screen_path(cx, &basis.corners_of(lo, hi)), Stroke::new(1.0, t.edit_line), true);
     paint_marks(painter, t, cx, &gesture.landing.marks);

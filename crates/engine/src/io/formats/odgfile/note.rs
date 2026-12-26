@@ -1,23 +1,34 @@
 //! The save note of an `.odg`: what the drawing holds that a LibreOffice save would drop, counted by shape ([`find`]) and said in words ([`note()`]).
 //!
 //! The rule is and `docs/commands/file.md`: a shape with a formula that reads another shape, or a shape with
-//! data rows, makes a note; a connector's glue, the engine's own `User` rows and links to a master do not. DiaCraft keeps those in its own markup,
+//! data rows, makes a note; a connector's glue, the engine's own `User` rows and links to a master do not. A member of a group whose place or size its master
+//! has a formula for that reads the group makes one, though it holds no formula itself. DiaCraft keeps those in its own markup,
 //! which LibreOffice neither runs nor updates and partly drops.
 //!
 //! The count reads the copy the writer is given (new shapes already flattened to what an `.odg` shape is, `flatten.rs`) and is held to the
 //! flattening's [`MAX_STEPS`]: past it the count stops, and what it found stands.
 
+mod flat;
 mod found;
+mod master_frames;
 
+pub use found::drop_note_words;
+
+pub(crate) use flat::add_warnings;
 pub(crate) use found::{Found, note};
 
 use diacraft_doc::{Cell, Document, FormulaSlot, MAX_SHAPE_DEPTH, Shape, ShapeList};
 use diacraft_formula::{Expr, Qualifier};
 
+use crate::said;
+
 use super::flatten::MAX_STEPS;
+use master_frames::MasterFrames;
 
 /// What a LibreOffice save does with DiaCraft's data: the probe's sentence, and the two things that follow from its other rules.
-const WHAT_A_SAVE_DOES: &str = "A LibreOffice save keeps the shapes, text, styles, pages and connectors, but drops DiaCraft data kept outside the shapes' styles, renumbers shape ids, glue points and style names, and recomputes connector routes. What is changed in LibreOffice does not update DiaCraft's data, and a shape pasted there copies it.";
+const WHAT_A_SAVE_DOES: &str = said!(
+    "A LibreOffice save keeps the shapes, text, styles, pages and connectors, but drops DiaCraft data kept outside the shapes' styles, renumbers shape ids, glue points and style names, and recomputes connector routes. What is changed in LibreOffice does not update DiaCraft's data, and a shape pasted there copies it."
+);
 
 /// The cells of a connector the reader rebuilds from the file's glue: the four ends and the two triggers.
 const GLUE_CELLS: [&str; 6] = ["BeginX", "BeginY", "EndX", "EndY", "BegTrigger", "EndTrigger"];
@@ -29,6 +40,9 @@ const ROUTE_ROW: &str = "DiaCraftRoute";
 /// The name of the `User` row that records the connection points a doubling made (`crate::draw::conn_marker`): the engine's own bookkeeping, no data of a person's.
 /// A save that drops it leaves every point an original, which is safe.
 const POINTS_ROW: &str = crate::draw::conn_marker::MARKER_ROW;
+
+/// The name of the `User` row that keeps the words of a shape's text whole ([`diacraft_doc::text_wrap`]): the draw.io reader writes it, so it is no data of a person's.
+const WRAP_ROW: &str = diacraft_doc::text_wrap::ROW;
 
 /// The shape a formula is in: its `ID`, and its `NameU` when it has one (a formula reads a shape by `Sheet.<ID>` or by its name, `B!Width`, `B.2!Width`).
 #[derive(Clone, Copy)]
@@ -77,6 +91,15 @@ impl Count {
         }
         true
     }
+}
+
+/// Whether a `User` row is one the reader of an `.odg` makes itself from the file's markup, so it is no data of a person's: `ODFObject`, or `ODFMod<n>` or `ODFEq<i>` for whole numbers from 0.
+fn is_reader_row(name: &str) -> bool {
+    name == "ODFObject"
+        || name
+            .strip_prefix("ODFMod")
+            .or_else(|| name.strip_prefix("ODFEq"))
+            .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// Whether a formula that parsed reads a shape other than the one it is in (looking for `Sheet.<ID>` in the text would miss
@@ -175,7 +198,7 @@ pub(crate) fn names_another_shape(formula: &str, own: u32) -> bool {
 
 /// What the shape holds that a LibreOffice save would drop: (a formula that names another shape, shape data). `None` when the count stopped.
 /// The formula may be in a cell of the shape, of one of its sections or of a row of one; shape data is a `Property` row (the section the model keeps
-/// shape data in, as the VSDX reader builds it) or a `User` row but the route and doubled-points markers.
+/// shape data in, as the VSDX reader builds it) or a `User` row but the route and doubled-points markers, the one that keeps words whole and the rows the reader makes itself.
 fn of_shape(count: &mut Count, shape: &Shape) -> Option<(bool, bool)> {
     if !count.take(1) {
         return None;
@@ -199,7 +222,7 @@ fn of_shape(count: &mut Count, shape: &Shape) -> Option<(bool, bool)> {
             data = data
                 || match section.name.as_str() {
                     "Property" => true,
-                    "User" => !matches!(row.name.as_deref(), Some(ROUTE_ROW | POINTS_ROW)),
+                    "User" => !row.name.as_deref().is_some_and(|name| matches!(name, ROUTE_ROW | POINTS_ROW | WRAP_ROW) || is_reader_row(name)),
                     _ => false,
                 };
         }
@@ -212,10 +235,11 @@ fn of_shape(count: &mut Count, shape: &Shape) -> Option<(bool, bool)> {
 /// the note is for information, and says there may be more.
 pub(crate) fn find_within(doc: &Document, most: u64) -> Found {
     let mut count = Count { found: Found::default(), most };
+    let mut frames = MasterFrames::of(doc);
     'pages: for page in &doc.pages {
-        // A stack of lists with the place in each: the space it takes follows the depth and not the page's width.
-        let mut stack: Vec<(&ShapeList, usize)> = vec![(&page.shapes, 0)];
-        while let Some((shapes, next)) = stack.last_mut() {
+        // A stack of lists with the place in each and the master of the shapes round it: the space it takes follows the depth and not the page's width.
+        let mut stack: Vec<(&ShapeList, usize, Option<u32>)> = vec![(&page.shapes, 0, None)];
+        while let Some((shapes, next, master)) = stack.last_mut() {
             let Some(shape) = shapes.get(*next) else {
                 stack.pop();
                 continue;
@@ -225,11 +249,13 @@ pub(crate) fn find_within(doc: &Document, most: u64) -> Found {
             if shape.del {
                 continue;
             }
+            let master = shape.master.or(*master);
             let Some((cross, data)) = of_shape(&mut count, shape) else { break 'pages };
-            count.found.cross_shape_formulas += u64::from(cross);
+            let Some(cross_by_master) = frames.is_read_by(&mut count, shape, master) else { break 'pages };
+            count.found.cross_shape_formulas += u64::from(cross || cross_by_master);
             count.found.shape_data += u64::from(data);
             if !shape.children.is_empty() && stack.len() < MAX_SHAPE_DEPTH {
-                stack.push((&shape.children, 0));
+                stack.push((&shape.children, 0, master));
             }
         }
     }

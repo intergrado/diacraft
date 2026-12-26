@@ -851,7 +851,7 @@ fn a_whole_shape_end_on_a_shape_with_its_own_glue_points_lands_on_the_middle_of_
     run(&mut s, "shape.resize", json!({"id": t, "x": 0.0, "y": 5.0, "width": 2.0, "height": 1.0}));
     let b = drop_shape(&mut s, "legacy.rectangle", 6.0, 5.5);
     run(&mut s, "shape.resize", json!({"id": b, "x": 5.0, "y": 5.0, "width": 2.0, "height": 1.0}));
-    let connector = run(&mut s, "connector.add", json!({"from": {"id": b}, "to": {"id": t}}));
+    let connector = crate::support::facing::join_points(&mut s, 1, b, t);
     let c = u32::try_from(connector["id"].as_u64().expect("an id")).expect("an id that fits");
     let dir = Dir::new();
     let bytes = save_as(&mut s, &dir, "whole.odg");

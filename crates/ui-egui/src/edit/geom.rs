@@ -265,10 +265,20 @@ pub fn elliptical_arc(p0: P, via: P, p1: P, ratio: f64) -> Vec<P> {
     points
 }
 
+/// The union of two boxes, each as its lower left and upper right corners.
+pub(crate) fn union(a: (P, P), b: (P, P)) -> (P, P) {
+    ((a.0.0.min(b.0.0), a.0.1.min(b.0.1)), (a.1.0.max(b.1.0), a.1.1.max(b.1.1)))
+}
+
+/// Whether two boxes, each as its lower left and upper right corners, share some area.
+pub(crate) fn overlap(a: (P, P), b: (P, P)) -> bool {
+    a.0.0 < b.1.0 && b.0.0 < a.1.0 && a.0.1 < b.1.1 && b.0.1 < a.1.1
+}
+
 /// The triangles that fill a simple polygon (its vertices in order, the closing vertex not repeated or repeated), as indexes into `poly`, by
 /// cutting off ears. **A place the ring passes twice is no obstacle** (a hole joined to its outline by a bridge walked out and back, a ring that touches itself): a vertex at a corner of an
-/// ear is on it and not in it. A polygon that crosses itself, or has no area, is filled as well as it can be: what is left when no ear is found is cut as a fan. Fewer than three vertices
-/// give none.
+/// ear is on it and not in it. **With no ear left, a corner that encloses no area is taken out** ([`flat_corner`]) and the cutting goes on, so such a corner costs a triangle. A polygon
+/// that crosses itself, or has no area, is filled as well as it can be: what is left when no ear is found is cut as a fan. Fewer than three vertices give none.
 pub(crate) fn triangulate(poly: &[P]) -> Vec<[usize; 3]> {
     let mut unlimited = usize::MAX;
     triangulate_within(poly, &mut unlimited)
@@ -313,7 +323,11 @@ pub(crate) fn triangulate_within(poly: &[P], work: &mut usize) -> Vec<[usize; 3]
             free
         });
         let Some(k) = ear else {
-            // No ear (a polygon that crosses itself, or one with no area), or no work left: a fan from the first vertex fills the rest.
+            if let Some(flat) = flat_corner(&ring, &at, work) {
+                ring.remove(flat);
+                continue;
+            }
+            // No ear and no corner to take out (a polygon that crosses itself), or no work left: a fan from the first vertex fills the rest.
             let first = ring.first().copied().unwrap_or(0);
             for w in ring.windows(2).skip(1) {
                 if let [b, c] = w {
@@ -331,6 +345,20 @@ pub(crate) fn triangulate_within(poly: &[P], work: &mut usize) -> Vec<[usize; 3]
         out.push([a, b, c]);
     }
     out
+}
+
+/// The place in `ring` of a corner that encloses no area (its two neighbours and it on one line, or two of the three in one place), looking while there is `work`, one unit a corner.
+fn flat_corner(ring: &[usize], at: &impl Fn(usize) -> P, work: &mut usize) -> Option<usize> {
+    let m = ring.len();
+    (0..m).find(|&k| {
+        if *work == 0 {
+            return false;
+        }
+        *work -= 1;
+        let corner = |step: usize| at(ring.get((k + step) % m).copied().unwrap_or(0));
+        let (a, b, c) = (corner(m - 1), corner(0), corner(1));
+        ((b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)).abs() <= 1.0e-12
+    })
 }
 
 #[cfg(test)]

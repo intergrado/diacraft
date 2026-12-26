@@ -1,0 +1,36 @@
+# DiaCraft's Help in Brazilian Portuguese: the topic `stencils-electrical-engineering-1`.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English text, by the Brazilian Portuguese style note in
+# docs/translating.md and the glossary i18n/app/locales/pt-br/glossary.tsv. No other program's translation was consulted.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Electrical Engineering stencils: A to Q	Estênceis de engenharia elétrica: de A a Q
+summary	Shapes for circuits, wiring and breaker panels: resistors, switches, relays, logic gates, transistors, transformers, connectors, breakers and enclosures.	Formas para circuitos, fiação e quadros de disjuntores: resistores, interruptores, relés, portas lógicas, transistores, transformadores, conectores, disjuntores e gabinetes.
+keywords	electrical, electronics, circuit, schematic, wiring diagram, resistor, capacitor, inductor, diode, transistor, switch, relay, logic gate, integrated circuit, chip, transformer, motor, fuse, ground, battery, connector, circuit breaker, breaker box, breaker panel, electrical panel, distribution board, fuse box, telecom, radio, waveguide	elétrica, eletrônica, circuito, esquema, diagrama de fiação, resistor, capacitor, indutor, diodo, transistor, interruptor, relé, porta lógica, circuito integrado, chip, transformador, motor, fusível, terra, bateria, conector, disjuntor, quadro de disjuntores, quadro elétrico, quadro de luz, quadro de distribuição, caixa de fusíveis, telecomunicações, rádio, guia de onda
+description	A to Q: Every shape in DiaCraft's Electrical Engineering stencils, for circuits and wiring plans: a picture of each stencil and the names of its shapes.	De A a Q: todas as formas dos estênceis de engenharia elétrica do DiaCraft, para circuitos e fiação: uma imagem de cada estêncil e os nomes das formas.
+para	Draw a circuit, or lay out the breaker box of a home. For a circuit, start with [Fundamental Items](stencil:ee-fundamental-items) or with the template **Basic Electrical** in File, New: see [Draw electrical and electronic schematics](topic:electrical-diagrams). For a breaker box, start with [Residential Equipment](stencil:residential-equipment) or with the template **Residential Electrical Panel**: see [Plan a residential electrical panel](topic:electrical-panels).	Desenhe um circuito ou monte o quadro de disjuntores de uma casa. Para um circuito, comece com [Fundamental Items](stencil:ee-fundamental-items) ou com o modelo **Elétrica básica** em Arquivo, Novo: veja [Desenhar esquemas elétricos e eletrônicos](topic:electrical-diagrams). Para um quadro de disjuntores, comece com [Residential Equipment](stencil:residential-equipment) ou com o modelo **Quadro elétrico residencial**: veja [Planejar um quadro elétrico residencial](topic:electrical-panels).
+heading	Analog and Digital Logic	Analog and Digital Logic
+para	26 shapes. [Open this stencil](stencil:ee-analog-digital-logic)	26 formas. [Abrir este estêncil](stencil:ee-analog-digital-logic)
+alt	Shapes of Analog and Digital Logic	Formas do estêncil Analog and Digital Logic
+heading	Composite Assemblies	Composite Assemblies
+para	28 shapes. [Open this stencil](stencil:ee-composite-assemblies)	28 formas. [Abrir este estêncil](stencil:ee-composite-assemblies)
+alt	Shapes of Composite Assemblies	Formas do estêncil Composite Assemblies
+heading	Fundamental Items	Fundamental Items
+para	56 shapes. [Open this stencil](stencil:ee-fundamental-items)	56 formas. [Abrir este estêncil](stencil:ee-fundamental-items)
+alt	Shapes of Fundamental Items	Formas do estêncil Fundamental Items
+heading	Fundamental Items (Classic)	Fundamental Items (Classic)
+para	50 shapes. [Open this stencil](stencil:ee-fundamental-items-classic)	50 formas. [Abrir este estêncil](stencil:ee-fundamental-items-classic)
+alt	Shapes of Fundamental Items (Classic)	Formas do estêncil Fundamental Items (Classic)
+heading	Integrated Circuit Components	Integrated Circuit Components
+para	35 shapes. [Open this stencil](stencil:ee-ic-components)	35 formas. [Abrir este estêncil](stencil:ee-ic-components)
+alt	Shapes of Integrated Circuit Components	Formas do estêncil Integrated Circuit Components
+heading	Maintenance Symbols	Maintenance Symbols
+para	13 shapes. [Open this stencil](stencil:ee-maintenance-symbols)	13 formas. [Abrir este estêncil](stencil:ee-maintenance-symbols)
+alt	Shapes of Maintenance Symbols	Formas do estêncil Maintenance Symbols
+heading	Maps and Charts	Maps and Charts
+para	36 shapes. [Open this stencil](stencil:ee-maps-charts)	36 formas. [Abrir este estêncil](stencil:ee-maps-charts)
+alt	Shapes of Maps and Charts	Formas do estêncil Maps and Charts
+heading	Qualifying Symbols	Qualifying Symbols
+para	25 shapes. [Open this stencil](stencil:ee-qualifying-symbols)	25 formas. [Abrir este estêncil](stencil:ee-qualifying-symbols)
+alt	Shapes of Qualifying Symbols	Formas do estêncil Qualifying Symbols
+heading	Qualifying Symbols (Classic)	Qualifying Symbols (Classic)
+para	25 shapes. [Open this stencil](stencil:ee-qualifying-symbols-classic)	25 formas. [Abrir este estêncil](stencil:ee-qualifying-symbols-classic)
+alt	Shapes of Qualifying Symbols (Classic)	Formas do estêncil Qualifying Symbols (Classic)

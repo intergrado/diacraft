@@ -27,7 +27,7 @@ const FREE: FreeNames = FreeNames {
 };
 
 const RULES: Rules = Rules {
-    keyed: &[Keyed { child: n("def"), key: &[n("fam"), n("name")], fold: KeyFold::Exact }],
+    keyed: &[Keyed { child: n("def"), key: &[n("fam"), n("name")], fold: KeyFold::Exact, ordered: false }],
     absent_when_empty: &[n("meta"), n("box")],
     unordered: &[Unordered { parent: n("meta"), children: &[n("gen"), n("title"), n("keyword"), n("author")] }],
     ignored_children: &[IgnoredUnder { parent: n("meta"), children: &[n("gen")] }],

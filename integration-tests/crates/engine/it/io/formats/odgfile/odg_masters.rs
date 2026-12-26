@@ -14,8 +14,9 @@ use crate::support::odg_build::{Dir, content_of, open_drawing, part_bytes};
 
 /// Asserts that the shape at `at` of the first page of `read` (a file read again) is linked to its master as the shape of `made` (the session's own) is, that the
 /// master the file carries is the session's, body and all, and that the sections the shape resolves are its own: the master's rows do not come in beside them
-/// (the resolver merges a shape's rows with its master's one by one). **A shape that holds no `Connection` section in the session holds none in the file** (a line's or a
-/// connector's copy holds none of its master's, and the file says it has none, where the reader would give it the four standard rows): it resolves its master's, as the session's does.
+/// (the resolver merges a shape's rows with its master's one by one). **A shape that holds no `Geometry` or `Connection` section in the session holds none in the
+/// file** (the file says that the outline is the master's, and that a line or a connector has no connection rows, where the reader would give it the four standard ones): it resolves its
+/// master's, as the session's does.
 #[track_caller]
 pub fn assert_link_holds(made: &Document, read: &Document, at: usize, what: &str) {
     let (a, b) = (made.pages.get(0).unwrap().shapes.get(at).unwrap(), read.pages.get(0).unwrap().shapes.get(at).unwrap());
@@ -31,11 +32,11 @@ pub fn assert_link_holds(made: &Document, read: &Document, at: usize, what: &str
     for name in ["Geometry", "Connection"] {
         let keys = res.effective_sections(&place, name).unwrap_or_default();
         let own: Vec<_> = b.sheet.sections.iter().filter(|s| s.name.as_str() == name).collect();
-        // A group draws through its members and holds no geometry of its own: a group master's top-level shape. One whose
-        // master's group draws a figure of its own resolves it in the file as in the session.
+        // An outline that is the master's is said to be so in the file, and the shape holds none there as it holds none in the session. A group draws through its members and holds no geometry of
+        // its own: a group master's top-level shape. One whose master's group draws a figure of its own resolves it in the file as in the session.
         let is_group = b.kind == diacraft_doc::ShapeType::Group || !a.children.is_empty() || !b.children.is_empty();
         let held_by_neither = own.is_empty() && !a.sheet.sections.iter().any(|s| s.name.as_str() == name);
-        if held_by_neither && (name == "Connection" || is_group) {
+        if held_by_neither {
             let made_res = Resolver::new(made);
             let made_place = SheetRef::Shape(ShapeRef::top(Owner::Page(made.pages.get(0).unwrap().id), u32::try_from(at).unwrap()));
             let rows = |r: &Resolver<'_>, p: &SheetRef| -> Vec<usize> {

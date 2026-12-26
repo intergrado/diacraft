@@ -3,41 +3,13 @@
 use egui::{Color32, Mesh, Painter, Pos2, Shape, Stroke};
 
 use super::Mark;
+use super::pattern::{dashes, patterned};
 use crate::edit::geom::P;
 use crate::stencils::Figure;
 use crate::window::widgets::closed_outline::closed_outline;
 
 /// How many sides the polygon that stands for a disc has: a multiple of four, so that its top, bottom, left and right are on it.
 const DISC_SIDES: usize = 16;
-
-/// How long a mark of a pattern is, in line weights as the table gives it, in the tile's pen widths (a pattern of the page, drawn on a figure a fifth of its size).
-const DASH_SCALE: f32 = 0.75;
-
-/// The marks and gaps of the line patterns 2 to 23, in line weights: marks and gaps alternate, and a mark of 0 is a dot.
-const PATTERNS: [&[u8]; 22] = [
-    &[7, 5],
-    &[0, 5],
-    &[7, 5, 0, 5],
-    &[7, 5, 0, 5, 0, 5],
-    &[7, 5, 7, 5, 0, 5],
-    &[19, 5, 7, 5],
-    &[19, 5, 7, 5, 7, 5],
-    &[3, 3],
-    &[0, 3],
-    &[3, 3, 0, 3],
-    &[3, 3, 0, 3, 0, 3],
-    &[3, 3, 3, 3, 0, 3],
-    &[9, 3, 3, 3],
-    &[9, 3, 3, 3, 3, 3],
-    &[15, 9],
-    &[0, 9],
-    &[15, 9, 0, 9],
-    &[15, 9, 0, 9, 0, 9],
-    &[15, 9, 15, 9, 0, 9],
-    &[39, 9, 15, 9],
-    &[39, 9, 15, 9, 15, 9],
-    &[1, 2],
-];
 
 /// A piece of a mark: points in units of `S`, `x` back from the tip along the line and `y` across it. A closed piece does not repeat its first point.
 #[derive(Clone, Debug, PartialEq)]
@@ -163,20 +135,6 @@ pub(super) fn mark(number: u8) -> Option<Mark> {
     }
 }
 
-/// The marks and gaps of a pattern number, in line weights; `None` for a solid line (1, 0, and a number that is none of the table's).
-pub(crate) fn dashes(pattern: u8) -> Option<&'static [u8]> {
-    pattern.checked_sub(2).and_then(|k| PATTERNS.get(usize::from(k))).copied()
-}
-
-/// A line drawn as the pattern says, with a pen `pen` wide: a dash is as long as the table's mark times [`DASH_SCALE`] pens, and a dot is a pen long.
-fn patterned(points: &[Pos2], pen: Stroke, table: &[u8]) -> Vec<Shape> {
-    let unit = pen.width * DASH_SCALE;
-    let length = |n: u8| if n == 0 { pen.width } else { f32::from(n) * unit };
-    let marks: Vec<f32> = table.iter().step_by(2).map(|n| length(*n)).collect();
-    let gaps: Vec<f32> = table.iter().skip(1).step_by(2).map(|n| f32::from(*n) * unit).collect();
-    Shape::dashed_line_with_offset(points, pen, &marks, &gaps, 0.0)
-}
-
 /// A closed polygon's points with the repeated first point left off.
 fn ring(points: &[P]) -> &[P] {
     match points.split_last() {
@@ -191,15 +149,17 @@ fn ring(points: &[P]) -> &[P] {
 /// **The closed part of a hollow mark is painted with `fill` before its outline** (the inside of a hollow mark takes the fill the drawing's shape has, and a tile's
 /// shape has the theme's tile fill, `Tokens::stencil_fill`, the same that the body of a box tile has: transparent in both themes, so the panel shows through).
 pub(crate) fn paint(painter: &Painter, figure: &Figure, at: &dyn Fn(&P) -> Pos2, pen: Stroke, fill: Color32) {
-    for line in &figure.lines {
-        let mut points: Vec<Pos2> = line.iter().map(at).collect();
-        // The painter makes points that are no numbers of a path that starts with one point three times over.
-        points.dedup();
-        match dashes(figure.pattern) {
-            Some(table) => painter.extend(patterned(&points, pen, table)),
-            None => {
-                painter.add(Shape::line(points, pen));
-            }
+    for (place, line) in figure.lines.iter().enumerate() {
+        let on_tile = |piece: &Vec<P>| {
+            let mut points: Vec<Pos2> = piece.iter().map(at).collect();
+            // The painter makes points that are no numbers of a path that starts with one point three times over.
+            points.dedup();
+            points
+        };
+        let pieces = figure.accents.outline_of_line(place, line).iter().map(on_tile);
+        match dashes(figure.accents.pattern_of_line(place).unwrap_or(figure.pattern)) {
+            Some(table) => painter.extend(patterned(pieces.collect(), pen, table)),
+            None => painter.extend(pieces.map(|points| Shape::line(points, pen))),
         }
     }
     for (polygon, triangles) in &figure.fills {

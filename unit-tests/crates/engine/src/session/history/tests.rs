@@ -194,6 +194,126 @@ fn what_was_selected_goes_with_its_step_from_one_direction_to_the_other_and_is_c
     assert_eq!((h.undo_bytes(), h.redo_bytes(), kept(&h)), (58, 0, Some((3, vec![7, 2]))));
 }
 
+/// The numbers of the steps held, the oldest first, of undo and then of redo.
+fn numbers(h: &History) -> (Vec<u64>, Vec<u64>) {
+    (h.undo.iter().map(|step| step.number).collect(), h.redo.iter().map(|step| step.number).collect())
+}
+
+/// A list of what was selected on page 3.
+fn picked(ids: &[u32]) -> Option<Selected> {
+    Some(Selected::of(3, ids))
+}
+
+#[test]
+fn a_step_past_the_limit_of_steps_has_a_number_no_other_step_had() {
+    let mut h = History::with_limits(History::MIN_STEPS, u64::MAX);
+    assert_eq!(h.newest(), None, "no step, no number");
+    let mut given = Vec::new();
+    for _ in 0..10 {
+        h.record(label(), doc(), 1);
+        given.push(h.newest().unwrap());
+    }
+    // The count of steps is 8 after the ninth and the tenth: it does not tell them apart, and their numbers do.
+    assert_eq!(h.undo_len(), History::MIN_STEPS);
+    assert_eq!(given, (1..=10).collect::<Vec<u64>>());
+    assert_eq!(numbers(&h).0, (3..=10).collect::<Vec<u64>>());
+}
+
+#[test]
+fn a_step_has_the_same_number_after_an_undo_and_after_a_redo() {
+    let mut h = History::default();
+    h.record(label(), doc(), 1);
+    h.record_empty(label(), &doc());
+    h.record(label(), doc(), 1);
+    for back in 1..=3 {
+        h.undo(doc(), 1).unwrap();
+        assert_eq!(numbers(&h).0, (1..=3 - back).collect::<Vec<u64>>(), "{back} taken back");
+    }
+    assert_eq!((numbers(&h), h.newest()), ((vec![], vec![3, 2, 1]), None));
+    for forth in 1..=3 {
+        h.redo(doc(), 1).unwrap();
+        assert_eq!(h.newest(), Some(forth));
+    }
+    assert_eq!(numbers(&h), (vec![1, 2, 3], vec![]));
+}
+
+#[test]
+fn an_edit_after_an_undo_gets_a_number_that_was_never_given() {
+    let mut h = History::default();
+    h.record(label(), doc(), 1);
+    h.record(label(), doc(), 1);
+    h.undo(doc(), 1).unwrap();
+    h.record(label(), doc(), 1);
+    assert_eq!(numbers(&h), (vec![1, 3], vec![]), "the step taken back was the second, and its number is gone with it");
+    h.undo(doc(), 1).unwrap();
+    h.drop_redo();
+    h.record_group(label(), doc(), &doc(), 1);
+    assert_eq!(h.newest(), Some(4), "the steps to redo were let go of");
+    h.let_go_of_all();
+    h.record(label(), doc(), 1);
+    assert_eq!(h.newest(), Some(5), "every step was let go of");
+}
+
+#[test]
+fn what_is_noted_for_a_step_that_was_let_go_is_kept_with_none() {
+    let mut h = History::with_limits(History::MIN_STEPS, u64::MAX);
+    for _ in 0..=History::MIN_STEPS {
+        h.record(label(), doc(), 10);
+    }
+    let held = h.undo_bytes();
+    for number in [0, 1, 10, u64::MAX] {
+        h.note_selection(number, picked(&[1, 2]), picked(&[3]));
+        assert_eq!(h.undo_bytes(), held, "{number} names no step");
+    }
+    assert!(h.undo.iter().all(|step| step.before.is_none() && step.after.is_none()));
+    h.note_selection(2, picked(&[1, 2]), picked(&[3]));
+    assert_eq!(h.undo_bytes(), held + 12, "the oldest step held is the second");
+}
+
+#[test]
+fn what_is_noted_for_a_step_goes_with_it_to_the_other_direction_and_is_charged() {
+    let mut h = History::default();
+    h.record(label(), doc(), 40);
+    h.record(label(), doc(), 10);
+    h.note_selection(2, picked(&[7, 2]), None);
+    assert_eq!((h.undo_bytes(), h.next_undo_selected().cloned()), (58, picked(&[7, 2])), "two `ID`s are eight bytes");
+    h.note_selection(2, None, picked(&[5]));
+    h.undo(doc(), 25).unwrap();
+    assert_eq!((h.undo_bytes(), h.redo_bytes(), h.next_redo_selected().cloned()), (40, 25 + 8 + 4, picked(&[5])));
+    // The step is told of on the other side too, and what was selected after it is what was said last.
+    h.note_selection(2, None, picked(&[5, 6, 9]));
+    assert_eq!((h.redo_bytes(), h.next_redo_selected().cloned()), (25 + 8 + 12, picked(&[5, 6, 9])));
+    h.redo(doc(), 10).unwrap();
+    assert_eq!((h.undo_bytes(), h.redo_bytes(), h.next_undo_selected().cloned()), (40 + 10 + 20, 0, picked(&[7, 2])));
+}
+
+#[test]
+fn what_a_command_kept_for_its_own_step_is_not_noted_over() {
+    let mut h = History::default();
+    h.record_selected(label(), doc(), 10, picked(&[7]));
+    h.note_selection(1, picked(&[1, 2, 3]), None);
+    assert_eq!((h.undo_bytes(), h.next_undo_selected().cloned()), (14, picked(&[7])));
+    // Nothing selected is something kept.
+    h.record_selected(label(), doc(), 10, picked(&[]));
+    h.note_selection(2, picked(&[1, 2, 3]), None);
+    assert_eq!((h.undo_bytes(), h.next_undo_selected().cloned()), (24, picked(&[])));
+}
+
+#[test]
+fn the_lists_of_what_was_selected_are_held_to_the_bytes_allowed() {
+    let mut h = History::with_limits(1_000, 100);
+    let docs: Vec<Arc<Document>> = (0..3).map(|_| doc()).collect();
+    for d in &docs {
+        h.record(label(), Arc::clone(d), 30);
+    }
+    h.note_selection(3, None, picked(&[1, 2]));
+    assert_eq!((h.undo_len(), h.undo_bytes()), (3, 98), "within the 100 allowed");
+    h.note_selection(3, picked(&[1]), None);
+    assert_eq!((h.undo_len(), h.undo_bytes(), h.undo_was_cut()), (2, 72, true), "102: the oldest step goes");
+    let cut = h.take_cut();
+    assert!(matches!(cut.as_slice(), [gone] if Arc::ptr_eq(gone, &docs[0])), "and the session is given its document");
+}
+
 #[test]
 fn new_limits_apply_to_the_steps_held() {
     let mut h = History::default();

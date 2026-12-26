@@ -6,6 +6,12 @@
   <title>The Data tab · DiaCraft</title>
   <meta name="description" content="The Data tab imports data from a file, shows shapes' data as graphics, spaces shapes evenly with Auto Space and opens the Shape Data window." />
   <link rel="canonical" href="https://diacraft.dev/help/the-data-tab" />
+  <link rel="alternate" hreflang="en" href="https://diacraft.dev/help/the-data-tab" data-generated="i18n" />
+  <link rel="alternate" hreflang="de" href="https://diacraft.dev/de/help/the-data-tab" data-generated="i18n" />
+  <link rel="alternate" hreflang="es" href="https://diacraft.dev/es/help/the-data-tab" data-generated="i18n" />
+  <link rel="alternate" hreflang="fr" href="https://diacraft.dev/fr/help/the-data-tab" data-generated="i18n" />
+  <link rel="alternate" hreflang="pt-BR" href="https://diacraft.dev/pt-br/help/the-data-tab" data-generated="i18n" />
+  <link rel="alternate" hreflang="x-default" href="https://diacraft.dev/help/the-data-tab" data-generated="i18n" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="DiaCraft" />
   <meta property="og:title" content="The Data tab · DiaCraft" />
@@ -15,6 +21,11 @@
   <meta property="og:image:alt" content="DiaCraft diagramming software, illustrated with an octopus connecting shapes." />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="en_US" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="de_DE" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="es_ES" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="fr_FR" data-generated="i18n" />
+  <meta property="og:locale:alternate" content="pt_BR" data-generated="i18n" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="The Data tab · DiaCraft" />
   <meta name="twitter:description" content="The Data tab imports data from a file, shows shapes' data as graphics, spaces shapes evenly with Auto Space and opens the Shape Data window." />
@@ -25,7 +36,7 @@
   <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="/assets/icon-180.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="preload" href="/assets/hashed/besley-roman.f57f2cfa6c84.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="preload" href="/assets/hashed/besley-roman.2c0b2ec8fc3f.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="stylesheet" href="/styles.css" />
   <script type="application/ld+json" data-generated="">
     {
@@ -77,14 +88,14 @@
             <li>Quick Import brings a workbook or a text file into the drawing in one step.</li>
             <li>Custom Import lets you choose the sheet, the columns and the rows. See Import data from a file.</li>
             <li>Refresh All reads the files of the data sets again and updates the linked shapes: see Refresh data from its file. A script or an agent can refresh a data set from its file too.</li>
-            <li><strong>Create</strong> is greyed, and its tip says "Not available yet": DiaCraft does not build a drawing from data or read a database.</li>
+            <li><strong>Create</strong> is grayed, and its tip says "Not available yet": DiaCraft does not build a drawing from data or read a database.</li>
           </ul>
           <p>You can also type the data into shapes yourself: see <a href="/help/shape-data.html">Keep data in a shape</a>. To build an organization chart from a list of people, use the <strong>Organization Chart Wizard</strong> in File, New. It reads a file of employees: see Start a drawing from a template.</p>
         </section>
         <section id="data-graphics">
           <h2>Data Graphics</h2>
-          <p>Data Graphics puts a graphic under the shapes selected, in one of 16 styles. Five of the styles show a field of the shape and change as the field changes. <strong>No Data Graphic</strong> takes it off. It is greyed while the page has no shapes. See Show a shape's data as a graphic.</p>
-          <p>Position moves the item of the field you chose in Data Graphic Fields on the shapes selected, and Configure opens its settings in the <strong>Edit Item</strong> dialog. Both are greyed while no shape is selected. See Change a field's item.</p>
+          <p>Data Graphics puts a graphic under the shapes selected, in one of 16 styles. Five of the styles show a field of the shape and change as the field changes. <strong>No Data Graphic</strong> takes it off. It is grayed while the page has no shapes. See Show a shape's data as a graphic.</p>
+          <p>Position moves the item of the field you chose in Data Graphic Fields on the shapes selected, and Configure opens its settings in the <strong>Edit Item</strong> dialog. Both are grayed while no shape is selected. See Change a field's item.</p>
         </section>
         <section id="auto-space">
           <h2>Auto Space</h2>
@@ -96,14 +107,15 @@
             <li>The shapes keep their rows and columns: the first column and the top row stay where they are.</li>
             <li>A data graphic counts as part of its shape, so graphics do not run into the next shape.</li>
           </ul>
-          <p>Connectors follow the shapes and are routed again. Auto Space is greyed while the drawing has no shapes. It is one step, and it is no step when nothing moves. The spacing is the page's: set it with Spacing Options... in Home, Arrange, Position.</p>
+          <p>Connectors follow the shapes and are routed again. Auto Space is grayed while the drawing has no shapes. It is one step, and it is no step when nothing moves. The spacing is the page's: set it with Spacing Options... in Home, Arrange, Position.</p>
         </section>
         <section id="display-data">
           <h2>Display Data</h2>
           <p>Insert Legend puts a legend on the page for the data graphics of your own that its shapes show. Choose <strong>Horizontal</strong> to lay its fields side by side, or <strong>Vertical</strong> to lay them one under the next. It is one undo step.</p>
           <ul>
-            <li>The legend is titled <strong>Legend</strong>. It has a box for each field that a data graphic shows, with the field's name on top. The fields of colour items come first.</li>
-            <li>A fill colour item gives a square of each colour, with its value or its range. An icon item gives an icon for each rule in use, with the rule in words, such as "greater than 50". A text item gives one line with its style. A data bar gives a sample that reads 75.</li>
+            <li>The legend is titled <strong>Legend</strong>. It has a box for each field that a data graphic shows, with the field's name on top. The fields of color items come first.</li>
+            <li>A fill color item gives a square of each color, with its value or its range. An icon item gives an icon for each rule in use, with the rule in words, such as "greater than 50".</li>
+            <li>A data bar gives a sample that reads 75. A text item gives no entry, and a field shown by text items only has no box.</li>
             <li>The legend stands to the right of everything on the page. It shows the data graphics as they are when you insert it and does not change with them: insert a new legend to show a change. A second legend leaves the first as it is.</li>
             <li>Its parts are ordinary shapes. Select, move, edit or delete any of them.</li>
           </ul>
@@ -117,7 +129,7 @@
         </section>
         <section id="linking">
           <h2>Advanced Data Linking</h2>
-          <p>Link Data links the rows of a data set to shapes by what the shapes say: see Link shapes to rows of data. It is greyed until the drawing holds a data set: to make one, see Import data from a file.</p>
+          <p>Link Data links the rows of a data set to shapes by what the shapes say: see Link shapes to rows of data. It is grayed until the drawing holds a data set: to make one, see Import data from a file.</p>
           <p>Advanced Data Graphics opens the data graphics gallery above three rows:</p>
           <ul>
             <li><strong>Create New Data Graphic...</strong> and <strong>Edit Data Graphic...</strong> open the dialog that makes or changes a data graphic of your own. See Edit or make a data graphic of your own.</li>
@@ -155,7 +167,7 @@
     <div class="wrap foot-inner foot-block">
       <div class="foot-brand">
         <a class="brand" href="/"><img src="/assets/icon-64.png" alt="" width="64" height="64" loading="lazy" />DiaCraft</a>
-        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 licence.</p>
+        <p>Free diagram software for Linux, Windows, macOS and the browser. Open source, under the MIT or Apache 2.0 license.</p>
       </div>
       <nav aria-label="Footer">
         <div><p class="label">Product</p><a href="/features.html">Features</a><a href="/feature-comparison.html">Feature comparison</a><a href="/vsdx-editor.html">Visio alternative</a><a href="/#download">Downloads</a><a href="/browser.html">In your browser</a><a href="/changelog.html">Changelog</a></div>
@@ -163,6 +175,7 @@
         <div><p class="label">Guides</p><a href="/guides/">All guides</a><a href="/guides/getting-started.html">First diagram</a><a href="/guides/file-formats.html">File formats</a><a href="/guides/native-format.html">Native format</a><a href="/guides/command-line.html">Command line</a><a href="/guides/agents.html">AI agents</a></div>
         <div><p class="label">Project</p><a data-repo="" href="https://github.com/intergrado/diacraft" referrerpolicy="strict-origin">GitHub</a><a data-repo="/issues" href="https://github.com/intergrado/diacraft/issues" referrerpolicy="strict-origin">Issues</a><a href="/privacy.html">Privacy</a></div>
       </nav>
+    <nav class="languages" aria-label="Languages" data-generated="i18n"><a href="/help/the-data-tab.html" hreflang="en" lang="en" aria-current="page">English</a> <a href="/de/help/the-data-tab.html" hreflang="de" lang="de">Deutsch</a> <a href="/es/help/the-data-tab.html" hreflang="es" lang="es">Español</a> <a href="/fr/help/the-data-tab.html" hreflang="fr" lang="fr">Français</a> <a href="/pt-br/help/the-data-tab.html" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></nav>
       <p class="legal">Visio is a trademark of the Microsoft group of companies. OpenDocument Format (ODF) is an OASIS Standard. LibreOffice is a registered trademark of The Document Foundation. OpenOffice and Apache OpenOffice are registered trademarks of The Apache Software Foundation. ArchiMate is a registered trademark of The Open Group. UML and BPMN are trademarks of the Object Management Group. draw.io is a registered trademark of draw.io Ltd. DiaCraft is not affiliated with or endorsed by Microsoft, OASIS, The Document Foundation, The Apache Software Foundation, The Open Group, the Object Management Group or draw.io Ltd. Excalidraw is a trademark of Excalidraw s.r.o.; DiaCraft is not affiliated with or endorsed by Excalidraw s.r.o.</p>
     </div>
   </footer>

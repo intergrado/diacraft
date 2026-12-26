@@ -4,7 +4,7 @@
 //! time the drawing is made (2030-04-05, the session's clock pinned), and the template opened itself for editing (`edit_template`) still shows
 //! 2001-02-03. Each vector is run twice: for a shape's own text and for a text it inherits from its master (the reader).
 
-use diacraft_doc::{Owner, Resolver, TextPart};
+use diacraft_doc::{Owner, TextPart};
 use diacraft_engine::Session;
 use diacraft_engine::draw::shown_parts_with;
 use diacraft_opc::{Limits, Package};
@@ -13,6 +13,7 @@ use serde_json::json;
 
 use crate::run;
 use crate::stencil::store::stencil_open::Dir;
+use diacraft_engine::draw::worked::Worked;
 
 /// 2030-04-05 12:00 UTC: the session's clock for the vectors.
 const NOW: i64 = 1_901_620_800;
@@ -66,8 +67,8 @@ fn session_at_now() -> Session {
 fn shown(s: &Session, id: u32) -> String {
     let d = s.document().unwrap();
     let at = d.find_shape(Owner::Page(1), id).unwrap();
-    let res = Resolver::new(d);
-    shown_parts_with(&res, &at)
+    let worked = Worked::new(d);
+    shown_parts_with(&worked, &at)
         .iter()
         .filter_map(|part| match part {
             TextPart::Chars(c) => Some(c.to_string()),
@@ -187,6 +188,22 @@ fn every_way_a_drawing_is_made_new_gives_it_the_time_it_is_made_as_its_creation_
         run(&mut s, command, params);
         assert_eq!(created(&s), Some(MADE), "{what}");
     }
+}
+
+/// The file keeps UTC; what a field shows is the zone's wall clock.
+#[test]
+fn a_drawing_made_from_a_template_keeps_its_time_in_utc_and_shows_local_time() {
+    let dir = Dir::new();
+    let template = dir.write("created.vstx", &creation_template());
+    let mut s = session_at_now();
+    s.pin_zone(Some(jiff::tz::TimeZone::fixed(jiff::tz::offset(9))));
+    run(&mut s, "file.new", json!({"template": template}));
+    assert_eq!(created(&s), Some(MADE));
+    assert_eq!(shown(&s, 5), "2030-04-05 21:00");
+    let path = dir.path("made.vsdx");
+    run(&mut s, "file.save_as", json!({"path": path}));
+    let text = entry(&path, "/docProps/core.xml");
+    assert!(text.contains(&format!("<dcterms:created xsi:type=\"dcterms:W3CDTF\">{MADE}</dcterms:created>")), "{text}");
 }
 
 /// The control of [`v2_the_template_opened_for_editing_keeps_its_own_last_save_date`]: the template itself keeps the creation date it holds.

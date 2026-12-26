@@ -2,13 +2,13 @@
 
 use std::collections::HashMap;
 
-use diacraft_doc::{Issue, RawElement, RawNode, Rule, RuleSet};
+use diacraft_doc::{Issue, Properties, RawElement, RawNode, Rule, RuleSet};
 
 use super::super::class::Class;
 use super::super::meter::Stop;
 use super::Compare;
 
-impl Compare<'_> {
+impl Compare<'_, '_> {
     /// The sets of the document, each against the file's. What does not come back is told: the data sets in their own class ([`Compare::data_sets`]), the rest as data kept
     /// beside the cells.
     pub(super) fn document_sets(&mut self) -> Result<(), Stop> {
@@ -16,6 +16,16 @@ impl Compare<'_> {
         self.shape_data_sets()?;
         self.own_data()?;
         self.data_sets()
+    }
+
+    /// The comments of the drawing, each looked for in the file's (`comments.rs`).
+    pub(super) fn comments(&mut self) -> Result<(), Stop> {
+        let (before, after) = (self.before, self.after);
+        let rolls = self.parts.as_ref().map(|parts| parts.rolls);
+        let differs = super::super::comments::differing(before, (after, rolls), &mut |n| self.step(n))?;
+        self.here(String::new);
+        self.count(Class::Comments, differs, || format!("{differs} comments of the drawing are not in the file as they were"));
+        Ok(())
     }
 
     /// The rule sets and issues of the validation, by `ID`, its properties and what it keeps beside them.
@@ -34,7 +44,9 @@ impl Compare<'_> {
         let issues: HashMap<u32, &Issue> = found.issues.iter().map(|issue| (issue.id, &**issue)).collect();
         let lost = wanted.issues.iter().filter(|issue| !issues.get(&issue.id).is_some_and(|other| self.same_issue(issue, other))).count();
         self.count(Class::KeptData, items(lost), || format!("{lost} issues of the validation are not in the file as they were"));
-        let properties_lost = wanted.properties.is_some() && wanted.properties != found.properties;
+        // A `.vsdx` gets a `ShowIgnored` and loses the `Z` of a time, which say nothing new.
+        let held = |own: &Properties| found.properties.as_ref().is_some_and(|read| own.says_the_same(read));
+        let properties_lost = wanted.properties.as_ref().is_some_and(|own| !held(own));
         if properties_lost || !self.kept_kept(&wanted.kept, &found.kept) {
             self.count(Class::KeptData, 1, || "what the validation holds beside its rules and issues".to_owned());
         }
@@ -131,3 +143,7 @@ fn elements(data: &RawElement) -> impl Iterator<Item = &RawElement> {
 fn items(n: usize) -> u64 {
     u64::try_from(n).unwrap_or(u64::MAX)
 }
+
+#[cfg(test)]
+#[path = "../../../../../../unit-tests/crates/engine/src/io/check/compare/document_sets/tests.rs"]
+mod tests;

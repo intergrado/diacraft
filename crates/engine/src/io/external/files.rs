@@ -1,7 +1,7 @@
 //! A pasted list of files (ours): Windows' `CF_HDROP` (a `DROPFILES` header and a list of paths), a `text/uri-list` or a macOS
 //! file URL, and a file manager's list that begins with `copy` or `cut`. **Local files only**: a `file:` address with no host or `localhost`, or a path from
 //! a drive or the root; a network address (`file://server/…`, `\\server\share`, any other scheme) is never resolved. The pictures among them are read as
-//! Insert, Pictures reads them (an SVG or an SVGZ file among them), at most [`MAX_FILES`] files, [`MAX_FILE_BYTES`] between the pictures; a drawing is named and not opened; what else there is
+//! Insert, Pictures reads them (an SVG or an SVGZ file among them), at most [`MAX_FILES`] files, [`MAX_FILE_BYTES`] between the pictures, a compressed one counted by what it unpacks to; a drawing is named and not opened; what else there is
 //! is left and counted.
 
 use std::path::{Path, PathBuf};
@@ -17,7 +17,7 @@ pub const MAX_FILE_BYTES: u64 = 128 * 1024 * 1024;
 pub(super) const MAX_LIST_BYTES: usize = 1024 * 1024;
 
 /// The file types of drawings, told by their names: they are not read.
-const DRAWINGS: [&str; 27] = [
+const DRAWINGS: [&str; 28] = [
     "diacraft",
     "diacraft-stencil",
     "diacraft-template",
@@ -43,6 +43,7 @@ const DRAWINGS: [&str; 27] = [
     "dot",
     "gv",
     "bpmn",
+    "xpdl",
     "mmd",
     "mermaid",
 ];
@@ -196,6 +197,15 @@ fn is_drawing(path: &Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| DRAWINGS.iter().any(|d| e.eq_ignore_ascii_case(d)))
 }
 
+/// Adds `bytes` to the `total` a paste holds: a list past [`MAX_FILE_BYTES`] is refused whole.
+fn charge(total: &mut u64, bytes: u64) -> Result<(), String> {
+    *total = total.saturating_add(bytes);
+    if *total > MAX_FILE_BYTES {
+        return Err(format!("the pictures of the list are more than {} MiB between them", MAX_FILE_BYTES / (1024 * 1024)));
+    }
+    Ok(())
+}
+
 /// Reads the pictures of `paths` within the budgets, and says what was left.
 fn read_all(paths: Vec<PathBuf>, refused: usize) -> Result<Read, String> {
     let mut set = FileSet::default();
@@ -215,16 +225,15 @@ fn read_all(paths: Vec<PathBuf>, refused: usize) -> Result<Read, String> {
             others = others.saturating_add(1);
             continue;
         }
-        total = total.saturating_add(len);
-        if total > MAX_FILE_BYTES {
-            return Err(format!("the pictures of the list are more than {} MiB between them", MAX_FILE_BYTES / (1024 * 1024)));
-        }
+        charge(&mut total, len)?;
         let Ok(bytes) = crate::file::read_file(&path, MAX_PICTURE_BYTES) else {
             others = others.saturating_add(1);
             continue;
         };
         match pictures::read_picture(bytes) {
             Ok(taken) => {
+                // What a compressed file unpacks to is what is held, so that is charged too: small files that unpack to much are held to the same bytes.
+                charge(&mut total, (taken.bytes.len() as u64).saturating_sub(len))?;
                 let name = name_of(&path);
                 // A picture that is held and shown as a placeholder says why, as an insertion of it does, and so does a BMP whose every pixel is see-through.
                 if let Some(why) = &taken.note {

@@ -48,7 +48,7 @@ fn the_layers_of_select_by_type_lay_out_only_the_rows_in_view() {
     let mut w = with_layers(200);
     run_command(&mut w, "window.selectByType", json!({}));
     let drawn = rows_drawn(&w, "select_type.layer.", "");
-    assert!(drawn <= 45, "{drawn} rows of 200 were laid out");
+    assert!((5..=45).contains(&drawn), "{drawn} rows of 200 were laid out");
 }
 
 #[test]

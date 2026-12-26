@@ -7,7 +7,7 @@ use diacraft_proof::{Kind, MAX_SUGGESTIONS, MAX_TEXT_CHARS_CHECKED, MENU_SUGGEST
 use serde_json::{Value, json};
 
 use crate::Session;
-use crate::cmd::params::{listed_ids, optional_count, optional_range, optional_whole, optional_whole_of, page_for};
+use crate::cmd::params::{listed_ids, optional_range, optional_whole, optional_whole_of, page_for};
 use crate::cmd::{CommandSpec, always, has_document, optional_text, required_text, required_u32};
 use crate::error::{Result, bad, failed};
 use crate::formatting::text_targets;
@@ -62,7 +62,7 @@ fn finding() -> Vec<CommandSpec> {
             None,
             "ids: array of whole numbers, optional, the shapes to check, a group with its members, none for the whole page or drawing; \
              page: whole number, optional. The id of the one page to check, or of the page holding ids; \
-             max: whole number, optional, the most findings, at most 10000 (the default); \
+             max: whole number, optional, the most findings, from 1 to 10000 (the default); \
              budget: whole number, optional. Bytes of text read in this call, held from 65536 to 16777216 (default 1048576); \
              from: object, optional, the resume of an earlier answer, to go on from there; \
              suggestions: whole number, optional, from 0 to 20. It is how many suggestions each finding carries (default 5)",
@@ -103,6 +103,7 @@ fn acting() -> Vec<CommandSpec> {
             ["Review", "Proofing"],
             None,
             "page: whole number, optional. The id of the shape's page (default: the first page holding the shape); id: whole number, the shape; \
+             nth: whole number, optional. Which of the shapes of that id on the page, counted from 0 (default 0); \
              start: whole number. The first character of the word, counted as shape.set_text counts; end: whole number, the character after it; \
              word: text, the word expected there. It is refused when the text changed under it; to: text, what takes its place",
             has_document,
@@ -126,6 +127,7 @@ fn acting() -> Vec<CommandSpec> {
             ["Review", "Proofing"],
             None,
             "page: whole number, optional. The id of the shape's page (default: the first page holding the shape); id: whole number, the shape; \
+             nth: whole number, optional. Which of the shapes of that id on the page, counted from 0 (default 0); \
              start: whole number. The first character of the repeated word; end: whole number, the character after it; word: text, the word expected there",
             has_document,
             delete_command
@@ -253,10 +255,12 @@ fn unchecked_json(unchecked: &[Unchecked]) -> Value {
             .iter()
             .map(|each| {
                 let why = match &each.why {
-                    Why::Loading => "its dictionary is loading".to_owned(),
-                    Why::Missing(name) => format!("no dictionary (look for {name})"),
-                    Why::Unreadable(reason) => format!("its dictionary could not be read: {reason}"),
-                    Why::TooManyLanguages => format!("more than {} languages in one drawing", diacraft_proof::MAX_DOC_LANGUAGES),
+                    Why::Loading => crate::said!("its dictionary is loading").to_owned(),
+                    Why::Missing(name) => format!(crate::said!("no dictionary (look for {name})"), name = &name),
+                    Why::Unreadable(reason) => format!(crate::said!("its dictionary could not be read: {reason}"), reason = &reason),
+                    Why::TooManyLanguages => {
+                        format!(crate::said!("more than {most} languages in one drawing"), most = diacraft_proof::MAX_DOC_LANGUAGES)
+                    }
                 };
                 json!({ "language": each.language.as_str(), "name": lang::english_name(&each.language), "why": why })
             })
@@ -290,11 +294,18 @@ fn next_command(s: &mut Session, p: &Value) -> Result<Value> {
     .ok_or_else(|| failed(ID, "no document open"))
 }
 
+/// The most findings `p` asks for: all of them unless it says, and never none, which a client going on from `resume` would never end.
+fn most_findings(p: &Value, cmd: &str) -> Result<usize> {
+    let Some(asked) = optional_whole(p, "max", cmd)? else { return Ok(MAX_FINDINGS) };
+    let most = usize::try_from(asked).ok().filter(|most| (1..=MAX_FINDINGS).contains(most));
+    most.ok_or_else(|| bad(cmd, format!("`max` must be a whole number from 1 to {MAX_FINDINGS}")))
+}
+
 fn check_command(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "spelling.check";
     let ids = listed_ids(p, "ids", ID)?;
     let page = optional_whole(p, "page", ID)?;
-    let most = optional_count(p, "max", MAX_FINDINGS, ID)?.unwrap_or(MAX_FINDINGS);
+    let most = most_findings(p, ID)?;
     let budget = optional_whole(p, "budget", ID)?.map_or(DEFAULT_WALK_BYTES, u64::from);
     let from = position_of(p, "from", ID)?;
     let max = suggestions_of(p, "suggestions", ID)?;
@@ -429,32 +440,33 @@ fn suggest_command(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 /// The page, shape, range and word of a change or a delete.
-fn aim_of(s: &Session, p: &Value, cmd: &str) -> Result<(u32, u32, usize, usize, String)> {
+fn aim_of<'a>(s: &Session, p: &'a Value, cmd: &str) -> Result<Aim<'a>> {
     let id = required_u32(p, "id", cmd)?;
     let (start, end) = optional_range(p, cmd)?.ok_or_else(|| bad(cmd, "`start` and `end` are needed"))?;
-    let word = required_text(p, "word", cmd)?.to_owned();
+    let word = required_text(p, "word", cmd)?;
+    let nth = optional_whole(p, "nth", cmd)?.unwrap_or(0);
     let doc = s.document_or(cmd)?;
     let page = page_for(doc, optional_whole(p, "page", cmd)?, &[id], cmd)?;
-    Ok((page, id, start, end, word))
+    Ok(Aim { page, id, nth, start, end, word })
 }
 
 fn change_command(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "spelling.change";
-    let (page, id, start, end, word) = aim_of(s, p, ID)?;
+    let aim = aim_of(s, p, ID)?;
     let to = required_text(p, "to", ID)?;
     s.edit_if(undo_label::CHANGE_SPELLING, |doc| {
-        let changed = change(doc, &Aim { page, id, start, end, word: &word }, to).map_err(|problem| problem.into_engine(ID))?;
-        let end = start.saturating_add(to.chars().count());
-        Ok((json!({ "changed": changed, "page": page, "id": id, "start": start, "end": end }), changed))
+        let changed = change(doc, &aim, to).map_err(|problem| problem.into_engine(ID))?;
+        let end = aim.start.saturating_add(to.chars().count());
+        Ok((json!({ "changed": changed, "page": aim.page, "id": aim.id, "start": aim.start, "end": end }), changed))
     })
 }
 
 fn delete_command(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "spelling.delete";
-    let (page, id, start, end, word) = aim_of(s, p, ID)?;
+    let aim = aim_of(s, p, ID)?;
     s.edit_if(undo_label::DELETE_REPEATED_WORD, |doc| {
-        let (changed, from) = delete(doc, &Aim { page, id, start, end, word: &word }).map_err(|problem| problem.into_engine(ID))?;
-        Ok((json!({ "changed": changed, "page": page, "id": id, "start": from, "end": from }), changed))
+        let (changed, from) = delete(doc, &aim).map_err(|problem| problem.into_engine(ID))?;
+        Ok((json!({ "changed": changed, "page": aim.page, "id": aim.id, "start": from, "end": from }), changed))
     })
 }
 
@@ -484,8 +496,8 @@ fn places_of(p: &Value, cmd: &str) -> Result<Places> {
 fn replaced_json(done: Replaced) -> Value {
     let mut answer = json!({ "occurrences": done.occurrences, "shapes": done.shapes, "locked": done.locked });
     if done.locked > 0 {
-        let words = if done.locked == 1 { "1 word on a locked layer was".to_owned() } else { format!("{} words on locked layers were", done.locked) };
-        answer["says"] = json!(format!("{words} left as {}", if done.locked == 1 { "it is" } else { "they are" }));
+        answer["says"] =
+            json!(crate::counted!(done.locked, "{n} word on a locked layer was left as it is", "{n} words on locked layers were left as they are"));
     }
     answer
 }
@@ -550,3 +562,7 @@ fn ignore_command(s: &mut Session, p: &Value) -> Result<Value> {
         .map_err(|problem| problem.into_engine(ID))?;
     Ok(json!({ "page": page, "id": id, "nth": nth, "start": start, "end": end, "word": word, "changed": changed }))
 }
+
+#[cfg(test)]
+#[path = "../../../../../unit-tests/crates/engine/src/cmd/text/spelling/tests.rs"]
+mod tests;

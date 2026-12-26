@@ -506,6 +506,8 @@ fn a_place_on_a_page_with_a_drawing_scale_is_in_paper_inches_and_held_in_drawing
 fn a_place_past_the_edge_grows_a_page_with_auto_size_in_the_one_undo_step() {
     let mut s = blank_session();
     let a = drop_shape(&mut s, "rectangle", 3.0, 3.0);
+    // Holds the first sheet, which Auto Size takes away when nothing is left on it.
+    drop_shape(&mut s, "rectangle", 3.0, 6.0);
     let width = |s: &mut diacraft_engine::Session| run(s, "page.setup", json!({}))["width"].as_f64().unwrap();
     run(&mut s, "page.auto_size", json!({"on": true}));
     let (steps, was) = (s.history().unwrap().undo_len(), width(&mut s));

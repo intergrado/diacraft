@@ -13,14 +13,15 @@ use std::sync::Arc;
 
 use diacraft_engine::doc::data_sets::OPTION_KEY_FIXED;
 use diacraft_engine::{Result, shown};
+use diacraft_i18n::{tc, tl, tn};
 use egui::{Context, Id, Key, Modifiers, RichText, TextEdit, Ui, vec2};
 use serde_json::{Map, Value, json};
 
 use crate::answer::id_of;
 use crate::app::DiacraftApp;
+use crate::commands::refusal::refusal_words;
 use crate::commands::{bad, flag, optional_whole};
 use crate::dialogs::ask::Card;
-use crate::dialogs::shape_data::words;
 use crate::features::data::file::{FileKind, HeldFile, Seen, reading_words};
 use crate::features::data::reads::DataRead;
 use crate::insert::links::heading;
@@ -111,11 +112,14 @@ impl DiacraftApp {
         let front = answer.get("active").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok());
         let first =
             answer.get("order").and_then(Value::as_array).and_then(|order| order.first()).and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok());
+        // i18n: A data set is a table of data that shapes are linked to.
         let wanted = set.or(front).or(first).ok_or_else(|| bad(ID, "the drawing holds no data set"))?;
         let sets = answer.get("sets").and_then(Value::as_array);
         let entry = sets
             .and_then(|list| list.iter().find(|s| id_of(s, "id") == Some(wanted)))
+            // i18n: A data set is a table of data that shapes are linked to.
             .ok_or_else(|| bad(ID, format!("no data set has id {wanted}")))?;
+        // i18n: A data set is a table of data that shapes are linked to.
         let dialog = configure_of(entry).ok_or_else(|| bad(ID, format!("the data set {wanted} could not be read")))?;
         self.ui.refresh.configure.dialog = Some(dialog);
         Ok(())
@@ -127,7 +131,7 @@ impl DiacraftApp {
             // The browser's file is known by its name only.
             c.location = if held.is_some() { crate::features::data::file::name_of(path) } else { path.to_owned() };
             c.held = held;
-            c.range = selection.filter(|s| !s.is_empty()).map_or_else(|| "Whole file".to_owned(), str::to_owned);
+            c.range = selection.filter(|s| !s.is_empty()).map_or_else(|| tl!("Whole file").to_owned(), str::to_owned);
             c.kind = FileKind::of_path(path);
             c.source = Some(source);
             c.error = None;
@@ -170,9 +174,9 @@ impl DiacraftApp {
     fn change_source_card(&mut self, ctx: &Context, t: Tokens) {
         let card = Card {
             id: "card_change_source",
-            heading: "Replacing the data source might break existing shape links.",
-            detail: "Choose OK to pick the new file. Nothing is read until you refresh.",
-            buttons: &[("OK", "change_source.ok", true), ("Cancel", "change_source.cancel", true)],
+            heading: tl!("Replacing the data source might break existing shape links."),
+            detail: tl!("Choose OK to pick the new file. Nothing is read until you refresh."),
+            buttons: &[(tl!("OK"), "change_source.ok", true), (tl!("Cancel"), "change_source.cancel", true)],
             cancel: 1,
         };
         match self.show_card(ctx, t, &card) {
@@ -194,13 +198,13 @@ impl DiacraftApp {
         let web = self.hosting.host.is_some();
         // The warning and the Data Selector are drawn over this box and take the keys first.
         let covered = self.ui.refresh.configure.warning || self.ui.data.is_open();
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 60.0).clamp(340.0, 520.0);
         let mut press = None;
         let mut seen = Seen::new();
-        let modal = egui::Modal::new(Id::unique("configure_refresh_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("configure_refresh_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
-            let title = format!("Configure Refresh - {}", shown(&c.name, NAME_CHARS));
+            let title = tl!("Configure Refresh - {name}").replace("{name}", &shown(&c.name, NAME_CHARS));
             ui.add(egui::Label::new(RichText::new(title).font(theme::font(size::TAB + 1.0)).color(t.text)).wrap());
             ui.add_space(8.0);
             ui.add_enabled_ui(free, |ui| {
@@ -217,7 +221,7 @@ impl DiacraftApp {
             ui.add_space(10.0);
             ui.horizontal(|ui| {
                 crate::window::widgets::dialog_help(ui, "configure_refresh", None);
-                for (label, name, action) in [("OK", "configure.ok", Press::Ok), ("Cancel", "configure.cancel", Press::Cancel)] {
+                for (label, name, action) in [(tl!("OK"), "configure.ok", Press::Ok), (tl!("Cancel"), "configure.cancel", Press::Cancel)] {
                     let enabled = free || matches!(action, Press::Cancel);
                     let b =
                         ui.add_enabled(enabled, egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(76.0, 26.0)));
@@ -265,7 +269,12 @@ impl DiacraftApp {
         let interval = if c.every {
             match c.interval.trim().parse::<u32>() {
                 Ok(n) if (1..=MOST_INTERVAL).contains(&n) => n,
-                _ => return said(self, format!("The interval is a whole number of minutes from 1 to {MOST_INTERVAL}.")),
+                _ => {
+                    return said(
+                        self,
+                        tl!("The interval is a whole number of minutes from 1 to {most}.").replace("{most}", &MOST_INTERVAL.to_string()),
+                    );
+                }
             }
         } else {
             0
@@ -286,7 +295,7 @@ impl DiacraftApp {
                     }
                 }
                 if ticked.is_empty() {
-                    return said(self, "Tick at least one column that tells the rows apart, or match by row order.".to_owned());
+                    return said(self, tl!("Tick at least one column that tells the rows apart, or match by row order.").to_owned());
                 }
                 params["key"] = json!(ticked);
             } else {
@@ -308,7 +317,7 @@ impl DiacraftApp {
                 let answer = self.execute(COMMAND, &params);
                 self.configured(answer);
             }
-            Err(e) => said(self, words(&e)),
+            Err(e) => said(self, refusal_words(&e)),
         }
     }
 
@@ -326,12 +335,12 @@ impl DiacraftApp {
             Ok(answer) => {
                 let Some(c) = self.ui.refresh.configure.dialog.take() else { return };
                 if answer.get("changed").and_then(Value::as_bool) == Some(true) {
-                    self.set_drawing_notice(&format!("Changed how {} refreshes.", shown(&c.name, NAME_CHARS)));
+                    self.set_drawing_notice(&tl!("Changed how {name} refreshes.").replace("{name}", &shown(&c.name, NAME_CHARS)));
                 }
             }
             Err(e) => {
                 if let Some(open) = self.ui.refresh.configure.dialog.as_mut() {
-                    open.error = Some(words(&e));
+                    open.error = Some(refusal_words(&e));
                 }
             }
         }
@@ -344,12 +353,11 @@ fn configure_of(entry: &Value) -> Option<Configure> {
     let text = |v: &Value| v.as_str().map(str::to_owned);
     let source = entry.get("source").filter(|v| !v.is_null());
     let location = source.and_then(|s| s.get("path")).and_then(text).unwrap_or_default();
-    let range = source.and_then(|s| s.get("selection")).and_then(text).filter(|s| !s.is_empty()).unwrap_or_else(|| "Whole file".to_owned());
+    let range = source.and_then(|s| s.get("selection")).and_then(text).filter(|s| !s.is_empty()).unwrap_or_else(|| tl!("Whole file").to_owned());
     let left_out = source.and_then(|s| s.get("rows_left_out")).and_then(Value::as_u64).unwrap_or(0);
     let filter = match left_out {
-        0 => "None".to_owned(),
-        1 => "1 row left out".to_owned(),
-        n => format!("{n} rows left out"),
+        0 => tc!("data.refresh", "None").to_owned(),
+        n => tn!(n, "{n} row left out", "{n} rows left out"),
     };
     let settings = entry.get("settings");
     let interval = settings.and_then(|s| s.get("interval")).and_then(Value::as_u64).unwrap_or(0);
@@ -408,12 +416,12 @@ fn readout(ui: &mut Ui, t: &Tokens, label: &str, value: &str, name: &str, seen: 
 
 /// Data Source: the readouts and Change Data Source....
 fn source_part(ui: &mut Ui, t: &Tokens, c: &Configure, press: &mut Option<Press>, seen: &mut Seen) {
-    heading(ui, t, "Data Source");
-    readout(ui, t, "Name", &c.name, "configure.name", seen);
-    readout(ui, t, "Location", &c.location, "configure.location", seen);
-    readout(ui, t, "Range", &c.range, "configure.range", seen);
-    readout(ui, t, "Filter", &c.filter, "configure.filter", seen);
-    let change = ui.add(egui::Button::new(RichText::new("Change Data Source...").font(theme::font(size::LABEL))).min_size(vec2(150.0, 26.0)));
+    heading(ui, t, tl!("Data Source"));
+    readout(ui, t, tl!("Name"), &c.name, "configure.name", seen);
+    readout(ui, t, tl!("Location"), &c.location, "configure.location", seen);
+    readout(ui, t, tl!("Range"), &c.range, "configure.range", seen);
+    readout(ui, t, tl!("Filter"), &c.filter, "configure.filter", seen);
+    let change = ui.add(egui::Button::new(RichText::new(tl!("Change Data Source...")).font(theme::font(size::LABEL))).min_size(vec2(150.0, 26.0)));
     seen.push(("configure.change_source".to_owned(), change.rect, true));
     if change.clicked() {
         *press = Some(Press::ChangeSource);
@@ -422,17 +430,18 @@ fn source_part(ui: &mut Ui, t: &Tokens, c: &Configure, press: &mut Option<Press>
 
 /// Automatic Refresh: Refresh every, and the interval with its spinner.
 fn refresh_part(ui: &mut Ui, t: &Tokens, c: &mut Configure, web: bool, seen: &mut Seen) {
-    heading(ui, t, "Automatic Refresh");
-    let every = ui.add_enabled(!web, egui::Checkbox::new(&mut c.every, RichText::new("Refresh every").font(theme::font(size::LABEL))));
+    heading(ui, t, tl!("Automatic Refresh"));
+    // i18n: A check box. The minutes are in the box below it, "Interval in minutes".
+    let every = ui.add_enabled(!web, egui::Checkbox::new(&mut c.every, RichText::new(tl!("Refresh every")).font(theme::font(size::LABEL))));
     seen.push(("configure.every".to_owned(), every.rect, !web));
     if every.changed() && c.every && c.interval.trim().parse::<u32>().ok().is_none_or(|n| n == 0) {
         c.interval = FIRST_INTERVAL.to_string();
     }
     let on = c.every && !web;
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Interval in minutes").font(theme::font(size::LABEL)).color(crate::window::widgets::label_colour(t, on)));
+        ui.label(RichText::new(tl!("Interval in minutes")).font(theme::font(size::LABEL)).color(crate::window::widgets::label_colour(t, on)));
         let edit = ui.add_enabled(on, TextEdit::singleline(&mut c.interval).desired_width(56.0).char_limit(4).font(theme::font(size::LABEL)));
-        crate::window::widgets::name_text_box(&edit, on, "Interval in minutes");
+        crate::window::widgets::name_text_box(&edit, on, tl!("Interval in minutes"));
         seen.push(("configure.interval".to_owned(), edit.rect, on));
         let now = c.interval.trim().parse::<u32>().unwrap_or(FIRST_INTERVAL);
         for (label, name, up) in [("-", "configure.interval.down", false), ("+", "configure.interval.up", true)] {
@@ -447,24 +456,24 @@ fn refresh_part(ui: &mut Ui, t: &Tokens, c: &mut Configure, web: bool, seen: &mu
 
 /// Unique Identifier: the key by columns, with the list of columns, or by the order of the rows.
 fn key_part(ui: &mut Ui, t: &Tokens, c: &mut Configure, screen_height: f32, seen: &mut Seen) {
-    heading(ui, t, "Unique Identifier");
+    heading(ui, t, tl!("Unique Identifier"));
     let free = !c.locked;
     let by_columns = c.by_columns;
-    let columns =
-        ui.add_enabled(free, egui::RadioButton::new(by_columns, RichText::new("Match by selected column values").font(theme::font(size::LABEL))));
+    let columns = ui
+        .add_enabled(free, egui::RadioButton::new(by_columns, RichText::new(tl!("Match by selected column values")).font(theme::font(size::LABEL))));
     seen.push(("configure.key.columns".to_owned(), columns.rect, free));
     if columns.clicked() {
         c.by_columns = true;
     }
     let height = (screen_height - 520.0).clamp(60.0, 120.0);
     let listing = free && c.by_columns;
-    egui::ScrollArea::vertical().id_salt("configure_refresh_key").max_height(height).show(ui, |ui| {
+    crate::card_scroll(height).id_salt("configure_refresh_key").show(ui, |ui| {
         for (n, (_, heading, ticked)) in c.columns.iter_mut().enumerate() {
             let tick = ui.add_enabled(listing, egui::Checkbox::new(ticked, RichText::new(shown(heading, NAME_CHARS)).font(theme::font(size::LABEL))));
             seen.push((format!("configure.key.column.{n}"), tick.rect, listing));
         }
     });
-    let order = ui.add_enabled(free, egui::RadioButton::new(!c.by_columns, RichText::new("Match by row order").font(theme::font(size::LABEL))));
+    let order = ui.add_enabled(free, egui::RadioButton::new(!c.by_columns, RichText::new(tl!("Match by row order")).font(theme::font(size::LABEL))));
     seen.push(("configure.key.order".to_owned(), order.rect, free));
     if order.clicked() {
         c.by_columns = false;
@@ -473,8 +482,8 @@ fn key_part(ui: &mut Ui, t: &Tokens, c: &mut Configure, screen_height: f32, seen
 
 /// Options: Overwrite user changes to shape data.
 fn options_part(ui: &mut Ui, t: &Tokens, c: &mut Configure, seen: &mut Seen) {
-    heading(ui, t, "Options");
-    let words = RichText::new("Overwrite user changes to shape data").font(theme::font(size::LABEL));
+    heading(ui, t, tl!("Options"));
+    let words = RichText::new(tl!("Overwrite user changes to shape data")).font(theme::font(size::LABEL));
     let overwrite = ui.add_enabled(!c.locked, egui::Checkbox::new(&mut c.overwrite, words));
     seen.push(("configure.overwrite".to_owned(), overwrite.rect, !c.locked));
 }

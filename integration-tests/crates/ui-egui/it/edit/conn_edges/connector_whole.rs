@@ -69,3 +69,40 @@ fn a_drag_of_a_connectors_end_onto_a_shape_with_no_connection_point_glues_it_to_
     assert!(joins.contains(&(connector, "BeginX".to_owned(), 1, 3)), "the begin stayed: {joins:?}");
     assert_eq!(w.state().ui_panics(), 0);
 }
+
+/// A window with a Rectangle at (2, 6), an Expanded Sub-Process at (7, 6) and, on it, a Rectangle at (7, 6).
+fn sub_process_window() -> (Window, [u32; 3]) {
+    let mut session = diacraft_engine::Session::new();
+    session.execute("file.new", &json!({"units": "us"})).unwrap();
+    let ids = [("rectangle", 2.0), ("bpmn.expanded-sub-process", 7.0), ("rectangle", 7.0)].map(|(master, x)| {
+        let made = session.execute("shape.drop", &json!({"master": master, "page": 1, "x": x, "y": 6.0})).unwrap();
+        u32::try_from(made["id"].as_u64().unwrap()).unwrap()
+    });
+    session.execute("shape.size", &json!({"page": 1, "ids": [ids[1]], "width": 3.0, "height": 3.0})).unwrap();
+    let mut w = crate::support::fast_window(
+        diacraft_ui_egui::DiacraftApp::new(session, None).with_inline_pictures(diacraft_ui_egui::render_worker::bundled_drawer()),
+        [1280.0, 900.0],
+    );
+    w.rest();
+    run_command(&mut w, "view.fitPage", json!({}));
+    (w, ids)
+}
+
+/// A container takes glue at its connection points only. An end the Connector tool lets go inside one stays where it is let go, with no glue and no message; an
+/// end let go on a shape in the container is glued to the whole of that shape, though it has points; and so is the begin.
+#[test]
+fn an_end_let_go_inside_a_container_is_free_and_on_a_shape_in_it_is_glued_to_the_whole_of_the_shape() {
+    let (mut w, [from, container, inside]) = sub_process_window();
+    run_command(&mut w, "tool.connector", json!({}));
+    w.rest();
+    // Each press and release is well off every connection point.
+    drag_with(&mut w, (2.4, 6.25), (5.9, 7.1), egui::Modifiers::NONE);
+    let free = *shape_ids(&w).last().unwrap();
+    assert_eq!(rows(&w), [(free, "BeginX".to_owned(), from, 3)], "the end is glued to nothing, the container {container} least of all");
+    assert_eq!(w.state().notice(), None, "and nothing is said");
+    drag_with(&mut w, (2.4, 6.25), (7.4, 6.25), egui::Modifiers::NONE);
+    let glued = *shape_ids(&w).last().unwrap();
+    assert_ne!(glued, free, "a second connector was made");
+    assert!(rows(&w).contains(&(glued, "EndX".to_owned(), inside, 3)), "{:?}", rows(&w));
+    assert_eq!(w.state().ui_panics(), 0);
+}

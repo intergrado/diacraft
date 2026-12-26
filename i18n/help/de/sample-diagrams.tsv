@@ -1,0 +1,37 @@
+# DiaCraft's Help in German: the topic `sample-diagrams`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the German style note of docs/translating.md
+# and by i18n/app/locales/de/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Sample diagrams	Beispieldiagramme
+summary	Open a finished example drawing of DiaCraft's own to see what a diagram can hold and to try the tools on it.	Öffnen Sie eine fertige Beispielzeichnung von DiaCraft, um zu sehen, was ein Diagramm enthalten kann, und probieren Sie die Werkzeuge daran aus.
+keywords	sample, samples, example, examples, demo, try, learn, swimlanes, org chart, network, floor plan, print	beispiel, beispiele, muster, demo, ausprobieren, lernen, schwimmbahnen, organigramm, netzwerk, grundriss, drucken, beispieldiagramme
+description	Open one of five finished example drawings in DiaCraft: an order process, an organization chart, a system overview, an office network and a floor plan.	Öffnen Sie eine von fünf fertigen Beispielzeichnungen: Auftragsprozess, Organigramm, Systemübersicht, Büronetzwerk oder Grundriss eines Büros im Maßstab.
+para	DiaCraft has five finished drawings to look at and to take apart. Each one is a new drawing of your own: change anything in it, and nothing of the sample is lost.	DiaCraft hat fünf fertige Zeichnungen zum Ansehen und Auseinandernehmen. Jede öffnet sich als neue, eigene Zeichnung: Ändern Sie darin, was Sie möchten, das Beispiel selbst bleibt erhalten.
+heading	Open a sample	Beispiel öffnen
+item	Open the File view and choose **New**.	Öffnen Sie die Dateiansicht und wählen Sie **Neu**.
+item	Choose **Sample Diagrams**. Each tile shows a small picture of its drawing.	Wählen Sie **Beispieldiagramme**. Jede Kachel zeigt ein kleines Bild ihrer Zeichnung.
+item	Choose a tile. A pane at the right shows the sample's name and what it holds. In a narrow window the pane takes the place of the tiles.	Wählen Sie eine Kachel. Ein Bereich rechts zeigt den Namen des Beispiels und was es enthält. In einem schmalen Fenster steht der Bereich an der Stelle der Kacheln.
+item	Choose **Open**.	Klicken Sie auf **Öffnen**.
+para	The sample opens in a tab of its own, and the drawings you have open stay as they are. **Close**, or [Esc](key:Escape), goes back to the tiles and makes nothing.	Das Beispiel öffnet sich in einem eigenen Register, und Ihre geöffneten Zeichnungen bleiben, wie sie sind. **Schließen** oder [Esc](key:Escape) führt zurück zu den Kacheln und legt nichts an.
+para	An opened sample has no file and nothing to undo. Closing it without a change asks nothing. Save it with [Save As](cmd:file.save_as) to keep what you make of it.	Ein geöffnetes Beispiel hat keine Datei und nichts zum Rückgängigmachen. Schließen Sie es unverändert, fragt DiaCraft nichts. Mit [Speichern unter](cmd:file.save_as) behalten Sie, was Sie daraus machen.
+note	The words inside a sample's shapes are in English.	Die Wörter in den Formen eines Beispiels sind auf Englisch.
+heading	The samples	Beispiele
+cell	Sample	Beispiel
+cell	What to look at	Worauf Sie achten können
+cell	Order process	Auftragsprozess
+cell	A cross-functional flowchart with four swimlanes, a decision and glued connectors. Move a step and its connectors follow.	Ein Schwimmbahndiagramm mit vier Schwimmbahnen, einer Entscheidung und angeklebten Verbindern. Verschieben Sie einen Schritt, folgen seine Verbinder.
+cell	Organization chart	Organigramm
+cell	Ten positions and their reporting lines, with a name and a title in each box. One position is vacant.	Zehn Stellen und ihre Berichtslinien, mit einem Namen und einem Titel in jedem Kasten. Eine Stelle ist offen.
+cell	System overview	Systemübersicht
+cell	Blocks inside containers, and two callouts that stay with the shapes they point at.	Blöcke in Containern und zwei Hinweise, die bei den Formen bleiben, auf die sie zeigen.
+cell	Office network	Büronetzwerk
+cell	Network and computer shapes joined from the internet to the desks, with dashed lines for the wireless links.	Netzwerk- und Computerformen, verbunden vom Internet bis zu den Schreibtischen, mit gestrichelten Linien für die Funkverbindungen.
+cell	Office floor plan	Grundriss eines Büros
+cell	Walls, doors, windows and furniture drawn to scale at 1:50 in meters, on a page with a border and a title, ready to print.	Wände, Türen, Fenster und Möbel im Maßstab 1:50 in Metern, auf einer Seite mit Rahmen und Titel, druckfertig.
+para	Opening a sample also opens the stencils its shapes come from in the Shapes window, so that you can add more of the same.	Das Öffnen eines Beispiels öffnet im Fenster „Formen“ auch die Schablonen, aus denen seine Formen stammen, sodass Sie weitere davon hinzufügen können.
+heading	Units	Einheiten
+para	A sample opens in the units of your region, as a new blank drawing does. The floor plan is always drawn in meters at a scale of 1:50, because its rooms are sized that way.	Ein Beispiel öffnet sich in den Einheiten Ihrer Region, wie eine neue leere Zeichnung. Der Grundriss ist immer in Metern im Maßstab 1:50 gezeichnet, weil seine Räume dafür bemessen sind.
+heading	From a program	Aus einem Programm
+para	A program asks for the samples with the command `sample.list` and makes one with `file.new` and its `sample` parameter. Both run from the command line and from an agent; see [Convert drawings from the command line](topic:command-line).	Ein Programm fragt mit dem Befehl `sample.list` nach den Beispielen und legt eines mit `file.new` und dessen Parameter `sample` an. Beide laufen auf der Befehlszeile und über einen Agenten; siehe [Zeichnungen auf der Befehlszeile umwandeln](topic:command-line).
+heading	Use the keyboard	Tastatur verwenden
+para	Press [Tab](key:Tab) to move from tile to tile, [Enter](key:Enter) to open the pane of the tile that has the focus, and [Esc](key:Escape) to close it.	Drücken Sie [Tab](key:Tab), um von Kachel zu Kachel zu gehen, [Eingabe](key:Enter), um den Bereich der Kachel im Fokus zu öffnen, und [Esc](key:Escape), um ihn zu schließen.

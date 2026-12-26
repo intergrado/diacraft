@@ -642,7 +642,7 @@ fn a_job_waiting_on_the_spooler_holds_no_frame_and_can_be_cancelled() {
     w.rest();
     assert!(service.jobs().is_empty());
     let words = w.state().open_error().expect("the end is shown").to_owned();
-    assert!(words.contains("was not printed to Office laser") && words.contains("cancelled"), "{words}");
+    assert!(words.contains("was not printed to Office laser") && words.contains("cancel"), "{words}");
     assert!(!w.state().printing_now());
     assert!(enabled(&w, "print.start"), "the button is back");
 }

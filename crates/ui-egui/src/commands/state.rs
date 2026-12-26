@@ -4,12 +4,42 @@ use serde_json::{Map, Value, json};
 
 use crate::app::DiacraftApp;
 
+impl DiacraftApp {
+    /// The window state a window command answers with.
+    pub fn window_state(&self) -> Value {
+        let mut state = Map::new();
+        state.extend(document_state(self));
+        state.extend(page_and_view_state(self));
+        state.extend(ribbon_and_tabs_state(self));
+        state.extend(dialogs_open_state(self));
+        state.extend(panes_state(self));
+        state.extend(clipboard_state(self));
+        state.extend(print_state(self));
+        state.extend(help_state(self));
+        let mut state = Value::Object(state);
+        if let Some(map) = state.as_object_mut() {
+            // The shapes a move lock holds in the drag in progress, each with how far its ghost goes (`DragPreview::locked`).
+            if let (Some(drag), Some(preview)) = (map.get_mut("drag").and_then(Value::as_object_mut), self.drag_preview()) {
+                drag.insert(
+                    "locked".to_owned(),
+                    json!(preview.locked.iter().map(|(id, by)| json!({"id": id, "by": [by.0, by.1]})).collect::<Vec<_>>()),
+                );
+                // Where a dragged guide point would land, else null.
+                drag.insert("guidePoint".to_owned(), json!(preview.guide_point.map(|p| json!({"x": p.0, "y": p.1}))));
+            }
+        }
+        state
+    }
+}
+
 /// Whether the command `id` names its own target, so it is not asked of the selection.
 pub(super) fn names_its_own_target(id: &str, map: &Map<String, Value>) -> bool {
     let named = |key: &str| map.get(key).is_some_and(|v| !v.is_null());
     match id {
         // Define Shape Data that names a set asks nothing of the shapes selected.
         "window.defineShapeData" => named("set"),
+        // Shutting the list beside Undo asks nothing of the history.
+        "window.undoList" => map.get("open") == Some(&Value::Bool(false)),
         // Edit Text and Show Linked Row that name a shape are asked about that shape, not about the selection: the menu's row names the shape right-clicked among several selected.
         "window.editText" | "window.showLinkedRow" => named("id"),
         // Copy that names a master is not asked for a selection: the menu's row names the tile right-clicked outside it.
@@ -52,17 +82,20 @@ pub(super) fn document_state(app: &DiacraftApp) -> Map<String, Value> {
             "marks": d.marks.iter().map(crate::edit::drags::snapping::mark_json).collect::<Vec<_>>(),
         })),
         "lastSnap": app.last_snap(),
+        // Where the marks on the rulers stand while a shape is moved, resized or carried in (`canvas/ruler_marks.rs`), else null.
+        "ruler_marks": app.ruler_marks().map(|m| json!({"x": m.x, "y": m.y})),
         // The extension lines shown while a drawing tool is on and no button is down, as the marks of a drag are told (`edit/drags/extend.rs`).
         "extensionMarks": app.extension_marks().iter().map(crate::edit::drags::snapping::mark_json).collect::<Vec<_>>(),
     }));
-    // The desktop's recovery copies: the minutes between them (0: off), how many the list holds and whether its card is open; the browser has none.
-    #[cfg(not(target_arch = "wasm32"))]
+    // The recovery copies: the minutes between them (0: off), how many the list holds and whether its card is open.
     state.insert("recovery".to_owned(), app.recovery_state());
     state.extend(map_of(json!({
         // The list of recent drawings: how many entries it has, and the place the Open page shows; never a path of the list.
         "recentCount": app.recent.count(),
         "openPlace": app.ui.open_place.name(),
         "selectPartially": app.ui.select_partial,
+        // Options, Advanced, Pressing ENTER commits shape text (`edit/typing/enter_ends.rs`).
+        "enterEndsText": app.enter_ends_text(),
         // The least distance between the points a doubling makes, in paper inches (`edit/connectors/conn_edges.rs`).
         "connectionMinGap": app.connection_min_gap(),
         // Options, Advanced, Show this number of Recent Documents (`recent_menu.rs`): the number of recent drawings the list keeps, not how many it has (`recentCount`).
@@ -90,6 +123,10 @@ pub(super) fn document_state(app: &DiacraftApp) -> Map<String, Value> {
         "swimlane": app.swimlane_state(),
         "orgChart": app.org_state(),
     })));
+    // The shape the walk by Tab has the focus on, and whether a walk is on (`edit/keyboard/shape_focus.rs`).
+    let focus = app.ui.edit.focus_walk.focus().filter(|focus| app.ui.page == Some(focus.page));
+    state.insert("shape_focus".to_owned(), json!(focus.map(|focus| focus.id)));
+    state.insert("shape_walk".to_owned(), json!(focus.is_some_and(|focus| focus.walking)));
     state
 }
 
@@ -105,13 +142,17 @@ pub(super) fn page_and_view_state(app: &DiacraftApp) -> Map<String, Value> {
         "guide": app.ui.edit.guide(),
         "page": app.ui.page,
         "zoomPercent": view.map(|v| (v.zoom * 1000.0).round() / 10.0),
-        "theme": if app.ui.theme == egui::Theme::Dark { "dark" } else { "light" },
+        // The colours shown, and the person's choice of them (`window.theme`): `system`, `light` or `dark`.
+        "theme": if app.theme_shown() == egui::Theme::Dark { "dark" } else { "light" },
+        "theme_choice": app.theme_choice().word(),
         // Where the page is on the screen, in points (left, top, width, height), and points to a paper inch: what a client needs to aim
         // a drag at a place of the page.
         "pageRect": app.shown_page_rect(),
         "pointsPerInch": view.map(|v| v.scale()),
         // The views of the drawing: which one is in front, each with its name, page and zoom (`drawing_views.rs`).
         "views": app.views_state(),
+        // Every open drawing of the window: which one is in front, each with its name and the ids of its views (`state/drawings.rs`).
+        "drawings": app.drawings_state(),
         // The guides selected, by `ID`: none, one (which `guide` names too) or several (Select by Type › Guides takes every guide of the page).
         "selectedGuides": app.ui.edit.guides(),
         // Presentation Mode: `null` while it is off, else the page it shows and where (`presentation.rs`).
@@ -146,6 +187,10 @@ pub(super) fn ribbon_and_tabs_state(app: &DiacraftApp) -> Map<String, Value> {
         "statusBar": app.status_bar_state(),
         // The ribbon's KeyTips (`null` while no box shows): the level, `first`, `File` or a tab's label, what is typed of a two-character key, and the folded group's `card` or the `menu` the boxes are in.
         "keyTips": app.keytips_state(),
+        // The list beside Undo (`window/title_bar/undo_list.rs`), `null` while it is shut: how many rows are marked, from the first, and how many there are.
+        "undoList": app.ui.undo_list.state(),
+        // The Quick Access Toolbar (`window/title_bar/quick_access.rs`): each button with its id, name and whether it can be pressed, and where the toolbar stands.
+        "quickAccess": app.quick_access_state(),
     }))
 }
 
@@ -175,6 +220,7 @@ pub(super) fn dialogs_open_state(app: &DiacraftApp) -> Map<String, Value> {
         "calloutFields": app.callout_fields_state(),
         // The Schedule stencils' drop dialog and the Repeat Plants card (`null` when closed).
         "scheduleDialog": app.schedule_dialog_state(),
+        "offPageDialog": app.off_page_dialog_state(),
         "repeatPlants": app.repeat_plants_state(),
         // The Colors, Theme Colors, Edit Item and Edit Data Graphic dialogs.
         "colorsDialog": app.colors_dialog_state(),
@@ -187,16 +233,23 @@ pub(super) fn dialogs_open_state(app: &DiacraftApp) -> Map<String, Value> {
         "find": app.find_state(),
         "hyperlinks": app.links_state(),
         "screenTip": app.screen_tip_state(),
+        "processDocument": app.process_document_card_state(),
+        "processProperties": app.process_card_state(),
+        "resources": app.resources_card_state(),
+        "scenarioSettings": app.scenario_card_state(),
         "field": app.field_state(),
         "symbols": app.symbol_state(),
         "pictureDialog": app.picture_dialog_open(),
         "languageDialog": app.language_dialog_scope(),
+        "autoCorrectDialog": app.auto_correct_state(),
         // The file dialog that is open now, by its word (`docs/commands/window.md`, `fileDialog`), or null: one at a time (`file_dialog.rs`).
         "fileDialog": app.file_dialog().map(crate::FileDialog::word),
         // The Layer Properties, Assign to Layer, Define Shape Data, Link Data and Refresh dialogs.
         "layerProperties": app.layer_properties_open(),
         "shapeData": app.shape_data_state(),
         "linkData": app.link_data_state(),
+        // What the Data Graphics gallery's tiles show for the expressions of each data graphic.
+        "dataGraphicSamples": app.data_graphic_samples_state(),
         "refresh": app.refresh_state(),
         "assignLayer": app.assign_layer_open(),
         "newLayer": app.new_layer_open(),
@@ -214,6 +267,8 @@ pub(super) fn dialogs_open_state(app: &DiacraftApp) -> Map<String, Value> {
         "pageSetupSize": app.page_setup_size_state(),
         "pageSetupPreview": app.page_setup_preview_state(),
     })));
+    // Inserted by hand: the lists above are at what `json!` takes.
+    state.insert("documentation".to_owned(), app.documentation_card_state());
     state
 }
 
@@ -239,6 +294,8 @@ pub(super) fn panes_state(app: &DiacraftApp) -> Map<String, Value> {
         "altText": app.alt_text_state(),
         "accessibility": app.accessibility_state(),
         "issues": app.issues_state(),
+        // The view in which a process is checked and run.
+        "simulation": app.simulation_state(),
         // The panes that float over the drawing, each with its corner and size in points (`inner_window.rs`); the docked panes are in `panes`.
         "paneFloating": app.floating_state(),
     }));

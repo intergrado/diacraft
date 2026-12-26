@@ -78,7 +78,7 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
              of the page (default: the first page that is not a background). One undo step, Insert Legend. It puts one legend on the page for the data graphics the page \
              shows. It is an outer list that holds one field container for each field an item of a data graphic shows, in the order the fields first appear, each with the \
              field's name and an inner list of its entries. A Color by Value item gives a swatch for each of its assignments, an Icon Set item an icon for each rule that \
-             is not [Not Used], a Text item a text entry and a Data Bar none. The legend stands to the right of everything on the page and is static: it does not follow \
+             is not [Not Used] and a Data Bar a sample. A Text item gives none, and a field that only Text items show has no container. The legend stands to the right of everything on the page and is static: it does not follow \
              later changes, and a legend inserted again shows them. A second call makes a second legend and leaves the first as it is. A page that shows no data graphic is \
              refused in words. It answers page, direction, legend (the id of the outer list) and fields, each with its heading, container, list and entries",
             has_document,

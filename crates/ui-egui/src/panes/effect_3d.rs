@@ -8,15 +8,16 @@
 //! quiet and no tile is marked, and a value typed writes all of them. The engine holds a typed number to its range, and a text that is no number
 //! is refused in words. An angle's buttons go round the circle (a step back from 0 is 350 degrees), and a length's stop at its range's ends.
 
+mod galleries;
 mod gallery;
 mod of;
 
+use galleries::{BEVELS, LIGHTS, MATERIALS};
 use gallery::Gallery;
 use of::Of;
 
-use diacraft_engine::formatting::{
-    ANGLE_MAX_DEGREES, BEVEL_MAX_POINTS, EffectFields, GROUND_MAX_POINTS, PERSPECTIVE_MAX_DEGREES, Rgb, bevel_type, lighting_type, material_type,
-};
+use diacraft_engine::formatting::{ANGLE_MAX_DEGREES, BEVEL_MAX_POINTS, EffectFields, GROUND_MAX_POINTS, PERSPECTIVE_MAX_DEGREES, Rgb};
+use diacraft_i18n::{n_, nc_, tc, text, tl};
 use egui::{Align2, CornerRadius, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use serde_json::{Value, json};
 
@@ -26,8 +27,10 @@ use crate::help::ScreenTips as _;
 use crate::panes::effect_art::{self, Face};
 use crate::panes::effect_fields::Measure;
 use crate::panes::fields::{BoxLook, Field, LABEL_W, Target, label_column};
-use crate::panes::format_fx::ChoiceList;
+use crate::panes::format_fx::{ChoiceList, ColourBox};
+use crate::window::i18n::{ribbon_label, ribbon_label_in};
 use crate::window::theme::{self, Tokens, size};
+use crate::window::widgets::menu_scroll::{self, Keys};
 use crate::window::widgets::{self, label_colour};
 
 /// Until the reference's step is read, an angle's button steps this far, in degrees.
@@ -43,21 +46,40 @@ const TILE: f32 = 40.0;
 const PER_ROW: usize = 4;
 
 static TOP_ROWS: [Num; 2] = [
-    size_row("top bevel width", "Width", "pane.format.bevel.top.width", "top_width", |f| f.bevel.top_width),
-    size_row("top bevel height", "Height", "pane.format.bevel.top.height", "top_height", |f| f.bevel.top_height),
+    // i18n: "top bevel width" is what a screen reader says in the brackets of Less and More: the width of the top bevel.
+    size_row(n_!("top bevel width"), nc_!("ribbon", "Width"), "pane.format.bevel.top.width", "top_width", |f| f.bevel.top_width),
+    // i18n: "top bevel height" is what a screen reader says in the brackets of Less and More: the height of the top bevel.
+    size_row(n_!("top bevel height"), nc_!("ribbon", "Height"), "pane.format.bevel.top.height", "top_height", |f| f.bevel.top_height),
 ];
 
 static BOTTOM_ROWS: [Num; 2] = [
-    size_row("bottom bevel width", "Width", "pane.format.bevel.bottom.width", "bottom_width", |f| f.bevel.bottom_width),
-    size_row("bottom bevel height", "Height", "pane.format.bevel.bottom.height", "bottom_height", |f| f.bevel.bottom_height),
+    // i18n: "bottom bevel width" is what a screen reader says in the brackets of Less and More: the width of the bottom bevel.
+    size_row(n_!("bottom bevel width"), nc_!("ribbon", "Width"), "pane.format.bevel.bottom.width", "bottom_width", |f| f.bevel.bottom_width),
+    // i18n: "bottom bevel height" is what a screen reader says in the brackets of Less and More: the height of the bottom bevel.
+    size_row(n_!("bottom bevel height"), nc_!("ribbon", "Height"), "pane.format.bevel.bottom.height", "bottom_height", |f| f.bevel.bottom_height),
 ];
 
-static DEPTH_SIZE: Num = size_row("depth size", "Size", "pane.format.bevel.depth.size", "depth_size", |f| f.bevel.depth_size);
-static CONTOUR_SIZE: Num = size_row("contour size", "Size", "pane.format.bevel.contour.size", "contour_size", |f| f.bevel.contour_size);
+static DEPTH_SIZE: Num = size_row(
+    // i18n: "depth size" is what a screen reader says in the brackets of Less and More: how deep the shape's sides are.
+    n_!("depth size"),
+    nc_!("ribbon", "Size"),
+    "pane.format.bevel.depth.size",
+    "depth_size",
+    |f| f.bevel.depth_size,
+);
+static CONTOUR_SIZE: Num = size_row(
+    // i18n: "contour size" is what a screen reader says in the brackets of Less and More: how wide the outline around the shape's edge is.
+    n_!("contour size"),
+    nc_!("ribbon", "Size"),
+    "pane.format.bevel.contour.size",
+    "contour_size",
+    |f| f.bevel.contour_size,
+);
 
 static LIGHT_ANGLE: Num = Num {
-    label: "Angle",
-    spoken: "lighting angle",
+    label: n_!("Angle"),
+    // i18n: "lighting angle" is what a screen reader says in the brackets of Less and More: the direction the light comes from.
+    spoken: n_!("lighting angle"),
     name: "pane.format.bevel.angle",
     of: Of::Bevel,
     key: "lighting_angle",
@@ -70,18 +92,33 @@ static LIGHT_ANGLE: Num = Num {
 };
 
 static ROTATION_ROWS: [Num; 4] = [
-    turn_row("X Rotation", "pane.format.rotation.x", "x", [nudge("left", Face::Left, TURN), nudge("right", Face::Right, -TURN)], |f| f.rotation_3d.x),
-    turn_row("Y Rotation", "pane.format.rotation.y", "y", [nudge("up", Face::Up, TURN), nudge("down", Face::Down, -TURN)], |f| f.rotation_3d.y),
     turn_row(
-        "Z Rotation",
+        // i18n: The turn of a shape about its X axis.
+        n_!("X Rotation"),
+        "pane.format.rotation.x",
+        "x",
+        [nudge("left", Face::Left, TURN), nudge("right", Face::Right, -TURN)],
+        |f| f.rotation_3d.x,
+    ),
+    turn_row(
+        // i18n: The turn of a shape about its Y axis.
+        n_!("Y Rotation"),
+        "pane.format.rotation.y",
+        "y",
+        [nudge("up", Face::Up, TURN), nudge("down", Face::Down, -TURN)],
+        |f| f.rotation_3d.y,
+    ),
+    turn_row(
+        // i18n: The turn of a shape about its Z axis, which points out of the page.
+        n_!("Z Rotation"),
         "pane.format.rotation.z",
         "z",
         [nudge("counterclockwise", Face::CounterClockwise, TURN), nudge("clockwise", Face::Clockwise, -TURN)],
         |f| f.rotation_3d.z,
     ),
     Num {
-        label: "Perspective",
-        spoken: "perspective",
+        label: nc_!("ribbon", "Perspective"),
+        spoken: "",
         name: "pane.format.rotation.perspective",
         of: Of::Rotation,
         key: "perspective",
@@ -95,8 +132,10 @@ static ROTATION_ROWS: [Num; 4] = [
 ];
 
 static GROUND: Num = Num {
-    label: "Distance from ground",
-    spoken: "distance from ground",
+    // i18n: How far a shape drawn in three dimensions stands above the page.
+    label: n_!("Distance from ground"),
+    // i18n: What a screen reader says in the brackets of Less and More: how far the shape stands above the page.
+    spoken: n_!("distance from ground"),
     name: "pane.format.rotation.ground",
     of: Of::Rotation,
     key: "distance_from_ground",
@@ -106,62 +145,6 @@ static GROUND: Num = Num {
     wraps: false,
     nudges: less_more(POINT),
     read: |f| f.rotation_3d.distance_from_ground,
-};
-
-/// No Bevel and the ten bevels whose numbers are known, in the order of their numbers.
-const BEVELS: Gallery = Gallery {
-    art: Art::Bevel,
-    groups: &[(
-        "",
-        &[
-            ("none", "No Bevel"),
-            ("round", "Round"),
-            ("relaxed_inset", "Relaxed Inset"),
-            ("cross", "Cross"),
-            ("slant", "Slant"),
-            ("angle", "Angle"),
-            ("soft_round", "Soft Round"),
-            ("convex", "Convex"),
-            ("divot", "Divot"),
-            ("riblet", "Riblet"),
-            ("hard_edge", "Hard Edge"),
-        ],
-    )],
-    number: bevel_type,
-    zero: "No Bevel",
-};
-
-const MATERIALS: Gallery = Gallery {
-    art: Art::Material,
-    groups: &[
-        ("Standard", &[("matte", "Matte"), ("warm_matte", "Warm Matte"), ("plastic", "Plastic"), ("metal", "Metal")]),
-        ("Special Effect", &[("dark_edge", "Dark Edge"), ("flat", "Flat"), ("soft_edge", "Soft Edge"), ("wireframe", "Wireframe")]),
-        ("Translucent", &[("powder", "Powder"), ("translucent_powder", "Translucent Powder"), ("clear", "Clear")]),
-    ],
-    number: material_type,
-    zero: "None",
-};
-
-const LIGHTS: Gallery = Gallery {
-    art: Art::Light,
-    groups: &[
-        (
-            "Neutral",
-            &[
-                ("three_point", "Three Point"),
-                ("balance", "Balance"),
-                ("soft", "Soft"),
-                ("harsh", "Harsh"),
-                ("flood", "Flood"),
-                ("contrasting", "Contrasting"),
-            ],
-        ),
-        ("Warm", &[("morning", "Morning"), ("sunrise", "Sunrise"), ("sunset", "Sunset")]),
-        ("Cool", &[("chilly", "Chilly"), ("freezing", "Freezing")]),
-        ("Special", &[("flat", "Flat"), ("two_point", "Two Point"), ("glow", "Glow"), ("bright_room", "Bright Room")]),
-    ],
-    number: lighting_type,
-    zero: "None",
 };
 
 /// One of the two buttons of a number: its name among the pane's elements, its mark and what it adds.
@@ -175,7 +158,7 @@ struct Nudge {
 /// A number of one of the two sections.
 struct Num {
     label: &'static str,
-    /// What the buttons' names say the number is, after Less and More.
+    /// What the buttons' names say the number is, after Less and More: empty where they say neither.
     spoken: &'static str,
     /// The pane's name of the field.
     name: &'static str,
@@ -215,33 +198,32 @@ impl DiacraftApp {
     /// The controls of the 3-D Format section. `selected` says whether a shape is selected.
     pub(super) fn format_3d_section(&mut self, ui: &mut Ui, t: &Tokens, selected: bool) {
         let top = self.effect_mix(|f| f.bevel.top_type);
-        self.gallery(ui, t, ("Top bevel", "pane.format.bevel.top.presets", "top"), &BEVELS, top, selected);
+        self.gallery(ui, t, (tl!("Top bevel"), "pane.format.bevel.top.presets", "top"), &BEVELS, top, selected);
         for row in &TOP_ROWS {
             self.number_row(ui, t, row, selected);
         }
         let bottom = self.effect_mix(|f| f.bevel.bottom_type);
-        self.gallery(ui, t, ("Bottom bevel", "pane.format.bevel.bottom.presets", "bottom"), &BEVELS, bottom, selected);
+        self.gallery(ui, t, (tl!("Bottom bevel"), "pane.format.bevel.bottom.presets", "bottom"), &BEVELS, bottom, selected);
         for row in &BOTTOM_ROWS {
             self.number_row(ui, t, row, selected);
         }
-        caption(ui, t, "Depth", selected);
-        self.colour_swatch(ui, t, "Color", "pane.format.bevel.depth.colour", selected, ("FillColorGallery", "format.bevel", "depth_colour", None));
+        // i18n: A heading over the colour and the size of the sides of a shape drawn in three dimensions.
+        let deep = tl!("Depth");
+        caption(ui, t, deep, selected);
+        let depth = ("FillColorGallery", "format.bevel", ColourBox::Depth, None);
+        self.colour_swatch(ui, t, tc!("ribbon", "Color"), "pane.format.bevel.depth.colour", selected, depth);
         self.number_row(ui, t, &DEPTH_SIZE, selected);
-        caption(ui, t, "Contour", selected);
-        self.colour_swatch(
-            ui,
-            t,
-            "Color",
-            "pane.format.bevel.contour.colour",
-            selected,
-            ("FillColorGallery", "format.bevel", "contour_colour", None),
-        );
+        // i18n: A heading over the colour and the width of the outline around the edge of a shape drawn in three dimensions.
+        let around = tl!("Contour");
+        caption(ui, t, around, selected);
+        let contour = ("FillColorGallery", "format.bevel", ColourBox::Contour, None);
+        self.colour_swatch(ui, t, tc!("ribbon", "Color"), "pane.format.bevel.contour.colour", selected, contour);
         self.number_row(ui, t, &CONTOUR_SIZE, selected);
         ui.add_space(4.0);
         let material = self.effect_mix(|f| f.bevel.material);
-        self.gallery(ui, t, ("Material", "pane.format.bevel.material", "material"), &MATERIALS, material, selected);
+        self.gallery(ui, t, (tl!("Material"), "pane.format.bevel.material", "material"), &MATERIALS, material, selected);
         let lighting = self.effect_mix(|f| f.bevel.lighting);
-        self.gallery(ui, t, ("Lighting", "pane.format.bevel.lighting", "lighting"), &LIGHTS, lighting, selected);
+        self.gallery(ui, t, (tl!("Lighting"), "pane.format.bevel.lighting", "lighting"), &LIGHTS, lighting, selected);
         self.number_row(ui, t, &LIGHT_ANGLE, selected);
         self.reset_button(ui, t, Of::Bevel, selected);
     }
@@ -250,16 +232,16 @@ impl DiacraftApp {
     pub(super) fn rotation_3d_section(&mut self, ui: &mut Ui, t: &Tokens, selected: bool) {
         // No Rotation while no shape has a turn, Custom while they all have the same one, else blank.
         let shown = match self.effect_mix(|f| f.rotation_3d.rotation_type == 0) {
-            Mix::One(true) => Some("No Rotation".to_owned()),
-            Mix::One(false) if matches!(self.effect_mix(|f| f.rotation_3d), Mix::One(_)) => Some("Custom".to_owned()),
+            Mix::One(true) => Some(tc!("ribbon", "No Rotation").to_owned()),
+            Mix::One(false) if matches!(self.effect_mix(|f| f.rotation_3d), Mix::One(_)) => Some(tc!("effect.preset", "Custom").to_owned()),
             _ => None,
         };
-        let items = [("No Rotation".to_owned(), json!({"preset": "none"}))];
+        let items = [(tc!("ribbon", "No Rotation").to_owned(), json!({"preset": "none"}))];
         self.choice_list(
             ui,
             t,
             ChoiceList {
-                label: "Presets",
+                label: tl!("Presets"),
                 name: "pane.format.rotation.presets",
                 shown,
                 items: &items,
@@ -271,7 +253,7 @@ impl DiacraftApp {
             self.number_row(ui, t, row, selected);
         }
         self.keep_text_flat(ui, t, selected);
-        ui.label(egui::RichText::new(GROUND.label).font(theme::font(size::LABEL)).color(label_colour(t, selected)));
+        ui.label(egui::RichText::new(text(GROUND.label)).font(theme::font(size::LABEL)).color(label_colour(t, selected)));
         self.number_row(ui, t, &GROUND, selected);
         self.reset_button(ui, t, Of::Rotation, selected);
     }
@@ -291,8 +273,8 @@ impl DiacraftApp {
         let beside = ui.available_width() >= BOX_ROOM + buttons + gap * 2.0;
         let draw_box = |app: &mut DiacraftApp, ui: &mut Ui| {
             let target = shapes.as_ref().map(|(page, ids)| Target { page: *page, ids });
-            let field =
-                Field { label: row.label, name: row.name, shown: shown.clone(), enabled: selected, why_not: Some("Nothing is selected"), target };
+            let (label, why) = (ribbon_label(row.label), tl!("Nothing is selected"));
+            let field = Field { label, name: row.name, shown: shown.clone(), enabled: selected, why_not: Some(why), target };
             if stacked {
                 ui.horizontal_top(|ui| {
                     ui.add_space(LABEL_W + gap);
@@ -328,18 +310,7 @@ impl DiacraftApp {
         for button in row.nudges {
             let next = one.map(|value| stepped(row, value, button.delta));
             let ok = selected && next.zip(one).is_some_and(|(next, now)| row.wraps || (next - now) * button.delta > 0.0);
-            let (words, mark) = match button.face {
-                Face::Less => (format!("Less ({})", row.spoken), "-"),
-                Face::More => (format!("More ({})", row.spoken), "+"),
-                Face::Left => ("Left".to_owned(), ""),
-                Face::Right => ("Right".to_owned(), ""),
-                Face::Up => ("Up".to_owned(), ""),
-                Face::Down => ("Down".to_owned(), ""),
-                Face::CounterClockwise => ("Counter-clockwise".to_owned(), ""),
-                Face::Clockwise => ("Clockwise".to_owned(), ""),
-                Face::Narrow => ("Narrow field of view".to_owned(), ""),
-                Face::Widen => ("Widen field of view".to_owned(), ""),
-            };
+            let (words, mark) = nudge_words(button.face, row.spoken);
             let r =
                 ui.add_enabled(ok, egui::Button::new(egui::RichText::new(mark).font(theme::font(size::LABEL))).min_size(vec2(BUTTON[0], BUTTON[1])));
             effect_art::nudge(ui.painter(), r.rect, button.face, label_colour(t, ok));
@@ -360,9 +331,10 @@ impl DiacraftApp {
         let mix = self.effect_mix(|f| f.rotation_3d.keep_text_flat);
         let on = matches!(mix, Mix::One(true));
         let differ = matches!(mix, Mix::Mixed);
-        let words = egui::RichText::new("Keep text flat").font(theme::font(size::LABEL)).color(label_colour(t, selected));
+        let said = tl!("Keep text flat");
+        let words = egui::RichText::new(said).font(theme::font(size::LABEL)).color(label_colour(t, selected));
         let r = ui.add_enabled(selected, egui::Checkbox::new(&mut { on }, words).indeterminate(differ));
-        widgets::name_check(&r, selected, on, "Keep text flat");
+        widgets::name_check(&r, selected, on, said);
         self.note("pane.format.rotation.keep_text_flat".to_owned(), r.rect, selected);
         if r.clicked() && selected {
             self.pane_send(Of::Rotation.command(), json!({"keep_text_flat": differ || !on}));
@@ -372,9 +344,11 @@ impl DiacraftApp {
     /// **Reset** at the foot of a section, one undo step.
     fn reset_button(&mut self, ui: &mut Ui, t: &Tokens, of: Of, selected: bool) {
         ui.add_space(2.0);
-        let words = egui::RichText::new("Reset").font(theme::font(size::LABEL)).color(label_colour(t, selected));
+        // i18n: The button that puts a section's settings back to none.
+        let said = tl!("Reset");
+        let words = egui::RichText::new(said).font(theme::font(size::LABEL)).color(label_colour(t, selected));
         let r = ui.add_enabled(selected, egui::Button::new(words));
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, selected, "Reset"));
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, selected, said));
         self.note(of.reset_name().to_owned(), r.rect, selected);
         if r.clicked() && selected {
             self.pane_send(of.command(), json!({"reset": true}));
@@ -388,7 +362,7 @@ impl DiacraftApp {
             Mix::One(n) => Some(n),
             _ => None,
         };
-        let shown = now.map(|n| gallery.name_of(n));
+        let shown = now.map(|n| gallery.label_of(n));
         self.note_shown(name, shown.unwrap_or(""));
         ui.horizontal(|ui| {
             label_column(ui, t, label, selected);
@@ -410,17 +384,18 @@ impl DiacraftApp {
                 egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClick).show(|ui| {
                     let wide = TILE * PER_ROW as f32 + 4.0 * (PER_ROW as f32 - 1.0);
                     ui.set_width(wide + 8.0);
-                    egui::ScrollArea::vertical().max_height(420.0).auto_shrink([true, true]).show(ui, |ui| {
+                    let area = egui::ScrollArea::vertical().max_height(420.0).auto_shrink([true, true]);
+                    menu_scroll::list(ui, "bevel_gallery", Keys::Own, area, |ui| {
                         for (heading, tiles) in gallery.groups {
                             if !heading.is_empty() {
-                                ui.label(egui::RichText::new(*heading).font(theme::font(size::LABEL)).color(t.text_dim));
+                                ui.label(egui::RichText::new(text(heading)).font(theme::font(size::LABEL)).color(t.text_dim));
                             }
                             for row in tiles.chunks(PER_ROW) {
                                 ui.horizontal(|ui| {
                                     ui.spacing_mut().item_spacing.x = 4.0;
                                     for &(word, tile) in row {
                                         let marked = now.is_some() && now == (gallery.number)(word);
-                                        if self.gallery_tile(ui, t, (name, word, tile), gallery.art, marked) {
+                                        if self.gallery_tile(ui, t, (name, word, ribbon_label_in(gallery.context, tile)), gallery.art, marked) {
                                             self.pane_send(Of::Bevel.command(), json!({ (key): word }));
                                         }
                                     }
@@ -450,6 +425,30 @@ impl DiacraftApp {
         painter.rect_stroke(rect, CornerRadius::same(2), frame, StrokeKind::Inside);
         self.note(format!("{gallery}.{word}"), rect, true);
         resp.screen_tip(name).clicked()
+    }
+}
+
+/// What a screen reader and the pointer are told of a button of a number, and the mark it shows. `spoken` is the number's name, for Less and More.
+fn nudge_words(face: Face, spoken: &'static str) -> (String, &'static str) {
+    match face {
+        // i18n: A button that lowers a number of the 3-D pane. {name} is the number's name, as "top bevel width".
+        Face::Less => (tl!("Less ({name})").replace("{name}", text(spoken)), "-"),
+        // i18n: A button that raises a number of the 3-D pane. {name} is the number's name, as "top bevel width".
+        Face::More => (tl!("More ({name})").replace("{name}", text(spoken)), "+"),
+        // i18n: A button that turns the shape to the left.
+        Face::Left => (tl!("Left").to_owned(), ""),
+        // i18n: A button that turns the shape to the right.
+        Face::Right => (tl!("Right").to_owned(), ""),
+        // i18n: A button that turns the shape upwards.
+        Face::Up => (tl!("Up").to_owned(), ""),
+        // i18n: A button that turns the shape downwards.
+        Face::Down => (tl!("Down").to_owned(), ""),
+        Face::CounterClockwise => (tl!("Counter-clockwise").to_owned(), ""),
+        Face::Clockwise => (tl!("Clockwise").to_owned(), ""),
+        // i18n: A button that makes the perspective of a shape drawn in three dimensions weaker.
+        Face::Narrow => (tl!("Narrow field of view").to_owned(), ""),
+        // i18n: A button that makes the perspective of a shape drawn in three dimensions stronger.
+        Face::Widen => (tl!("Widen field of view").to_owned(), ""),
     }
 }
 

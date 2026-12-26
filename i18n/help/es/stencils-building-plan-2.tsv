@@ -1,0 +1,41 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of the English page, by the Spanish style note of docs/translating.md and the glossary
+# of the window's Spanish catalog. No other program's translation was consulted.
+title	Building Plan stencils: D to H	Catálogos de Plano de edificio: de la D a la H
+summary	Shapes for floor plans and building services: walls, doors, furniture, plumbing, pipes, valves, drain and vent fittings, ductwork, wiring, parking and plants.	Formas para planos de planta e instalaciones de edificios: paredes, puertas, muebles, aparatos sanitarios, tuberías, válvulas, accesorios de desagüe y ventilación, conductos, cableado, estacionamientos y plantas.
+keywords	floor plan, building plan, house plan, office layout, walls, doors, windows, rooms, stairs, furniture, sofa, desk, kitchen, cabinets, bathroom, sinks, toilets, plumber, plumbing fittings, plumbing schematics, pipes, valves, taps, hvac ducts, light switches, outlets, irrigation, parking lot, site plan, security cameras, crime scene	plano de planta, plano de casa, plano de vivienda, plano de edificio, distribución de oficina, paredes, muros, puertas, ventanas, habitaciones, escaleras, muebles, sofá, escritorio, cocina, armarios, baño, lavabo, inodoro, plomería, fontanería, tuberías, válvulas, grifos, llaves, conductos de aire, interruptores, tomas de corriente, riego, estacionamiento, plano del terreno, cámaras de seguridad
+description	D to H: Every shape in DiaCraft's Building Plan stencils, for floor plans and building layouts: a picture of each stencil and the names of its shapes.	De la D a la H: todas las formas de los catálogos de Plano de edificio de DiaCraft, para planos de planta y de edificios: imágenes y nombres de las formas.
+para	Draw a building to scale, with its furniture, wiring, ducts and pipes. Start with [Walls, Shell and Structure](stencil:walls-shell-structure) or the template **Home Plan** in File, New. For plumbing, **Plumbing and Piping Plan** opens the pipes and valves, and **Drain, Waste and Vent Plan** the drain fittings. [Draw a floor plan, a site plan or a map](topic:floor-plans) explains walls and doors.	Dibuje un edificio a escala, con sus muebles, cableado, conductos y tuberías. Empiece con [Walls, Shell and Structure](stencil:walls-shell-structure) o con la plantilla **Plano de vivienda** en Archivo, Nuevo. Para instalaciones sanitarias, **Plano de instalaciones sanitarias y tuberías** abre las tuberías y las válvulas, y **Plano de desagüe y ventilación**, los accesorios de desagüe. [Dibujar un plano de planta, del terreno o un mapa](topic:floor-plans) explica las paredes y las puertas.
+heading	Drain, Waste and Vent Fittings	Drain, Waste and Vent Fittings
+para	20 shapes. [Open this stencil](stencil:dwv-fittings)	20 formas. [Abrir este catálogo](stencil:dwv-fittings)
+alt	Shapes of Drain, Waste and Vent Fittings	Formas de Drain, Waste and Vent Fittings
+heading	Electrical and Telecom	Electrical and Telecom
+para	31 shapes. [Open this stencil](stencil:electrical-telecom)	31 formas. [Abrir este catálogo](stencil:electrical-telecom)
+alt	Shapes of Electrical and Telecom	Formas de Electrical and Telecom
+heading	Evidence	Evidence
+para	40 shapes. [Open this stencil](stencil:crime-scene-evidence)	40 formas. [Abrir este catálogo](stencil:crime-scene-evidence)
+alt	Shapes of Evidence	Formas de Evidence
+heading	Furniture	Furniture
+para	33 shapes. [Open this stencil](stencil:furniture)	33 formas. [Abrir este catálogo](stencil:furniture)
+alt	Shapes of Furniture	Formas de Furniture
+heading	Furniture (Classic)	Furniture (Classic)
+para	25 shapes. [Open this stencil](stencil:furniture-classic)	25 formas. [Abrir este catálogo](stencil:furniture-classic)
+alt	Shapes of Furniture (Classic)	Formas de Furniture (Classic)
+heading	Garden Accessories	Garden Accessories
+para	30 shapes. [Open this stencil](stencil:garden-accessories)	30 formas. [Abrir este catálogo](stencil:garden-accessories)
+alt	Shapes of Garden Accessories	Formas de Garden Accessories
+heading	Garden Accessories (Classic)	Garden Accessories (Classic)
+para	17 shapes. [Open this stencil](stencil:garden-accessories-classic)	17 formas. [Abrir este catálogo](stencil:garden-accessories-classic)
+alt	Shapes of Garden Accessories (Classic)	Formas de Garden Accessories (Classic)
+heading	HVAC Controls	HVAC Controls
+para	24 shapes. [Open this stencil](stencil:hvac-controls)	24 formas. [Abrir este catálogo](stencil:hvac-controls)
+alt	Shapes of HVAC Controls	Formas de HVAC Controls
+heading	HVAC Controls Equipment	HVAC Controls Equipment
+para	32 shapes. [Open this stencil](stencil:hvac-controls-equipment)	32 formas. [Abrir este catálogo](stencil:hvac-controls-equipment)
+alt	Shapes of HVAC Controls Equipment	Formas de HVAC Controls Equipment
+heading	HVAC Ductwork	HVAC Ductwork
+para	20 shapes. [Open this stencil](stencil:hvac-ductwork)	20 formas. [Abrir este catálogo](stencil:hvac-ductwork)
+alt	Shapes of HVAC Ductwork	Formas de HVAC Ductwork
+heading	HVAC Equipment	HVAC Equipment
+para	19 shapes. [Open this stencil](stencil:hvac-equipment)	19 formas. [Abrir este catálogo](stencil:hvac-equipment)
+alt	Shapes of HVAC Equipment	Formas de HVAC Equipment

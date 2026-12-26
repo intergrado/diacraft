@@ -3,9 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::StatusItem;
-
-/// The room between the fields of a shape's size on the bar (`edit::selection_summary`).
-const SIZE_GAP: &str = "   ";
+use crate::edit::FIELD_GAP;
 
 /// `[interface.status_bar]`: which items of the menu are ticked, one key for each. A key a file does not have reads its first-run state: ticked, but for
 /// `pan_zoom_window`, which is clear. `permissions` and `upload_status` have no part on the bar to show.
@@ -61,22 +59,15 @@ impl StatusBarPrefs {
         *self.slot(item) = on;
     }
 
-    /// The size the bar gives of the one selected shape, `summary` ("Width: …   Height: …   Angle: …", R4, or a 1-D shape's "Length: …   Angle: …"),
-    /// with only the fields whose items are ticked, in their order; `None` when none is left. A field that is no item of the menu (the
-    /// place of a guide selected) is always kept.
-    pub(crate) fn size_fields(self, summary: &str) -> Option<String> {
-        let kept: Vec<&str> = summary
-            .split(SIZE_GAP)
-            .filter(|field| {
-                let field = field.trim_start();
-                [("Width:", StatusItem::Width), ("Height:", StatusItem::Height), ("Length:", StatusItem::Length), ("Angle:", StatusItem::Angle)]
-                    .into_iter()
-                    .find(|(head, _)| field.starts_with(head))
-                    .is_none_or(|(_, item)| self.shown(item))
-            })
-            .filter(|field| !field.trim().is_empty())
+    /// The size the bar gives of the one selected shape, from the fields of `DiacraftApp::selection_fields`, with only those whose items are ticked, in
+    /// their order; `None` when none is left. A field that is no item of the menu (the place of a guide selected) is always kept.
+    pub(crate) fn size_fields(self, fields: &[(Option<StatusItem>, String)]) -> Option<String> {
+        let kept: Vec<&str> = fields
+            .iter()
+            .filter(|(item, words)| item.is_none_or(|item| self.shown(item)) && !words.trim().is_empty())
+            .map(|(_, words)| words.as_str())
             .collect();
-        (!kept.is_empty()).then(|| kept.join(SIZE_GAP))
+        (!kept.is_empty()).then(|| kept.join(FIELD_GAP))
     }
 }
 

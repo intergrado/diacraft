@@ -37,7 +37,7 @@ const SHADOW: [&str; 5] = ["ShdwForegnd", "ShdwForegndTrans", "ShapeShdwType", "
 /// The cells that place the words of a shape in it.
 const WORDS: [&str; 5] = ["VerticalAlign", "TopMargin", "BottomMargin", "LeftMargin", "RightMargin"];
 
-impl Compare<'_> {
+impl Compare<'_, '_> {
     /// **A formula that its master gives a cell of a shape** and that the shape holds none of itself, against the one the cell has in the file (**only for an `.odg`**, whose writer states what a shape
     /// takes from its master for the programs that read no master): a file that holds the value alone draws the same shape, which no longer follows its theme, its data, its size or its group. The formula
     /// of the file is the shape's own or its master's, the master's shapes by the numbers of the page's. A formula that is a number or a colour of fixed numbers says no more than the value, and that of the point an end is glued to is the glue's.

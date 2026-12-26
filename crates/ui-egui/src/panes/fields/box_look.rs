@@ -15,9 +15,12 @@ pub(crate) struct BoxLook<'a> {
     pub stacked: bool,
     /// The label in front breaks onto more lines ([`label_column_lines`](crate::panes::fields::label_column_lines)).
     pub label_lines: bool,
+    /// A value typed is sent even when it is the one shown: the shapes the box is for do not all hold it.
+    pub send_same: bool,
 }
 
 impl BoxLook<'static> {
     /// The common box: one line, no ghost text, the pane's usual limit, its label in front.
-    pub(crate) const LINE: BoxLook<'static> = BoxLook { rows: None, hint: None, limit: MAX_CHARS, stacked: false, label_lines: false };
+    pub(crate) const LINE: BoxLook<'static> =
+        BoxLook { rows: None, hint: None, limit: MAX_CHARS, stacked: false, label_lines: false, send_same: false };
 }

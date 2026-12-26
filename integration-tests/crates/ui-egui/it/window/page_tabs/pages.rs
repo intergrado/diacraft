@@ -1,10 +1,17 @@
 //! The page tabs along the bottom of the drawing area, the status bar's page count and zoom, and the Shapes window.
 
+use std::sync::Arc;
+
+use diacraft_doc::{ForeignData, RawAttrs, ShapeType};
+use diacraft_ui_egui::DiacraftApp;
+use diacraft_ui_egui::render_worker::bundled_drawer;
 use egui::{Event, Modifiers, PointerButton, Rect, vec2};
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
-use crate::support::{Rest, Window, click, drag, drawing_window, drawing_window_with_page_name, elements_named, input, move_to, run_command};
+use crate::support::{
+    Rest, Window, click, drag, drawing_window, drawing_window_with_page_name, elements_named, input, mac_window, move_to, run_command,
+};
 
 fn tab_names(window: &crate::support::Window) -> Vec<String> {
     let mut tabs = elements_named(window, "page-tab.");
@@ -254,6 +261,73 @@ fn a_ctrl_drag_let_go_on_a_page_tab_copies_the_shape_to_that_page_and_selects_th
     assert_eq!(window.state().session().history().unwrap().next_undo_label(), Some("Copy Shapes to Page"));
 }
 
+/// A copy to a page's tab that leaves a shape out says so, though the window then shows that page. Wrong result caught: the words go with the change of page, and nobody reads them.
+#[test]
+fn what_a_copy_to_a_page_tab_left_out_is_said_on_the_page_it_went_to() {
+    let mut session = diacraft_testkit::fixtures::landscape_session();
+    for (id, params) in [
+        ("page.add", json!({"name":"Destination"})),
+        ("shape.drop", json!({"page":1,"master":"rectangle","x":2,"y":2})),
+        ("shape.drop", json!({"page":1,"master":"rectangle","x":6,"y":5})),
+    ] {
+        session.execute(id, &params).unwrap();
+    }
+    // The second shape shows an object whose document the drawing lacks.
+    session
+        .edit("a shape as a file held it", |doc| {
+            let shape = Arc::make_mut(Arc::make_mut(doc.pages.get_mut(0).unwrap()).shapes.get_mut(1).unwrap());
+            let attrs = RawAttrs::from_pairs([("ForeignType", "Object")]);
+            shape.kind = ShapeType::Foreign;
+            shape.foreign = Some(Arc::new(ForeignData { attrs, rel_id: Some(Arc::from("rId7")), ..ForeignData::default() }));
+            Ok(())
+        })
+        .unwrap();
+    let mut window = crate::support::window(DiacraftApp::new(session, None).with_inline_pictures(bundled_drawer()), [1280.0, 720.0]);
+    window.rest();
+    run_command(&mut window, "edit.selectAll", json!({}));
+    assert_eq!(window.state().selection().len(), 2);
+    let from = window.state().screen_point_at((2.0, 2.0)).unwrap();
+    let tab = window.state().element("page-tab.2").unwrap().rect.center();
+    move_to(&mut window, from);
+    crate::edit::text::editing::hold(&mut window, Modifiers::COMMAND);
+    crate::support::button(&mut window, from, true);
+    move_to(&mut window, from + vec2(0.0, 20.0));
+    move_to(&mut window, tab);
+    crate::support::button(&mut window, tab, false);
+    crate::edit::text::editing::hold(&mut window, Modifiers::NONE);
+    window.rest();
+    assert_eq!(window.state().window_state()["page"], 2, "the page the copy went to is shown");
+    assert_eq!((shapes_on(&window, 1).len(), shapes_on(&window, 2).len()), (2, 1), "the rectangle was copied");
+    let said = window.state().notice().unwrap_or_default();
+    assert!(said.starts_with("1 shape was left out of the paste"), "{said:?}");
+}
+
+/// A shape dragged onto the tab of a floor plan keeps its size on the paper, as a paste of it does: moved, or with Ctrl copied. Wrong result caught: a rectangle of 2 by 1 inches
+/// left a speck of 2 by 1 inches in a drawing at 1/4 in = 1 ft.
+#[test]
+fn a_shape_dragged_onto_the_tab_of_a_floor_plan_keeps_its_size_on_the_paper() {
+    for copy in [false, true] {
+        let (mut window, from, tab) = two_pages_and_a_rectangle();
+        let id = shapes_on(&window, 1)[0];
+        run_command(&mut window, "shape.resize", json!({"id": id, "x": 1.0, "y": 1.5, "width": 2.0, "height": 1.0}));
+        run_command(&mut window, "page.scale", json!({"page": 2, "preset": "arch_1_4"}));
+        move_to(&mut window, from);
+        if copy {
+            crate::edit::text::editing::hold(&mut window, Modifiers::COMMAND);
+        }
+        crate::support::button(&mut window, from, true);
+        move_to(&mut window, from + vec2(0.0, 20.0));
+        move_to(&mut window, tab);
+        crate::support::button(&mut window, tab, false);
+        crate::edit::text::editing::hold(&mut window, Modifiers::NONE);
+        window.rest();
+        let there = shapes_on(&window, 2);
+        assert_eq!(there.len(), 1, "copy {copy}");
+        let frame = diacraft_engine::draw::shape_frame(window.state().session().document().unwrap(), 2, there[0]).unwrap();
+        assert!((frame.width - 96.0).abs() < 1.0e-6 && (frame.height - 48.0).abs() < 1.0e-6, "copy {copy}: 8 by 4 ft: {frame:?}");
+    }
+}
+
 #[test]
 fn a_drag_that_leaves_the_page_tab_before_it_is_let_go_is_an_ordinary_move_on_its_page() {
     let (mut window, from, tab) = two_pages_and_a_rectangle();
@@ -363,7 +437,16 @@ fn the_page_row_holds_a_tab_per_page_then_all_then_add() {
     window.get_by_label("Page-2");
 }
 
-/// A click on a tab shows that page; the status bar counts; undoing the page's addition falls back to the first page.
+/// On a Mac the plus says its key the Mac's way, not the other systems' `Shift+F11`.
+#[test]
+fn on_a_mac_the_add_button_names_its_key_as_the_mac_writes_it() {
+    let session = diacraft_testkit::fixtures::landscape_session();
+    let mut window = mac_window(DiacraftApp::new(session, None).with_inline_pictures(bundled_drawer()), [1280.0, 720.0]);
+    window.rest();
+    window.get_by_label("Insert Page (\u{21E7}F11)");
+}
+
+/// A click on a tab shows that page; the status bar counts; each page gone to is a step of Undo, and the Undo after them takes the added page away.
 #[test]
 fn clicking_a_tab_switches_the_page_and_the_status_bar_counts() {
     let mut window = drawing_window([1280.0, 720.0]);
@@ -380,7 +463,12 @@ fn clicking_a_tab_switches_the_page_and_the_status_bar_counts() {
     assert!(window.state().canvas_report().page.is_some());
     run_command(&mut window, "page.select", json!({"id": 3}));
     window.get_by_label("Page 3 of 3");
-    // The page is the document's: undo takes the added page away and the window falls back to a page that is there.
+    // Each Undo goes back to the page that was on view, with every page still there.
+    run_command(&mut window, "edit.undo", json!({}));
+    window.get_by_label("Page 2 of 3");
+    run_command(&mut window, "edit.undo", json!({}));
+    window.get_by_label("Page 1 of 3");
+    // The page is the document's: the next takes the added page away.
     run_command(&mut window, "edit.undo", json!({}));
     window.get_by_label("Page 1 of 2");
     assert_eq!(window.state().window_state()["page"], 1);
@@ -531,18 +619,15 @@ fn the_file_view_has_a_rail_a_blank_drawing_tile_that_works_and_a_back_button() 
     window.step();
     assert_eq!(window.state().window_state()["backstage"], "New");
     // The Blank drawing tile makes a new drawing, named for the window's second.
-    // A drawing with a change that is not saved is asked about first.
+    // The drawing with a change that is not saved stays open behind it, and nothing is asked.
     run_command(&mut window, "page.add", json!({}));
     window.get_by_label("Blank Drawing").click();
     window.rest();
     window.get_by_label("Create").click();
     window.rest();
-    assert!(window.state().prompt_open(), "the drawing has an edit that is not saved: the window asks");
-    assert_eq!(window.state().window_state()["backstage"], "New", "and nothing has happened yet");
-    window.get_by_label("Don't Save").click();
-    window.step();
-    window.step();
+    assert!(!window.state().prompt_open());
     assert_eq!(window.state().window_state()["backstage"], serde_json::Value::Null);
+    assert!(window.state().session_numbered(1).is_some_and(diacraft_engine::Session::is_dirty));
     window.get_by_label("Drawing2 - DiaCraft");
     window.get_by_label("Page 1 of 1");
     // Back leaves without doing anything; so does Escape.

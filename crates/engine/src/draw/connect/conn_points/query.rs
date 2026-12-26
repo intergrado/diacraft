@@ -9,7 +9,7 @@ use diacraft_geom::kurbo::{Affine, Point};
 use super::edges::{Edge, EdgeKind, MAX_PATH_POINTS, OnEdge, OutlineWork, PointRow, outline_of, point_rows, points_on, smallest_new_gap};
 use super::{Loaded, Skip, doubling_adds, fits, layout};
 use crate::draw::conn_marker::{self, Marker, NameIndex};
-use crate::draw::{Problem, Reader, layers, require_page, scan};
+use crate::draw::{Problem, Reader, has_members, layers, require_page, scan};
 
 /// The most shapes one call names.
 pub const MAX_SHAPES_PER_CALL: usize = crate::draw::MAX_SHAPES_NAMED;
@@ -210,18 +210,16 @@ pub fn query_edges(doc: &Document, page: u32, ids: &[u32], min_gap: f64) -> Resu
     Ok(EdgesAnswer { page, min_gap, units_per_inch: k, scale_note, shapes, work: query.work })
 }
 
-/// Drawing units to a paper inch on a page, and a note when the page's scale is set and cannot be used (§3.8.3): zero, negative or not a number is read as 1:1. A page
-/// with no scale cells is plainly 1:1.
+/// Drawing units to a paper inch on a page ([`Reader::units_per_inch`]: each bad scale cell is one inch on its own), and a note when the page's scale is set and a cell of it
+/// is not a usable number (§3.8.3). A page with no scale cells is plainly 1:1.
 fn page_scale(reader: &Reader<'_>, page: u32) -> (f64, Option<String>) {
     let sheet = SheetRef::Page(page);
     let (paper, drawing) = (reader.number(&sheet, "PageScale"), reader.number(&sheet, "DrawingScale"));
-    let k = drawing / paper;
-    if paper > 0.0 && drawing > 0.0 && k.is_finite() && k > 0.0 {
-        return (k, None);
-    }
+    let ratio = drawing / paper;
+    let usable = paper > 0.0 && drawing > 0.0 && ratio.is_finite() && ratio > 0.0;
     let set = ["PageScale", "DrawingScale"].iter().any(|name| reader.is_set(&sheet, &CellAddr::direct(name)));
-    let note = set.then(|| "the page's drawing scale is not a usable number: lengths are compared as drawn, one to one (1:1)".to_owned());
-    (1.0, note)
+    let note = (set && !usable).then(|| crate::said!("a cell of the page's drawing scale is not a usable number and is read as one inch").to_owned());
+    (reader.units_per_inch(page), note)
 }
 
 /// The map from a shape's own frame (drawing units) to the page in paper inches: its pose and its groups' (three points carried through `Reader::to_page` fix an affine
@@ -234,13 +232,14 @@ fn to_paper(reader: &Reader<'_>, at: &ShapeRef, k: f64) -> Option<Affine> {
     map.as_coeffs().iter().all(|c| c.is_finite()).then_some(map)
 }
 
-/// Why a shape has no edge by what it is (§1.3): a group, or a line, connector or guide. Its outline and its layer are asked after.
+/// Why a shape has no edge by what it is (§1.3): a group with members, or a line, connector or guide. Its outline and its layer are asked after.
 fn refusal(reader: &Reader<'_>, id: u32, kind: &ShapeType, at: &ShapeRef) -> Option<String> {
-    if *kind == ShapeType::Group {
-        return Some(format!("shape {id} is a group: select a shape inside it to change its connection points"));
+    // A group with no members is the shape it draws.
+    if *kind == ShapeType::Group && reader.doc().shape(at).is_some_and(|shape| has_members(reader.resolver(), at, shape)) {
+        return Some(format!(crate::said!("shape {id} is a group: select a shape inside it to change its connection points"), id = id));
     }
     if *kind == ShapeType::Guide || reader.is_one_d(&SheetRef::Shape(at.clone())) {
-        return Some(format!("shape {id} is a line or a connector: connection points are put on two-dimensional shapes"));
+        return Some(format!(crate::said!("shape {id} is a line or a connector: connection points are put on two-dimensional shapes"), id = id));
     }
     None
 }

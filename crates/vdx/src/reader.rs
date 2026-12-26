@@ -339,8 +339,14 @@ impl<'l> Reader<'l> {
         page.back_page = el.attr("BackPage").and_then(whole);
         self.keep_attributes(el, &PAGE_ATTRIBUTES, &mut page.raw)?;
         let (sheet, shapes, connects) = self.contents(&mut Part::default(), el, sc, Under::Nothing)?;
-        // A page with no core sheet has the size and the scale a new one has.
-        page.sheet = sheet.unwrap_or_else(|| Arc::clone(blank));
+        // A page with no core sheet has the size and the scale a new one has, and one whose sheet leaves out a side gets that side at its scale.
+        page.sheet = match sheet {
+            Some(mut sheet) => {
+                self.fill_sides(Arc::make_mut(&mut sheet), blank)?;
+                sheet
+            }
+            None => Arc::clone(blank),
+        };
         page.shapes = shapes;
         page.connects = connects;
         Ok(page)

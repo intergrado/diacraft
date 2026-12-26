@@ -1,10 +1,13 @@
 //! The phases of writing a shape's rich text from the model.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use diacraft_doc::{OdfText, Row, Shape, ShapeRef, Sheet, SheetRef, Text};
 
-use super::lists::{Level, beside_paragraphs};
+use super::link_runs::LinkRuns;
+use super::lists::Level;
+use super::lists_round::ListsRound;
 use super::{Ctx, Facts, Held, Rich, Tables, inherited_run_size};
 use crate::ext::payload::text_rides;
 use crate::write::elements::frame::Editor;
@@ -12,6 +15,7 @@ use crate::write::markup::emit::Pfx;
 use crate::write::markup::scan::ScanPage;
 use crate::write::model::last_line;
 use crate::write::model::runs_model::{ModelRows, ModelText, model_paragraphs};
+use crate::write::paragraphs::runs::{Above, ColouredStyles};
 use crate::write::{SaveNote, WriteError, WriteWork};
 
 /// The state of the walk over a shape's paragraphs.
@@ -19,9 +23,11 @@ pub(super) struct ParagraphWalk<'a, 'm, 'r, 'h> {
     pub(super) model: &'a ModelText<'m>,
     /// How many paragraphs the file's text had.
     pub(super) held_paragraphs: usize,
-    /// Whether the shape's text is at the left where nothing states another alignment.
-    pub(super) left: bool,
+    /// What a paragraph of the shape's text shows where nothing states another alignment or line spacing.
+    pub(super) shown: super::held_style::TextDefaults,
     pub(super) matched: &'a [Option<Held<'h>>],
+    pub(super) links: &'a LinkRuns,
+    pub(super) lists: &'a mut ListsRound<'h>,
     pub(super) para_rows: &'a mut ModelRows<'r>,
     pub(super) char_rows: &'a mut ModelRows<'r>,
     pub(super) field_rows: &'a HashMap<u32, &'r Row>,
@@ -35,6 +41,12 @@ pub(super) struct ParagraphWalk<'a, 'm, 'r, 'h> {
 }
 
 impl Editor<'_, '_> {
+    /// The styles of the file that give the letters under them a colour, found once for a part.
+    fn coloured_styles(&mut self, steps: &mut u64) -> Arc<ColouredStyles> {
+        let Some(book) = self.book.as_mut() else { return Arc::new(ColouredStyles::of(self.doc, steps)) };
+        Arc::clone(book.coloured.get_or_insert_with(|| Arc::new(ColouredStyles::of(self.doc, steps))))
+    }
+
     /// The text of `shape` ([`Editor::rich_text`]), its rows read through the tables of the document. **In a save into a file** the text takes none of the names it was read with
     /// ([`Editor::copied_markup`]), and one that its plain characters are refused for is left to be refused as they are.
     pub(super) fn rich_text_with(
@@ -63,6 +75,10 @@ impl Editor<'_, '_> {
         let mut steps = 0u64;
         let mut para_rows = ModelRows::of(sheet, true, &palette, &fonts, &mut steps);
         let mut char_rows = ModelRows::of(sheet, false, &palette, &fonts, &mut steps);
+        // The rows of a shape read from a file show what the styles of the file say over its words, which may be that they are see-through.
+        let of_file = shape.ext.get().map(|_| sheet);
+        let above = Above::of((&self.resolver, &SheetRef::Style(sheet.links.text.unwrap_or(0))), (sheet, of_file), &mut steps);
+        char_rows.say_under(above.with_styles(sheet, || of_file.is_some() && self.coloured_styles(&mut steps).are_over(shape, &mut steps)));
         if let Some(at) = fitted {
             self.supply_sizes(&model, &mut char_rows, at)?;
         }
@@ -71,17 +87,22 @@ impl Editor<'_, '_> {
         let copied = held.filter(|_| !self.work.model_path).map(|held| self.copied_markup(held, page, pfx)).transpose()?;
         let held = copied.as_ref().or(held);
         let (matched, mut facts) = matched_paragraphs(&model, held, &mut para_rows, self.work)?;
+        let links = LinkRuns::of_text((text, held), &model, &matched, self.work)?;
+        let rows = model.paras.iter().map(|para| para_rows.stamp(para.pp));
+        let mut lists = ListsRound::of(held.map_or(&[], |odf| &odf.paragraphs), &matched, rows, self.work)?;
         self.texts.unbound = 0;
         let mut out = String::new();
         let mut read: Vec<(usize, String)> = Vec::new();
         let mut plain = String::new();
         let mut stack: Vec<Level> = Vec::new();
-        let left = self.text_is_left(sheet)?;
+        let shown = self.text_defaults(sheet)?;
         self.write_paragraphs(ParagraphWalk {
             model: &model,
             held_paragraphs: held.map_or(0, |odf| odf.paragraphs.len()),
-            left,
+            shown,
             matched: &matched,
+            links: &links,
+            lists: &mut lists,
             para_rows: &mut para_rows,
             char_rows: &mut char_rows,
             field_rows: &field_rows,
@@ -94,8 +115,12 @@ impl Editor<'_, '_> {
             stack: &mut stack,
         })?;
         self.close_open_lists(&mut out, &mut stack, &pfx.text)?;
+        facts.crossing = facts.crossing.saturating_add(lists.left_out());
         all_rows_used(&mut facts, &para_rows, &char_rows, &field_rows);
         self.note_what_is_left((page_at, shape.id), text_rides(text), &facts);
+        if links.lost > 0 {
+            self.notes.push(SaveNote::TextLinksLeftOut { page: page_at, shape: shape.id, links: links.lost });
+        }
         Ok(Some(Rich { xml: out, read, plain, native: facts.native && self.work.model_path, look: facts.look }))
     }
 
@@ -129,11 +154,26 @@ impl Editor<'_, '_> {
 
     /// The paragraphs, each with the lists round it, and what the file's element held beside them (`self.kept.beside`) at its place: before the paragraph it stood before.
     pub(super) fn write_paragraphs(&mut self, walk: ParagraphWalk<'_, '_, '_, '_>) -> Result<(), WriteError> {
-        let ParagraphWalk { model, held_paragraphs, left, matched, para_rows, char_rows, field_rows, page, pfx, facts, out, read, plain, stack } =
-            walk;
+        let ParagraphWalk {
+            model,
+            held_paragraphs,
+            shown,
+            matched,
+            links,
+            lists,
+            para_rows,
+            char_rows,
+            field_rows,
+            page,
+            pfx,
+            facts,
+            out,
+            read,
+            plain,
+            stack,
+        } = walk;
         // The list the last paragraph was an item of that its row made, so that the paragraphs of one row at one place are the items of one list.
         let mut made_list: Option<String> = None;
-        let limit = self.list_limit();
         for (k, para) in model.paras.iter().enumerate() {
             self.work.charge_steps(1 + para.stretches.len() + para.inlines.len())?;
             let h = matched.get(k).and_then(Option::as_ref);
@@ -153,12 +193,25 @@ impl Editor<'_, '_> {
             }
             let pp_props = pp.as_ref().map(|(p, _)| p);
             facts.look |= pp_props.is_some_and(|p| p.writes() || p.bullet);
-            let list_depth = match h.filter(|h| h.row_holds) {
-                Some(h) => h.para.levels.len(),
+            let of_the_file = lists.wanted(k);
+            let list_depth = match &of_the_file {
+                Some(wanted) => wanted.len(),
                 None => usize::from(pp_props.is_some_and(|p| p.bullet)),
             };
             let written = self.paragraph(
-                &Ctx { para, held: h, pp: pp_props, pp_row: para_rows.row(para.pp), page, pfx, text_prefix: &pfx.text, list_depth, left },
+                &Ctx {
+                    para,
+                    held: h,
+                    pp: pp_props,
+                    pp_row: para_rows.row(para.pp),
+                    page,
+                    pfx,
+                    text_prefix: &pfx.text,
+                    list_depth,
+                    at: k,
+                    links,
+                    shown,
+                },
                 char_rows,
                 field_rows,
                 facts,
@@ -167,12 +220,13 @@ impl Editor<'_, '_> {
             if let Some(at) = h.map(|h| h.at).or((model.paras.len() == held_paragraphs).then_some(k)) {
                 while let Some(child) = self.kept.beside.next_before(Some(at)) {
                     self.lists(out, stack, Vec::new(), &pfx.text)?;
+                    lists.closed();
                     made_list = None;
                     self.push_charged(out, &child)?;
                 }
             }
             // The lists round it.
-            let want = self.levels_for(h, pp_props, page, pfx, &mut made_list, limit)?;
+            let want = self.lists_wanted(lists, (k, of_the_file), pp_props, (page, pfx), &mut made_list)?;
             self.lists(out, stack, want, &pfx.text)?;
             if let Some(level) = stack.last_mut() {
                 level.next_paragraph(out);
@@ -238,12 +292,6 @@ pub(super) fn matched_paragraphs<'h>(
 ) -> Result<(Vec<Option<Held<'h>>>, Facts), WriteError> {
     let mut ignored_runs = 0usize;
     let matched = super::match_held(&model.paras, held, para_rows, work, &mut ignored_runs)?;
-    // What the lists of the file's paragraphs held beside them goes with the lists: where a paragraph is not written in its own, it is left out. (The match charged the paragraphs.)
-    let paragraphs = held.map_or(&[][..], |odf| odf.paragraphs.as_slice());
-    work.charge_steps(paragraphs.iter().map(|para| para.levels.len()).fold(0, usize::saturating_add))?;
-    let in_place: HashSet<usize> = matched.iter().flatten().filter(|held| held.row_holds).map(|held| held.at).collect();
-    let outside = paragraphs.iter().enumerate().filter(|(at, _)| !in_place.contains(at)).map(|(_, para)| beside_paragraphs(&para.levels)).sum();
-    ignored_runs = ignored_runs.saturating_add(outside);
     let facts = Facts {
         native: !model.carriage_returns && !model.unsaid_parts && model.fields_as_text == 0,
         look: false,

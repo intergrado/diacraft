@@ -47,8 +47,9 @@ pub(in crate::stencil) enum Kind {
     OneD(u8),
 }
 
-/// A connection point as the spec records it (M7): the place as shares of the box (in inches in the shape's own frame for a one-dimensional master), and the way a connector arrives, in
-/// degrees anticlockwise from the x axis (`None` for no direction).
+/// A connection point as the spec records it (M7): the place as shares of the box (in inches in the shape's own frame for a one-dimensional master), and the direction of its cells `DirX` and
+/// `DirY`, in degrees anticlockwise from the x axis (`None` for no direction): the way a connector arrives, which is into the shape. A point of a one-dimensional master and an inward and outward
+/// one hold the way a connector leaves.
 #[derive(Clone, Copy, Debug)]
 pub(in crate::stencil) struct Mark {
     pub x: f64,
@@ -142,7 +143,7 @@ pub(in crate::stencil) fn f(text: impl Into<String>) -> E {
 }
 
 /// The share of the side `of` (`Width` or `Height`) that `text` says (`0`, the side, the side times a number, either with a minus), if it says one.
-fn share_of_side(text: &str, of: &str) -> Option<f64> {
+pub(in crate::stencil) fn share_of_side(text: &str, of: &str) -> Option<f64> {
     let mut rest = text;
     let mut negative = false;
     while let Some(after) = rest.strip_prefix('-') {
@@ -181,7 +182,8 @@ fn points_cell(n: f64) -> Cell {
     Cell::constant(Value::from_text(&number_text(n))).with_unit("PT")
 }
 
-fn constant_number(n: f64) -> Cell {
+/// A cell that holds the number `n` with no unit.
+pub(in crate::stencil) fn constant_number(n: f64) -> Cell {
     Cell::constant(Value::from_text(&number_text(n)))
 }
 
@@ -270,12 +272,12 @@ pub(in crate::stencil) fn geometry(paths: &[Path]) -> Vec<Arc<Section>> {
         .collect()
 }
 
-/// The way a connector leaves a point that one arrives at going `arrival` degrees (`DirX`, `DirY`); no direction is 0, 0.
-pub(in crate::stencil) fn leaving(arrival: Option<f64>) -> (f64, f64) {
-    match arrival {
+/// The cells `DirX` and `DirY` of a direction of `degrees` ([`Mark::arrival`]); no direction is 0, 0.
+pub(in crate::stencil) fn direction(degrees: Option<f64>) -> (f64, f64) {
+    match degrees {
         None => (0.0, 0.0),
         Some(degrees) => {
-            let turn = (degrees + 180.0).to_radians();
+            let turn = degrees.to_radians();
             // Six places keep an axis an axis: the cosine of 90 degrees is not left a hair from 0.
             let tidy = |v: f64| {
                 let v = (v * 1.0e6).round() / 1.0e6;
@@ -304,7 +306,7 @@ fn connections(pen: &Pen) -> Option<Arc<Section>> {
                 None if one_d => (own_inches(mark.x).cell(), own_inches(mark.y).cell()),
                 None => (w(mark.x).cell(), h(mark.y).cell()),
             };
-            let (dx, dy) = leaving(mark.arrival);
+            let (dx, dy) = direction(mark.arrival);
             let kind = if mark.both { 2.0 } else { 0.0 };
             let cells = vec![("X", x), ("Y", y), ("DirX", constant_number(dx)), ("DirY", constant_number(dy)), ("Type", constant_number(kind))];
             match mark.row {
@@ -387,7 +389,14 @@ pub(in crate::stencil) fn row_name(label: &str) -> String {
 pub(in crate::stencil) fn frame(facts: &Facts, units: Units, shape: &mut Shape) {
     let (_, metric_high) = facts.metric_mm;
     let own_text = shape.sheet.cell("TxtPinX").is_some();
-    let Some((vx, vy)) = facts.vector_mm.filter(|(_, vy)| facts.one_d() && (metric_high != 0.0 || *vy != 0.0 || own_text)) else { return };
+    if facts.vector_mm.is_some_and(|(_, vy)| facts.one_d() && (metric_high != 0.0 || vy != 0.0 || own_text)) {
+        frame_along(facts, units, metric_high, shape);
+    }
+}
+
+/// The frame of [`frame`] with a height of `metric_high` millimetres on the master's paper, for a figure that the spec records as thin and that holds a height all the same.
+pub(in crate::stencil) fn frame_along(facts: &Facts, units: Units, metric_high: f64, shape: &mut Shape) {
+    let Some((vx, vy)) = facts.vector_mm else { return };
     // The metric vector is the spec's own; a US length is laid along the same line.
     let (scale, high) = match (units, facts.us_in) {
         (Units::Us, Some((long, high, _))) => (long * MM_PER_INCH / vx.same_hypot(vy), high * MM_PER_INCH),

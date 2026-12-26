@@ -754,7 +754,7 @@ static CAT_BANNERS_23: Catalog = Catalog {
     pattern: None,
     ..Catalog::NONE
 };
-const DATA_BANNERS_24: [FieldDef; 1] = [FieldDef { row: "Month", label: "Month", kind: FieldKind::String, value: "0", prompt: "" }];
+const DATA_BANNERS_24: [FieldDef; 1] = [FieldDef { row: "Month", label: "Month", kind: FieldKind::String, value: "", prompt: "" }];
 static DRESS_BANNERS_24: Dress = Dress { data: &DATA_BANNERS_24, text: TextSpec::None, ..Dress::NONE };
 static MORE_BANNERS_24: More = More { dress: Some(&DRESS_BANNERS_24), hidden: false, brings: &[] };
 static CAT_BANNERS_24: Catalog = Catalog {
@@ -3355,7 +3355,7 @@ pub(super) static DRAWING_TOOLS: [MasterSpec; 31] = [
 ];
 
 const DATA_ICON_SETS_01: [FieldDef; 2] = [
-    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "DisplayIcon", label: "Display Icon", kind: FieldKind::FixedList("0;1;2;3;4;5"), value: "1", prompt: "" },
 ];
 static DRESS_ICON_SETS_01: Dress = Dress { data: &DATA_ICON_SETS_01, text: TextSpec::None, ..Dress::NONE };
@@ -3372,7 +3372,7 @@ static CAT_ICON_SETS_01: Catalog = Catalog {
     ..Catalog::NONE
 };
 const DATA_ICON_SETS_02: [FieldDef; 2] = [
-    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "DisplayIcon", label: "Display Icon", kind: FieldKind::FixedList("0;1;2;3;4;5"), value: "1", prompt: "" },
 ];
 static DRESS_ICON_SETS_02: Dress = Dress { data: &DATA_ICON_SETS_02, text: TextSpec::None, ..Dress::NONE };
@@ -3389,7 +3389,7 @@ static CAT_ICON_SETS_02: Catalog = Catalog {
     ..Catalog::NONE
 };
 const DATA_ICON_SETS_03: [FieldDef; 2] = [
-    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "DisplayIcon", label: "Display Icon", kind: FieldKind::FixedList("0;1;2;3;4;5"), value: "1", prompt: "" },
 ];
 static DRESS_ICON_SETS_03: Dress = Dress { data: &DATA_ICON_SETS_03, text: TextSpec::None, ..Dress::NONE };
@@ -3406,7 +3406,7 @@ static CAT_ICON_SETS_03: Catalog = Catalog {
     ..Catalog::NONE
 };
 const DATA_ICON_SETS_04: [FieldDef; 2] = [
-    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "DisplayIcon", label: "Display Icon", kind: FieldKind::FixedList("0;1;2;3;4;5"), value: "1", prompt: "" },
 ];
 static DRESS_ICON_SETS_04: Dress = Dress { data: &DATA_ICON_SETS_04, text: TextSpec::None, ..Dress::NONE };
@@ -3423,7 +3423,7 @@ static CAT_ICON_SETS_04: Catalog = Catalog {
     ..Catalog::NONE
 };
 const DATA_ICON_SETS_05: [FieldDef; 2] = [
-    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "DisplayIcon", label: "Display Icon", kind: FieldKind::FixedList("0;1;2;3;4;5"), value: "1", prompt: "" },
 ];
 static DRESS_ICON_SETS_05: Dress = Dress { data: &DATA_ICON_SETS_05, text: TextSpec::None, ..Dress::NONE };
@@ -3440,7 +3440,7 @@ static CAT_ICON_SETS_05: Catalog = Catalog {
     ..Catalog::NONE
 };
 const DATA_ICON_SETS_06: [FieldDef; 2] = [
-    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "DisplayIcon", label: "Display Icon", kind: FieldKind::FixedList("0;1;2;3;4;5"), value: "1", prompt: "" },
 ];
 static DRESS_ICON_SETS_06: Dress = Dress { data: &DATA_ICON_SETS_06, text: TextSpec::None, ..Dress::NONE };
@@ -3457,7 +3457,7 @@ static CAT_ICON_SETS_06: Catalog = Catalog {
     ..Catalog::NONE
 };
 const DATA_ICON_SETS_07: [FieldDef; 2] = [
-    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "DisplayIcon", label: "Display Icon", kind: FieldKind::FixedList("0;1;2;3;4"), value: "1", prompt: "" },
 ];
 static DRESS_ICON_SETS_07: Dress = Dress { data: &DATA_ICON_SETS_07, text: TextSpec::None, ..Dress::NONE };
@@ -3474,7 +3474,7 @@ static CAT_ICON_SETS_07: Catalog = Catalog {
     ..Catalog::NONE
 };
 const DATA_ICON_SETS_08: [FieldDef; 2] = [
-    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "DisplayIcon", label: "Display Icon", kind: FieldKind::FixedList("0;1;2;3;4;5"), value: "4", prompt: "" },
 ];
 static DRESS_ICON_SETS_08: Dress = Dress { data: &DATA_ICON_SETS_08, text: TextSpec::None, ..Dress::NONE };
@@ -3491,7 +3491,7 @@ static CAT_ICON_SETS_08: Catalog = Catalog {
     ..Catalog::NONE
 };
 const DATA_ICON_SETS_09: [FieldDef; 2] = [
-    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "DisplayIcon", label: "Display Icon", kind: FieldKind::FixedList("0;1;2;3;4;5"), value: "4", prompt: "" },
 ];
 static DRESS_ICON_SETS_09: Dress = Dress { data: &DATA_ICON_SETS_09, text: TextSpec::None, ..Dress::NONE };
@@ -3508,7 +3508,7 @@ static CAT_ICON_SETS_09: Catalog = Catalog {
     ..Catalog::NONE
 };
 const DATA_ICON_SETS_10: [FieldDef; 2] = [
-    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "DisplayIcon", label: "Display Icon", kind: FieldKind::FixedList("0;1;2;3;4;5"), value: "4", prompt: "" },
 ];
 static DRESS_ICON_SETS_10: Dress = Dress { data: &DATA_ICON_SETS_10, text: TextSpec::None, ..Dress::NONE };
@@ -3525,7 +3525,7 @@ static CAT_ICON_SETS_10: Catalog = Catalog {
     ..Catalog::NONE
 };
 const DATA_ICON_SETS_11: [FieldDef; 2] = [
-    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "DisplayIcon", label: "Display Icon", kind: FieldKind::FixedList("0;1;2;3;4;5"), value: "3", prompt: "" },
 ];
 static DRESS_ICON_SETS_11: Dress = Dress { data: &DATA_ICON_SETS_11, text: TextSpec::None, ..Dress::NONE };
@@ -3542,7 +3542,7 @@ static CAT_ICON_SETS_11: Catalog = Catalog {
     ..Catalog::NONE
 };
 const DATA_ICON_SETS_12: [FieldDef; 2] = [
-    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "DisplayIcon", label: "Display Icon", kind: FieldKind::FixedList("0;1;2;3;4;5"), value: "1", prompt: "" },
 ];
 static DRESS_ICON_SETS_12: Dress = Dress { data: &DATA_ICON_SETS_12, text: TextSpec::None, ..Dress::NONE };
@@ -3559,7 +3559,7 @@ static CAT_ICON_SETS_12: Catalog = Catalog {
     ..Catalog::NONE
 };
 const DATA_ICON_SETS_13: [FieldDef; 2] = [
-    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "DataIcon", label: "Data Icon", kind: FieldKind::FixedList("0;1;2;3;4;5"), value: "1", prompt: "" },
 ];
 static DRESS_ICON_SETS_13: Dress = Dress { data: &DATA_ICON_SETS_13, text: TextSpec::None, ..Dress::NONE };
@@ -3576,7 +3576,7 @@ static CAT_ICON_SETS_13: Catalog = Catalog {
     ..Catalog::NONE
 };
 const DATA_ICON_SETS_14: [FieldDef; 2] = [
-    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "0", prompt: "" },
+    FieldDef { row: "msvCalloutField", label: "", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "DisplayIcon", label: "Display Icon", kind: FieldKind::FixedList("0;1;2;3;4;5"), value: "1", prompt: "" },
 ];
 static DRESS_ICON_SETS_14: Dress = Dress { data: &DATA_ICON_SETS_14, text: TextSpec::None, ..Dress::NONE };
@@ -4076,7 +4076,7 @@ static CAT_TITLE_BLOCKS_04: Catalog = Catalog {
     pattern: None,
     ..Catalog::NONE
 };
-const DATA_TITLE_BLOCKS_05: [FieldDef; 1] = [FieldDef { row: "Metric", label: "metric", kind: FieldKind::String, value: "0", prompt: "" }];
+const DATA_TITLE_BLOCKS_05: [FieldDef; 1] = [FieldDef { row: "Metric", label: "metric", kind: FieldKind::String, value: "", prompt: "" }];
 static DRESS_TITLE_BLOCKS_05: Dress = Dress { data: &DATA_TITLE_BLOCKS_05, text: TextSpec::Fields(&super::titles::SI), ..Dress::NONE };
 static MORE_TITLE_BLOCKS_05: More = More { dress: Some(&DRESS_TITLE_BLOCKS_05), hidden: false, brings: &[] };
 static CAT_TITLE_BLOCKS_05: Catalog = Catalog {
@@ -4096,7 +4096,7 @@ static CAT_TITLE_BLOCKS_05: Catalog = Catalog {
     pattern: None,
     ..Catalog::NONE
 };
-const DATA_TITLE_BLOCKS_06: [FieldDef; 1] = [FieldDef { row: "OF", label: "OF", kind: FieldKind::String, value: "0", prompt: "" }];
+const DATA_TITLE_BLOCKS_06: [FieldDef; 1] = [FieldDef { row: "OF", label: "OF", kind: FieldKind::String, value: "", prompt: "" }];
 static DRESS_TITLE_BLOCKS_06: Dress = Dress { data: &DATA_TITLE_BLOCKS_06, text: TextSpec::None, ..Dress::NONE };
 static MORE_TITLE_BLOCKS_06: More = More { dress: Some(&DRESS_TITLE_BLOCKS_06), hidden: false, brings: &[] };
 static CAT_TITLE_BLOCKS_06: Catalog = Catalog {
@@ -4110,7 +4110,7 @@ static CAT_TITLE_BLOCKS_06: Catalog = Catalog {
     pattern: None,
     ..Catalog::NONE
 };
-const DATA_TITLE_BLOCKS_07: [FieldDef; 1] = [FieldDef { row: "OF", label: "OF", kind: FieldKind::String, value: "0", prompt: "" }];
+const DATA_TITLE_BLOCKS_07: [FieldDef; 1] = [FieldDef { row: "OF", label: "OF", kind: FieldKind::String, value: "", prompt: "" }];
 static DRESS_TITLE_BLOCKS_07: Dress = Dress { data: &DATA_TITLE_BLOCKS_07, text: TextSpec::None, ..Dress::NONE };
 static MORE_TITLE_BLOCKS_07: More = More { dress: Some(&DRESS_TITLE_BLOCKS_07), hidden: false, brings: &[] };
 static CAT_TITLE_BLOCKS_07: Catalog = Catalog {
@@ -4124,7 +4124,7 @@ static CAT_TITLE_BLOCKS_07: Catalog = Catalog {
     pattern: None,
     ..Catalog::NONE
 };
-const DATA_TITLE_BLOCKS_08: [FieldDef; 1] = [FieldDef { row: "OF", label: "OF", kind: FieldKind::String, value: "0", prompt: "" }];
+const DATA_TITLE_BLOCKS_08: [FieldDef; 1] = [FieldDef { row: "OF", label: "OF", kind: FieldKind::String, value: "", prompt: "" }];
 static DRESS_TITLE_BLOCKS_08: Dress = Dress { data: &DATA_TITLE_BLOCKS_08, text: TextSpec::None, ..Dress::NONE };
 static MORE_TITLE_BLOCKS_08: More = More { dress: Some(&DRESS_TITLE_BLOCKS_08), hidden: false, brings: &[] };
 static CAT_TITLE_BLOCKS_08: Catalog = Catalog {
@@ -4138,7 +4138,7 @@ static CAT_TITLE_BLOCKS_08: Catalog = Catalog {
     pattern: None,
     ..Catalog::NONE
 };
-const DATA_TITLE_BLOCKS_09: [FieldDef; 1] = [FieldDef { row: "OF", label: "OF", kind: FieldKind::String, value: "0", prompt: "" }];
+const DATA_TITLE_BLOCKS_09: [FieldDef; 1] = [FieldDef { row: "OF", label: "OF", kind: FieldKind::String, value: "", prompt: "" }];
 static DRESS_TITLE_BLOCKS_09: Dress = Dress { data: &DATA_TITLE_BLOCKS_09, text: TextSpec::None, ..Dress::NONE };
 static MORE_TITLE_BLOCKS_09: More = More { dress: Some(&DRESS_TITLE_BLOCKS_09), hidden: false, brings: &[] };
 static CAT_TITLE_BLOCKS_09: Catalog = Catalog {

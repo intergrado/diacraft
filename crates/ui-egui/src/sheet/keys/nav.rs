@@ -59,7 +59,7 @@ impl DiacraftApp {
             if let Some(Sel::Header { section }) = selected {
                 // A header folds or opens (the command a press on it runs).
                 if let Err(e) = self.execute("window.sheetCollapse", &json!({"section": section})) {
-                    self.set_notice(&e.to_string());
+                    self.say_failure(&e);
                 }
             } else {
                 self.sheet_move_selection(Then::Down);

@@ -15,7 +15,7 @@ use crate::md::Doc;
 use build::Build;
 
 use parser::Parser;
-pub(crate) use parser::plain;
+pub(crate) use parser::{plain, starts_block};
 
 /// The piece of a text that one line gives: its line and its words.
 type Piece = (usize, String);

@@ -479,7 +479,7 @@ fn two_boxes() -> String {
 }
 
 #[test]
-fn an_end_glued_to_a_point_the_new_master_lacks_is_glued_to_the_nearest_point_of_the_shape() {
+fn an_end_glued_to_a_point_the_new_master_lacks_is_glued_to_the_point_nearest_the_old_place() {
     let dir = Dir::new();
     let mut s = session_with(&dir, &two_boxes(), "");
     // The connector leaves point 5 of shape 10 (a point of the six-point master that the four-point one lacks) for point 3 of shape 11.
@@ -492,7 +492,7 @@ fn an_end_glued_to_a_point_the_new_master_lacks_is_glued_to_the_nearest_point_of
     assert_eq!((begin.2, begin.3 >= 100 && begin.3 <= 103), (n, true), "glued to one of the four points: {begin:?} {r}");
     let point = connection_points(d, 1, n).into_iter().find(|p| p.index == begin.3 - 100).unwrap();
     assert!(near(num(d, c, "BeginX"), point.x) && near(num(d, c, "BeginY"), point.y), "the begin is at the point it is glued to");
-    // The right-hand point, the nearest to the other end.
+    // The right-hand point, the nearest to the old one's place.
     assert_eq!(begin.3, 103, "{begin:?}");
     assert_eq!(r["glue"][0]["connector"], c, "{r}");
     assert_eq!((r["glue"][0]["glued"].as_str(), r["glue"][0]["point"].as_u64()), (Some("point"), Some(3)), "{r}");
@@ -502,18 +502,38 @@ fn an_end_glued_to_a_point_the_new_master_lacks_is_glued_to_the_nearest_point_of
 }
 
 #[test]
-fn an_end_glued_to_a_shape_that_has_no_connection_point_now_is_let_go_where_it_is() {
+fn an_end_glued_to_a_shape_that_has_no_connection_point_now_is_glued_to_the_whole_of_it() {
     let dir = Dir::new();
     let mut s = session_with(&dir, &two_boxes(), "");
     let c = run(&mut s, "connector.add", json!({"from": {"id": 10, "point": 3}, "to": {"id": 11, "point": 1}}));
     let c = u32::try_from(c["id"].as_u64().unwrap()).unwrap();
     let (bx, by) = (num(doc(&s), c, "BeginX"), num(doc(&s), c, "BeginY"));
     let r = change(&mut s, &[10], "Blob");
+    let n = now_of(&r, 10);
     let d = doc(&s);
-    assert_eq!(r["glue"][0]["glued"], "free", "{r}");
-    assert!(connects(d).iter().all(|k| !(k.0 == c && k.1 == "BeginX")), "no Connect row for the begin: {:?}", connects(d));
-    assert!(near(num(d, c, "BeginX"), bx) && near(num(d, c, "BeginY"), by), "the end stays where it was");
+    assert_eq!((&r["glue"][0]["glued"], &r["glue"][0]["shape"]), (&json!("whole"), &json!(n)), "{r}");
+    assert_eq!(connects(d).into_iter().find(|k| k.0 == c && k.1 == "BeginX").map(|k| (k.2, k.3)), Some((n, 3)), "the whole of it: {:?}", connects(d));
+    assert!(near(num(d, c, "BeginX"), bx) && near(num(d, c, "BeginY"), by), "the side that faces the other end is where the point was");
     assert!(connects(d).iter().any(|k| k.0 == c && k.1 == "EndX" && k.2 == 11), "the other end is still glued");
+    run(&mut s, "shape.move", json!({"ids": [n], "dx": 0.5, "dy": 0.0}));
+    assert!(near(num(doc(&s), c, "BeginX"), bx + 0.5), "and the end follows the shape: {}", num(doc(&s), c, "BeginX"));
+    assert_eq!(check_session(&s), Ok(()));
+}
+
+/// An end glued to a point of a group's member goes to the whole of the group's new shape, for the member is gone.
+#[test]
+fn an_end_glued_to_a_member_that_is_gone_is_glued_to_the_whole_of_the_shape() {
+    let dir = Dir::new();
+    let mut s = session_with(&dir, &two_boxes(), "");
+    let n = now_of(&change(&mut s, &[10], "Pair"), 10);
+    let member = shape_of(doc(&s), n).children.iter().map(|m| m.id).find(|id| !connection_points(doc(&s), 1, *id).is_empty());
+    let from = member.map_or_else(|| json!({"id": shape_of(doc(&s), n).children.iter().next().unwrap().id}), |id| json!({"id": id, "point": 0}));
+    let c = u32::try_from(run(&mut s, "connector.add", json!({"from": from, "to": {"id": 11, "point": 1}}))["id"].as_u64().unwrap()).unwrap();
+    let r = change(&mut s, &[n], "Four");
+    let now = now_of(&r, n);
+    assert_eq!((&r["glue"][0]["connector"], &r["glue"][0]["glued"]), (&json!(c), &json!("whole")), "{r}");
+    let begin = connects(doc(&s)).into_iter().find(|k| k.0 == c && k.1 == "BeginX").map(|k| (k.2, k.3));
+    assert_eq!(begin, Some((now, 3)), "though the new shape has points: {r}");
     assert_eq!(check_session(&s), Ok(()));
 }
 

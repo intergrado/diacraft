@@ -7,6 +7,7 @@
 //! Comments are not printed: the markers are painted by this window over the page's picture, and are no part of print, export or the pictures.
 
 mod author;
+mod author_line;
 mod filter;
 mod shown;
 mod typed;
@@ -19,6 +20,7 @@ use typed::Boxed;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use diacraft_i18n::{tc, tl};
 use egui::{Align2, CornerRadius, Key, Modifiers, Painter, Pos2, Rect, RichText, Sense, Shape, Stroke, StrokeKind, TextEdit, Ui, pos2, vec2};
 use serde_json::{Value, json};
 
@@ -205,7 +207,7 @@ impl DiacraftApp {
         match answer.get("comment").and_then(|c| crate::answer::id_of(c, "id")) {
             Some(found) => self.show_comment_command(found),
             None => {
-                self.set_notice("This drawing has no comments.");
+                self.set_notice(tl!("This drawing has no comments."));
                 Ok(())
             }
         }
@@ -261,7 +263,7 @@ impl DiacraftApp {
 
     pub(crate) fn comments_body(&mut self, ui: &mut Ui, t: &Tokens) {
         if self.session.document().is_none() {
-            ui.add(egui::Label::new(RichText::new("No drawing open.").font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
+            ui.add(egui::Label::new(RichText::new(tl!("No drawing open.")).font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
             return;
         }
         let on_view = self.current_page();
@@ -269,12 +271,12 @@ impl DiacraftApp {
         let listing = self.ui.comments.listing.clone().unwrap_or_default();
         // The row of the buttons: New Comment, Previous, Next.
         ui.horizontal(|ui| {
-            let new = text_button(ui, t, "New Comment", true);
+            let new = text_button(ui, t, tl!("New Comment"), true);
             self.note("comments.new", new.rect, true);
             if new.clicked() {
                 let _ = self.execute("window.newComment", &json!({}));
             }
-            for (label, forward, key) in [("Previous", false, "comments.previous"), ("Next", true, "comments.next")] {
+            for (label, forward, key) in [(tl!("Previous"), false, "comments.previous"), (tc!("comments.pane", "Next"), true, "comments.next")] {
                 let enabled = !listing.rows.is_empty();
                 let b = text_button(ui, t, label, enabled);
                 self.note(key, b.rect, enabled);
@@ -287,7 +289,7 @@ impl DiacraftApp {
         self.filter_list(ui, t, &listing.authors);
         ui.add_space(4.0);
         let mut markers = listing.markers;
-        let box_resp = ui.checkbox(&mut markers, RichText::new("Show Markup").font(theme::font(size::LABEL)).color(t.text));
+        let box_resp = ui.checkbox(&mut markers, RichText::new(tl!("Show Markup")).font(theme::font(size::LABEL)).color(t.text));
         self.note("comments.markup", box_resp.rect, true);
         if box_resp.changed() {
             let _ = self.execute("comment.markers", &json!({ "show": markers }));
@@ -298,7 +300,9 @@ impl DiacraftApp {
         if listing.more {
             ui.add(
                 egui::Label::new(
-                    RichText::new("More comments than the pane lists. The commands reach them all.").font(theme::font(size::LABEL)).color(t.text_dim),
+                    RichText::new(tl!("More comments than the pane lists. The commands reach them all."))
+                        .font(theme::font(size::LABEL))
+                        .color(t.text_dim),
                 )
                 .wrap(),
             );
@@ -321,7 +325,7 @@ impl DiacraftApp {
         let words = |entry: &Filter| RichText::new(entry.words()).font(theme::font(size::LABEL));
         let combo = ui
             .horizontal(|ui| {
-                ui.label(RichText::new("Filter by").font(theme::font(size::LABEL)).color(t.text_dim));
+                ui.label(RichText::new(tl!("Filter by")).font(theme::font(size::LABEL)).color(t.text_dim));
                 egui::ComboBox::from_id_salt("comments_filter").selected_text(words(&chosen)).show_ui(ui, |ui| {
                     for (key, entry) in fixed.chain(by_author) {
                         let row = ui.selectable_label(entry == chosen, words(&entry));
@@ -336,7 +340,7 @@ impl DiacraftApp {
             .response;
         combo.widget_info(|| egui::WidgetInfo {
             current_text_value: Some(chosen.words()),
-            ..egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Filter by")
+            ..egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!("Filter by"))
         });
         self.note("comments.filter", combo.rect, true);
         for (key, rect) in rows {
@@ -359,7 +363,7 @@ impl DiacraftApp {
             && self.session.document().is_some_and(|d| d.page(page).is_some())
             && let Err(e) = self.execute("page.select", &json!({ "id": page }))
         {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
         }
     }
 
@@ -383,8 +387,8 @@ impl DiacraftApp {
     fn compose_box(&mut self, ui: &mut Ui, t: &Tokens) {
         let Some(mut compose) = self.ui.comments.composing.take() else { return };
         let target = match compose.shape {
-            Some(id) => format!("New comment on shape {id}"),
-            None => "New comment on the page".to_owned(),
+            Some(id) => tl!("New comment on shape {id}").replace("{id}", &id.to_string()),
+            None => tl!("New comment on the page").to_owned(),
         };
         ui.label(RichText::new(target).font(theme::font(size::LABEL)).color(t.text_dim));
         let id = ui.scope_id().with("comments_compose");
@@ -396,20 +400,20 @@ impl DiacraftApp {
                 .desired_width(f32::INFINITY)
                 .char_limit(TEXT_MAX)
                 .font(theme::font(size::LABEL))
-                .hint_text("Write a comment"),
+                .hint_text(tl!("Write a comment")),
         );
         self.note("comments.compose", edit.rect, true);
-        edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MultilineTextInput, true, "New comment"));
+        edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MultilineTextInput, true, tl!("New comment")));
         self.take_keys_wish(ui, &edit, Boxed::New);
         let escaped = self.box_keys(ui, &edit, escape);
         let post_keys = edit.has_focus() && ui.input_mut(|i| crate::commands::shortcuts::consume_exact(i, Modifiers::COMMAND, Key::Enter));
         let can_post = !compose.text.trim().is_empty();
         let (mut post, mut cancel) = (post_keys && can_post, escaped);
         ui.horizontal(|ui| {
-            let b = text_button(ui, t, "Post", can_post);
+            let b = text_button(ui, t, tl!("Post"), can_post);
             self.note("comments.post", b.rect, can_post);
             post |= b.clicked();
-            let c = text_button(ui, t, "Cancel", true);
+            let c = text_button(ui, t, tl!("Cancel"), true);
             self.note("comments.cancel", c.rect, true);
             cancel |= c.clicked();
         });
@@ -427,7 +431,7 @@ impl DiacraftApp {
                     }
                 }
                 Err(e) => {
-                    self.set_notice(&e.to_string());
+                    self.say_failure(&e);
                     self.ui.comments.composing = Some(compose);
                 }
             }
@@ -437,7 +441,7 @@ impl DiacraftApp {
     }
 
     /// One thread: the card of a comment and its replies, those the Filter by entry shows.
-    fn card(&mut self, ui: &mut Ui, t: &Tokens, root: &Row, replies: &[&Row], filter: &Filter) {
+    fn card(&mut self, ui: &mut Ui, t: &Tokens, root: &Row, replies: &[&Row], shows_root: bool) {
         let open = self.ui.comments.open == Some(root.id);
         let frame = egui::Frame::new()
             .fill(if open { t.accent_soft } else { t.tile_fill })
@@ -449,10 +453,10 @@ impl DiacraftApp {
             ui.set_width(ui.available_width());
             // The head: the text of the shape the comment is on, or where it is.
             let head = match (root.shape, root.gone, &root.head) {
-                (None, _, _) => "Page".to_owned(),
-                (Some(id), true, _) => format!("Shape {id} is not on the page"),
+                (None, _, _) => tl!("Page").to_owned(),
+                (Some(id), true, _) => tl!("Shape {id} is not on the page").replace("{id}", &id.to_string()),
                 (Some(_), false, Some(text)) => text.clone(),
-                (Some(id), false, None) => format!("Shape {id}"),
+                (Some(id), false, None) => tl!("Shape {id}").replace("{id}", &id.to_string()),
             };
             // The head opens the comment: its page, its shape selected, its marker ringed. (The whole card is not a click, or its buttons would not get theirs.)
             let head_resp =
@@ -461,12 +465,12 @@ impl DiacraftApp {
             if head_resp.clicked() {
                 opened = true;
             }
-            self.thread_entries(ui, t, root, replies, filter);
+            self.thread_entries(ui, t, root, replies, shows_root);
             // The reply box, or its button.
             if self.ui.comments.reply.as_ref().is_some_and(|(to, _)| *to == root.id) {
                 self.reply_box(ui, t, root.id);
             } else {
-                let b = text_button(ui, t, "Reply", true);
+                let b = text_button(ui, t, tl!("Reply"), true);
                 self.note(format!("comments.reply.{}", root.id), b.rect, true);
                 if b.clicked() && !self.go_to_typed_box() {
                     self.ui.comments.reply = Some((root.id, String::new()));
@@ -487,8 +491,8 @@ impl DiacraftApp {
     }
 
     /// The comment of a thread and the replies to it, those the Filter by entry shows.
-    fn thread_entries(&mut self, ui: &mut Ui, t: &Tokens, root: &Row, replies: &[&Row], filter: &Filter) {
-        if filter.shows(root) {
+    fn thread_entries(&mut self, ui: &mut Ui, t: &Tokens, root: &Row, replies: &[&Row], shows_root: bool) {
+        if shows_root {
             self.entry(ui, t, root, false);
         }
         for reply in replies {
@@ -510,12 +514,12 @@ impl DiacraftApp {
             ui.painter().text(chip.center(), Align2::CENTER_CENTER, initial, theme::font(size::GROUP), t.accent_text);
             ui.vertical(|ui| {
                 ui.add(egui::Label::new(RichText::new(&row.author).font(theme::font(size::LABEL)).color(t.text).strong()).truncate());
-                let when = if row.edited { format!("{} (edited)", row.date) } else { row.date.clone() };
+                let when = if row.edited { tl!("{date} (edited)").replace("{date}", &row.date) } else { row.date.clone() };
                 ui.label(RichText::new(when).font(theme::font(size::GROUP)).color(t.text_dim));
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let (r, resp) = ui.allocate_exact_size(vec2(20.0, 20.0), Sense::click());
-                widgets::name_button(&resp, true, if is_reply { "Delete reply" } else { "Delete comment" });
+                widgets::name_button(&resp, true, if is_reply { tl!("Delete reply") } else { tl!("Delete comment") });
                 paint_button_bg(ui, r, &resp, true, false, t, 4);
                 let c = r.center();
                 let stroke = Stroke::new(1.5, t.text);
@@ -527,7 +531,7 @@ impl DiacraftApp {
                         self.ui.comments.open = None;
                     }
                     if let Err(e) = self.execute("comment.delete", &json!({ "comment": row.id })) {
-                        self.set_notice(&e.to_string());
+                        self.say_failure(&e);
                     }
                 }
             });
@@ -553,7 +557,7 @@ impl DiacraftApp {
         if !editable {
             return;
         }
-        let b = text_button(ui, t, "Edit", true);
+        let b = text_button(ui, t, tl!("Edit"), true);
         self.note(format!("comments.edit.{}", row.id), b.rect, true);
         if b.clicked() && !self.go_to_typed_box() {
             self.ui.comments.edit = Some((row.id, row.text.clone()));
@@ -573,7 +577,7 @@ impl DiacraftApp {
         );
         let _ = self.box_keys(ui, &edit, escape);
         self.note(format!("comments.textbox.{}", row.id), edit.rect, true);
-        edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MultilineTextInput, true, "Comment text"));
+        edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MultilineTextInput, true, tl!("Comment text")));
         if edit.changed() {
             self.ui.comments.edit = Some((row.id, text));
             self.ui.comments.reply.take_if(|(_, typed)| typed.trim().is_empty());
@@ -582,7 +586,7 @@ impl DiacraftApp {
 
     /// Expand Comment, which shows the chosen card's comment as text; then Collapse Comment, which takes it back to its box.
     fn expand_button(&mut self, ui: &mut Ui, t: &Tokens, id: u32, expanded: bool) {
-        let label = if expanded { "Collapse Comment" } else { "Expand Comment" };
+        let label = if expanded { tl!("Collapse Comment") } else { tl!("Expand Comment") };
         let b = text_button(ui, t, label, true);
         self.note(format!("comments.expand.{id}"), b.rect, true);
         if b.clicked() {
@@ -603,21 +607,21 @@ impl DiacraftApp {
         );
         let escaped = self.box_keys(ui, &edit, escape);
         self.note(format!("comments.editbox.{id}"), edit.rect, true);
-        edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MultilineTextInput, true, "Comment text"));
+        edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MultilineTextInput, true, tl!("Comment text")));
         self.take_keys_wish(ui, &edit, Boxed::Edit(id));
         let can = !text.trim().is_empty();
         let (mut save, mut cancel) = (false, escaped);
         ui.horizontal(|ui| {
-            let s = text_button(ui, t, "Save", can);
+            let s = text_button(ui, t, tc!("comments.pane", "Save"), can);
             self.note("comments.save", s.rect, can);
             save = s.clicked();
-            let c = text_button(ui, t, "Cancel", true);
+            let c = text_button(ui, t, tl!("Cancel"), true);
             self.note("comments.cancel_edit", c.rect, true);
             cancel |= c.clicked();
         });
         if save {
             if let Err(e) = self.execute("comment.edit", &json!({ "comment": id, "text": text })) {
-                self.set_notice(&e.to_string());
+                self.say_failure(&e);
                 self.ui.comments.edit = Some((id, text));
             }
         } else if !cancel {
@@ -635,25 +639,25 @@ impl DiacraftApp {
                 .desired_width(f32::INFINITY)
                 .char_limit(TEXT_MAX)
                 .font(theme::font(size::LABEL))
-                .hint_text("Reply"),
+                .hint_text(tl!("Reply")),
         );
         let escaped = self.box_keys(ui, &edit, escape);
         self.note(format!("comments.replybox.{to}"), edit.rect, true);
-        edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MultilineTextInput, true, "Reply"));
+        edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MultilineTextInput, true, tl!("Reply")));
         self.take_keys_wish(ui, &edit, Boxed::Reply(to));
         let can = !text.trim().is_empty();
         let (mut post, mut cancel) = (false, escaped);
         ui.horizontal(|ui| {
-            let p = text_button(ui, t, "Post", can);
+            let p = text_button(ui, t, tl!("Post"), can);
             self.note("comments.reply_post", p.rect, can);
             post = p.clicked();
-            let c = text_button(ui, t, "Cancel", true);
+            let c = text_button(ui, t, tl!("Cancel"), true);
             self.note("comments.reply_cancel", c.rect, true);
             cancel |= c.clicked();
         });
         if post {
             if let Err(e) = self.execute("comment.reply", &json!({ "comment": to, "text": text })) {
-                self.set_notice(&e.to_string());
+                self.say_failure(&e);
                 self.ui.comments.reply = Some((to, text));
             }
         } else if !cancel {
@@ -661,59 +665,12 @@ impl DiacraftApp {
         }
     }
 
-    /// "Commenting as": the name and initials new comments are given, and the way to change them (`comment.author`).
-    fn author_line(&mut self, ui: &mut Ui, t: &Tokens) {
-        let current = self.session.comment_author();
-        if let Some((mut name, mut initials)) = self.ui.comments.author.take() {
-            ui.label(RichText::new("Commenting as").font(theme::font(size::LABEL)).color(t.text_dim));
-            let name_box =
-                ui.add(TextEdit::singleline(&mut name).desired_width(f32::INFINITY).char_limit(255).font(theme::font(size::LABEL)).hint_text("Name"));
-            name_box.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Author name"));
-            let initials_box =
-                ui.add(TextEdit::singleline(&mut initials).desired_width(80.0).char_limit(8).font(theme::font(size::LABEL)).hint_text("Initials"));
-            initials_box.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Author initials"));
-            let (mut ok, mut cancel) = (false, false);
-            ui.horizontal(|ui| {
-                let s = text_button(ui, t, "OK", !name.trim().is_empty());
-                ok = s.clicked();
-                let c = text_button(ui, t, "Cancel", true);
-                cancel = c.clicked();
-            });
-            if ok {
-                let mut params = json!({ "name": name });
-                if let (false, Some(map)) = (initials.trim().is_empty(), params.as_object_mut()) {
-                    map.insert("initials".to_owned(), json!(initials));
-                }
-                if let Err(e) = self.execute("comment.author", &params) {
-                    self.set_notice(&e.to_string());
-                    self.ui.comments.author = Some((name, initials));
-                }
-            } else if !cancel {
-                self.ui.comments.author = Some((name, initials));
-            }
-            return;
-        }
-        ui.horizontal(|ui| {
-            ui.add(
-                egui::Label::new(
-                    RichText::new(format!("Commenting as {} ({})", current.0, current.1)).font(theme::font(size::LABEL)).color(t.text_dim),
-                )
-                .truncate(),
-            );
-            let b = text_button(ui, t, "Change", true);
-            self.note("comments.author", b.rect, true);
-            if b.clicked() {
-                self.ui.comments.author = Some(current.clone());
-            }
-        });
-    }
-
     /// The Comments button at the right of the title bar: opens and closes the pane, and says how many comments the drawing has.
     pub(crate) fn comments_button(&mut self, ui: &mut Ui, t: &Tokens, right: f32, bar: Rect) -> f32 {
         let r = Rect::from_center_size(pos2(right - 14.0, bar.center().y), vec2(26.0, 26.0));
         let enabled = self.session.document().is_some();
         let resp = ui.interact(r, ui.scope_id().with("comments_button"), if enabled { Sense::click() } else { Sense::hover() });
-        widgets::name_button(&resp, enabled, "Comments");
+        widgets::name_button(&resp, enabled, tl!("Comments"));
         widgets::paint_button_bg(ui, r, &resp, enabled, self.pane_open(Pane::Comments), t, 4);
         crate::window::icons::paint(ui.painter(), r.shrink(5.0), crate::window::icons::Icon::of(crate::window::icons::Base::Bubble), t, enabled);
         let count = self.comment_count();
@@ -724,7 +681,7 @@ impl DiacraftApp {
             ui.painter().text(badge.center(), Align2::CENTER_CENTER, words, theme::font(8.0), t.accent_text);
         }
         self.note("titlebar.comments", r, enabled);
-        if resp.screen_tip(widgets::tip("Comments", enabled)).clicked() {
+        if resp.screen_tip(widgets::tip(tl!("Comments"), enabled)).clicked() {
             let _ = self.execute("window.pane", &json!({ "pane": "comments" }));
         }
         r.left() - 6.0

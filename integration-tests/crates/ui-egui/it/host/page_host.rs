@@ -61,6 +61,21 @@ impl Page {
     pub(crate) fn measured_safe(&self, safe: bool) {
         *self.alt_safe.lock().unwrap() = Some(safe);
     }
+
+    /// How often the window asked the page to close it.
+    pub(crate) fn closes(&self) -> u32 {
+        Page::count(&self.closed)
+    }
+
+    /// Whether the browser would ask before the page is left now.
+    pub(crate) fn guard_on(&self) -> bool {
+        *self.guard.lock().unwrap()
+    }
+
+    /// Whether it would have asked at each close the window asked for.
+    pub(crate) fn guard_at_close(&self) -> Vec<bool> {
+        self.guard_at_close.lock().unwrap().clone()
+    }
 }
 
 impl PageHost for Page {
@@ -168,9 +183,7 @@ fn ctrl_n_makes_a_new_drawing_in_the_window_of_a_page() {
     drag_tile_to(&mut w, "Rectangle", 4.0, 4.0);
     assert_eq!(drawing_count(&w), 1);
     key(&mut w, Key::N, ctrl());
-    assert!(w.state().prompt_open(), "a drawing with changes asks first");
-    press(&mut w, "prompt.dont_save");
-    w.rest();
+    assert!(!w.state().prompt_open(), "the drawing with changes stays open, so nothing is asked");
     assert_eq!(drawing_count(&w), 0, "the new drawing is empty");
     assert!(!w.state().is_dirty());
 }
@@ -220,13 +233,18 @@ fn ctrl_w_closes_the_window_from_the_file_view() {
     assert_eq!(Page::count(&page.closed), 0);
 }
 
-/// The desktop window has no Ctrl+W (its frame closes it, and the system's Alt+F4): the key is bound only where there is a page.
+/// On the desktop Ctrl+W closes the view in front, here with its drawing and after the drawing's question, and not the window (its frame does, and the system's Alt+F4): the key of
+/// `app.closeWindow` is bound only where there is a page.
 #[test]
-fn the_desktop_window_has_no_ctrl_w_and_says_why_the_browser_commands_cannot_run() {
+fn ctrl_w_of_the_desktop_window_closes_the_view_and_the_browser_commands_say_why_they_cannot_run() {
     let mut w = desktop_window();
     drag_tile_to(&mut w, "Rectangle", 4.0, 4.0);
     key(&mut w, Key::W, ctrl());
-    assert!(!w.state().prompt_open(), "no question: Ctrl+W is no key of the desktop window");
+    w.get_by_label_contains("The drawing is closing.");
+    press(&mut w, "prompt.dont_save");
+    w.rest();
+    assert!(w.state().session().document().is_none(), "the drawing is closed");
+    assert!(!w.state().quit_requested(), "and the window is not");
     for id in ["app.ownWindow", "window.fullScreen", "app.closeWindow"] {
         let why = w.state().command_enabled(id).unwrap_err();
         assert!(why.starts_with("only the browser version"), "{id}: {why}");
@@ -417,20 +435,18 @@ fn the_browser_is_asked_to_ask_before_the_page_is_left_only_while_the_drawing_ha
     assert!(!*page.guard.lock().unwrap(), "undone, there is nothing left to lose");
 }
 
-/// A new drawing, and a drawing opened in place of the changed one, leave nothing to lose: the browser asks nothing after them.
+/// A new drawing comes beside the changed one, which would be lost with the page as before: the browser goes on asking until that one is saved or closed.
 #[test]
-fn a_new_drawing_takes_the_question_away() {
+fn a_new_drawing_leaves_the_question_for_the_changed_one_behind_it() {
     let page = Page::new(Browser::Chromium);
     let mut w = window_in(&page);
     drag_tile_to(&mut w, "Rectangle", 4.0, 4.0);
     assert!(*page.guard.lock().unwrap());
     key(&mut w, Key::N, ctrl());
-    assert!(w.state().prompt_open(), "the drawing has changes: the window asks first");
-    assert!(*page.guard.lock().unwrap(), "and the browser still asks while the person decides");
-    press(&mut w, "prompt.dont_save");
-    w.rest();
-    assert!(!w.state().is_dirty());
-    assert!(!*page.guard.lock().unwrap(), "the new drawing has nothing to lose");
+    assert!(!w.state().prompt_open() && !w.state().is_dirty(), "the new drawing has nothing to lose");
+    assert!(*page.guard.lock().unwrap(), "the one behind it has");
+    run_command(&mut w, "window.closeDrawing", json!({"drawing": 1, "discard": true}));
+    assert!(!*page.guard.lock().unwrap());
     assert_eq!(*page.guard_told.lock().unwrap(), [true, false]);
 }
 
@@ -478,6 +494,28 @@ fn an_unsaved_stencil_makes_the_browser_ask_before_the_page_is_left() {
     w.rest();
     assert_eq!(Page::count(&page.closed), 1);
     assert_eq!(page.guard_at_close.lock().unwrap().last(), Some(&false), "the browser is not asked a second time");
+}
+
+/// The page holds every open drawing, so one behind with changes is lost with it as the one in front is: the browser asks until it is saved or closed, and Close Window asks DiaCraft's question
+/// about it.
+#[test]
+fn the_leave_guard_stays_on_for_a_hidden_unsaved_drawing() {
+    let page = Page::new(Browser::Chromium);
+    *page.own_window.lock().unwrap() = true;
+    let mut w = window_in(&page);
+    drag_tile_to(&mut w, "Rectangle", 4.0, 4.0);
+    w.state_mut().open_beside(diacraft_testkit::fixtures::landscape_session()).unwrap();
+    w.rest();
+    assert!(!w.state().is_dirty(), "the drawing in front has no changes");
+    assert!(page.guard_on(), "the one behind has: the browser still asks");
+    assert_eq!(*page.guard_told.lock().unwrap(), [true], "and never stopped");
+    run_command(&mut w, "app.closeWindow", json!({}));
+    w.get_by_label("Do you want to save changes to Drawing1?");
+    assert_eq!(page.closes(), 0);
+    press(&mut w, "prompt.cancel");
+    w.rest();
+    run_command(&mut w, "window.closeDrawing", json!({"drawing": 1, "discard": true}));
+    assert!(!page.guard_on(), "closed, there is nothing left to lose");
 }
 
 /// Ctrl+W asks DiaCraft's question first, and the browser's box is not shown on top of it: the guard is on while the question is up, and off when the window asks the browser to close.

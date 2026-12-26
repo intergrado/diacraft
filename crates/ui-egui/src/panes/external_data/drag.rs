@@ -13,12 +13,12 @@ pub(super) use over::Over;
 
 use diacraft_engine::doc::data_sets::LinkReplace;
 use diacraft_engine::shown;
+use diacraft_i18n::{tl, tn};
 use egui::{Context, CursorIcon, Id, Key, LayerId, Modifiers, Order, Rect, Stroke, StrokeKind, vec2};
 use serde_json::{Value, json};
 
 use crate::answer::ids_of;
 use crate::app::DiacraftApp;
-use crate::dialogs::shape_data::words;
 use crate::edit::inch;
 use crate::window::theme::{self, Tokens, size};
 
@@ -65,6 +65,11 @@ impl DiacraftApp {
         drag.cancelled = true;
         ctx.request_repaint();
         true
+    }
+
+    /// The drawing goes to the back: rows that are dragged land nowhere.
+    pub(crate) fn end_row_drag(&mut self) {
+        self.ui.external_data.drag = None;
     }
 
     /// Follows a drag of rows, once a frame, when the window has been drawn: what the pointer is over is found and shown while the button is down, and where it comes up the rows
@@ -118,13 +123,14 @@ impl DiacraftApp {
             (data.settings().replace_links == LinkReplace::Never).then(|| shown(data.name(), NAME_CHARS))
         });
         if let Some(name) = never {
-            self.set_notice(&format!("{name} never replaces an existing link, so the shape stays linked to its row."));
+            // i18n: said when a row is dropped on a shape and {name}, the data source, is set never to replace a link
+            self.set_notice(&tl!("{name} never replaces an existing link, so the shape stays linked to its row.").replace("{name}", &name));
             return;
         }
         // The question of a data set that prompts is `window.linkRow`'s to ask, and a refusal is said in the status bar.
         let params = json!({"set": drag.set, "row": row, "shapes": [shape], "page": page});
         if let Err(e) = self.execute("window.linkRow", &params) {
-            self.set_notice(&words(&e));
+            self.say_failure(&e);
         }
     }
 
@@ -144,7 +150,7 @@ impl DiacraftApp {
                 self.keep_preview(page, &made);
                 self.select(&made);
             }
-            Err(e) => self.set_notice(&words(&e)),
+            Err(e) => self.say_failure(&e),
         }
     }
 
@@ -155,11 +161,13 @@ impl DiacraftApp {
             Over::Shape(_) => CursorIcon::Alias,
             Over::Page(_) => CursorIcon::Copy,
         });
+        let rows = u64::try_from(drag.rows.len()).unwrap_or(u64::MAX);
         let note = match drag.over {
             Over::Nothing => return,
-            Over::Shape(_) => "Link to this shape".to_owned(),
-            Over::Page(_) if drag.rows.len() == 1 => "Make a shape from this row".to_owned(),
-            Over::Page(_) => format!("Make {} shapes from these rows", drag.rows.len()),
+            // i18n: a note beside the pointer while rows are dragged over a shape
+            Over::Shape(_) => tl!("Link to this shape").to_owned(),
+            Over::Page(_) if rows == 1 => tl!("Make a shape from this row").to_owned(),
+            Over::Page(_) => tn!(rows, "Make {n} shape from these rows", "Make {n} shapes from these rows"),
         };
         let (Some(pointer), Some(page)) = (ctx.input(|i| i.pointer.latest_pos()), self.current_page()) else { return };
         let Some(cx) = self.cx_of(page) else { return };

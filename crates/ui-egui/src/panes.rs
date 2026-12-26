@@ -20,6 +20,7 @@ pub(crate) mod external_data;
 mod fields;
 mod format_fx;
 mod format_shape;
+mod hand_over;
 mod issues;
 pub(crate) mod measure;
 mod pan_zoom;
@@ -31,11 +32,13 @@ mod shape_data_sets;
 mod size_position;
 mod space;
 mod step_buttons;
+mod title;
 
 pub use explorer::Branch;
 pub use pane::Pane;
 pub use space::Space;
 
+use diacraft_i18n::tl;
 use egui::{Align2, CornerRadius, Frame, Rect, Sense, Stroke, Ui, UiBuilder, pos2, vec2};
 use serde_json::Value;
 
@@ -44,8 +47,8 @@ use crate::help::ScreenTips as _;
 use crate::panes::external_data::DataDock;
 use crate::window::inner_window::{Floats, Window};
 use crate::window::theme::{self, Tokens, size};
-use crate::window::widgets::{self, label_colour, paint_button_bg, text_width};
-pub(crate) use fields::FieldState;
+use crate::window::widgets::{self, paint_button_bg};
+pub(crate) use fields::{BoxLook, BoxRow, Field, FieldState, Target, Typed};
 pub(crate) use pan_zoom::PanZoomState;
 
 /// The height of a space's header, in points.
@@ -85,6 +88,8 @@ pub(crate) struct PanesState {
     pub(crate) explorer: explorer::ExplorerState,
     /// The last `shapedata.list` the Shape Data window asked, and the variable list row being typed in (`shape_data.rs`).
     pub(crate) data: shape_data::DataCache,
+    /// Which panes opened and closed, for a screen reader and for the keyboard (`title/news.rs`).
+    pub(crate) news: title::PaneNews,
     /// What the Shape Data Sets window has chosen and ticked, and the name being typed in it (`shape_data_sets.rs`).
     pub(crate) sets: shape_data_sets::SetsState,
     /// The last reading of the shapes' alt text that the Alt Text tab of Format Shape drew (`alt_text.rs`).
@@ -95,16 +100,6 @@ pub(crate) struct PanesState {
     pub(crate) issues: issues::IssuesState,
     /// The field highlighted in Data Graphic Fields and the last reading of the page's fields (`data_graphic_fields.rs`).
     pub(crate) data_fields: data_graphic_fields::FieldsState,
-}
-
-/// What a press in a pane's menu chose.
-enum Choice {
-    Share(Pane),
-    Own,
-    /// Float Window (true) or Dock Window (false).
-    Float(bool),
-    Up,
-    Down,
 }
 
 impl PanesState {
@@ -306,6 +301,8 @@ impl DiacraftApp {
             .show_separator_line(false)
             .frame(Frame::new().fill(t.panel_fill))
             .show(ui, |ui| self.dock_spaces(ui, &t));
+        // i18n: The name of the handle at the left edge of the panes that stand at the right of the drawing, which makes them wider or narrower.
+        widgets::name_resize_handle(ui, "panes", tl!("Resize the panes"));
         let rect = panel.response.rect;
         ui.painter().vline(rect.left(), rect.y_range(), Stroke::new(1.0, t.separator));
         self.note("panes", rect, true);
@@ -388,6 +385,7 @@ impl DiacraftApp {
                         Pane::Issues => self.issues_body(ui, t),
                         Pane::DataGraphicFields => self.data_graphic_fields_body(ui, t),
                         Pane::RefreshConflicts => self.refresh_conflicts_body(ui, t),
+                        Pane::Simulation => self.simulation_body(ui, t),
                         // Drawn above.
                         Pane::Help | Pane::ExternalData => {}
                     }
@@ -414,26 +412,10 @@ impl DiacraftApp {
         let close = Rect::from_center_size(pos2(head.right() - 16.0, head.center().y), vec2(22.0, 22.0));
         let menu = Rect::from_center_size(pos2(close.left() - 14.0, head.center().y), vec2(22.0, 22.0));
         // The title, cut where the buttons begin.
-        let title = self.pane_title(pane);
-        let room = (menu.left() - head.left() - 14.0).max(0.0);
-        let font = theme::font(size::TAB);
-        let mut shown = title.clone();
-        while shown.chars().count() > 4 && text_width(ui, &shown, &font) > room {
-            shown = shown.chars().take(shown.chars().count().saturating_sub(2)).collect::<String>().trim_end().to_owned();
-            if !shown.ends_with('\u{2026}') {
-                shown.push('\u{2026}');
-            }
-            shown = shown.replace("\u{2026}\u{2026}", "\u{2026}");
-        }
-        ui.painter().text(pos2(head.left() + 10.0, head.center().y), Align2::LEFT_CENTER, &shown, font, t.text);
-        let title_rect = Rect::from_min_max(head.min, pos2(menu.left() - 2.0, head.max.y));
-        let resp = ui.interact(title_rect, ui.scope_id().with(("pane_title", pane.word())), Sense::click_and_drag());
-        widgets::name_button(&resp, true, &title);
-        self.note(format!("pane.{}.title", pane.word()), title_rect, true);
-        self.title_gesture(ui, &resp, Window::Pane(pane), whole);
+        self.draw_title(ui, t, pane, Rect::from_min_max(head.min, pos2(menu.left() - 2.0, head.max.y)), whole);
         // The docking menu.
         let resp = ui.interact(menu, ui.scope_id().with(("pane_menu", pane.word())), Sense::click());
-        let words = format!("{} options", pane.title());
+        let words = pane.options_words();
         widgets::name_button(&resp, true, &words);
         paint_button_bg(ui, menu, &resp, true, false, t, 3);
         for dx in [-4.5, 0.0, 4.5] {
@@ -444,7 +426,7 @@ impl DiacraftApp {
         self.pane_menu(&resp.screen_tip(words), pane);
         // The close button, an X drawn in code.
         let resp = ui.interact(close, ui.scope_id().with(("pane_close", pane.word())), Sense::click());
-        let words = format!("Close {}", pane.title());
+        let words = pane.close_words();
         widgets::name_button(&resp, true, &words);
         paint_button_bg(ui, close, &resp, true, false, t, 3);
         let (c, r) = (close.center(), 4.5);
@@ -453,93 +435,8 @@ impl DiacraftApp {
         ui.painter().line_segment([c + vec2(-r, r), c + vec2(r, -r)], stroke);
         self.note(format!("pane.{}.close", pane.word()), close, true);
         if resp.screen_tip(words).clicked() {
-            let _ = self.execute("window.pane", &serde_json::json!({ "pane": pane.word(), "shown": false }));
+            self.execute_or_say("window.pane", &serde_json::json!({ "pane": pane.word(), "shown": false }));
         }
-    }
-
-    /// What the title of a pane says: its name, and for Size & Position the name of the shape selected.
-    fn pane_title(&mut self, pane: Pane) -> String {
-        match pane {
-            Pane::SizePosition => self.size_position_title(),
-            Pane::ShapeData => self.shape_data_title(),
-            Pane::Compare => self.compare_title(),
-            other => other.title().to_owned(),
-        }
-    }
-
-    /// The menu of a pane's header: share a space with another pane, take a space of its own, move the space up or down.
-    fn pane_menu(&mut self, resp: &egui::Response, pane: Pane) {
-        let t = Tokens::get(&resp.ctx);
-        let mut chosen: Option<Choice> = None;
-        // The External Data window's own rows (`external_data/menu.rs`), over the rows of every pane and, for Close, under them.
-        let mut data: Option<Value> = None;
-        egui::Popup::menu(resp).close_behavior(egui::PopupCloseBehavior::CloseOnClick).show(|ui| {
-            ui.set_width(210.0);
-            if pane == Pane::ExternalData {
-                data = self.external_data_dock_rows(ui, &t);
-                ui.separator();
-            }
-            let layout = self.ui.panes.spaces.clone();
-            let shared = layout.iter().find(|s| s.panes.contains(&pane)).is_some_and(|s| s.panes.len() > 1);
-            let floating = self.ui.panes.floats.is_floating(Window::Pane(pane));
-            // Float Window, or Dock Window for a pane that floats (`inner_window.rs`).
-            if Window::Pane(pane).can_float() {
-                let (name, words) = if floating { ("pane.menu.dock", "Dock Window") } else { ("pane.menu.float", "Float Window") };
-                if self.pane_menu_row(ui, &t, name, words, true) {
-                    chosen = Some(Choice::Float(!floating));
-                }
-                ui.separator();
-            }
-            let others: Vec<Pane> = Pane::ALL.into_iter().filter(|p| *p != pane && self.ui.panes.is_docked(*p)).collect();
-            for other in others {
-                let words = format!("Share a space with {}", other.title());
-                if self.pane_menu_row(ui, &t, &format!("pane.menu.share.{}", other.word()), &words, true) {
-                    chosen = Some(Choice::Share(other));
-                }
-            }
-            if self.pane_menu_row(ui, &t, "pane.menu.own", "Take a space of its own", shared) {
-                chosen = Some(Choice::Own);
-            }
-            let at = layout.iter().position(|s| s.panes.contains(&pane));
-            if self.pane_menu_row(ui, &t, "pane.menu.up", "Move the space up", at.is_some_and(|at| at > 0)) {
-                chosen = Some(Choice::Up);
-            }
-            if self.pane_menu_row(ui, &t, "pane.menu.down", "Move the space down", at.is_some_and(|at| at + 1 < layout.len())) {
-                chosen = Some(Choice::Down);
-            }
-            if pane == Pane::ExternalData {
-                ui.separator();
-                let close = self.external_data_close_row(ui, &t);
-                data = data.take().or(close);
-            }
-        });
-        if let Some(params) = data {
-            // The rows of the menu send what the command takes.
-            let _ = self.execute("window.externalData", &params);
-        }
-        let sent = match chosen {
-            Some(Choice::Share(other)) => Some(("window.paneDock", serde_json::json!({ "pane": pane.word(), "with": other.word() }))),
-            Some(Choice::Own) => Some(("window.paneDock", serde_json::json!({ "pane": pane.word() }))),
-            Some(Choice::Float(on)) => Some(("window.paneFloat", serde_json::json!({ "pane": pane.word(), "floating": on }))),
-            Some(Choice::Up) => Some(("window.paneMove", serde_json::json!({ "pane": pane.word(), "up": true }))),
-            Some(Choice::Down) => Some(("window.paneMove", serde_json::json!({ "pane": pane.word(), "up": false }))),
-            None => None,
-        };
-        if let Some((id, args)) = sent {
-            let _ = self.execute(id, &args);
-        }
-    }
-
-    fn pane_menu_row(&mut self, ui: &mut Ui, t: &Tokens, name: &str, label: &str, enabled: bool) -> bool {
-        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), if enabled { Sense::click() } else { Sense::hover() });
-        widgets::name_button(&resp, enabled, label);
-        if enabled && std::mem::take(&mut self.ui.panes.focus_menu) {
-            resp.request_focus();
-        }
-        paint_button_bg(ui, rect, &resp, enabled, false, t, 3);
-        ui.painter().text(pos2(rect.left() + 12.0, rect.center().y), Align2::LEFT_CENTER, label, theme::font(size::LABEL), label_colour(t, enabled));
-        self.note(name.to_owned(), rect, enabled);
-        resp.clicked() && enabled
     }
 
     /// The tabs along the bottom of a space that holds several panes.
@@ -551,7 +448,8 @@ impl DiacraftApp {
             let r = Rect::from_min_size(pos2(row.left() + each * n as f32, row.top() + 1.0), vec2(each, row.height() - 1.0));
             let resp = ui.interact(r, ui.scope_id().with(("pane_tab", index, pane.word())), Sense::click());
             let active = n == space.active;
-            widgets::name_toggle(&resp, true, active, pane.title());
+            let words = pane.shown_title();
+            widgets::name_toggle(&resp, true, active, words);
             let round = CornerRadius { nw: 0, ne: 0, sw: 4, se: 4 };
             if active {
                 ui.painter().rect_filled(r.shrink2(vec2(2.0, 0.0)), round, t.panel_fill);
@@ -560,10 +458,12 @@ impl DiacraftApp {
                 ui.painter().rect_filled(r.shrink2(vec2(2.0, 0.0)), round, t.hover);
             }
             let clip = ui.painter().with_clip_rect(r.shrink2(vec2(6.0, 0.0)));
-            clip.text(r.center(), Align2::CENTER_CENTER, pane.title(), theme::font(size::LABEL), if active { t.text } else { t.text_dim });
+            let font = theme::font(size::LABEL);
+            let shown = title::fitted(ui, words, &font, r.width() - 12.0);
+            clip.text(r.center(), Align2::CENTER_CENTER, &shown, font, if active { t.text } else { t.text_dim });
             self.note(format!("pane.tab.{}", pane.word()), r, true);
-            if resp.clicked() && n != space.active {
-                let _ = self.execute("window.paneTab", &serde_json::json!({ "pane": pane.word() }));
+            if title::tip_when_cut(resp, &shown, words).clicked() && n != space.active {
+                self.execute_or_say("window.paneTab", &serde_json::json!({ "pane": pane.word() }));
             }
         }
     }
@@ -573,16 +473,14 @@ impl DiacraftApp {
     /// keyed by the revision alone would show the old drawing's numbers for the new one until the first edit. What was asked of the old drawing is let go
     /// too: the questions, cards, dialogs and choosers (`forget_what_was_asked_of_the_old_drawing`).
     pub(crate) fn drawing_replaced(&mut self) {
-        #[cfg(not(target_arch = "wasm32"))]
         self.retire_recovery();
-        self.ui.generation = self.ui.generation.wrapping_add(1);
+        self.ui.generation = self.drawings.next_generation();
         // The drawing's other views were of the one that is gone: the view in front stays, as the only one (`drawing_views.rs`).
         self.close_other_views();
         // A new or an opened drawing closes stencils: the sessions that draw their tiles must not keep their models alive.
         self.ui.stencils.forget_scratch();
-        self.ui.new_page.initial_blank = None;
+        self.ui.initial_blank = None;
         self.forget_what_was_asked_of_the_old_drawing();
-        self.ui.break_master = None;
         // The card of an import was about the drawing that is gone.
         self.forget_import_note();
         self.forget_edits();
@@ -614,6 +512,11 @@ impl DiacraftApp {
             .and_then(|v| v.get("pane").and_then(Value::as_str).and_then(Pane::from_name))
             .is_some_and(|pane| self.ui.panes.is_open(pane))
     }
+}
+
+/// A count of things as a plural form takes it.
+fn plural_count(n: usize) -> u64 {
+    u64::try_from(n).unwrap_or(u64::MAX)
 }
 
 #[cfg(test)]

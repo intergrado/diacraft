@@ -255,6 +255,27 @@ fn a_picture_the_format_refuses_is_found_with_its_line() {
 }
 
 #[test]
+fn a_picture_of_a_stencil_is_a_block_of_its_shapes() {
+    let got = blocks("![Shapes of Pipes and Valves - Valves 1](stencil:valves-1)\n");
+    let alt = "Shapes of Pipes and Valves - Valves 1".to_owned();
+    assert_eq!(got, [Block::Shapes { stencil: "valves-1".to_owned(), alt, line: 8 }]);
+    let escaped = blocks("![A \\[bracket\\] shown](stencil:basic)\n");
+    assert_eq!(escaped, [Block::Shapes { stencil: "basic".to_owned(), alt: "A [bracket] shown".to_owned(), line: 8 }]);
+    // It has no run of text of its own: a translation reaches its alt text alone.
+    assert!(got[0].texts().is_empty());
+}
+
+#[test]
+fn a_picture_of_a_stencil_with_a_bad_id_or_inside_a_sentence_is_found_with_its_line() {
+    for id in ["", "Valves", "1x", "a b", "a/b"] {
+        assert_eq!(problems(&format!("![a](stencil:{id})\n")), [(1, Code::TargetId)], "{id:?}");
+    }
+    assert_eq!(problems("![](stencil:valves-1)\n"), [(1, Code::PictureAlt)]);
+    assert!(problems("See ![a](stencil:valves-1) here.\n").contains(&(1, Code::PictureAlone)));
+    assert!(problems("![a](stencil:valves-1) and more\n").contains(&(1, Code::PictureAlone)));
+}
+
+#[test]
 fn html_setext_headings_thematic_breaks_and_indented_code_are_refused_with_their_lines() {
     assert_eq!(problems("fine\n\n<b>bold</b>\n"), [(3, Code::Html)]);
     assert_eq!(problems("a <br> b\n"), [(1, Code::Html)]);

@@ -5,7 +5,9 @@ use std::collections::HashSet;
 use diacraft_doc::{CellAddr, Document, RowKey};
 
 use super::super::fit::Moves;
+use super::super::glued_at_both_ends;
 use super::super::lists::{Dir, MAX_LIST_MEMBERS, Outline, Screen, Structure, direction, is_pool, outline_of, own_role};
+use super::super::membership::lane_ties::standing_in;
 use super::super::page::{Page, Rect, Unique};
 use super::super::settings::{number_cell, put as put_row};
 use super::{by_side, heading_of, not_part, set_sides, structure_for, swapped};
@@ -99,7 +101,7 @@ pub(super) fn plan_frame(p: &Page<'_>, id: u32, want: Dir) -> Result<Option<Turn
 pub(super) fn plan_changes(p: &Page<'_>, frame: &TurnFrame, want: Dir) -> Result<Turn, Problem> {
     let TurnFrame { s, lanes, phases, parts, boxes, barred, whole } = frame;
     let (pl, pt) = (whole.l, whole.t);
-    let moves = held_moves(p, lanes, &parts.iter().copied().collect(), (pl, pt))?;
+    let moves = held_moves(p, s, &parts.iter().copied().collect(), (pl, pt))?;
     let turned_box = |b: Screen| Screen { l: pl + (b.t - pt), t: pt + (b.l - pl), r: pl + (b.b - pt), b: pt + (b.r - pl) };
     let mut sides: Vec<(u32, Side)> = Vec::new();
     // The rows of the specification that say which way a part runs go with it, where a part holds them.
@@ -144,16 +146,11 @@ pub(super) fn plan_changes(p: &Page<'_>, frame: &TurnFrame, want: Dir) -> Result
     Ok(Turn { parts: turned_parts, moves, sides, lists, said })
 }
 
-/// The moves of what the lanes hold. **What a lane holds directly** goes over the diagonal through the corner `(left, top)`: its middle goes there, and its size stays. **What a container, a list or a
-/// class among it holds, at every depth, goes the distance its holder goes**, so that it lies in its holder as it did. `parts` are the structure's own shapes, which are laid out by its rules.
-fn held_moves(p: &Page<'_>, lanes: &[u32], parts: &HashSet<u32>, (left, top): (f64, f64)) -> Result<Moves, Problem> {
-    let mut direct = Unique::new();
-    for lane in lanes {
-        for held in p.parts_of(*lane)?.into_iter().filter(|held| !parts.contains(held)) {
-            direct.push(held);
-        }
-    }
-    let direct = direct.into_vec();
+/// The moves of what stands in the structure `s`. **What a lane, the list of lanes or a phase holds directly** goes over the diagonal through the corner `(left, top)`, once: its middle goes there, and its
+/// size stays. **What a container, a list or a class among it holds, at every depth, goes the distance its holder goes**, so that it lies in its holder as it did. `parts` are the structure's own shapes,
+/// which are laid out by its rules.
+fn held_moves(p: &Page<'_>, s: &Structure, parts: &HashSet<u32>, (left, top): (f64, f64)) -> Result<Moves, Problem> {
+    let direct = standing_in(p, s)?;
     let mut under: Vec<Vec<u32>> = Vec::with_capacity(direct.len());
     for holder in &direct {
         under.push(p.contents(&[*holder])?);
@@ -162,6 +159,8 @@ fn held_moves(p: &Page<'_>, lanes: &[u32], parts: &HashSet<u32>, (left, top): (f
     let deeper: HashSet<u32> = under.iter().flatten().copied().collect();
     let (led, leaders): (Vec<_>, Vec<_>) = direct.iter().zip(&under).partition(|(id, _)| deeper.contains(*id));
     let mut placed: HashSet<u32> = parts.clone();
+    // A connector glued at both ends goes with its shapes.
+    placed.extend(glued_at_both_ends(p.doc, p.id));
     let mut moves: Moves = Vec::with_capacity(direct.len().saturating_add(deeper.len()));
     for (leader, held) in leaders.into_iter().chain(led) {
         if placed.contains(leader) {

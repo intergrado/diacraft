@@ -10,3 +10,6 @@ pub(crate) fn text_block_drawn(_galley: &Arc<Galley>, _block: Rect) {}
 
 /// Counts a shape `Item::hit` was asked about: the program counts nothing.
 pub(crate) fn hit_asked() {}
+
+/// Counts a reading of the lines between a flowchart's phases: the program counts nothing.
+pub(crate) fn phases_described() {}

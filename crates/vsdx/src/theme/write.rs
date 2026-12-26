@@ -34,6 +34,9 @@ const URI_FILL_STYLES: &str = "{56243398-1771-4C39-BF73-A5702A9C147F}";
 const URI_FONT_STYLES: &str = "{EBE24D50-EC5C-4D6F-A1A3-C5F0A18B936A}";
 const URI_STYLE_VARIANTS: &str = "{494CE47F-D151-47DC-95E8-85652EA8A67E}";
 
+/// The alignments DrawingML's schema lists for a shadow's `algn`.
+const ALIGNMENTS: [&str; 9] = ["tl", "t", "tr", "l", "ctr", "r", "bl", "b", "br"];
+
 /// A theme, as the reader sees one: the twelve colours, the two typefaces, the numbers the five components are selected by, and the entries the theme functions
 /// read ([`diacraft_doc::ThemeEntries`]: the background, the colour and style variants, the lists of the effect and connector schemes, and the reference app's line,
 /// fill and font extensions).
@@ -326,8 +329,13 @@ fn shadow_el(s: &ShadowEntry) -> R<El> {
             attrs.push((name, skew.to_string()));
         }
     }
-    attrs.push(("algn", "ctr".to_owned()));
-    attrs.push(("rotWithShape", "0".to_owned()));
+    // The corner the shadow is measured from and whether it turns, as the part stated them; an alignment the schema does not list is not written.
+    if let Some(align) = s.align.as_deref().filter(|align| ALIGNMENTS.contains(align)) {
+        attrs.push(("algn", align.to_owned()));
+    }
+    if let Some(turns) = s.rotate_with_shape {
+        attrs.push(("rotWithShape", u8::from(turns).to_string()));
+    }
     Ok(el("a:outerShdw", attrs, vec![colour_el(&s.colour)?]))
 }
 

@@ -8,7 +8,7 @@ use std::cell::Cell;
 pub const THUMB_POINT_BUDGET: usize = 40_000;
 
 thread_local! {
-    static WORK: Cell<Work> = const { Cell::new(Work { caps_built: 0, placement_queries: 0, data_queries: 0, thumb_builds: 0, thumb_points: 0, thumb_simplified: 0, thumb_left_out: 0, thumb_painted: 0, explorer_scans: 0, explorer_names: 0, explorer_sorted: 0, snap_page_reads: 0, move_subjects: 0, snaps: 0, hovers: 0, points_marked: 0, shape_op_checks: 0, marks_painted: 0, labels_painted: 0, index_built_here: 0, targets_built_here: 0, reads_asked: 0, reads_inline: 0, comment_rows_seen: 0, comment_cells_probed: 0, comment_cards_laid: 0, tile_pictures_made: 0, data_rows_laid: 0, choice_lists_made: 0, explorer_resolvers_made: 0, verdicts_read: 0, rule_sets_read: 0, connection_edge_queries: 0, pin_reads: 0, callout_rows_seen: 0 }) };
+    static WORK: Cell<Work> = const { Cell::new(Work { caps_built: 0, placement_queries: 0, data_queries: 0, thumb_builds: 0, thumb_points: 0, thumb_simplified: 0, thumb_left_out: 0, thumb_painted: 0, thumb_asks: 0, explorer_scans: 0, explorer_names: 0, explorer_sorted: 0, snap_page_reads: 0, move_subjects: 0, snaps: 0, hovers: 0, points_marked: 0, shape_op_checks: 0, marks_painted: 0, labels_painted: 0, index_built_here: 0, targets_built_here: 0, reads_asked: 0, reads_inline: 0, comment_rows_seen: 0, comment_cells_probed: 0, comment_cards_laid: 0, tile_pictures_made: 0, data_rows_laid: 0, choice_lists_made: 0, explorer_resolvers_made: 0, verdicts_read: 0, rule_sets_read: 0, drawing_rules_read: 0, connection_edge_queries: 0, pin_reads: 0, callout_rows_seen: 0, refresh_line_reads: 0, typed_letters_seen: 0, stencil_reads: 0, grid_works: 0, grid_lines_drawn: 0, selection_words_read: 0, folders_synced: 0, scene_shapes_read: 0, moving_box_walks: 0, symbol_face_reads: 0, documentation_reads: 0, info_inspects: 0, flow_asks: 0, process_reads: 0 }) };
 }
 
 /// What the panes have done since the last [`reset`].
@@ -29,6 +29,8 @@ pub struct Work {
     pub thumb_left_out: usize,
     /// Pan & Zoom: points drawn in the last frame.
     pub thumb_painted: usize,
+    /// Pan & Zoom: times the page's picture was asked of its maker.
+    pub thumb_asks: usize,
     /// Drawing Explorer: times the tree's counts were worked out again from the document.
     pub explorer_scans: usize,
     /// Drawing Explorer: captions built for rows, once for each row drawn and each revision.
@@ -77,6 +79,8 @@ pub struct Work {
     pub verdicts_read: usize,
     /// Process, Rules to Check (`ribbon/rule_rows.rs`): times `process.rule_sets` was asked, which is once for each drawing and revision, and never for a frame.
     pub rule_sets_read: usize,
+    /// Process, Import Rules From (`ribbon/rule_rows.rs`): times the other open drawings' rule sets were listed, which is once for each change of the drawings, and never for a frame.
+    pub drawing_rules_read: usize,
     /// Doubling and halving connection points: times the engine was asked what the edges of the shapes selected can take (`shape.connection_edges`'s query: it reads the
     /// shapes' outlines), which is once for each drawing, revision, page, selection and minimum distance, and never for a frame.
     pub connection_edge_queries: usize,
@@ -84,6 +88,36 @@ pub struct Work {
     pub pin_reads: usize,
     /// Configure Callout: the rows of the dialog and the chosen names looked at to match them (`CalloutFieldsDialog::params`), at most four for each row.
     pub callout_rows_seen: usize,
+    /// Refresh Data: times the rows of its list were read from the engine (`data.refresh_status`), which is once for each drawing, revision, order and progress, and never for a frame.
+    pub refresh_line_reads: usize,
+    /// The open text box (`edit/typing/text/typed.rs`): the letters looked at one by one to tell what was typed where, at most six for each letter of the text in a keystroke, however many places
+    /// have changed, and none in a frame that types nothing.
+    pub typed_letters_seen: usize,
+    /// The Shapes window: times a stencil was read beside the window's thread (a chosen file, or a bundled stencil's for a tile), counted on the thread that reads it.
+    pub stencil_reads: usize,
+    /// The External Data grid: times the order and the links of all the rows were worked out, which is once for each drawing, revision, data set and arrangement, and
+    /// never for a key or a press.
+    pub grid_works: usize,
+    /// The External Data grid: lines drawn, which are those in view.
+    pub grid_lines_drawn: usize,
+    /// The words a screen reader is told of the selection (`canvas/drawing_node.rs`): times they were read of the drawing, which is once for each drawing, revision, page and selection, and never for a frame.
+    pub selection_words_read: usize,
+    /// The recovery store: times a folder was synced to the disk, counted on the thread that waits for it.
+    pub folders_synced: usize,
+    /// The pointer's scene (`edit/scene/demand.rs`): the shapes read from their cells, top-level ones and members, which a frame reads a bounded number of.
+    pub scene_shapes_read: usize,
+    /// The ruler marks (`edit/drags/moving_box.rs`): times the boxes of the shapes of a move were read from the scene, which is once for a drag and never for a frame.
+    pub moving_box_walks: usize,
+    /// The Symbol dialog (`insert/symbol/face.rs`): the reads of a face asked for, which is one for each font shown, and never one for a frame.
+    pub symbol_face_reads: usize,
+    /// The preview of a documentation (`features/documentation/preview.rs`): times a text was read as Markdown, which is once for each text it is given, and never for a frame of a text that stands.
+    pub documentation_reads: usize,
+    /// The Info page: times `document.inspect` was asked, which is once for each drawing and revision, and never for a frame.
+    pub info_inspects: usize,
+    /// The end of a connector dragged over shapes (`edit/drags/gesture/forbidden.rs`): the questions asked of the engine, one for each shape the pointer comes onto.
+    pub flow_asks: usize,
+    /// The same drag: times the page was read as a process, which is once at most.
+    pub process_reads: usize,
 }
 
 /// What the panes have done on this thread since the last [`reset`].

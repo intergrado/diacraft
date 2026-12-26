@@ -15,7 +15,7 @@ use diacraft_doc::{Cell, Document, MAX_SHAPE_DEPTH, Row, RowKey, SectionKey, Sha
 
 use super::build::{Stand, group};
 use super::definition::{Item, Position};
-use super::saved::{self, constant, string};
+use super::saved::{self, constant};
 use super::{PART_ROW, page, settings, style_master, user_value};
 use crate::draw::Problem;
 use crate::draw::remap::remap_sheet;
@@ -191,5 +191,5 @@ pub(super) fn write_item_rows(
         }
     }
     let shown = Cell::with_formula(shows.source, shows.value.map(Value::from_text));
-    saved::add_property(member, saved::SAMPLE_ROW, vec![("Value", shown), ("SortKey", string(shows.label))])
+    saved::add_property(member, saved::SAMPLE_ROW, vec![("Value", shown), ("SortKey", constant(shows.label))])
 }

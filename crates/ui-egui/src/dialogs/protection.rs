@@ -10,11 +10,13 @@
 use diacraft_engine::draw::protection::Lock;
 use diacraft_engine::json_object;
 use diacraft_engine::{EngineError, Result};
-use egui::{Context, CornerRadius, Id, Key, Modifiers, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
+use diacraft_i18n::{context_text, nc_, tc, tl, tn};
+use egui::{Context, CornerRadius, Id, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
 use serde_json::{Map, Value, json};
 
 use crate::app::DiacraftApp;
 use crate::commands::bad;
+use crate::commands::refusal::refusal_words;
 use crate::features::format::Pressed;
 use crate::window::theme::{self, Tokens, size};
 use crate::window::widgets::{BoxMark, paint_check_box};
@@ -144,13 +146,17 @@ impl DiacraftApp {
                 self.close_protection();
                 let kept = answer.get("guarded").and_then(Value::as_array).map_or(0, Vec::len);
                 if kept > 0 {
-                    let what = if kept == 1 { "1 lock is".to_owned() } else { format!("{kept} locks are") };
-                    self.set_notice(&format!("{what} set by a guarded formula (GUARD) and kept as it was."));
+                    let count = u64::try_from(kept).unwrap_or(u64::MAX);
+                    self.set_notice(&tn!(
+                        count,
+                        "{n} lock is set by a guarded formula (GUARD) and kept as it was.",
+                        "{n} locks are set by a guarded formula (GUARD) and kept as they were."
+                    ));
                 }
             }
             Err(e) => {
                 if let Some(d) = self.ui.protection.as_mut() {
-                    d.error = Some(e.to_string());
+                    d.error = Some(refusal_words(&e));
                 }
             }
         }
@@ -158,30 +164,31 @@ impl DiacraftApp {
 
     pub(crate) fn protection_dialog(&mut self, ctx: &Context, t: Tokens) {
         let Some(mut dialog) = self.ui.protection.take() else { return };
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 60.0).clamp(260.0, 480.0);
         let content_h = (screen.height() - 200.0).clamp(140.0, 520.0);
         let mut pressed = Choice::default();
         // Enter is OK while no control has the keyboard; one that has it (reached by Tab) takes Enter as a press of its own.
-        if crate::window::widgets::take_default_enter(ctx) {
+        if crate::window::widgets::take_default_enter(ctx, self.ui.menu_was_open) {
             pressed.ok = true;
         }
         let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("protection_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("protection_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
-            ui.label(RichText::new("Protection").font(theme::font(size::TAB + 1.0)).color(t.text));
+            ui.label(RichText::new(tl!("Protection")).font(theme::font(size::TAB + 1.0)).color(t.text));
             ui.add_space(8.0);
-            ui.label(RichText::new("Protect").font(theme::font(size::LABEL)).color(t.text_dim));
+            ui.label(RichText::new(tl!("Protect")).font(theme::font(size::LABEL)).color(t.text_dim));
             ui.add_space(2.0);
             ui.style_mut().spacing.scroll = egui::style::ScrollStyle::solid();
-            egui::ScrollArea::vertical().id_salt("protection_content").max_height(content_h).auto_shrink([false, true]).show(ui, |ui| {
+            crate::card_scroll(content_h).id_salt("protection_content").auto_shrink([false, true]).show(ui, |ui| {
                 let inner = ui.available_width();
                 ui.set_width(inner);
                 boxes(ui, &t, &mut dialog, &mut seen);
             });
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                for (label, key, on) in [("All", "protection.all", true), ("None", "protection.none", false)] {
+                let both = [(tc!("dialog.protection", "All"), "protection.all", true), (tc!("dialog.protection", "None"), "protection.none", false)];
+                for (label, key, on) in both {
                     let b = ui.add(egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(72.0, 24.0)));
                     seen.push((key.to_owned(), b.rect, true));
                     if b.clicked() {
@@ -196,7 +203,7 @@ impl DiacraftApp {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 crate::window::widgets::dialog_help(ui, "protection", None);
-                for (label, key, ok) in [("OK", "protection.ok", true), ("Cancel", "protection.cancel", false)] {
+                for (label, key, ok) in [(tl!("OK"), "protection.ok", true), (tl!("Cancel"), "protection.cancel", false)] {
                     let b = ui.add(egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0)));
                     seen.push((key.to_owned(), b.rect, true));
                     if b.clicked() {
@@ -209,7 +216,7 @@ impl DiacraftApp {
         for (name, rect, enabled) in seen {
             self.note(name, rect, enabled);
         }
-        if !egui::Popup::is_any_open(ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        if crate::window::widgets::take_escape(ctx, self.ui.menu_was_open) {
             pressed.cancel = true;
         }
         self.ui.protection = Some(dialog);
@@ -280,12 +287,38 @@ fn column(ui: &mut Ui, t: &Tokens, dialog: &mut ProtectionDialog, range: std::op
         // The box's state is held in `Lock::boxed()`'s order, which keeps its own; the dialog only orders where a box stands.
         let Some(i) = Lock::boxed().iter().position(|l| l == lock) else { continue };
         let state = dialog.shown(i);
-        if check_row(ui, t, lock.label(), state, format!("protection.box.{}", lock.word()), seen)
+        if check_row(ui, t, context_text("dialog.protection", lock_caption(*lock)), state, format!("protection.box.{}", lock.word()), seen)
             && let Some(slot) = dialog.draft.get_mut(i)
         {
             // A press ticks a clear or mixed box and clears a ticked one.
             *slot = Some(state != Pressed::On);
         }
+    }
+}
+
+/// What the box of a lock says: the engine's words for it, marked for the lookup.
+fn lock_caption(lock: Lock) -> &'static str {
+    match lock {
+        Lock::Width => nc_!("dialog.protection", "Width"),
+        Lock::Height => nc_!("dialog.protection", "Height"),
+        Lock::Aspect => nc_!("dialog.protection", "Aspect ratio"),
+        Lock::MoveX => nc_!("dialog.protection", "X position"),
+        Lock::MoveY => nc_!("dialog.protection", "Y position"),
+        Lock::Rotate => nc_!("dialog.protection", "Rotation"),
+        Lock::Begin => nc_!("dialog.protection", "Begin point"),
+        Lock::End => nc_!("dialog.protection", "End point"),
+        Lock::TextEdit => nc_!("dialog.protection", "Text"),
+        Lock::Format => nc_!("dialog.protection", "Format"),
+        Lock::Select => nc_!("dialog.protection", "From selection"),
+        Lock::Delete => nc_!("dialog.protection", "From deletion"),
+        Lock::FromGroupFormat => nc_!("dialog.protection", "From group formatting"),
+        Lock::Replace => nc_!("dialog.protection", "From replacement"),
+        Lock::ThemeColors => nc_!("dialog.protection", "From theme colors"),
+        Lock::ThemeEffects => nc_!("dialog.protection", "From theme effects"),
+        Lock::ThemeFonts => nc_!("dialog.protection", "From theme fonts"),
+        Lock::ThemeConnectors => nc_!("dialog.protection", "From theme connectors"),
+        Lock::ThemeIndex => nc_!("dialog.protection", "From theme index"),
+        other => other.label(),
     }
 }
 

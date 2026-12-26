@@ -1,14 +1,20 @@
-//! A help tree read for use: the English topics, the tables, and the catalogs of the other languages.
+//! A help tree read for use: the English topics, the tables, and the catalogs of the other languages, each read when it is first asked for.
 
+mod lazy_catalog;
+
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
+use std::sync::{Mutex, PoisonError};
+
+use lazy_catalog::LazyCatalog;
 
 use crate::catalog::{Catalog, translate};
 use crate::header::Alias;
 use crate::host;
 use crate::md::{Topic, parse};
 use crate::tables::{Map, Sections, Tips};
-use crate::{Code, MAX_BUNDLE_BYTES, MAX_TOPICS, Problem};
+use crate::{Code, MAX_BUNDLE_BYTES, MAX_PROBLEMS, MAX_TOPICS, Problem};
 
 /// The texts of a help tree, as the host has them.
 #[derive(Clone, Copy, Debug, Default)]
@@ -31,7 +37,9 @@ pub struct Bundle {
     topics: BTreeMap<String, Topic>,
     /// The id of each merged topic, to the id of the topic that lists it.
     aliases: BTreeMap<String, String>,
-    catalogs: BTreeMap<(String, String), Catalog>,
+    catalogs: BTreeMap<(String, String), LazyCatalog>,
+    /// What was wrong in the catalogs read since the last [`Bundle::take_problems`].
+    late: Mutex<Vec<(String, Problem)>>,
     tips: Tips,
     map: Map,
     sections: Sections,
@@ -61,15 +69,38 @@ impl Bundle {
     pub fn translated(&self, id: &str, locale: &str) -> Option<Topic> {
         let id = self.resolve(id);
         let topic = self.topics.get(id)?;
-        Some(match self.catalogs.get(&(locale.to_owned(), id.to_owned())) {
+        Some(match self.catalog(locale, id) {
             Some(catalog) => translate(topic, catalog).topic,
             None => topic.clone(),
         })
     }
 
-    /// The catalog of the topic `id` in `locale`.
+    /// The catalog of the topic `id` in `locale`, read the first time it is asked for. What was wrong in it is then kept for [`Bundle::take_problems`].
     pub fn catalog(&self, locale: &str, id: &str) -> Option<&Catalog> {
-        self.catalogs.get(&(locale.to_owned(), self.resolve(id).to_owned()))
+        let id = self.resolve(id);
+        let lazy = self.catalogs.get(&(locale.to_owned(), id.to_owned()))?;
+        Some(lazy.get(is_rtl(locale), |catalog, problems| self.note_problems(locale, id, catalog, problems)))
+    }
+
+    /// How many catalogs have been read.
+    pub fn catalogs_read(&self) -> usize {
+        self.catalogs.values().filter(|c| c.is_read()).count()
+    }
+
+    /// What was wrong in the catalogs read since the last call, each with the file it was in: the rows of a catalog that break a rule, and the translations that are
+    /// left out because they would change a link, a key or a code span. The host logs these.
+    pub fn take_problems(&self) -> Vec<(String, Problem)> {
+        std::mem::take(&mut self.late.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// Keeps what was wrong in the catalog of `id` in `locale`, at most [`MAX_PROBLEMS`] until they are taken.
+    fn note_problems(&self, locale: &str, id: &str, catalog: &Catalog, problems: Vec<Problem>) {
+        let file = format!("{locale}/{id}.tsv");
+        let skipped = self.topics.get(id).map_or_else(Vec::new, |topic| translate(topic, catalog).skipped);
+        let found = problems.into_iter().map(|p| (file.clone(), p)).chain(skipped.into_iter().map(|(segment, p)| (format!("{file}, {segment}"), p)));
+        let mut late = self.late.lock().unwrap_or_else(PoisonError::into_inner);
+        let room = MAX_PROBLEMS.saturating_sub(late.len());
+        late.extend(found.take(room));
     }
 
     /// The tips table.
@@ -96,6 +127,24 @@ impl Bundle {
 /// Reads a help tree from texts. A topic that cannot be read is skipped with its problem, at most [`MAX_TOPICS`] topics and [`MAX_BUNDLE_BYTES`] of them are kept, and a row
 /// of a table or a catalog that breaks a rule is skipped: the rest is read.
 pub fn from_parts(parts: &Parts<'_>) -> Bundle {
+    let mut bundle = read_texts(parts);
+    for (locale, id, text) in parts.catalogs {
+        bundle.catalogs.insert(((*locale).to_owned(), (*id).to_owned()), LazyCatalog::new(Cow::Owned((*text).to_owned())));
+    }
+    bundle
+}
+
+/// [`from_parts`] for catalogs that live as long as the program, so that their texts are not copied. The catalogs are these, and not those of `parts`.
+pub(crate) fn from_static(parts: &Parts<'_>, catalogs: &[(&str, &str, &'static str)]) -> Bundle {
+    let mut bundle = read_texts(parts);
+    for &(locale, id, text) in catalogs {
+        bundle.catalogs.insert((locale.to_owned(), id.to_owned()), LazyCatalog::new(Cow::Borrowed(text)));
+    }
+    bundle
+}
+
+/// Reads the topics and the tables of `parts`; the catalogs are not read.
+fn read_texts(parts: &Parts<'_>) -> Bundle {
     let mut bundle = Bundle::default();
     let mut bytes = 0usize;
     // What the topics list in `aliases`, taken once every id is known: a topic's own id wins over an alias of it.
@@ -132,11 +181,6 @@ pub fn from_parts(parts: &Parts<'_>) -> Bundle {
     let (sections, problems) = Sections::parse(parts.sections);
     bundle.sections = sections;
     bundle.problems.extend(problems.into_iter().map(|p| ("sections.tsv".to_owned(), p)));
-    for (locale, id, text) in parts.catalogs {
-        let (catalog, problems) = Catalog::parse(text, is_rtl(locale));
-        bundle.problems.extend(problems.into_iter().map(|p| (format!("{locale}/{id}.tsv"), p)));
-        bundle.catalogs.insert(((*locale).to_owned(), (*id).to_owned()), catalog);
-    }
     bundle
 }
 

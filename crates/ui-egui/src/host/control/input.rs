@@ -2,8 +2,9 @@
 //!
 //! The input is egui's own: pointer and keyboard events queued here and handed to egui at the start of a frame
 //! (`DiacraftApp::raw_input_hook`), so it reaches every widget the way a person's would. A press and its release (and each key
-//! press and release) land in separate frames, so a control has seen the pointer over it before it is pressed. Nothing here
-//! sends input to the desktop: only this window gets it.
+//! press and release) land in separate frames, so a control has seen the pointer over it before it is pressed. **The keys a
+//! request holds** (Ctrl, Shift, Alt) go down before its events and up in a frame after them, as egui learns of a person's: a widget
+//! reads them as the frame's keys. Nothing here sends input to the desktop: only this window gets it.
 
 use egui::{Event, Key, Modifiers, MouseWheelUnit, PointerButton, Pos2, pos2, vec2};
 use serde_json::{Map, Value, json};
@@ -27,6 +28,17 @@ const MAX_SIDE: f64 = 8192.0;
 
 /// The most controls `ui.elements` lists.
 const MAX_LISTED: usize = 2000;
+
+/// What becomes of the keys a request holds once its events are queued.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum After {
+    /// They are let go: a click, a wheel turn, a key press, a drag that ends.
+    LetGo,
+    /// They stay down: a drag that holds the button.
+    Keep,
+    /// The release of a held drag: the keys it left down are let go with the request's own.
+    Release,
+}
 
 impl DiacraftApp {
     /// `ui.elements {prefix?}` → the controls the last frame drew: `[{name, x, y, w, h, enabled}]`.
@@ -69,6 +81,28 @@ impl DiacraftApp {
         self.synthetic.try_reserve(more).map_err(|e| format!("cannot reserve synthetic input: {e}"))
     }
 
+    /// Queues `events` with the keys of `mods` held while egui takes them in. egui takes a frame's keys from `ModifiersChanged`, not from the keys an event carries: the keys go down
+    /// before the first event and up after the last, and `after` says whether they stay. A request that holds no key queues `events` alone. Nothing is queued unless all of it fits.
+    fn queue_keyed(&mut self, mods: Modifiers, events: Vec<Event>, after: After) -> Result<(), String> {
+        let down = !mods.is_none();
+        let held = self.ui.channel_keys_held;
+        let lift = match after {
+            After::LetGo => down,
+            After::Keep => false,
+            After::Release => down || held,
+        };
+        self.reserve(events.len() + usize::from(down) + usize::from(lift))?;
+        if down {
+            self.synthetic.push(Event::ModifiersChanged(mods));
+        }
+        self.synthetic.extend(events);
+        if lift {
+            self.synthetic.push(Event::ModifiersChanged(Modifiers::NONE));
+        }
+        self.ui.channel_keys_held = if after == After::Keep { held || down } else { held && !lift };
+        Ok(())
+    }
+
     /// The six input methods. Nothing is queued unless the whole request is good.
     pub(super) fn method_input(&mut self, ctx: &egui::Context, method: &str, params: &Map<String, Value>) -> ControlReply {
         let mods = modifiers(params)?;
@@ -98,13 +132,12 @@ impl DiacraftApp {
         let at = self.target(params, "element", "x", "y")?;
         let count = whole(params, "count", 1, MAX_CLICKS)?;
         let button = button(params)?;
-        self.reserve(2 + 2 * count as usize)?;
-        self.synthetic.push(Event::PointerMoved(at));
+        let mut events = vec![Event::PointerMoved(at)];
         for _ in 0..count {
-            self.synthetic.push(Event::PointerButton { pos: at, button, pressed: true, modifiers: mods });
-            self.synthetic.push(Event::PointerButton { pos: at, button, pressed: false, modifiers: mods });
+            events.push(Event::PointerButton { pos: at, button, pressed: true, modifiers: mods });
+            events.push(Event::PointerButton { pos: at, button, pressed: false, modifiers: mods });
         }
-        Ok(())
+        self.queue_keyed(mods, events, After::LetGo)
     }
 
     fn input_drag(&mut self, method: &str, params: &Map<String, Value>, mods: Modifiers) -> Result<(), String> {
@@ -126,16 +159,12 @@ impl DiacraftApp {
                 return Err("the drag's points must be finite and within the range of a screen point".to_owned());
             }
         }
-        self.reserve(3 + steps as usize)?;
-        self.synthetic.push(Event::PointerMoved(from));
-        self.synthetic.push(Event::PointerButton { pos: from, button, pressed: true, modifiers: mods });
-        for i in 1..=steps {
-            self.synthetic.push(Event::PointerMoved(from + (to - from) * (i as f32 / steps as f32)));
-        }
+        let mut events = vec![Event::PointerMoved(from), Event::PointerButton { pos: from, button, pressed: true, modifiers: mods }];
+        events.extend((1..=steps).map(|i| Event::PointerMoved(from + (to - from) * (i as f32 / steps as f32))));
         if !hold {
-            self.synthetic.push(Event::PointerButton { pos: to, button, pressed: false, modifiers: mods });
+            events.push(Event::PointerButton { pos: to, button, pressed: false, modifiers: mods });
         }
-        Ok(())
+        self.queue_keyed(mods, events, if hold { After::Keep } else { After::LetGo })
     }
 
     fn input_release(&mut self, ctx: &egui::Context, method: &str, params: &Map<String, Value>, mods: Modifiers) -> Result<(), String> {
@@ -144,15 +173,12 @@ impl DiacraftApp {
         let given = ["element", "x", "y"].iter().any(|k| params.get(*k).is_some_and(|v| !v.is_null()));
         let at = if given { Some(self.target(params, "element", "x", "y")?) } else { None };
         let button = button(params)?;
-        self.reserve(2)?;
-        if let Some(at) = at {
-            self.synthetic.push(Event::PointerMoved(at));
-        }
         // Where the pointer is: the place given, else the last place queued, else where egui last saw it.
         let queued = self.synthetic.iter().rev().find_map(|e| if let Event::PointerMoved(p) = e { Some(*p) } else { None });
         let pos = at.or(queued).or_else(|| ctx.input(|i| i.pointer.latest_pos())).unwrap_or(Pos2::ZERO);
-        self.synthetic.push(Event::PointerButton { pos, button, pressed: false, modifiers: mods });
-        Ok(())
+        let mut events: Vec<Event> = at.map(Event::PointerMoved).into_iter().collect();
+        events.push(Event::PointerButton { pos, button, pressed: false, modifiers: mods });
+        self.queue_keyed(mods, events, After::Release)
     }
 
     fn input_wheel(&mut self, method: &str, params: &Map<String, Value>, mods: Modifiers) -> Result<(), String> {
@@ -165,16 +191,8 @@ impl DiacraftApp {
             Some(Value::String(word)) if word.as_str() == "point" => MouseWheelUnit::Point,
             Some(_) => return Err("`unit` must be `point` or left out".to_owned()),
         };
-        self.reserve(2)?;
-        self.synthetic.push(Event::PointerMoved(at));
-        self.synthetic.push(Event::MouseWheel {
-            unit,
-            delta,
-            phase: egui::TouchPhase::Move,
-            modifiers: mods,
-            source: egui::MouseWheelSource::Unknown,
-        });
-        Ok(())
+        let turn = Event::MouseWheel { unit, delta, phase: egui::TouchPhase::Move, modifiers: mods, source: egui::MouseWheelSource::Unknown };
+        self.queue_keyed(mods, vec![Event::PointerMoved(at), turn], After::LetGo)
     }
 
     fn input_key(&mut self, method: &str, params: &Map<String, Value>, mods: Modifiers) -> Result<(), String> {
@@ -182,10 +200,8 @@ impl DiacraftApp {
         let Some(key) = params.get("key").and_then(Value::as_str).and_then(key_named) else {
             return Err("unknown or missing `key`".to_owned());
         };
-        self.reserve(2)?;
-        self.synthetic.push(Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: mods });
-        self.synthetic.push(Event::Key { key, physical_key: None, pressed: false, repeat: false, modifiers: mods });
-        Ok(())
+        let press = |pressed| Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: mods };
+        self.queue_keyed(mods, vec![press(true), press(false)], After::LetGo)
     }
 
     fn input_text(&mut self, method: &str, params: &Map<String, Value>) -> Result<(), String> {
@@ -215,14 +231,20 @@ impl DiacraftApp {
     /// How many of the queued events go to egui in the next frame: up to and including the first press, release or key, so the
     /// events after it meet a frame that has seen the pointer where it was. **A release that comes after moves is left for the frame
     /// after them**: a drag is then a frame of the pointer moving with the button down and a frame of the release, as a hand makes it,
-    /// and a widget that waits for a drag to begin (a tile of the Shapes window) sees one.
+    /// and a widget that waits for a drag to begin (a tile of the Shapes window) sees one. **Keys that are let go wait for a frame of
+    /// their own** after the events they were held for: a frame's keys are those egui learnt of last.
     pub(crate) fn synthetic_frame_len(&self) -> usize {
-        let Some(boundary) = self.synthetic.iter().position(|e| matches!(e, Event::PointerButton { .. } | Event::Key { .. })) else {
-            return self.synthetic.len();
+        let lifts = |e: &Event| matches!(e, Event::ModifiersChanged(keys) if keys.is_none());
+        let before_lift = self.synthetic.iter().skip(1).position(lifts).map_or(usize::MAX, |at| at + 1);
+        let through = match self.synthetic.iter().position(|e| matches!(e, Event::PointerButton { .. } | Event::Key { .. })) {
+            None => self.synthetic.len(),
+            Some(boundary) => {
+                let releases = matches!(self.synthetic.get(boundary), Some(Event::PointerButton { pressed: false, .. }));
+                let moved_first = self.synthetic.iter().take(boundary).any(|e| matches!(e, Event::PointerMoved(_)));
+                if releases && moved_first { boundary } else { boundary + 1 }
+            }
         };
-        let releases = matches!(self.synthetic.get(boundary), Some(Event::PointerButton { pressed: false, .. }));
-        let moved_first = self.synthetic.iter().take(boundary).any(|e| matches!(e, Event::PointerMoved(_)));
-        if releases && moved_first { boundary } else { boundary + 1 }
+        through.min(before_lift)
     }
 }
 

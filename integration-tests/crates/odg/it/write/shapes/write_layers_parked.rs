@@ -3,6 +3,7 @@
 //!
 //! * The row a new shape's layer is read back as is the **markup's** first row of the name, never the model's (two rows of one name, the model's first renamed).
 //! * A group that gains an `Angle` (or a flip) at 0 beside another cell that differs is saved, not refused for a pin it did not move.
+//! * A formula that puts the local pin of a group elsewhere is saved: its entry holds it.
 //! * `container.xml.max_nodes` below `max_read_xml_nodes`: the room a save has for copies is the lesser, as the reader's cap on a tree is.
 //! * A legacy part (ODF 1.0, 1.1, or no version) says so when a connector's route could not be written.
 
@@ -10,12 +11,12 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
 use crate::support::drawing::Drawing;
-use crate::write::package::write_kept_dropped::{layer_attr, layered_drawing};
+use crate::write::package::write_kept_dropped::{T1, layer_attr, layered_drawing, shape_in};
 use crate::write::plan::write_core::{Open, Saver, echo, echo_says_edited, open, open_bytes, part, real};
-use crate::write::shapes::write_layers_review::{many_runs, save_with, set_row_of, set_text_of};
+use crate::write::shapes::write_layers_review::{many_runs, open_with, save_with, set_row_of, set_text_of};
 use crate::write::shapes::write_new::{push_shape, rectangle};
-use crate::write::text::write_runs::chars;
-use diacraft_doc::{Cell, CellName, Document, Section, SectionKey, Value};
+use crate::write::text::write_runs::{chars, set_parts, set_row};
+use diacraft_doc::{Cell, CellName, Document, Section, SectionKey, TextPart, Value};
 use diacraft_odg::{Limits, SaveNote, WriteError, Written, read};
 
 const CASES: &[Case] = &[
@@ -31,6 +32,7 @@ const CASES: &[Case] = &[
         "a_group_that_gains_an_angle_or_a_flip_at_0_beside_another_cell_is_saved",
         a_group_that_gains_an_angle_or_a_flip_at_0_beside_another_cell_is_saved,
     ),
+    ("a_formula_that_puts_a_groups_local_pin_elsewhere_is_saved", a_formula_that_puts_a_groups_local_pin_elsewhere_is_saved),
 ];
 
 // ---------------------------------------------------------------------------------------------------------------------------------------
@@ -211,6 +213,60 @@ fn a_group_that_gains_an_angle_or_a_flip_at_0_beside_another_cell_is_saved(save:
     );
 }
 
+/// A formula that puts the local pin of a group of the file elsewhere, with the pin moved along so that the group stands where it did, or without: the group's entry holds the formula and the
+/// frame, as it does for a new group. An item of a data graphic that is drawn again gets such a pin.
+fn a_formula_that_puts_a_groups_local_pin_elsewhere_is_saved(save: &Saver) {
+    let o = open(&group_drawing());
+    let group = o.doc.pages.get(0).and_then(|p| p.shapes.get(0)).cloned().unwrap_or_else(|| panic!("no group"));
+    let was = |name: &str| number_of(group.sheet.cell(name)).unwrap_or_else(|| panic!("no {name}"));
+    for (local, pin, half) in [("LocPinX", "PinX", "Width*0.5"), ("LocPinY", "PinY", "Height*0.5")] {
+        for stays in [true, false] {
+            let what = format!("{local}, stays {stays}");
+            let formula = format!("{half}-0.125 in");
+            let to = [(local, was(local) - 0.125), (pin, was(pin) - if stays { 0.125 } else { 0.0 })];
+            let (doc, saved) = group_saved(&o, save, &|sheet| {
+                sheet.cells.insert(CellName::new(local), Cell::read(Some(&formula), Some(&to[0].1.to_string()), Some("IN"), None, &mut 1_000));
+                sheet.cells.insert(CellName::new(pin), Cell::read(None, Some(&to[1].1.to_string()), Some("IN"), None, &mut 1_000));
+            });
+            let saved = saved.unwrap_or_else(|e| panic!("{what}: the group was refused: {e}"));
+            assert!(saved.edited, "{what}");
+            let back = open_bytes(saved.bytes.clone());
+            let read = back.doc.pages.get(0).and_then(|p| p.shapes.get(0)).cloned().unwrap_or_else(|| panic!("{what}: no group"));
+            assert_eq!(read.sheet.cell(local).and_then(|cell| cell.formula.text()), Some(formula.as_str()), "{what}: the formula");
+            for (name, want) in to {
+                let got = number_of(read.sheet.cell(name)).unwrap_or(f64::NAN);
+                assert!((got - want).abs() < 1e-6, "{what}: {name} is {got}, not {want}");
+            }
+            let again = save(&doc, &saved.bytes, &saved.index).unwrap_or_else(|e| panic!("{what}: {e}"));
+            assert!(!again.edited && again.bytes == saved.bytes, "{what}: a second save is no edit");
+        }
+    }
+}
+
+/// The data of a group is on no element of its page, so a save that writes it changes the document file alone. The next save knows what the file holds of the group then: the data taken back out of the
+/// drawing is taken out of the file.
+#[test]
+fn the_data_of_a_group_taken_back_after_a_save_leaves_the_file() {
+    let o = open(&group_drawing());
+    // The drawing as it was read, and the one that was saved with the comment taken out of it.
+    for of_the_saved in [false, true] {
+        let (with, saved) = group_saved(&o, &real, &|sheet| {
+            sheet.cells.insert(CellName::new("Comment"), Cell::constant(Value::from_text("hello")));
+        });
+        let saved = saved.unwrap_or_else(|e| panic!("{e}"));
+        assert!(part(&saved.bytes, "DiaCraft/document.xml").contains("hello"));
+        let mut without = if of_the_saved { with } else { o.doc.clone() };
+        if of_the_saved {
+            let id = without.pages.get(0).and_then(|p| p.shapes.get(0)).map(|g| g.id).unwrap_or_else(|| panic!("no group"));
+            Arc::make_mut(&mut crate::write::plan::write_core::shape_mut(&mut without, 0, id).sheet).cells.remove("Comment");
+        }
+        let after = real(&without, &saved.bytes, &saved.index).unwrap_or_else(|e| panic!("{e}"));
+        assert!(after.edited, "the comment is gone from the drawing");
+        let back = open_bytes(after.bytes);
+        assert!(back.doc.pages.get(0).and_then(|p| p.shapes.get(0)).is_some_and(|g| g.sheet.cell("Comment").is_none()), "the group has it no more");
+    }
+}
+
 // ---------------------------------------------------------------------------------------------------------------------------------------
 // The cap on a tree is the lesser of `max_read_xml_nodes` and `container.xml.max_nodes`.
 
@@ -242,6 +298,25 @@ fn a_save_is_held_to_the_lesser_of_the_two_caps_on_a_tree_when_container_xml_max
             }
         }
     }
+}
+
+/// **What a part may still grow by is told by the trees that a read holds at once**, and not by all that the read visited: a part at five sixths of the cap has room for the copies of a style.
+#[test]
+fn a_style_is_copied_into_a_part_that_has_room_for_it_however_much_the_read_visited() {
+    let limits = Limits { max_read_xml_nodes: 60_000, ..Limits::default() };
+    let beside = r#"<draw:rect svg:x="1cm" svg:y="1cm" svg:width="1cm" svg:height="1cm"/>"#.repeat(10_000);
+    let span = r#"<text:span text:style-name="T1">x</text:span>"#;
+    let text = shape_in(&format!("<text:p>{}</text:p>", span.repeat(2)));
+    let mut o = open_with(&Drawing::a4().auto(T1).page(&(text + &beside)), &limits);
+    let nodes = o.index.read_cost().tree_nodes;
+    assert!((50_000..55_000).contains(&nodes), "five items for each rectangle: {nodes}");
+    set_row(&mut o, "Character", 1, &[("Style", 1.0), ("Size", 10.5 / 72.0)]);
+    set_row(&mut o, "Character", 2, &[("Style", 1.0), ("Size", 11.5 / 72.0)]);
+    set_parts(&mut o, vec![TextPart::Cp(1), chars("x"), TextPart::Cp(2), chars("x")]);
+    let (saved, work) = save_with(&o, &limits);
+    let saved = saved.unwrap_or_else(|e| panic!("{e}"));
+    assert!(work.copied_items > 0, "the style is copied");
+    read(&saved.bytes, &limits).unwrap_or_else(|e| panic!("the file a save made does not read: {} ({e})", e.class()));
 }
 
 /// A page of `n` shapes `x0` to `x<n-1>`, each of one paragraph on a style of its own (`P<k>`: centred, with a left margin that is its number in millimetres, so that the
@@ -442,7 +517,7 @@ fn a_connector_routed_anew_in_a_legacy_part_is_said_to_have_lost_its_route(save:
                 assert!(!tag.contains("svg:d=") && !tag.contains("svg:viewBox="), "{what}: no place for a path: {tag}");
                 assert_eq!(saved.notes, vec![SaveNote::RouteDroppedForVersion { page: 0, shape: 2 }], "{what}: said, naming the connector");
                 let words = saved.notes[0].to_string();
-                assert!(words.contains("connector 2 on page 1") && words.contains("ODF 1.0 or 1.1"), "{what}: {words}");
+                assert!(words.contains("connector 2 on page 1") && words.contains("an early version of the format"), "{what}: {words}");
             } else {
                 assert!(tag.contains("svg:d=\"M 7000 4000 h 3000\" svg:viewBox=\"0 0 3001 1\""), "{what}: the route is written: {tag}");
                 assert!(saved.notes.is_empty(), "{what}: nothing to say: {:?}", saved.notes);
@@ -564,6 +639,11 @@ fn a_new_shape_on_a_name_two_rows_share_reads_back_as_the_markups_first_row_and_
 #[test]
 fn a_group_that_gains_an_angle_or_a_flip_at_0_beside_another_cell_is_saved_test() {
     a_group_that_gains_an_angle_or_a_flip_at_0_beside_another_cell_is_saved(&real);
+}
+
+#[test]
+fn a_formula_that_puts_a_groups_local_pin_elsewhere_is_saved_test() {
+    a_formula_that_puts_a_groups_local_pin_elsewhere_is_saved(&real);
 }
 
 #[test]

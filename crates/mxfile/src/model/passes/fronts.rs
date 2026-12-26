@@ -18,12 +18,14 @@ const OWN_KEYS: [&str; 9] = ["points", "locked", "movable", "resizable", "rotata
 const BOX_SLACK: f64 = 0.02;
 
 /// What a group's front cell gives it.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(in crate::model) struct Front {
     /// The front cell: its label is the group's text, and its `visible="0"` hides the group's outline and text.
     pub(in crate::model) cell: CellId,
     /// The colours of the style the group is read with.
     pub(in crate::model) paints: Paints,
+    /// The style of the group's own cell, which has its connection points: its `direction` turns them, not the front cell's.
+    pub(in crate::model) own: Arc<Style>,
 }
 
 /// The cells that a connector of the page names as its source or target, found when first asked for.
@@ -65,8 +67,7 @@ impl Builder {
             return Ok(None);
         }
         let style = self.styles.resolve(Some(&merged(&group.style, &front.style)), CellKind::Shape, reading)?;
-        let same_pose =
-            (style.rotation() - own.rotation()).abs() < 0.005 && [Key::FlipH, Key::FlipV].into_iter().all(|k| style.flag(k) == own.flag(k));
+        let same_pose = (style.rotation() - own.rotation()).abs() < 0.005 && style.flips() == own.flips();
         Ok(same_pose.then_some((last, style)))
     }
 }

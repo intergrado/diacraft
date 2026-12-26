@@ -5,15 +5,6 @@ use diacraft_units::Unit;
 
 use crate::panes::measure::length_text;
 
-/// The offset the dialog opens with, across and up, in drawing inches: an inch and half an inch, or 25 mm and 12.5 mm on a metric page.
-const START_ACROSS_US: f64 = 1.0;
-
-const START_UP_US: f64 = 0.5;
-
-const START_ACROSS_METRIC: f64 = 25.0 / 25.4;
-
-const START_UP_METRIC: f64 = 12.5 / 25.4;
-
 /// What the fields hold.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Draft {
@@ -27,15 +18,15 @@ pub(super) struct Draft {
 }
 
 impl Draft {
-    /// What the dialog opens with, in `unit` (`metric`: on a metric page): the offer across and up, and the same offset as a distance and an angle. `polar` is the Direction it opens on.
-    pub(super) fn starting(polar: bool, unit: Unit, metric: bool) -> Self {
-        let (across, up) = if metric { (START_ACROSS_METRIC, START_UP_METRIC) } else { (START_ACROSS_US, START_UP_US) };
+    /// What the dialog opens with for a box `width` by `height` drawing inches, written in `unit`: the width across and the height up, and the same offset as a distance and an angle.
+    /// `polar` is the Direction it opens on.
+    pub(super) fn starting(polar: bool, unit: Unit, width: f64, height: f64) -> Self {
         Self {
             polar,
-            x: length_text(across, unit),
-            y: length_text(up, unit),
-            distance: long_length_text(across.hypot(up), unit),
-            angle: format!("{} deg", five_places(up.atan2(across).to_degrees())),
+            x: length_text(width, unit),
+            y: length_text(height, unit),
+            distance: long_length_text(width.hypot(height), unit),
+            angle: format!("{} deg", five_places(height.atan2(width).to_degrees())),
             duplicate: false,
         }
     }

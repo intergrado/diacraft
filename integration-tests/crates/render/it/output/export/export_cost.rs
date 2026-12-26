@@ -9,7 +9,7 @@ use std::time::Instant;
 use diacraft_doc::{Cell, CellAddr, Document, RowKey, ShapeType, Value};
 use diacraft_render::export::{export_limits, export_png};
 use diacraft_render::{Limits, Parallel, Renderer, Skipped, default_threads};
-use diacraft_testkit::build::{MasterBuilder, ShapeBuilder};
+use diacraft_testkit::build::{MasterBuilder, ShapeBuilder, StyleBuilder};
 use diacraft_testkit_base::cost;
 
 use crate::cells::style::theme_cost::themed_page;
@@ -30,6 +30,9 @@ const EXTRA_KIB_BOUND: u64 = 1_000_000;
 
 /// The cells of the chain that a shape of the page `chain` reads.
 const CHAIN: u32 = 100;
+
+/// The styles between a box of [`one_box_of_styles`] and the root: the longest chain that a cell is looked for on.
+const STYLES: u32 = 63;
 
 /// A formula that reads cells which the shape does not hold, from the root style.
 const READS: &str = "LeftMargin+RightMargin+TopMargin+BottomMargin+DefaultTabStop+TextBkgndTrans+LineColorTrans+ShapeShdwOffsetX";
@@ -68,13 +71,26 @@ fn chained(n: u32) -> Document {
 /// One box whose `LineCap` takes every step there is, and holds the theme's marker or no saved value: it evaluates the last of forty cells, each of which evaluates the one before it twice, and the
 /// first is `formula`.
 fn one_box(formula: &str, marked: bool) -> Document {
+    one_page(vec![dear_box(formula, marked)])
+}
+
+/// The box with no saved value whose formula reads cells that it does not hold, and that are looked for on a chain of [`STYLES`] styles before they are found in the root.
+fn one_box_of_styles() -> Document {
+    let id = |i: u32| 100 + i;
+    let link = |i: u32| Some(if i == 0 { 0 } else { id(i - 1) });
+    let styles = (0..STYLES).fold(base(), |doc, i| doc.style(id(i), StyleBuilder::new().links(link(i), link(i), link(i))));
+    let last = Some(id(STYLES - 1));
+    styles.page(1, page(4.0, 4.0).shape(dear_box(READS, false).links(last, last, last))).build()
+}
+
+fn dear_box(formula: &str, marked: bool) -> ShapeBuilder {
     let at = |i: u32| CellAddr::in_row("User", None, RowKey::name(&format!("r{i}")), "Value");
     let held = |formula: &str, value: &str| Cell::with_formula(formula, Some(Value::from_text(value)));
     let shape = (1..40).fold(rect(1, 1.0, 1.0, 1.0, 1.0).set(at(0), held(formula, "1")), |shape, i| {
         shape.set(at(i), held(&format!("EVALCELL(User.r{0})+EVALCELL(User.r{0})", i - 1), "1"))
     });
     let last = Cell::with_formula("EVALCELL(User.r39)", marked.then(|| Value::from_text("Themed")));
-    one_page(vec![shape.set(CellAddr::direct("LineCap"), last)])
+    shape.set(CellAddr::direct("LineCap"), last)
 }
 
 fn small_text(shape: ShapeBuilder, words: &str) -> ShapeBuilder {
@@ -103,6 +119,7 @@ fn hostile(scenario: &str) -> Document {
         "one_reads" => one_box(READS, true),
         "one_copies_unsaved" => one_box(COPIES, false),
         "one_reads_unsaved" => one_box(READS, false),
+        "one_reads_styles_unsaved" => one_box_of_styles(),
         // Formulas with no saved value that copy text about.
         "formulas" => grid(20_000, |i, x, y| {
             let copied = format!("LEN(SUBSTITUTE(\"{}\",\"a\",\"bcd\"))*0+{}", "a".repeat(4_000), i % 3 + 1);
@@ -239,5 +256,6 @@ fn one_shape_whose_themed_formulas_take_every_step_it_may_have_is_drawn_within_i
 #[test]
 #[ignore = "real time: some seconds"]
 fn one_shape_whose_formulas_with_no_value_take_every_step_it_may_have_is_drawn_within_its_memory() {
-    measured(on(1, &["one_copies_unsaved:clocked", "one_reads_unsaved:clocked", "one_copies_unsaved:export", "one_reads_unsaved:export"]));
+    let boxes = ["one_copies_unsaved", "one_reads_unsaved", "one_reads_styles_unsaved"];
+    measured(["clocked", "export"].iter().flat_map(|limits| boxes.iter().map(move |page| format!("{page}:{limits}:1"))));
 }

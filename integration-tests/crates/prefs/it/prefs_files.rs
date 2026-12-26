@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use craft_atomic::{AtomicFs, NewFilePermissions, RealFs, RenameRetry};
 use diacraft_prefs::{
-    Edit, EnginePrefs, FileHost, FileKind, FileName, LocaleSource, MAX_CONFIG_BYTES, MAX_DICT_FILE_BYTES, MAX_WORD_CHARS, MAX_WORDS, MemoryHost,
-    PrefsError, PrefsHost, Profile, WordError, WordFile, words, written,
+    Edit, EnginePrefs, FileEdit, FileHost, FileKind, FileName, LocaleSource, MAX_CONFIG_BYTES, MAX_DICT_FILE_BYTES, MAX_WORD_CHARS, MAX_WORDS,
+    MemoryHost, PrefsError, PrefsHost, Profile, ProfileChange, SharedFileEdit, WordError, WordFile, words, written,
 };
 
 /// The real file system, except that a folder can never be flushed (as on some network shares).
@@ -18,6 +18,10 @@ struct FolderFlushFails;
 /// A host that takes the settings and the word lists but no copy of a text.
 #[derive(Default)]
 struct NoCopy(MemoryHost);
+
+/// Adds a line to a file, or refuses to.
+#[derive(Debug)]
+struct AddLine(&'static str, bool);
 
 impl AtomicFs for FolderFlushFails {
     fn create_new(&self, path: &Path, permissions: NewFilePermissions) -> io::Result<File> {
@@ -71,6 +75,17 @@ impl PrefsHost for NoCopy {
     }
     fn keep_broken(&self, _text: &str) -> Result<String, PrefsError> {
         Err(PrefsError::Io("the storage is full".to_owned()))
+    }
+}
+
+impl FileEdit for AddLine {
+    fn edit(&self, old: Option<Vec<u8>>) -> Result<Edit, PrefsError> {
+        if self.1 {
+            return Err(PrefsError::Refused("the list cannot be read".to_owned()));
+        }
+        let mut bytes = old.unwrap_or_default();
+        bytes.extend_from_slice(self.0.as_bytes());
+        Ok(Edit::Write(bytes))
     }
 }
 
@@ -717,4 +732,38 @@ fn other_write_errors_stay_errors() {
     assert!(written(Ok(())).is_ok());
     let refused = written(Err(io::Error::new(io::ErrorKind::PermissionDenied, "refused")));
     assert_eq!(refused.map_err(|e| e.kind()), Err(io::ErrorKind::PermissionDenied));
+}
+
+fn line(file: &FileName, text: &'static str, refuses: bool) -> ProfileChange {
+    ProfileChange::EditFile { file: file.clone(), edit: SharedFileEdit(Arc::new(AddLine(text, refuses))) }
+}
+
+#[test]
+fn a_file_is_edited_from_what_it_holds_when_the_change_is_saved() {
+    let host = Arc::new(MemoryHost::default());
+    let (mut profile, _) = Profile::<EnginePrefs>::open_host(host.clone(), fixed("en"));
+    let file = FileName::new(FileKind::AutoCorrect, "en.tsv").unwrap();
+    let change = line(&file, "a\n", false);
+    assert_eq!(change, change.clone(), "a change is equal to itself");
+    assert_eq!(profile.save_change(&change).unwrap()[0].setting, "autocorrect/en.tsv");
+    // Another program writes a line between: the edit adds to what the file holds then, not to what this profile saw.
+    host.write(&file, b"a\nb\n").unwrap();
+    profile.save_change(&line(&file, "c\n", false)).unwrap();
+    assert_eq!(host.file(&file).unwrap(), b"a\nb\nc\n");
+    assert!(matches!(profile.save_change(&line(&file, "d\n", true)), Err(PrefsError::Refused(_))));
+    assert_eq!(host.file(&file).unwrap(), b"a\nb\nc\n", "a refused edit writes nothing");
+}
+
+#[test]
+fn the_autocorrect_section_is_saved_and_the_others_stay() {
+    let host = Arc::new(MemoryHost::default());
+    let (mut profile, _) = Profile::<EnginePrefs>::open_host(host, fixed("en"));
+    profile.update(|p| p.proofing.flag_repeated = false);
+    let mut section = profile.get().autocorrect.clone();
+    section.day_names = false;
+    section.exceptions.initial_caps.push("LANs".to_owned());
+    let named = profile.save_change(&ProfileChange::AutoCorrect(Box::new(section.clone()))).unwrap();
+    assert_eq!(named.iter().map(|c| c.setting.as_str()).collect::<Vec<_>>(), ["autocorrect.day_names", "autocorrect.exceptions.initial_caps"]);
+    assert_eq!(profile.get().autocorrect, section);
+    assert!(!profile.get().proofing.flag_repeated, "the proofing section is left");
 }

@@ -88,7 +88,7 @@ pub(crate) fn open(s: &mut Session, cmd: &str, path: &str, bytes: Vec<u8>, reser
     drop(bytes);
     let pages = doc.pages.len();
     s.replace_document(cmd, doc)?;
-    Ok(Outcome::Done(Done { imported, form, pages, bytes: size }))
+    Ok(Outcome::Done(Done { imported, form, pages, bytes: size, diagram: None }))
 }
 /// Read a scene to be pasted into the drawing that is open, within `reserved` bytes and no more elements than a copy holds shapes. `None` for another format.
 pub(crate) fn read_pasted(bytes: &[u8], reserved: u64) -> std::result::Result<Option<(Document, Imported)>, ImportError> {

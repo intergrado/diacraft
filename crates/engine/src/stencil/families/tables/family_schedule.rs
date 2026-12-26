@@ -98,7 +98,15 @@ fn entry_of(spec: &MasterSpec) -> Option<(&'static Facts, &'static Extra, Draw)>
 fn finish(spec: &MasterSpec, units: Units, shape: &mut Shape) {
     if let Some((facts, extra, draw)) = entry_of(spec) {
         build::finish(spec, facts, extra, draw, units, shape);
+        if spec.id.starts_with("timeline.") && spec.id.contains("-interval") {
+            timeline::smooth_brace(shape);
+        }
     }
+}
+
+/// Whether a fresh drop of `spec` holds a solid fill: the bar of a timeline, a thing that the page fills, and not a one-dimensional line with the connector tool's No Fill.
+pub(in crate::stencil) fn drops_filled(spec: &MasterSpec) -> bool {
+    spec.id.starts_with("timeline.") && spec.id.ends_with("-timeline")
 }
 
 /// The search words DiaCraft adds to a master of this family (field M1), by its id.

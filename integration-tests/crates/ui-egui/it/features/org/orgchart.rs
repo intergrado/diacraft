@@ -17,7 +17,7 @@ use diacraft_ui_egui::ribbon::spec::Press;
 use egui::{Event, Key, Modifiers, PointerButton, Pos2};
 use serde_json::{Value as Json, json};
 
-use crate::edit::text::editing::{at, click_at, drag_with, edit_window, frame_of, key, type_text};
+use crate::edit::text::editing::{at, click_at, drag_with, edit_window, edit_window_with, frame_of, key, type_text};
 use crate::support::{Rest, Window, elements_named, fast_window, move_to, press, run_command};
 
 // ---- a position that is a group ----------------------------------------------------------------------------------------
@@ -35,7 +35,7 @@ const ON_FRAME: (f64, f64) = (4.45, 5.0);
 const ON_BAND: (f64, f64) = (5.0, 5.3);
 
 /// The Org Chart tab's controls that work on a chart and on the position selected.
-const LIVE: [&str; 7] = [
+const LIVE: [&str; 8] = [
     "OrgChartLayoutGallery",
     "OrgChartRelayout",
     "OrgChartArrangeSubordinates",
@@ -43,6 +43,7 @@ const LIVE: [&str; 7] = [
     "OrgChartPictureChange",
     "OrgChartPictureDelete",
     "OrgChartPictureHide",
+    "OrgChartDataExport",
 ];
 
 /// The rows gives a position's menu, as masters hold them (the group's own `Actions`; `menu.ShapeAction.<row>` in the window).
@@ -66,6 +67,11 @@ struct Belt {
 
 /// A pin and a size in the parent's frame, in inches: x, y, width, height.
 type Pose = (f64, f64, f64, f64);
+
+/// The app with the chooser of Export, which answers nothing: without a chooser the control is greyed.
+fn with_choosers(app: DiacraftApp) -> DiacraftApp {
+    app.with_org_people_picker(Arc::new(|_: String| None))
+}
 
 fn drop_at(w: &mut Window, master: &str, x: f64, y: f64) -> Json {
     w.state_mut().execute("shape.drop", &json!({"master": master, "page": 1, "x": x, "y": y})).unwrap()
@@ -93,7 +99,7 @@ fn select(w: &mut Window, ids: &[u32]) {
 
 /// A window with an executive and two managers under it (the second selected on the Org Chart tab). → the window and the three.
 fn with_chart() -> (Window, u32, u32, u32) {
-    let mut w = edit_window([1400.0, 900.0]);
+    let mut w = edit_window_with([1400.0, 900.0], with_choosers);
     let boss = id_of(&drop_at(&mut w, "orgchart.executive", 7.0, 8.0));
     let m1 = id_of(&drop_at(&mut w, "orgchart.manager", 7.0, 8.0));
     let m2 = id_of(&drop_at(&mut w, "orgchart.manager", 7.0, 8.0));
@@ -126,15 +132,7 @@ fn the_org_chart_tab_shows_with_a_position_and_goes_when_the_chart_is_gone() {
 fn the_layout_menu_lays_the_whole_chart_out_and_marks_the_one_the_page_holds() {
     let (mut w, boss, m1, m2) = with_chart();
     run_command(&mut w, "window.tab", json!({"tab": "Org Chart"}));
-    for control in [
-        "OrgChartLayoutGallery",
-        "OrgChartRelayout",
-        "OrgChartArrangeSubordinates",
-        "OrgChartPictureInsert",
-        "OrgChartPictureChange",
-        "OrgChartPictureDelete",
-        "OrgChartPictureHide",
-    ] {
+    for control in LIVE {
         assert!(enabled(&w, &format!("ribbon.Org Chart.{control}")), "{control} is live on a chart");
     }
     assert!(enabled(&w, "ribbon.Org Chart.OrgChartDataImport"));
@@ -433,7 +431,7 @@ fn belt_session(frame: Pose) -> (diacraft_engine::Session, Belt) {
 /// A window at 100% on [`belt_session`] with the frame at `frame`.
 fn window_on(frame: Pose) -> (Window, Belt) {
     let (session, ids) = belt_session(frame);
-    let mut w = fast_window(DiacraftApp::new(session, None).with_inline_pictures(bundled_drawer()), [1400.0, 900.0]);
+    let mut w = fast_window(with_choosers(DiacraftApp::new(session, None).with_inline_pictures(bundled_drawer())), [1400.0, 900.0]);
     w.rest();
     run_command(&mut w, "view.zoom", json!({"percent": 100}));
     (w, ids)

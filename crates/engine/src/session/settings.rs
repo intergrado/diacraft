@@ -23,6 +23,14 @@ impl Session {
         self.data_files.put_back_trusted(from.data_files.trusted_files());
     }
 
+    /// A session of its own beside this one, on its budget and with the person's Apply Theme to New Shapes, for a drawing a command makes apart before it takes it over (a wizard, a
+    /// template's variant).
+    pub(crate) fn beside(&self) -> Session {
+        let mut apart = Session::with_budget(self.budget().clone());
+        apart.set_apply_theme_to_new_shapes(self.apply_theme_to_new_shapes);
+        apart
+    }
+
     /// The settings as they are, for a command that fails to put back.
     pub(super) fn personal_settings(&self) -> PersonalSettings {
         PersonalSettings {

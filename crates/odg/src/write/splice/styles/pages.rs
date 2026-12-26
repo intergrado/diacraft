@@ -27,6 +27,7 @@ use diacraft_doc::Document;
 use super::super::super::{WriteError, WriteWork};
 use crate::index::{PageSource, ShapeIndex};
 use crate::limits::Limits;
+use crate::package::base::MASTER_PAGE;
 use crate::read::MasterInfo;
 use crate::read::values::names::Ns;
 
@@ -331,8 +332,10 @@ pub(crate) fn plan(
         &back,
     )?;
     // What the save leaves unnamed: a master page a page named and none names now, shapeless, and no master page of a background page.
-    // The model writer makes its package with a master page `Default` for the pages to name. It is taken out too when each page names another.
-    let made_default = backed && work.model_path && crate::write::model::slot_pages(doc).is_empty();
+    // The model writer makes its package with a master page `Default` for the pages to name. It is taken out too when each page names another, and is no one's to take out when the drawing
+    // keeps a master page of that name, which took its place.
+    let made_default =
+        backed && work.model_path && crate::write::model::slot_pages(doc).is_empty() && !crate::write::model::keeps_master(doc, MASTER_PAGE);
     let unnamed_masters = unnamed_masters(&styles, masters, &before_users, &users, &by_name, &back, made_default);
     if backed {
         back.dead_layouts = dead_layouts(&styles, &back, &plans, &unnamed_masters, work)?;
@@ -444,7 +447,7 @@ fn unnamed_masters(
     let mut unnamed_masters = Vec::new();
     for (i, m) in styles.pages.iter().enumerate() {
         let Some(name) = m.name.as_deref() else { continue };
-        let named_before = before_users.get(name).copied().unwrap_or(0) > 0 || (made_default && i == 0 && name == "Default");
+        let named_before = before_users.get(name).copied().unwrap_or(0) > 0 || (made_default && i == 0 && name == MASTER_PAGE);
         let named_now = users.get(name).copied().unwrap_or(0) > 0;
         let blank = m.shapes.is_empty() && masters.get(i).is_none_or(is_blank);
         if named_before && !named_now && blank && by_name.get(name) == Some(&i) && !back.removed.contains(&i) {

@@ -2,12 +2,13 @@
 //! the gestures not yet read. The names are asked of the history, as the window's Undo and Redo buttons ask them, and of `edit.undo` and `edit.redo`, as a program does.
 
 use diacraft_doc::{Cell, CellAddr, Owner, SheetRef, Value};
-use diacraft_engine::Session;
+use diacraft_engine::{Session, undo_label};
 use serde_json::{Value as Json, json};
 
-use crate::draw::container::swimlane::codes;
+use crate::draw::container::lanes::swimlane::codes;
 use crate::draw::shapes::edit::{doc, drop_shape, id_of};
 use crate::support::native_common::Dir;
+use crate::support::stencil_box::stencil_box;
 use crate::{blank_session, check_session, run};
 
 /// The Class: 65 x 26.7785 mm, its left edge at 92.5 mm and its bottom edge at 133.2215 mm.
@@ -187,8 +188,8 @@ fn a_move_is_insert_into_list_remove_from_list_or_move_object_by_its_result() {
     let (mut s, class) = class_page();
     let free = dropped_mm(&mut s, "uml-class.member", (211.0, 150.0));
     let first = items(&s, class)[0];
-    // Into the band 6 mm below the bottom edge: it joins.
-    let params = to_mm(&s, free, (MID_X, BOTTOM - 6.0));
+    // Into the band 5 mm below the bottom edge: it joins.
+    let params = to_mm(&s, free, (MID_X, BOTTOM - 5.0));
     run(&mut s, "shape.move", params);
     assert!(items(&s, class).contains(&free));
     assert_eq!(last(&s), "Insert into List");
@@ -236,7 +237,7 @@ fn a_move_of_several_shapes_keeps_move_shapes_unless_a_list_changes() {
     assert_eq!(last(&s), "Move shapes", "an arrow key on several");
     let free = dropped_mm(&mut s, "uml-class.member", (211.0, 150.0));
     let (x, y) = middle_mm(&s, free);
-    run(&mut s, "shape.move", json!({"ids": [free, a], "dx": mm(MID_X - x), "dy": mm(BOTTOM - 6.0 - y)}));
+    run(&mut s, "shape.move", json!({"ids": [free, a], "dx": mm(MID_X - x), "dy": mm(BOTTOM - 5.0 - y)}));
     assert!(items(&s, class).contains(&free), "the fixture: one of the two joins");
     assert_eq!(last(&s), "Insert into List");
 }
@@ -282,7 +283,7 @@ fn a_shape_tied_to_a_class_on_one_side_alone_is_in_no_list_until_it_joins() {
     })
     .unwrap();
     assert!(!items(&s, class).contains(&free), "the fixture: the Class names no such item");
-    let params = to_mm(&s, free, (MID_X, BOTTOM - 6.0));
+    let params = to_mm(&s, free, (MID_X, BOTTOM - 5.0));
     run(&mut s, "shape.move", params);
     assert!(items(&s, class).contains(&free), "the fixture: it joins");
     assert_eq!(last(&s), "Insert into List");
@@ -314,9 +315,8 @@ fn the_commands_of_a_selected_rectangle_take_the_references_names() {
     };
     assert_eq!(name(&mut s, "shape.order", json!({"ids": [a], "to": "front"})), "Bring to Front");
     assert_eq!(name(&mut s, "shape.order", json!({"ids": [a], "to": "back"})), "Send to Back");
-    // Bring Forward and Send Backward keep theirs.
-    assert_eq!(name(&mut s, "shape.order", json!({"ids": [a], "to": "forward"})), "Bring forward");
-    assert_eq!(name(&mut s, "shape.order", json!({"ids": [a], "to": "backward"})), "Send backward");
+    assert_eq!(name(&mut s, "shape.order", json!({"ids": [a], "to": "forward"})), "Bring Forward");
+    assert_eq!(name(&mut s, "shape.order", json!({"ids": [a], "to": "backward"})), "Send Backward");
     assert_eq!(name(&mut s, "shape.duplicate", json!({"ids": [a]})), "Duplicate");
     // A quarter turn, either way; any other angle, and a turn to an angle or about a point, keep today's name.
     assert_eq!(name(&mut s, "shape.rotate", json!({"ids": [a], "by": 90.0})), "Rotate Shape");
@@ -366,6 +366,38 @@ fn a_placed_one_d_shape_or_a_mixed_place_keeps_set_position() {
     check_session(&s).unwrap();
 }
 
+// ---- the vertex edits, the order steps and a page's edge ------------------------------------------------------------------------------------------------
+
+#[test]
+fn the_vertex_edits_the_order_steps_and_a_page_edge_take_the_rules_names() {
+    let mut s = blank_session();
+    let path = id_of(&run(&mut s, "shape.draw", json!({"page": 1, "tool": "line", "points": [[1, 1], [3, 1]]})));
+    for points in [[[3, 1], [3, 2]], [[3, 2], [1, 2]]] {
+        run(&mut s, "shape.draw", json!({"page": 1, "tool": "line", "points": points, "continue": path}));
+    }
+    let name = |s: &mut Session, id: &str, params: Json| {
+        run(s, id, params);
+        last(s).to_owned()
+    };
+    assert_eq!(name(&mut s, "shape.vertex_move", json!({"id": path, "section": 0, "row": 2, "x": 3.5, "y": 1})), "Edit Segment");
+    assert_eq!(name(&mut s, "shape.segment_bend", json!({"id": path, "section": 0, "row": 2, "x": 2, "y": 0.5})), "Edit Segment");
+    assert_eq!(name(&mut s, "shape.arc_eccentricity", json!({"id": path, "section": 0, "row": 2, "angle": 0, "ratio": 2})), "Edit Segment");
+    assert_eq!(name(&mut s, "shape.vertex_add", json!({"id": path, "x": 2, "y": 2})), "Add Vertex");
+    assert_eq!(name(&mut s, "shape.vertex_delete", json!({"id": path, "section": 0, "row": 3})), "Delete");
+    let a = drop_shape(&mut s, "rectangle", 5.0, 5.0);
+    drop_shape(&mut s, "rectangle", 5.2, 5.2);
+    assert_eq!(name(&mut s, "shape.order", json!({"ids": [a], "to": "forward"})), "Bring Forward");
+    assert_eq!(name(&mut s, "shape.order", json!({"ids": [a], "to": "backward"})), "Send Backward");
+    // A page's edge dragged with Ctrl is the window's batch under this name.
+    assert_eq!(undo_label::CHANGE_PAGE_DIMENSIONS, "Change Page Dimensions");
+    let batch = json!({"label": undo_label::CHANGE_PAGE_DIMENSIONS, "commands": [
+        {"command": "page.auto_size", "params": {"page": 1, "on": false}},
+        {"command": "page.size", "params": {"page": 1, "width": 9, "height": 5}},
+    ]});
+    assert_eq!(name(&mut s, "command.batch", batch), "Change Page Dimensions");
+    check_session(&s).unwrap();
+}
+
 #[test]
 fn a_control_handle_a_connector_leg_and_a_context_command_take_the_references_names() {
     let (mut s, class) = class_page();
@@ -377,10 +409,10 @@ fn a_control_handle_a_connector_leg_and_a_context_command_take_the_references_na
     // A connector's middle leg dragged.
     let mut s = blank_session();
     run(&mut s, "page.size", json!({"width": 11, "height": 8.5}));
-    for points in [[[2.65, 5.72], [3.75, 6.48]], [[7.15, 3.92], [8.25, 4.68]]] {
-        run(&mut s, "shape.draw", json!({"page": 1, "tool": "rectangle", "points": points}));
+    for corners in [[[2.65, 5.72], [3.75, 6.48]], [[7.15, 3.92], [8.25, 4.68]]] {
+        stencil_box(&mut s, corners);
     }
-    run(&mut s, "connector.add", json!({"from": {"id": 1, "point": 3}, "to": {"id": 2, "point": 1}}));
+    run(&mut s, "connector.add", json!({"from": {"id": 1, "point": 1}, "to": {"id": 2, "point": 3}}));
     run(&mut s, "connector.style", json!({"style": "right_angle", "ids": [3]}));
     run(&mut s, "connector.edit_path", json!({"id": 3, "leg": 1, "to": 6.0, "snap": false}));
     assert_eq!(last(&s), "Manual Edit");
@@ -457,6 +489,9 @@ fn the_org_chart_pictures_take_the_references_names() {
     assert_eq!(last(&s), "Show Picture");
     run(&mut s, "orgchart.picture_delete", json!({"id": id}));
     assert_eq!(last(&s), "Delete Picture");
+    run(&mut s, "shapedata.set", json!({"id": id, "row": "Name", "value": "face"}));
+    run(&mut s, "orgchart.pictures_from_folder", json!({"folder": dir.path("")}));
+    assert_eq!(last(&s), "Insert Picture");
 }
 
 #[test]

@@ -40,7 +40,7 @@ impl Proofing {
         let mut refused = None;
         for (name, tag, pair) in named {
             if !self.visit.added.contains(&tag) && self.visit.added.len() >= MOST_ADDED {
-                refused = Some(format!("dictionaries for more than {MOST_ADDED} languages were added already"));
+                refused = Some(format!(crate::said!("dictionaries for more than {most} languages were added already"), most = &MOST_ADDED));
                 break;
             }
             if let Err(error) = self.sources.register(&tag, &pair.aff, &pair.dic) {

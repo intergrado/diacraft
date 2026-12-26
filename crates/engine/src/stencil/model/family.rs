@@ -26,8 +26,8 @@ use crate::stencil::{Folder, MasterSpec, StencilSpec, family_flowchart, family_g
 use crate::stencil::{
     family_business_org, family_business_process, family_business_visual, family_cloud, family_drawing_aids, family_engineering_electrical,
     family_engineering_process, family_extras, family_galleries, family_garden, family_icons, family_infographics, family_kubernetes,
-    family_maps_building, family_maps_services, family_maps_site, family_network, family_residential, family_schedule, family_software_icons,
-    family_software_notation, family_software_systems, family_wireframe, family_workflow,
+    family_maps_building, family_maps_services, family_maps_site, family_network, family_plumbing, family_residential, family_schedule,
+    family_software_icons, family_software_notation, family_software_systems, family_wireframe, family_workflow,
 };
 pub(crate) use context::Context;
 
@@ -66,6 +66,7 @@ pub(in crate::stencil) static FAMILIES: &[&Family] = &[
     &family_kubernetes::FAMILY,
     &family_garden::FAMILY,
     &family_residential::FAMILY,
+    &family_plumbing::FAMILY,
 ];
 
 /// A group a rule builds where a drop of a master would place the master (beside): `shape.drop` of the master places no shape of it, but the group

@@ -1,7 +1,7 @@
 ---
 id: data-graphics
 title: Show a shape's data as a graphic
-summary: Give a Shape Data field a style (text callout, data bar, icon set, colour), or put a data graphic of your own or a DiaCraft design on shapes.
+summary: Give a Shape Data field a style (text callout, data bar, icon set, color), or put a data graphic of your own or a DiaCraft design on shapes.
 keywords: data graphic, data bar, gauge, thermometer, progress ring, dial, tag, shape data, indicator, status, chart, data graphic fields, position, configure, gallery, icon set, text callout, traffic light, color by value, rename, duplicate, delete, data set, column
 site: no
 ---
@@ -11,7 +11,7 @@ A data graphic is a small drawing beside a shape that shows its data. You choose
 - a [data graphic of your own](#definitions) that has several items;
 - one of DiaCraft's eleven designs, which go under the shape.
 
-Each is made of ordinary shapes that you can recolour or reshape.
+Each is made of ordinary shapes that you can recolor or reshape.
 
 ## Give a field a style {#gallery}
 
@@ -28,9 +28,9 @@ Each shape gets an item for the field in that style, in one undo step, "Apply Ca
 
 **This Document** comes first. It holds **No Data Graphic**, which takes the graphic off the shapes selected. Then come the styles the drawing's data graphics already use. **More styles** holds the styles DiaCraft draws that the other headings do not, such as Sail Tag and the traffic signals.
 
-- A data bar needs a number field or a currency field, so its styles are greyed for a text field.
+- A data bar needs a number field or a currency field, so its styles are grayed for a text field.
 - An icon set starts with no rule that is true. No icon shows until you set its rules with [Configure](ctl:DataGraphicsConfigure).
-- **Color by Value** has two tiles: one colour for each value, or one colour for each range of values. The first starts with a row for each value the shapes hold. The second starts with four ranges, 75 to 100 down to 0 to 25.
+- **Color by Value** has two tiles: one color for each value, or one for each range of values. The first starts with a row for each value the shapes hold. The second starts with four ranges of one size that fit those values, as **Edit Item** offers them: 21, 42 and 63 give ranges between 0 and 70.
 
 With no field chosen, the gallery has no styles to give. It still holds No Data Graphic, your own data graphics and DiaCraft's designs.
 
@@ -41,6 +41,8 @@ With no field chosen, the gallery has no styles to give. It still holds No Data 
 3. Under **Available Data Graphics** choose a data graphic of your own, or under **DiaCraft designs** choose a design.
 
 A data graphic of your own goes on the shapes selected. With none selected, it goes on every shape of the page that has one of its fields.
+
+A shape that lacks a field shows nothing for it. The item appears when the shape gets the field, and goes when the shape loses it.
 
 A design needs a shape selected, and appears under it. A shape has one design: a new one takes the place of the old one. The shape and its data stay as they were. One undo step takes it back.
 
@@ -68,6 +70,8 @@ The eleven designs under **DiaCraft designs** show fixed sample values and read 
 
 A graphic moves, resizes, copies and deletes with its shape. A graphic that you move on its own stays where you put it.
 
+A shape pasted into another drawing takes its data graphic with it, as the drawing it came from held it. A drawing that has the same data graphic already uses its own. One that has another of the same name takes the pasted one under a free name.
+
 A DiaCraft drawing, a VSDX file and an OpenDocument drawing keep all of this: linked styles still follow their field, and graphics their shape.
 
 Another program that saves an OpenDocument drawing from DiaCraft drops DiaCraft's own data. The data graphics' definitions are gone, and the shapes stay as they were drawn.
@@ -84,11 +88,11 @@ Press the right mouse button on a tile under **Available Data Graphics** to open
 - **Rename...** opens the **Rename Data Graphic** dialog, with the name selected in its **Name** box. Type a new name and press **OK** or Enter, or press **Cancel** or Escape to leave it. **Help** opens this topic.
 - The dialog refuses an empty name, or a name another master of the drawing has, in words under the box, and stays open. A rename is one undo step, and the shapes keep the data graphic.
 - **Duplicate** makes a copy with no shape. Its name is the name, a dot and a number, such as Data Graphic.15.
-- **Delete** asks first when shapes have the data graphic: press **Yes** to delete it, or **No** or Escape to keep everything. Yes takes the data graphic off every shape on every page and out of the drawing, in one undo step.
+- **Delete** asks first when shapes have the data graphic: press **Yes** to delete it, or **No** or Escape to keep everything. Yes takes the data graphic off every shape on every page and out of the drawing, in one undo step. The styles and the border that nothing else uses go with it.
 - After Delete, Undo brings the data graphic back. The shapes and their data stay. A shape on a locked layer stops the delete. A data graphic that no shape has is deleted at once, with no question.
 - **Select Shapes that use this Graphic** selects the shapes of the page that have it.
 
-There is no entry for the Quick Access Toolbar: the toolbar has a fixed list of buttons.
+There is no entry for the Quick Access Toolbar: the toolbar takes single commands and no gallery.
 
 ## Choose which fields show {#fields}
 
@@ -112,7 +116,7 @@ Shapes that show the same things share one data graphic. Hiding a field takes it
 
 ## Move a field's item {#position}
 
-Choose a field, select the shapes, then [Position](ctl:DataGraphicPosition). Position is greyed while no shape is selected, and until you choose a field.
+Choose a field, select the shapes, then [Position](ctl:DataGraphicPosition). Position is grayed while no shape is selected, and until you choose a field.
 
 - The menu starts with six places that set both sides at once: **Above shape, left**, **Below shape, left**, **Top, far right**, **Bottom, far right**, **Top, left** and **Top, right**.
 - **Horizontal** below them places the field's item from Far Left to Far Right, and **Vertical** from Above Shape to Below Shape.
@@ -123,7 +127,7 @@ Each choice gives the item a place of its own. Only the items of that field move
 
 Choose a field, select a shape, then [Configure](ctl:DataGraphicsConfigure). It opens **Edit Item** on the field's item of the first shape selected that shows the field. Shapes that share the data graphic all take the change.
 
-Configure is greyed while no shape is selected, and until a shape selected shows the field. See [Edit an item of a data graphic](topic:edit-data-graphic-item).
+Configure is grayed while no shape is selected, and until a shape selected shows the field. See [Edit an item of a data graphic](topic:edit-data-graphic-item).
 
 ## Data graphics of your own {#definitions}
 
@@ -132,7 +136,7 @@ A drawing can keep data graphics of your own, each with a name. A data graphic i
 - as text;
 - as a data bar;
 - as an icon picked by five rules;
-- as a fill colour picked by the value. These items stand after the others in the list.
+- as a fill color picked by the value. These items stand after the others in the list.
 
 You make and change them in a dialog: see [Edit or make a data graphic of your own](topic:edit-data-graphic). To change one item in a dialog, see [Edit an item of a data graphic](topic:edit-data-graphic-item).
 
@@ -149,11 +153,11 @@ A program applies a named one with [Data Graphics](cmd:data_graphic.apply). The 
 - The shape becomes a group that holds one drawing for each item. It keeps its place, its text and its connectors.
 - Items stand at the positions the data graphic gives them: far right and middle unless you choose another. Several at one position stack, one under another.
 - An item outside the shape, far left, far right, above or below, keeps a gap of 0.0625 inch from it. The page holds the gap in the row `msvDGCalloutGap` of its page sheet.
-- A **Text callout** whose Callout Width is 0 is as wide as its shape when both its places are inside the shape. Inside means Left, Center or Right across, and Bottom, Middle or Top up.
+- A **Text callout** whose Callout Width is 0 is as wide as its shape when both its places are inside the shape. Inside means Left, Center or Right in the horizontal place, and Bottom, Middle or Top in the vertical one.
 - Anywhere else, such a callout is also at least 1.25 inches wide, or 30 mm on a metric drawing. It follows the shape when you size it.
-- A fill colour item colours the shape, and its text if you gave a text colour. The colour follows the value.
+- A fill color item colors the shape, and its text if you gave a text color. The color follows the value.
 - Changing the data graphic changes every shape that uses it. [Edit Data Graphic](cmd:data_graphic.edit) can instead give the change to some shapes only: they get a copy of their own.
-- [No Data Graphic](cmd:data_graphic.remove) takes it off and gives the shape its colours back. The shape stays a group.
+- [No Data Graphic](cmd:data_graphic.remove) takes it off and gives the shape its colors back. The shape stays a group.
 
 [Ungroup](ctl:ObjectsUngroup) depends on what the group held:
 
@@ -169,7 +173,9 @@ These three kinds of item follow the value of their field. A change in the [Shap
 - A **progress bar** is empty at the smallest value and full at the largest: 0 and 100 unless you say otherwise. A value outside them leaves the bar empty or full. The largest must be above the smallest.
 - The name of the field stands over the bar and the value on it. Each can go to another side, onto the bar, or be left out.
 - An **icon set** shows one of its two to five small icons, picked by its rules, such as "equals 0" or "between 1 and 99". The first rule that is true picks its icon. When none is true, no icon shows.
-- A rule compares with a number, a word, a date, another field of the shape or a formula. A rule about size, such as "greater than", is never true of a word.
+- A rule compares with a number, a percentage, a word, a date, another field of the shape or a formula. A rule about size, such as "greater than", is never true of a word.
+
+A text callout with a value too long for one line wraps it and grows as high as the words need, and the items under it move down. A shorter value makes it one line high again.
 
 A text callout or a progress bar can stand a little to one side of its place. Set **Callout Offset** to Left or Right, and it moves that way by 1/8 inch, or by 3 mm on a metric drawing.
 

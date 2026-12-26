@@ -8,9 +8,12 @@
 //!
 //! The shapes are found by one walk of the page (`super::scan`) whatever their number, and the head takes at most [`HEAD_CHARS`] characters of a text.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
-use diacraft_doc::{Document, SheetRef, TextPart};
+use diacraft_doc::{Document, Rel, SheetRef, TextPart};
+use diacraft_opc::name::resolve;
 
 use super::read::Reader;
 use super::scan::scan;
@@ -88,13 +91,49 @@ pub(crate) fn shape_facts(doc: &Document, page: u32, wanted: &HashSet<u32>) -> R
     Ok(out)
 }
 
+/// The drawing as a file of it is written: with the comments as they are written (`Comments::as_written`) and, when every comment was deleted, without the relationship to the part
+/// that held them. The drawing itself keeps its list whole, so that undo brings a comment back with its author.
+#[must_use]
+pub(crate) fn as_written(doc: &Document) -> Cow<'_, Document> {
+    let Some(comments) = doc.comments.as_written() else { return Cow::Borrowed(doc) };
+    let mut copy = Document::clone(doc);
+    if comments.all_deleted() {
+        drop_rows_to(&mut copy, comments.part.as_deref());
+    }
+    copy.comments = comments;
+    Cow::Owned(copy)
+}
+
+/// [`as_written`] for a writer that is given the drawing shared: the drawing itself when a file holds its comments as they are.
+#[must_use]
+pub(crate) fn as_written_shared(doc: &Arc<Document>) -> Arc<Document> {
+    match as_written(doc) {
+        Cow::Borrowed(_) => Arc::clone(doc),
+        Cow::Owned(written) => Arc::new(written),
+    }
+}
+
+/// Takes out of `doc` the relationship rows it holds of a VSDX package that lead to its comments part `part`, so that no writer of it, and no file that carries the rows, names
+/// a part that is not there.
+fn drop_rows_to(doc: &mut Document, part: Option<&str>) {
+    let (Some(part), Some(held)) = (part, doc.vsdx.as_mut()) else { return };
+    let kind = diacraft_vsdx::comments::comments_type();
+    let leads_there =
+        |row: &Rel| !row.external && *row.kind == *kind && resolve(&row.source, &row.target).is_some_and(|name| name.eq_ignore_ascii_case(part));
+    if held.rels.iter().any(leads_there) {
+        Arc::make_mut(held).rels.retain(|row| !leads_there(row));
+    }
+}
+
 /// What a save as an `.odg` says of the comments: **an `.odg` holds a page's comments as `office:annotation` elements** (their authors, dates, text, threads, Done marks
 /// and the shapes they are on), so most of what a drawing has of them is written. What it has no place for is told: the data a VSDX file kept beside a comment or its author (the
 /// author's resolution number, e-mail and SIP addresses, a comment's kind but the plain one, `AutoCommentType` 0, which every comment DiaCraft makes has) and the setting that hides
 /// the markers. `None` when nothing of that is held.
 #[must_use]
 pub(crate) fn odg_words(doc: &Document) -> Option<String> {
-    let comments = &doc.comments;
+    // Of the comments as they are written: a file is told of nothing that no file holds.
+    let written = doc.comments.as_written();
+    let comments = written.as_ref().unwrap_or(&doc.comments);
     // What a VSDX file kept is its attributes whatever their prefix (`AutoCommentType`, `xml:lang`, an extension's `x:mark`); what an `.odg` kept is the few annotation attributes it writes
     // back (`ODF_KEPT`). A declaration of a prefix is no data of its own.
     let held = |(name, value): (&str, &str)| !ODF_KEPT.contains(&name) && !name.starts_with("xmlns") && (name, value) != ("AutoCommentType", "0");
@@ -107,20 +146,34 @@ pub(crate) fn odg_words(doc: &Document) -> Option<String> {
     }
     let mut left_out: Vec<String> = Vec::new();
     if of_vsdx > 0 {
-        left_out.push(format!("the kind and other attributes of {of_vsdx} comment{}", if of_vsdx == 1 { "" } else { "s" }));
+        left_out.push(crate::counted!(of_vsdx, "the kind and other attributes of {n} comment", "the kind and other attributes of {n} comments"));
     }
     if authors > 0 {
-        left_out.push(format!("the e-mail and other data of {authors} comment author{}", if authors == 1 { "" } else { "s" }));
+        left_out.push(crate::counted!(
+            authors,
+            "the e-mail and other data of {n} comment author",
+            "the e-mail and other data of {n} comment authors"
+        ));
     }
     if hidden {
-        left_out.push("the setting that hides the markers of the comments".to_owned());
+        left_out.push(crate::said!("the setting that hides the markers of the comments").to_owned());
     }
-    Some(format!(
-        "an .odg file holds a comment's author, date, text, replies, Done mark and shape, but not {}: the drawing keeps {}, and a save as .diacraft or .vsdx writes {}",
-        left_out.join(", "),
-        if left_out.len() == 1 { "it" } else { "them" },
-        if left_out.len() == 1 { "it" } else { "them" }
-    ))
+    let words = left_out.join(", ");
+    Some(if left_out.len() == 1 {
+        format!(
+            crate::said!(
+                "an .odg file holds a comment's author, date, text, replies, Done mark and shape, but not {words}: the drawing keeps it, and a save as .diacraft or .vsdx writes it"
+            ),
+            words = words
+        )
+    } else {
+        format!(
+            crate::said!(
+                "an .odg file holds a comment's author, date, text, replies, Done mark and shape, but not {words}: the drawing keeps them, and a save as .diacraft or .vsdx writes them"
+            ),
+            words = words
+        )
+    })
 }
 
 #[cfg(test)]

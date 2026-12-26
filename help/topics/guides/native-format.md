@@ -12,7 +12,7 @@ A new drawing defaults to `.diacraft` the first time you save. Reopen it to edit
 
 ## Keep an editable working copy {#working-copy}
 
-1. Open a `.vsdx`, `.drawio` or `.odg` drawing, then choose **File → Save As**.
+1. Open a `.vsdx`, `.drawio` or `.odg` drawing, then choose **File**, **Save As**.
 2. Select the DiaCraft drawing type and give it a name such as `review.diacraft`. Check the window title for the new filename. Further saves go to this working copy.
 3. When someone needs an editable copy in another format, use Save As again and choose one of the types offered for the drawing. Use Export for a picture of a page.
 
@@ -42,7 +42,7 @@ preview.png
 |---|---|
 | `mimetype` | The media type of the file |
 | `manifest.xml` | The format version, the kind of file, and a row for every other entry |
-| `document.xml` | The document: its title, properties, colours, fonts, styles and themes |
+| `document.xml` | The document: its title, properties, colors, fonts, styles and themes |
 | `pages/` | One part for each page, with its shapes and connections |
 | `masters/` | One part for each reusable shape |
 | `blobs/` | Pictures and other data, each stored once |

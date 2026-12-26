@@ -301,8 +301,8 @@ fn a_chain_of_200_pages_rooted_in_a_shape() -> Session {
     session_of(b.build())
 }
 
-/// A write to the shape on page 1 of a chain of 200 pages works out the 199 cells that read it, one on each later page, in **one commit and a count of steps that grows with the pages**
-/// (gap F40): each is worked out once on the evaluator of the first, and a page's own graph is made when the change first reaches it. The cells are listed with the
+/// A write to the shape on page 1 of a chain of 200 pages works out the 199 cells that read it, one on each later page, in **one commit and a count of steps that grows with the pages**:
+/// each is worked out once on the evaluator of the first, and a page's own graph is made when the change first reaches it. The cells are listed with the
 /// others the call worked out.
 #[test]
 fn a_write_to_a_shape_on_a_page_of_a_chain_of_200_pages_works_out_the_later_pages_in_one_commit() {
@@ -320,7 +320,7 @@ fn a_write_to_a_shape_on_a_page_of_a_chain_of_200_pages_works_out_the_later_page
     assert_eq!(check_session(&s), Ok(()));
 }
 
-/// **The vector of F40**: the cells of other pages that read a cell of a page through `Pages[..]` are worked out by a write to it, so that the last page of a chain holds the value a full
+/// **A write reaches the other pages**: the cells of other pages that read a cell of a page through `Pages[..]` are worked out by a write to it, so that the last page of a chain holds the value a full
 /// evaluation gives.
 #[test]
 fn a_write_to_a_shape_works_out_the_cells_of_other_pages_that_read_it() {

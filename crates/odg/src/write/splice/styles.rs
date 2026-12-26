@@ -1,6 +1,7 @@
 //! The splice writer's styles: line-end markers and their art, new style sheets, pattern tiles, page layouts and background pages.
 
 pub(crate) mod backgrounds;
+mod fill_images;
 pub(crate) mod marker_art;
 pub(crate) mod markers;
 pub(crate) mod newstyles;

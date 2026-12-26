@@ -2,32 +2,39 @@
 //!
 //! A press decides what the drag is, from what is under the pointer (a handle of the selected shape, a shape, a guide of `guides.rs`, nothing).
 //! The drag then only changes what is previewed, and the release sends the one command; Escape in the middle drops the drag and sends nothing.
-//! The rules are `docs/commands/shapes.md`, "Handles, selection and the pointer": a turned or flipped shape's handles work in its own frame
-//! ([`Basis`]), the rotation handle, the box round several shapes ([`Mode::ResizeSet`] and
-//! [`Mode::RotateSet`]) and the second click into a group. Each place of the pointer is worked out once
-//! into a [`Landing`] by the engine's snap (`snapping.rs`), which the preview paints and the release sends with `snap`; a move of members
-//! of a classifier list also shows where they would join (`list_place.rs`). A move's ghost goes only where its move locks let it,
-//! and a sizing handle a size lock leaves nothing to change takes no press (`Item::takes_handle`).
+//! The rules are `docs/commands/shapes.md`, "Handles, selection and the pointer": a turned or flipped shape's handles work in its own frame ([`Basis`]), the
+//! rotation handle, the box round several shapes ([`Mode::ResizeSet`] and [`Mode::RotateSet`]) and the second click into a group.
+//! Each place of the pointer is worked out once into a [`Landing`] by the engine's snap (`snapping.rs`), which the preview paints and the release sends
+//! with `snap`; a move of members of a list also shows where they would join (`list_place.rs`), and a move of lanes where they will land. A move's
+//! ghost goes only where its move locks let it, and a sizing handle a size lock leaves nothing to change takes no press (`Item::takes_handle`).
 
+mod along;
+mod attach;
+mod ends;
+mod forbidden;
+mod handle_cursor;
+mod holds;
 mod landing;
 mod phases;
+mod release;
 mod stretched;
 mod target;
 mod which;
 
+use forbidden::Forbidden;
 pub(in crate::edit) use landing::Landing;
 pub(in crate::edit) use target::Target;
 pub(in crate::edit) use which::Which;
 
 use std::sync::Arc;
 
-use diacraft_engine::draw::move_lock::{DragHolds, drag_holds};
+use diacraft_engine::draw::move_lock::DragHolds;
 use diacraft_engine::snap::{Axis, Extras, Hovered, OwnFrame, Rect, Use, is_square, rotation_step, snaps_in_its_own_axes};
 use egui::{Context, CursorIcon, Modifiers, Pos2};
 use serde_json::{Value, json};
 
+use super::join_master::JoinMaster;
 use super::snapping::{Mark, MoveSubject, sent, view_of};
-use crate::answer::{id_of, ids_of};
 use crate::app::DiacraftApp;
 use crate::edit::connectors::autoconnect::Side;
 use crate::edit::drawing::list_place::Dragged;
@@ -71,8 +78,8 @@ pub(in crate::edit) enum Mode {
     Pin { id: u32, basis: Basis, from: P },
     /// The pin of several shapes, dragged: `joint` is their joint box and `from` where the pin was. It is the centre of their next turns and no cell holds it.
     PinSet { joint: (P, P), from: P },
-    /// A new connector from `from`.
-    Join { from: Target },
+    /// A new connector from `from`, of the connector master selected as the drag began, if one was (`join_master.rs`).
+    Join { from: Target, master: Option<Arc<JoinMaster>> },
     /// A press on the AutoConnect arrow `side` of shape `from` (`autoconnect.rs`): a click joins its nearest neighbour or makes a copy, a drag onto a shape joins that shape (`anchor`
     /// is the middle of the shape's side, where the drag's line begins).
     Arrow { from: u32, side: Side, anchor: P },
@@ -144,6 +151,8 @@ pub(in crate::edit) struct Gesture {
     pub active: bool,
     /// What a connector end would be glued to, for `Join` and `Reshape`.
     pub target: Target,
+    /// Whether the end may join the shape under it, asked as it is dragged (`forbidden.rs`).
+    pub forbidden: Forbidden,
     pub shift: bool,
     pub alt: bool,
     /// What the button coming up with no drag does to the selection (the press itself has not).
@@ -156,6 +165,8 @@ pub(in crate::edit) struct Gesture {
     pub listed: Option<Dragged>,
     /// A move: where the move locks let each shape go, read once for the drag and again only when the drawing changes (the engine's `drag_holds`): the drawing it was read at and it.
     holds: Option<((u64, u64), Arc<DragHolds>)>,
+    /// A move of one shape: whether it is a BPMN event, which an activity's outline takes, and the drawing it was read at (`gesture/attach.rs`).
+    event: Option<((u64, u64), bool)>,
     /// A move that starts on a member of a group that holds its members (`DontMoveChildren`): it moves nothing and says why once.
     pub held: bool,
 }
@@ -310,48 +321,17 @@ impl Gesture {
 }
 
 impl DiacraftApp {
-    /// The cursor for the handle of the selected shape under `p`, if there is one.
-    pub(in crate::edit) fn handle_cursor(&self, cx: &Cx, p: P) -> Option<CursorIcon> {
-        // The pin that shows is taken by the pointer before the handles under it.
-        if self.pin_under(cx, p) {
-            return Some(CursorIcon::Grab);
-        }
-        let Some(item) = self.single() else { return self.combined_cursor(cx, p) };
-        // A control handle drawn over the sizing handles (`controls.rs`).
-        if let Some(cursor) = self.control_cursor(cx, item, p) {
-            return Some(cursor);
-        }
-        let reach = cx.reach(HANDLE_REACH);
-        if let Some((_, handle)) = rotation_handle(item, cx)
-            && geom::distance(handle, p) <= reach
-        {
-            return Some(CursorIcon::Grab);
-        }
-        match item.kind {
-            Kind::Shape | Kind::Group if item.resizable() => {
-                let basis = item.basis()?;
-                handle_at_where(&basis, p, cx, crate::window::theme::select::HANDLE, |h| item.takes_handle(h))
-                    .map(|handle| resize_cursor(&basis, handle))
-            }
-            Kind::Connector => {
-                end_at(item, p, reach).filter(|_| !item.no_obj_handles).map(|_| CursorIcon::Crosshair).or_else(|| self.leg_cursor(cx, item.id, p))
-            }
-            _ => None,
-        }
-    }
-
     /// What a connector end dropped at `p` would be glued to: the connection point within reach, else the shape under it, else nothing.
     ///
     /// **The document's Glue settings decide, as they do for the engine's `snap`**: with the Glue switch off nothing is glued (the
     /// end is free, and is snapped as a free end is); a connection point is taken only with glue to connection points on (`glue_connection_points`, flag
-    /// 8 of `GlueSettings`, the option `snap` glues a free end to a point by); and **the whole of a shape only with the same option on**, since the engine
-    /// puts an end glued to the whole of a shape at that shape's connection point nearest the other end, and glues a shape that has none as a whole,
-    /// at its box (ours, no specification says which option governs glue to the whole of a shape).
+    /// 8 of `GlueSettings`, the option `snap` glues a free end to a point by); and **the whole of a shape only with the same option on** (ours, no
+    /// specification says which option governs glue to the whole of a shape). An end is free on a shape that takes no glue there ([`Target::taken`]).
     pub(in crate::edit) fn target_at(&self, cx: &Cx, p: P) -> Target {
         if !self.snap_settings_now().is_some_and(|s| s.glue && s.glue_connection_points) {
             return Target::Free(p);
         }
-        self.target_near(cx, p, None)
+        self.target_near(cx, p, None).taken(self.session.document(), cx.page, p)
     }
 
     /// [`DiacraftApp::target_at`] for the end of a connector that is being dragged or made, which may be let go on **another connector or a line** (the project rule: the
@@ -361,7 +341,7 @@ impl DiacraftApp {
         if !self.snap_settings_now().is_some_and(|s| s.glue && s.glue_connection_points) {
             return Target::Free(p);
         }
-        self.target_near_with(cx, p, moving, true, true, POINT_REACH)
+        self.target_near_with(cx, p, moving, true, true, POINT_REACH).taken(self.session.document(), cx.page, p)
     }
 
     /// What a connector end let go at `p` is near: the connection point within reach, else the shape under it, else nothing (`target_at` without the Glue switches). A shape
@@ -373,7 +353,7 @@ impl DiacraftApp {
     /// [`DiacraftApp::target_near`] for a drag from an AutoConnect arrow of shape `from`: **a line the Line tool drew is taken whole**, as any other shape is, and not at a place on its
     /// path. The release sends `connector.autoconnect`, which joins a shape (`to`) and takes no place: the engine glues it at the place of the line nearest the other shape.
     fn target_joining(&self, cx: &Cx, p: P, from: u32) -> Target {
-        self.target_near_with(cx, p, Some(from), false, false, POINT_REACH)
+        self.target_near_with(cx, p, Some(from), false, false, POINT_REACH).joined(self.session.document(), cx.page, from, p)
     }
 
     /// [`DiacraftApp::target_near`], and with `along` the connectors and lines are targets too: their connection points within reach as any shape's, else **their path within reach**
@@ -394,7 +374,7 @@ impl DiacraftApp {
         let takes = |i: &&Item| Some(i.id) != except && !scene.standing(i.id).no_glue && (along || i.kind != Kind::Connector || drawn_line(i));
         // The connection points of a group's members are targets too when every group above them reads `IsSnapTarget` 1; the members of a group that reads 0 are not,
         // and an end let go there is glued to the group.
-        for item in scene.items.iter().rev().chain(scene.members.iter().rev()).filter(takes) {
+        for item in scene.targets_near(p, reach).filter(takes) {
             let (lo, hi) = item.bounds;
             if p.0 < lo.0 - reach || p.0 > hi.0 + reach || p.1 < lo.1 - reach || p.1 > hi.1 + reach {
                 continue;
@@ -412,7 +392,7 @@ impl DiacraftApp {
         if let Some((_, target)) = best {
             return target;
         }
-        let under = scene.hit_where(p, cx.reach(HIT_REACH), |i| takes(&i));
+        let under = scene.covering_where(p, cx.reach(HIT_REACH), |i| takes(&i));
         match under {
             // The glue of an end to a connector, or to a line the Line tool drew, is not to the whole of it: a place on its path, which the engine makes a connection point of.
             Some(item) if places && item.takes_places() => {
@@ -449,7 +429,7 @@ impl DiacraftApp {
         if !self.snap_settings_now().is_some_and(|s| s.glue && s.glue_connection_points) {
             return None;
         }
-        match self.target_near_with(cx, p, except, true, false, HIT_REACH) {
+        match self.target_near_with(cx, p, except, true, false, HIT_REACH).taken(self.session.document(), cx.page, p) {
             point @ Target::Point { .. } => Some(point),
             _ => None,
         }
@@ -490,7 +470,7 @@ impl DiacraftApp {
         };
         if let Some((mode, on_click)) = pressed {
             let target = match &mode {
-                Mode::Join { from } => *from,
+                Mode::Join { from, .. } => *from,
                 _ => Target::Free(p),
             };
             let held = self.press_is_held(cx, &mode, p);
@@ -502,6 +482,7 @@ impl DiacraftApp {
                 now: p,
                 active: false,
                 target,
+                forbidden: Forbidden::on(cx.page),
                 shift: mods.shift,
                 alt: mods.alt,
                 on_click,
@@ -509,6 +490,7 @@ impl DiacraftApp {
                 subject: None,
                 listed: None,
                 holds: None,
+                event: None,
                 held,
             });
         }
@@ -520,15 +502,11 @@ impl DiacraftApp {
         Some(Mode::Arrow { from, side, anchor: self.auto_anchor(from, side)? })
     }
 
-    fn press_with_connector(&self, cx: &Cx, p: P) -> Mode {
-        Mode::Join { from: self.target_at(cx, p) }
-    }
-
     /// The Text tool's press: the shape under the pointer, if there is one, and **the member selected when the pointer is on it**, as a double click opens a member's
     /// text: so the Text tool on an org chart position's selected `name` member meets its lock (`LockTextEdit`) and not the group's words.
     fn press_with_text(&self, cx: &Cx, p: P) -> Mode {
         let reach = cx.reach(HIT_REACH);
-        let member = self.single().filter(|item| item.parent.is_some() && item.meets(p, reach)).map(|item| item.id);
+        let member = self.selected_member_at(cx, p);
         Mode::TextBox { on: member.or_else(|| self.ui.edit.scene.as_ref().and_then(|s| s.hit(p, reach)).map(|item| item.id)) }
     }
 
@@ -593,6 +571,10 @@ impl DiacraftApp {
             OnBox::Start(mode) => return Some((mode, OnClick::Nothing)),
             OnBox::Dead => return None,
             OnBox::Off => {}
+        }
+        // A line between two phases is dragged by the far handle of the phase before it (`phase_line.rs`).
+        if !additive && let Some(mode) = self.press_on_phase_line(cx, p) {
+            return Some((mode, OnClick::Nothing));
         }
         let tolerance = cx.reach(HIT_REACH);
         let entering = if additive { Enter::No } else { self.member_under(p, tolerance) };
@@ -659,8 +641,8 @@ impl DiacraftApp {
     ///   one level down. For a selected **group** the press starts the move of the group and the member is chosen by the click ([`Enter::OnClick`]);
     ///   for a selected **member** the sibling is selected at once, as the person is working inside the group.
     /// * **Members first** (`SelectMode` 2): the first click on such a group selects the member under the pointer, and goes down through the groups
-    ///   in it that are of the same mode. A second click on the member that is selected selects its group, and a click on the group's box or on its own paths, where no member
-    ///   is, selects the group at once.
+    ///   in it that are of the same mode. A second click on the member that is selected selects its group, and a click on the group's own words or on its own paths, where no
+    ///   member is, selects the group at once.
     /// * **Group only** (`SelectMode` 0, here or in any group above): the scene has no members, so there is nothing to enter.
     pub(in crate::edit) fn member_under(&self, p: P, tolerance: f64) -> Enter {
         let Some(scene) = self.ui.edit.scene.as_ref() else { return Enter::No };
@@ -706,7 +688,7 @@ impl DiacraftApp {
     pub(in crate::edit) fn context_pick(&self, p: P, tolerance: f64) -> Option<u32> {
         let scene = self.ui.edit.scene.as_ref()?;
         let top = scene.hit(p, tolerance)?;
-        let under = |item: &&Item| item.id == top.id || (scene.root_of(item.id) == Some(top.id) && item.meets(p, tolerance));
+        let under = |item: &&Item| item.id == top.id || (scene.root_of(item.id) == Some(top.id) && scene.meets(item, p, tolerance));
         let selected: Vec<&Item> = self.ui.edit.selection.iter().filter_map(|id| scene.get(*id)).filter(under).collect();
         // The deepest: a member before the group it is in. The chain of parents is as long as the groups nest, which the scene read to at most MAX_GROUP_DEPTH levels.
         let depth = |item: &Item| {
@@ -736,11 +718,8 @@ impl DiacraftApp {
             // The end of a connector let go on another connector or a line glues to a place on it: the one being dragged is never its own target.
             Some(Mode::Join { .. }) => Some(self.target_ending(cx, now, None)),
             Some(Mode::Reshape { id, .. }) => Some(self.target_ending(cx, now, Some(*id))),
-            // A drag from an arrow joins what it is let go on, whatever the Glue switch says: it is a command of its own. It takes no Raised Bed: the end is free there.
-            Some(Mode::Arrow { from, .. }) => Some(match self.target_joining(cx, now, *from) {
-                Target::Point { id, .. } | Target::Shape(id) if !self.auto_takes(cx.page, id) => Target::Free(now),
-                target => target,
-            }),
+            // A drag from an arrow joins what it is let go on, whatever the Glue switch says: it is a command of its own. It takes no Raised Bed or pipe fitting: the end is free there.
+            Some(Mode::Arrow { from, .. }) => Some(self.target_joining(cx, now, *from)),
             // The end of a callout's leader is dropped on the shape it is let go on, the callout itself never.
             Some(Mode::Tip { id }) => Some(self.target_near(cx, now, Some(*id))),
             _ => None,
@@ -758,13 +737,14 @@ impl DiacraftApp {
             gesture.target = target;
         }
         // A drag of a member that its group holds moves nothing, and the status bar says why, once.
-        if says_held {
-            self.set_notice(super::group_drag::HELD_WORDS);
+        if says_held && self.held_drag_is_over() {
+            return;
         }
         self.lasso_follow(cx, now);
         self.draw_follow(cx, now);
         self.extend_follow(cx, now, mods.alt);
         self.land(cx);
+        self.ask_forbidden();
     }
 
     /// Works out where the drag lands, if the pointer, the keys or the document changed since it last was.
@@ -808,6 +788,7 @@ impl DiacraftApp {
             self.land_holds(cx.page, g, &ids, copy, &mut out);
             self.land_places(cx, g, &ids, copy, &mut out);
             out.group = self.land_group(cx, g, &ids);
+            self.land_attach(cx, g, &ids, copy, &mut out);
             return out;
         }
         let g: &Gesture = g;
@@ -818,7 +799,7 @@ impl DiacraftApp {
             Mode::ResizeSet { ids, handle, basis, margin } => self.land_resize(cx, g, (Stretched::Shapes(ids, *margin), *handle, *basis), &mut out),
             Mode::RotateSet { pin, grab, .. } => Self::land_rotate_set(cx, g, (*pin, *grab), &mut out),
             Mode::Pin { .. } | Mode::PinSet { .. } => self.land_pin(cx, g, &mut out),
-            Mode::Join { from } => {
+            Mode::Join { from, .. } => {
                 let mut snap = out.snap;
                 out.start = Some(self.land_end(cx, *from, &[], g.alt, &mut Vec::new(), &mut snap));
                 let mut marks = Vec::new();
@@ -923,22 +904,6 @@ impl DiacraftApp {
         out.marks = snapped.marks;
     }
 
-    /// Where the move locks let each shape go, read once for the drag (again if the drawing changes), and the snap's marks that the ghosts still bear out. A copy-drag takes no
-    /// lock. The release sends the pointer's own distance: the engine holds each shape and says why.
-    fn land_holds(&self, page: u32, g: &mut Gesture, ids: &[u32], copy: bool, out: &mut Landing) {
-        let key = (self.ui.generation, self.session.revision());
-        if g.holds.as_ref().is_none_or(|(read, _)| *read != key) {
-            let holds = match self.session.document() {
-                Some(doc) if !copy => drag_holds(doc, page, &self.moving_of(ids)).unwrap_or_default(),
-                _ => DragHolds::default(),
-            };
-            g.holds = Some((key, Arc::new(holds)));
-        }
-        if let Some((_, holds)) = &g.holds {
-            out.marks = holds.marks(std::mem::take(&mut out.marks));
-        }
-    }
-
     /// The insertion bars of a move, at the distance the move lands at: what is dragged is read once for the drag (again if the drawing changes), and the answers are the landing's,
     /// so a still pointer asks nothing (`list_place.rs`).
     fn land_places(&self, cx: &Cx, g: &mut Gesture, ids: &[u32], copy: bool, out: &mut Landing) {
@@ -946,7 +911,7 @@ impl DiacraftApp {
         if g.listed.as_ref().is_none_or(|d| !d.is_for(key)) {
             g.listed = Some(self.dragged_shapes(cx.page, ids, copy));
         }
-        out.places = g.listed.as_ref().map_or_else(Vec::new, |d| self.move_places(cx.page, d, out.delta));
+        out.places = g.listed.as_ref().map_or_else(Vec::new, |d| self.move_places(cx.page, d, out.delta, cx.view.scale()));
     }
 
     /// A resize's landing, as the release leaves it: [`Self::land_resize_asked`]'s box, then what one shape's size locks make of it: a kept axis stays
@@ -1047,7 +1012,7 @@ impl DiacraftApp {
             Some(snapped) => {
                 marks.extend(snapped.marks);
                 match snapped.glued {
-                    Some((id, index)) => Target::Point { id, index, at: snapped.at },
+                    Some((id, index)) => Target::Point { id, index, at: snapped.at }.taken(self.session.document(), cx.page, snapped.at),
                     None => Target::Free(snapped.at),
                 }
             }
@@ -1109,7 +1074,7 @@ impl DiacraftApp {
     /// The button came up: the drag ends, and the one command it makes goes.
     pub(in crate::edit) fn finish_gesture(&mut self, ctx: &Context, cx: &Cx, at: Pos2, mods: Modifiers) {
         self.update_gesture(cx, at, mods);
-        let Some(gesture) = self.ui.edit.gesture.take() else { return };
+        let Some(gesture) = self.ui.edit.gesture.take().filter(|g| !self.dropped_on_tabs(g, at)) else { return };
         self.finish_drag_keyboard(ctx, &gesture);
         if self.finish_text_box_press(cx, &gesture)
             || self.finish_add_point_press(cx, &gesture)
@@ -1129,7 +1094,7 @@ impl DiacraftApp {
             Mode::RotateSet { ids, pin, .. } => self.finish_rotate_set(cx, &gesture, &ids, pin),
             Mode::Pin { id, from, .. } => self.finish_pin(cx, &gesture, (id, from)),
             Mode::PinSet { joint, .. } => self.finish_pin_set(&gesture, joint),
-            Mode::Join { from } => self.finish_join(cx, &gesture, from),
+            Mode::Join { from, master } => self.finish_join(cx, &gesture, from, master.as_deref()),
             Mode::Arrow { .. } => {}
             Mode::Reshape { id, end } => self.finish_reshape(cx, &gesture, id, end),
             Mode::Tip { id } => self.finish_tip(cx, &gesture, id),
@@ -1183,77 +1148,6 @@ impl DiacraftApp {
             let far = |at: Pos2| (at - gesture.start).length() >= DRAG_START;
             matches!(gesture.mode, Mode::Move { .. }) && (gesture.active || pointer.is_some_and(far))
         })
-    }
-
-    /// A move lets go: on a page tab it goes to that page (`shape.transfer_page`), anywhere else it is an ordinary move.
-    fn drop_move(&mut self, cx: &Cx, gesture: &Gesture, ids: &[u32], copy: bool) {
-        // A member that its group holds goes nowhere, not to another page either.
-        if gesture.held {
-            return;
-        }
-        match self.ui.tabs.transfer_target() {
-            Some(page) => self.finish_page_transfer(cx.page, page, ids, copy),
-            None => self.finish_move(cx, gesture, ids, copy),
-        }
-    }
-
-    fn finish_page_transfer(&mut self, source: u32, page: u32, ids: &[u32], copy: bool) {
-        let Some(answer) = self.run_edit("shape.transfer_page", &json!({"page":source, "to":page, "ids":ids, "copy":copy})) else { return };
-        if let Err(error) = self.execute("page.select", &json!({"id":page})) {
-            self.set_notice(&error.to_string());
-            return;
-        }
-        self.select(&ids_of(&answer, "ids"));
-    }
-
-    fn finish_move(&mut self, cx: &Cx, gesture: &Gesture, ids: &[u32], copy: bool) {
-        let landing = &gesture.landing;
-        let (dx, dy) = gesture.move_delta();
-        if copy {
-            // A copy-drag: the originals stay and the copies are where the drag landed (`shape.duplicate` takes no `snap`, so the
-            // distance sent is the one the snap gave); the copies are selected. A drag that ends where it began copies nothing.
-            if dx.abs() < NO_CHANGE && dy.abs() < NO_CHANGE {
-                return;
-            }
-            let mut params = json!({"ids": ids, "dx": inch(dx), "dy": inch(dy), "page": cx.page});
-            // Copies let go over a group that takes drops join it.
-            if let (Some(group), Some(map)) = (landing.group, params.as_object_mut()) {
-                map.insert("into_group".to_owned(), json!(group));
-            }
-            if let Some(answer) = self.run_edit("shape.duplicate", &params) {
-                let made = ids_of(&answer, "ids");
-                self.select(&made);
-                self.keep_preview(cx.page, &made);
-            }
-            return;
-        }
-        // A connector with both ends glued stays with its shapes; sending it would change nothing.
-        if self.ui.edit.scene.is_none() {
-            return;
-        }
-        let moving = self.moving_of(ids);
-        if moving.is_empty() || (dx.abs() < NO_CHANGE && dy.abs() < NO_CHANGE) {
-            return;
-        }
-        // With `snap` the distance the pointer gave is sent, with the axis Shift keeps it to (`lock`), and the engine holds and snaps it as the preview did, and holds the
-        // shapes to a guide it pulled them to; without, the distance the preview showed (held to its axis by the window).
-        let mut params = if landing.snap && landing.worked_out() {
-            let mut snap = self.snap_param(cx);
-            if let (Some(axis), Some(words)) = (landing.lock, snap.as_object_mut()) {
-                words.insert("lock".to_owned(), json!(axis.name()));
-            }
-            json!({"ids": moving, "dx": inch(landing.raw.0), "dy": inch(landing.raw.1), "page": cx.page, "snap": snap})
-        } else {
-            json!({"ids": moving, "dx": inch(dx), "dy": inch(dy), "page": cx.page})
-        };
-        // The shapes let go over a group that takes drops join it, in the same step as the move.
-        if let (Some(group), Some(map)) = (landing.group, params.as_object_mut()) {
-            map.insert("into_group".to_owned(), json!(group));
-        }
-        if let Some(answer) = self.run_edit("shape.move", &params) {
-            self.noted_snap(&answer);
-            self.keep_preview(cx.page, &moving);
-        }
     }
 
     /// A handle of a resize was let go: the shape, or the shapes by the joint box of them, are sized to the box the drag made (`shape.resize`, with `id` or `ids`). With
@@ -1324,75 +1218,6 @@ impl DiacraftApp {
         let params = json!({"ids": ids, "by": inch(turning.to), "about": {"x": inch(pin.0), "y": inch(pin.1)}, "page": cx.page});
         if self.run_edit("shape.rotate", &params).is_some() {
             self.keep_preview(cx.page, ids);
-        }
-    }
-
-    fn finish_join(&mut self, cx: &Cx, gesture: &Gesture, from: Target) {
-        let to = gesture.target;
-        // A short drag, or one that comes back to where it began, joins nothing.
-        let travelled = geom::distance(gesture.origin, gesture.now) * cx.view.scale();
-        if travelled < f64::from(POINT_REACH) || from == to {
-            return;
-        }
-        // A free end is sent where the pointer was, with `snap`: the engine snaps it as the preview did, onto a connection point as glue.
-        // The tool makes the Dynamic connector, whatever stencils are open or on view.
-        let mut params = json!({"from": from.param(), "to": to.param(), "page": cx.page, "context": "tool"});
-        if let (true, Some(map)) = (gesture.landing.snap, params.as_object_mut()) {
-            map.insert("snap".to_owned(), self.snap_param(cx));
-        }
-        if let Some(answer) = self.run_edit("connector.add", &params)
-            && let Some(id) = id_of(&answer, "id")
-        {
-            self.noted_snap(&answer);
-            self.keep_preview(cx.page, &[id]);
-            self.select(&[id]);
-        }
-    }
-
-    /// The button came up on a press that began on an AutoConnect arrow. A click joins the nearest neighbour in the arrow's direction, or makes a copy there; a drag onto a shape
-    /// joins it, at the connection point it was let go on if it was on one, and **a drag onto a drawn line makes a connector whose end is loose at the place on the line nearest
-    /// where it was let go**. A drag let go over bare page (or the shape it began on) makes nothing.
-    fn finish_arrow(&mut self, cx: &Cx, gesture: &Gesture, from: u32, side: Side) {
-        let mut params = json!({"from": from, "direction": side.word(), "page": cx.page});
-        let Some(map) = params.as_object_mut() else { return };
-        if !gesture.active {
-            map.insert("existing".to_owned(), json!(true));
-        } else {
-            match gesture.target {
-                Target::Point { id, .. } | Target::Shape(id)
-                    if id != from && self.session.document().is_some_and(|doc| diacraft_engine::draw::pen::is_drawn_line(doc, cx.page, id)) =>
-                {
-                    map.insert("to".to_owned(), json!(id));
-                    map.insert("at".to_owned(), json!([inch(gesture.now.0), inch(gesture.now.1)]));
-                }
-                Target::Point { id, index, .. } if id != from => {
-                    map.insert("to".to_owned(), json!(id));
-                    map.insert("to_point".to_owned(), json!(index));
-                }
-                Target::Shape(id) if id != from => {
-                    map.insert("to".to_owned(), json!(id));
-                }
-                _ => return,
-            }
-        }
-        self.auto_run(cx.page, &params);
-    }
-
-    fn finish_reshape(&mut self, cx: &Cx, gesture: &Gesture, id: u32, end: Which) {
-        let mut params = json!({"id": id, "end": end.word(), "target": gesture.target.param(), "page": cx.page});
-        if let (true, Some(map)) = (gesture.landing.snap, params.as_object_mut()) {
-            let mut snap = self.snap_param(cx);
-            // The shapes the pointer came near, whose extension lines the preview pulled the end along (`extend.rs`).
-            let hovered: Vec<Value> =
-                self.ui.edit.extend.for_end().list().map(|over| json!({"shape": over.shape, "x": over.at.0, "y": over.at.1})).collect();
-            if let (false, Some(snap)) = (hovered.is_empty(), snap.as_object_mut()) {
-                snap.insert("hovered".to_owned(), json!(hovered));
-            }
-            map.insert("snap".to_owned(), snap);
-        }
-        if let Some(answer) = self.run_edit("connector.reconnect", &params) {
-            self.noted_snap(&answer);
-            self.keep_preview(cx.page, &[id]);
         }
     }
 }

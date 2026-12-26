@@ -1,0 +1,55 @@
+# Lines of the commands area whose literals are not looked up on purpose (`cargo xtask i18n`). An entry is `path :: whole line`; one that covers no line is an error.
+# The reason of a failed command, which stays English.
+crates/ui-egui/src/commands.rs :: if keys.is_empty() { "the command takes no parameters".to_owned() } else { format!("the command takes: {}", keys.join(", ")) };
+crates/ui-egui/src/commands/app_views.rs :: let wrong = || bad(id, format!("`count` must be a whole number from 0 to {most}"));
+crates/ui-egui/src/commands/app_views.rs :: let wrong = || bad(id, "minutes must be a whole number from 0 to 120");
+crates/ui-egui/src/commands/params.rs :: let wrong = || bad(cmd, format!("`{key}` must be a list of whole numbers"));
+# A tab's English name, compared with the tab on view.
+crates/ui-egui/src/commands/app_views.rs :: if !self.ui.developer_tab && self.ui.tab == "Developer" {
+# Sources of a key: comments in the shape of data, shown to nobody.
+crates/ui-egui/src/commands/shortcuts.rs :: key("Cmd+B", "format.toggle", r#"{"what":"bold"}"#, "inventory-shapes: Bold, italic and underline", DrawingAndText),
+crates/ui-egui/src/commands/shortcuts.rs :: key("Cmd+I", "format.toggle", r#"{"what":"italic"}"#, "inventory-shapes: Bold, italic and underline", DrawingAndText),
+crates/ui-egui/src/commands/shortcuts.rs :: key("Cmd+U", "format.toggle", r#"{"what":"underline"}"#, "inventory-shapes: Bold, italic and underline", DrawingAndText),
+crates/ui-egui/src/commands/shortcuts.rs :: key("Cmd+Shift+D", "format.toggle", r#"{"what":"double_underline"}"#, "a-home-font-paragraph R22: Ctrl+Shift+D", DrawingAndText),
+crates/ui-egui/src/commands/shortcuts.rs :: key("Cmd+=", "format.toggle", r#"{"what":"subscript"}"#, "a-home-font-paragraph R22: Ctrl+=", Text),
+crates/ui-egui/src/commands/shortcuts.rs :: key("Cmd+Shift+=", "format.toggle", r#"{"what":"superscript"}"#, "a-home-font-paragraph R22: Ctrl+Shift+=", Text),
+crates/ui-egui/src/commands/shortcuts.rs :: key("Cmd+Shift+.", "format.size", r#"{"step":"up"}"#, "inventory-shapes: Font and size", DrawingAndText),
+crates/ui-egui/src/commands/shortcuts.rs :: key("Cmd+Shift+,", "format.size", r#"{"step":"down"}"#, "inventory-shapes: Font and size", DrawingAndText),
+crates/ui-egui/src/commands/shortcuts.rs :: key("Cmd+Shift+L", "format.text", r#"{"align":"left"}"#, "inventory-shapes: Horizontal paragraph alignment", DrawingAndText),
+crates/ui-egui/src/commands/shortcuts.rs :: key("Cmd+Shift+C", "format.text", r#"{"align":"center"}"#, "inventory-shapes: Horizontal paragraph alignment", DrawingAndText),
+crates/ui-egui/src/commands/shortcuts.rs :: key("Cmd+Shift+R", "format.text", r#"{"align":"right"}"#, "inventory-shapes: Horizontal paragraph alignment", DrawingAndText),
+crates/ui-egui/src/commands/shortcuts.rs :: key("Cmd+Shift+J", "format.text", r#"{"align":"justify"}"#, "inventory-shapes: Horizontal paragraph alignment", DrawingAndText),
+crates/ui-egui/src/commands/shortcuts.rs :: key("Cmd+Shift+A", "format.toggle", r#"{"what":"all_caps"}"#, "a-home-font-paragraph R10: Ctrl+Shift+A", DrawingAndText),
+crates/ui-egui/src/commands/shortcuts.rs :: key("Cmd+Shift+K", "format.toggle", r#"{"what":"small_caps"}"#, "a-home-font-paragraph R10: Ctrl+Shift+K", DrawingAndText),
+crates/ui-egui/src/commands/shortcuts.rs :: key("Cmd+Shift+T", "format.text", r#"{"valign":"top"}"#, "inventory-shapes: Vertical text alignment", DrawingAndText),
+crates/ui-egui/src/commands/shortcuts.rs :: key("Cmd+Shift+M", "format.text", r#"{"valign":"middle"}"#, "inventory-shapes: Vertical text alignment", DrawingAndText),
+crates/ui-egui/src/commands/shortcuts.rs :: key("Cmd+Shift+V", "format.text", r#"{"valign":"bottom"}"#, "inventory-shapes: Vertical text alignment", DrawingAndText),
+crates/ui-egui/src/commands/shortcuts.rs :: key("Cmd+L", "arrange.rotate", r#"{"by":90}"#, "inventory-shapes: Rotate 90 and flip", Drawing),
+crates/ui-egui/src/commands/shortcuts.rs :: key("Cmd+R", "arrange.rotate", r#"{"by":-90}"#, "inventory-shapes: Rotate 90 and flip", Drawing),
+crates/ui-egui/src/commands/shortcuts.rs :: key("Cmd+H", "arrange.flip", r#"{"axis":"horizontal"}"#, "inventory-shapes: Rotate 90 and flip", Drawing),
+crates/ui-egui/src/commands/shortcuts.rs :: key("Cmd+J", "arrange.flip", r#"{"axis":"vertical"}"#, "inventory-shapes: Rotate 90 and flip", Drawing),
+crates/ui-egui/src/commands/shortcuts.rs :: key("F3", "window.pane", r#"{"pane":"format_shape","shown":true}"#, "inventory-styling: Format Shape pane with live preview", Drawing),
+crates/ui-egui/src/commands/shortcuts.rs :: key("F7", "window.spelling", "{}", "language-proofing: F7 starts the spelling check, as in the other Office programs", DrawingAndText),
+crates/ui-egui/src/commands/shortcuts.rs :: key("F11", "window.textDialog", r#"{"tab":"Font"}"#, "inventory-shapes: Font and size", DrawingAndText),
+crates/ui-egui/src/commands/shortcuts.rs :: key("Shift+F11", "window.insertPage", "{}", "c-keyboard-shortcuts E10: Shift+F11 inserts a page at the end", Drawing),
+crates/ui-egui/src/commands/shortcuts.rs :: key("Alt+F9", "window.snapGlue", r#"{"tab":"General"}"#, "inventory-document: Snap on or off (Alt+F9 opens the dialog)", Drawing),
+crates/ui-egui/src/commands/shortcuts.rs :: key("Shift+F5", "window.pageSetup", r#"{"tab":"Page Size"}"#, "c-keyboard-shortcuts: Page Setup dialog, Shift+F5", Drawing),
+crates/ui-egui/src/commands/shortcuts.rs :: key("Cmd+Shift+F", "arrange.order", r#"{"to":"front"}"#, "inventory-shapes: Bring to front and send to back", Drawing),
+crates/ui-egui/src/commands/shortcuts.rs :: key("Cmd+Shift+B", "arrange.order", r#"{"to":"back"}"#, "inventory-shapes: Bring to front and send to back", Drawing),
+crates/ui-egui/src/commands/shortcuts.rs :: "ours: the owner's key for doubling connection points (CPDOUBLE)",
+crates/ui-egui/src/commands/shortcuts.rs :: "ours: the owner's key for halving connection points (CPDOUBLE)",
+crates/ui-egui/src/commands/shortcuts.rs :: ("edit.copy", "clipboard.copy", "ours: the platform's key"),
+crates/ui-egui/src/commands/shortcuts.rs :: ("edit.cut", "clipboard.cut", "ours: the platform's key"),
+crates/ui-egui/src/commands/shortcuts.rs :: ("edit.paste", "clipboard.paste", "ours: the platform's key"),
+crates/ui-egui/src/commands/shortcuts.rs :: ("shape.duplicate", "clipboard.duplicate", "ours: named for the web only"),
+crates/ui-egui/src/commands/shortcuts.rs :: ("shape.group", "arrange.group", "inventory-shapes: Group and ungroup"),
+crates/ui-egui/src/commands/shortcuts.rs :: ("shape.ungroup", "arrange.ungroup", "inventory-shapes: Group and ungroup"),
+crates/ui-egui/src/commands/shortcuts.rs :: "ours: DiaCraft's extra; free in the reference's published keys, the Mac's reserved keys and the browser's kept ones",
+# A key's name as a browser reports it.
+crates/ui-egui/src/commands/shortcuts.rs :: let named = key == "F10" || (key == "Alt" && matches!(code, "AltLeft" | "AltRight"));
+# Names of keys as the registry writes them: the window reads them.
+crates/ui-egui/src/commands/shortcuts/key_text.rs :: "Cmd" if !last => modifiers |= Modifiers::COMMAND,
+crates/ui-egui/src/commands/shortcuts/key_text.rs :: "Ctrl" if !last => modifiers |= Modifiers::CTRL,
+crates/ui-egui/src/commands/shortcuts/key_text.rs :: "Shift" if !last => modifiers |= Modifiers::SHIFT,
+crates/ui-egui/src/commands/shortcuts/key_text.rs :: "Alt" if !last => modifiers |= Modifiers::ALT,
+crates/ui-egui/src/commands/shortcuts/platform_keys.rs :: pub(crate) const MAC_ALSO: &[(&str, &str)] = &[("shape.delete", "Backspace")];

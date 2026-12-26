@@ -13,6 +13,9 @@ use super::super::Work;
 use super::{Flattener, MAX_ROWS, names_what_the_copy_lacks};
 use crate::formatting::LookVal;
 
+/// The cells of a run that name a face.
+const FACES: [&str; 3] = ["Font", "AsianFont", "ComplexScriptFont"];
+
 /// The rows a text is formatted by.
 pub(super) struct NamedRows {
     pub(super) characters: BTreeSet<u32>,
@@ -198,10 +201,12 @@ impl Flattener<'_, '_, '_> {
         Ok(given)
     }
 
-    /// The value that the cell `name` of the row `ix` of `section` shows, as an inherited cell.
+    /// The value that the cell `name` of the row `ix` of `section` shows, as an inherited cell. **A face for which the theme gives no value is the drawing's own**, the 0 that a style names no face for: a style of the
+    /// file that names the face of a theme before loses it.
     fn shown_in_row(&self, at: &SheetRef, section: &SectionKey, ix: u32, name: &CellName) -> Option<(CellName, Cell)> {
         let addr = CellAddr { section: Some(section.clone()), row: Some(RowKey::Ix(ix)), cell: name.clone() };
-        let value = self.shown_value(at, &addr).filter(|value| !matches!(value.reading(), Reading::Empty | Reading::Themed))?;
+        let shown = self.shown_value(at, &addr).filter(|value| !matches!(value.reading(), Reading::Empty | Reading::Themed));
+        let value = shown.or_else(|| FACES.contains(&name.as_str()).then(|| Value::from_text("0")))?;
         Some((name.clone(), Cell { formula: FormulaSlot::Inherit, ..Cell::constant(value) }))
     }
 
@@ -227,12 +232,13 @@ impl Flattener<'_, '_, '_> {
         }
     }
 
-    /// Whether the root style says of `addr` what `cell` does: the same value, unit and formula.
+    /// Whether the root style says of `addr` what `cell` does: the same value, unit and formula, and a colour that is automatic in both or in neither.
     fn root_says(&self, addr: &CellAddr, cell: &Cell) -> bool {
         self.look.res.resolve(&SheetRef::Style(0), addr).and_then(|found| found.value.cell).is_some_and(|root| {
             root.value.as_ref().map(Value::text) == cell.value.as_ref().map(Value::text)
                 && root.unit == cell.unit
                 && root.formula.text() == cell.formula.text()
+                && root.is_automatic_colour() == cell.is_automatic_colour()
         })
     }
 }

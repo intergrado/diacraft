@@ -77,8 +77,11 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
              scale: text, optional. The unit of a timeline's interim marks, days, weeks, months, quarters or years (at most 100 marks); \
              first_weekday: text, optional, the day a timeline's weeks begin on, monday to sunday; \
              fiscal_start: whole number, optional, 1 to 12. The month a timeline's fiscal year starts in, which its quarters and years count from; \
+             date_format: text, optional. The form of the dates of a timeline and of the milestones and intervals on it, d MMM yyyy (that of a drop) or a picture that Shape Data has for a date, \
+             yyyy-MM-dd or MMMM d, yyyy for one; \
              description: text, optional, what a milestone or an interval shows under its date. \
-             A timeline places its interim marks again and moves the milestones and intervals on it to their dates, in one undo step",
+             A timeline places its interim marks again and moves the milestones and intervals on it to their dates, in one undo step. \
+             A timeline in a group does the same: what is dropped on it takes its date from it and stays on the page",
             has_document,
             configure_timeline
         ),
@@ -115,9 +118,9 @@ fn page_of(s: &Session, p: &Value, id: u32, cmd: &str) -> Result<u32> {
     page_for(doc, optional_whole(p, "page", cmd)?, &[id], cmd)
 }
 
-/// Today's date by the session's clock (UTC); the first day of 2000 with no clock.
+/// Today's date by the session's clock, in its zone; the first day of 2000 with no clock.
 fn today(s: &Session) -> Date {
-    dates::today(s.now()).unwrap_or(Date::constant(2000, 1, 1))
+    dates::today(s.local_now().as_ref()).unwrap_or(Date::constant(2000, 1, 1))
 }
 
 /// Notes every `ID` a build gave on `page` as given (`Session::note_id`).
@@ -141,7 +144,7 @@ fn calendar_removed_members(doc: &Document, page: u32, id: u32) -> std::result::
     Ok(shape.children.iter().filter(|c| !c.del && !kept.contains(&c.id)).map(|c| c.id).collect())
 }
 
-/// → `{page, id, kind, days, first, last}`.
+/// → `{page, id, kind, days, first, last}`, and `notes` when an event is drawn over fewer days than it lasts.
 fn configure_calendar(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "calendar.configure";
     let id = required_u32(p, "id", ID)?;
@@ -173,8 +176,9 @@ fn configure_calendar(s: &mut Session, p: &Value) -> Result<Value> {
         start_time: optional_time(p, "start_time", ID)?,
         end_time: optional_time(p, "end_time", ID)?,
     };
-    let day = today(s);
-    let built = s.edit("Configure calendar", |doc| {
+    let (day, follow) = (today(s), s.apply_theme_to_new_shapes());
+    let (built, note) = s.edit("Configure calendar", |doc| {
+        let floor = crate::theme::shapes_floor(doc, page);
         let master = crate::schedule::parts::master_id(doc, page, id);
         let kind = master
             .and_then(calendar::Kind::of)
@@ -185,10 +189,22 @@ fn configure_calendar(s: &mut Session, p: &Value) -> Result<Value> {
             let removed = calendar_removed_members(doc, page, id).map_err(|problem| problem.into_engine(ID))?;
             protect::refuse_deleting_locked(doc, page, &removed).map_err(|problem| problem.into_engine(ID))?;
         }
-        calendar::configure(doc, page, id, kind, &ask, day).map_err(|problem| problem.into_engine(ID))
+        let built = calendar::configure(doc, page, id, kind, &ask, day).map_err(|problem| problem.into_engine(ID))?;
+        // A new first or last day makes a multi-day event as wide as its days; a drop gives it the day it is dropped on.
+        let note = if kind == calendar::Kind::Event && (ask.start.is_some() || ask.end.is_some()) {
+            calendar::fit_event(doc, page, id).map_err(|problem| problem.into_engine(ID))?
+        } else {
+            None
+        };
+        crate::theme::new_shapes_above(doc, page, floor, follow).map_err(|problem| problem.into_engine(ID))?;
+        Ok((built, note))
     })?;
     note_ids(s, page);
-    Ok(json!({"page": page, "id": id, "kind": built.kind, "days": built.days, "first": built.first, "last": built.last}))
+    let mut answer = json!({"page": page, "id": id, "kind": built.kind, "days": built.days, "first": built.first, "last": built.last});
+    if let Some(note) = note {
+        answer["notes"] = json!([note]);
+    }
+    Ok(answer)
 }
 
 /// The unit `p` names for `key`.
@@ -217,7 +233,7 @@ fn optional_working(p: &Value, cmd: &str) -> Result<Option<[bool; 7]>> {
 
 /// The answer of a Gantt build.
 fn made_json(page: u32, made: &gantt::Made) -> Value {
-    json!({
+    let mut answer = json!({
         "page": page,
         "frame": made.frame,
         "tasks": made.tasks,
@@ -226,10 +242,14 @@ fn made_json(page: u32, made: &gantt::Made) -> Value {
         "primary_cells": made.primary_cells,
         "secondary_cells": made.secondary_cells,
         "non_working": made.non_working,
-    })
+    });
+    if !made.notes.is_empty() {
+        answer["notes"] = json!(made.notes);
+    }
+    answer
 }
 
-/// → `{page, frame, tasks, links, parts, primary_cells, secondary_cells, non_working}`.
+/// → `{page, frame, tasks, links, parts, primary_cells, secondary_cells, non_working}`, and `notes` where a task's finish was taken over its duration.
 fn chart(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "gantt.chart";
     let id = required_u32(p, "id", ID)?;
@@ -260,13 +280,16 @@ fn chart(s: &mut Session, p: &Value) -> Result<Value> {
         secondary: optional_unit(p, "major", ID)?,
         duration,
     };
-    let (day, above) = (today(s), s.id_floor(page));
+    let (day, above, follow) = (today(s), s.id_floor(page), s.apply_theme_to_new_shapes());
     let made = s.edit("Gantt chart", |doc| {
+        let floor = crate::theme::shapes_floor(doc, page);
         if crate::schedule::parts::master_id(doc, page, id) == Some("gantt.gantt-chart-frame") {
             let old = crate::schedule::parts::tied(doc, page, "GanttChart", id);
             protect::refuse_deleting_locked(doc, page, &old).map_err(|problem| problem.into_engine(ID))?;
         }
-        gantt::chart(doc, page, id, &change, day, above).map_err(|problem| problem.into_engine(ID))
+        let made = gantt::chart(doc, page, id, &change, day, above).map_err(|problem| problem.into_engine(ID))?;
+        crate::theme::new_shapes_above(doc, page, floor, follow).map_err(|problem| problem.into_engine(ID))?;
+        Ok(made)
     })?;
     note_ids(s, page);
     Ok(made_json(page, &made))
@@ -284,8 +307,9 @@ fn task(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let doc = s.document().ok_or_else(|| bad(ID, "no document open"))?;
     let page = page_for(doc, optional_whole(p, "page", ID)?, &ids, ID)?;
-    let (day, above) = (today(s), s.id_floor(page));
+    let (day, above, follow) = (today(s), s.id_floor(page), s.apply_theme_to_new_shapes());
     let made = s.edit("Gantt chart task", |doc| {
+        let floor = crate::theme::shapes_floor(doc, page);
         let frame = ids.first().and_then(|first| gantt::frame_of(doc, page, *first).ok());
         if let Some(frame) = frame
             && ids.iter().all(|id| gantt::frame_of(doc, page, *id).ok() == Some(frame))
@@ -293,10 +317,18 @@ fn task(s: &mut Session, p: &Value) -> Result<Value> {
             let old = crate::schedule::parts::tied(doc, page, "GanttChart", frame);
             protect::refuse_deleting_locked(doc, page, &old).map_err(|problem| problem.into_engine(ID))?;
         }
-        gantt::run(doc, page, &ids, action, day, above).map_err(|problem| problem.into_engine(ID))
+        let made = gantt::run(doc, page, &ids, action, day, above).map_err(|problem| problem.into_engine(ID))?;
+        crate::theme::new_shapes_above(doc, page, floor, follow).map_err(|problem| problem.into_engine(ID))?;
+        Ok(made)
     })?;
     note_ids(s, page);
     Ok(made_json(page, &made))
+}
+
+/// The refusal of a `date_format` that is no form of a date, which names those that there are.
+fn no_form(cmd: &str) -> crate::EngineError {
+    let forms: Vec<&str> = timeline::DateForm::every().map(timeline::DateForm::picture).collect();
+    bad(cmd, format!("`date_format` must be one of {}", forms.join(" | ")))
 }
 
 /// → `{page, id, kind, start, finish, timeline, marks}`.
@@ -311,25 +343,28 @@ fn configure_timeline(s: &mut Session, p: &Value) -> Result<Value> {
     if fiscal.is_some_and(|m| !(1..=12).contains(&m)) {
         return Err(bad(ID, "`fiscal_start` must be a month of 1 to 12"));
     }
+    let date_format =
+        optional_text(p, "date_format", ID)?.map(|picture| timeline::DateForm::of_picture(picture).ok_or_else(|| no_form(ID))).transpose()?;
     let ask = timeline::Request {
         start: optional_date(p, "start", ID)?,
         finish: optional_date(p, "finish", ID)?,
         scale,
         first: optional_weekday(p, "first_weekday", ID)?,
         fiscal,
+        date_format,
         description: optional_text(p, "description", ID)?.map(str::to_owned),
     };
-    let (day, above) = (today(s), s.id_floor(page));
+    let (day, above, follow) = (today(s), s.id_floor(page), s.apply_theme_to_new_shapes());
     let done = s.edit("Configure timeline", |doc| {
+        let floor = crate::theme::shapes_floor(doc, page);
         let role = crate::schedule::parts::master_id(doc, page, id).and_then(timeline::Role::of);
         if matches!(role, Some(timeline::Role::Timeline | timeline::Role::Expanded)) {
-            let old: Vec<u32> = crate::schedule::parts::tied(doc, page, "Timeline", id)
-                .into_iter()
-                .filter(|m| crate::schedule::parts::master_id(doc, page, *m) == Some("timeline.interim"))
-                .collect();
+            let old = timeline::marks_of(&crate::schedule::parts::PageRead::new(doc, page), id);
             protect::refuse_deleting_locked(doc, page, &old).map_err(|problem| problem.into_engine(ID))?;
         }
-        timeline::configure(doc, page, id, &ask, day, above).map_err(|problem| problem.into_engine(ID))
+        let done = timeline::configure(doc, page, id, &ask, day, above).map_err(|problem| problem.into_engine(ID))?;
+        crate::theme::new_shapes_above(doc, page, floor, follow).map_err(|problem| problem.into_engine(ID))?;
+        Ok(done)
     })?;
     note_ids(s, page);
     Ok(json!({"page": page, "id": id, "kind": done.kind, "start": done.start, "finish": done.finish, "timeline": done.timeline, "marks": done.marks}))

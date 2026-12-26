@@ -11,26 +11,29 @@ use diacraft_engine::EngineError;
 use diacraft_engine::draw::links::address_in;
 use diacraft_engine::external::Content;
 use diacraft_engine::native_fragment;
+use diacraft_i18n::{filled, n_, reason, tl};
 use serde_json::json;
 
 use crate::answer::ids_of;
 use crate::app::DiacraftApp;
+use crate::commands::refusal::refusal_words;
 use crate::host::system_clipboard::{Ask, Listed, OneRead, PasteFormat, PendingAnswer, ShapesOffer};
 
 const COMMAND: &str = "window.pasteAsHyperlink";
 
 /// What is said when the clipboard holds neither DiaCraft shapes nor an address.
-pub const NOTHING: &str = "Nothing was pasted: the clipboard holds no address and no DiaCraft shapes to link to";
+pub const NOTHING: &str = n_!("Nothing was pasted: the clipboard holds no address and no DiaCraft shapes to link to");
 
 /// What is said when the clipboard's text is not one address.
-pub(crate) const NOT_AN_ADDRESS: &str = "Nothing was pasted: the clipboard's text is not one web, FTP, mail or file address";
+pub(crate) const NOT_AN_ADDRESS: &str = n_!("Nothing was pasted: the clipboard's text is not one web, FTP, mail or file address");
 
 /// What is said when the shapes on the clipboard name no file (DiaCraft's own words).
-pub(crate) const NO_FILE: &str =
-    "Nothing was pasted: the shapes on the clipboard name no drawing file to link to (they were copied from a drawing never saved, or in a browser)";
+pub(crate) const NO_FILE: &str = n_!(
+    "Nothing was pasted: the shapes on the clipboard name no drawing file to link to (they were copied from a drawing never saved, or in a browser)"
+);
 
 /// What is said when the clipboard changed while it was read.
-pub const CHANGED: &str = "Nothing was pasted: the system clipboard changed while it was read";
+pub const CHANGED: &str = n_!("Nothing was pasted: the system clipboard changed while it was read");
 
 /// A Paste as Hyperlink on its way: the list of the clipboard's formats, then the read of the one that gives the link.
 pub(crate) struct LinkReading {
@@ -63,11 +66,13 @@ impl DiacraftApp {
             return Err("no document open".to_owned());
         }
         if self.ui.edit.editing_text() {
+            // i18n: A key is a key of the keyboard.
             return Err("a text box is open: its text is pasted by its own key".to_owned());
         }
         if self.automated() {
             return Err(
-                "a program's call does not read the system clipboard: edit.paste_hyperlink makes a link to the address it is given".to_owned()
+                // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
+                "a program's call does not read the system clipboard: edit.paste_hyperlink makes a link to the address it is given".to_owned(),
             );
         }
         if !self.system_clipboard.as_ref().is_some_and(|host| host.lists_formats()) {
@@ -171,24 +176,26 @@ impl DiacraftApp {
         match phase {
             Phase::Listing(mut pending) => match pending.poll() {
                 None => self.board.link = Some(LinkReading { phase: Phase::Listing(pending), ask, generation }),
-                Some(Err(why)) => self.set_notice(&format!("Nothing was pasted: the system clipboard could not be read: {why}")),
+                Some(Err(why)) => {
+                    self.set_notice(&filled(tl!("Nothing was pasted: the system clipboard could not be read: {why}"), &[("why", &reason(&why))]));
+                }
                 Some(Ok(listed)) => {
                     let Some(format) = format_to_read(&listed) else {
-                        self.set_notice(NOTHING);
+                        self.set_notice(diacraft_i18n::text(NOTHING));
                         return;
                     };
                     let wake = self.clipboard_wake();
                     match self.system_clipboard.as_mut().and_then(|host| host.read_format(format, Some(listed.snapshot), wake)) {
                         Some(pending) => self.board.link = Some(LinkReading { phase: Phase::Reading(pending), ask, generation }),
-                        None => self.set_notice("Nothing was pasted: the system clipboard cannot be read"),
+                        None => self.set_notice(tl!("Nothing was pasted: the system clipboard cannot be read")),
                     }
                 }
             },
             Phase::Reading(mut pending) => match pending.poll() {
                 None => self.board.link = Some(LinkReading { phase: Phase::Reading(pending), ask, generation }),
-                Some(OneRead::Changed) => self.set_notice(CHANGED),
+                Some(OneRead::Changed) => self.set_notice(diacraft_i18n::text(CHANGED)),
                 Some(OneRead::Read(offer)) => {
-                    let made = link_of(&offer).and_then(|(address, text)| self.paste_link(&address, &text, ask).map_err(|e| e.to_string()));
+                    let made = link_of(&offer).and_then(|(address, text)| self.paste_link(&address, &text, ask).map_err(|e| refusal_words(&e)));
                     if let Err(words) = made {
                         self.set_notice(&words);
                     }
@@ -237,17 +244,21 @@ fn link_of(offer: &ShapesOffer) -> Result<(String, String), String> {
                 let name = file_name(&path).to_owned();
                 Ok((path, name))
             }
-            Ok(None) => Err(NO_FILE.to_owned()),
-            Err(why) => Err(format!("Nothing was pasted: {why}")),
+            Ok(None) => Err(diacraft_i18n::text(NO_FILE).to_owned()),
+            Err(why) => Err(filled(tl!("Nothing was pasted: {why}"), &[("why", &reason(&why.to_string()))])),
         },
         ShapesOffer::External(content) => match &content.content {
-            Content::Text(text) => address_in(text).map(|address| (address.to_owned(), address.to_owned())).ok_or_else(|| NOT_AN_ADDRESS.to_owned()),
-            Content::Picture(_) | Content::Shapes(_) | Content::Files(_) => Err(NOTHING.to_owned()),
+            Content::Text(text) => {
+                address_in(text).map(|address| (address.to_owned(), address.to_owned())).ok_or_else(|| diacraft_i18n::text(NOT_AN_ADDRESS).to_owned())
+            }
+            Content::Picture(_) | Content::Shapes(_) | Content::Files(_) => Err(diacraft_i18n::text(NOTHING).to_owned()),
         },
-        ShapesOffer::Refused(why) => Err(format!("Nothing was pasted: {why}")),
-        ShapesOffer::Unreadable(why) => Err(format!("Nothing was pasted: the system clipboard could not be read: {why}")),
-        ShapesOffer::Unavailable => Err("Nothing was pasted: the system clipboard cannot be reached".to_owned()),
-        ShapesOffer::Own | ShapesOffer::Other | ShapesOffer::Empty => Err(NOTHING.to_owned()),
+        ShapesOffer::Refused(why) => Err(filled(tl!("Nothing was pasted: {why}"), &[("why", &reason(why))])),
+        ShapesOffer::Unreadable(why) => {
+            Err(filled(tl!("Nothing was pasted: the system clipboard could not be read: {why}"), &[("why", &reason(why))]))
+        }
+        ShapesOffer::Unavailable => Err(tl!("Nothing was pasted: the system clipboard cannot be reached").to_owned()),
+        ShapesOffer::Own | ShapesOffer::Other | ShapesOffer::Empty | ShapesOffer::Waits { .. } => Err(diacraft_i18n::text(NOTHING).to_owned()),
     }
 }
 

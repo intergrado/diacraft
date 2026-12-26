@@ -1,5 +1,5 @@
-//! Black and white: a sheet drawn with [`PrintColor::Grayscale`] has every colour as the grey of its luma (`diacraft_color::luma`, BT.601's weights),
-//! as pixels and as what a target is told, and the colours come back with [`PrintColor::Color`].
+//! Black and white, and black: a sheet drawn with [`PrintColor::Grayscale`] has every colour as the grey of its luma (`diacraft_color::luma`, BT.601's weights), and one drawn with
+//! [`PrintColor::Black`] has every colour but white as black, as pixels and as what a target is told; the colours come back with [`PrintColor::Color`].
 
 use std::sync::Arc;
 
@@ -51,7 +51,7 @@ impl Target for Colours {
     fn fill_with_paint_transform(&mut self, _: &BezPath, paint: &Paint, _: bool, _: Affine) {
         self.paints.push(paint.clone());
     }
-    fn stroke(&mut self, _: &BezPath, _: &Stroke, paint: &Paint) {
+    fn stroke_with_paint_transform(&mut self, _: &BezPath, _: &Stroke, paint: &Paint, _: Affine) {
         self.paints.push(paint.clone());
     }
     fn blurred<F: FnOnce(&mut Self)>(&mut self, _: f64, draw: F) {
@@ -218,4 +218,50 @@ fn a_target_is_told_only_greys_in_black_and_white_and_the_same_things_as_in_colo
     assert!(skipped.iter().any(|s| s.kind == SkipKind::BlurFlattened), "{skipped:?}");
     assert_eq!(grey.open, 0, "every clip is closed");
     assert_eq!(renderer.print_color(), PrintColor::Grayscale, "the renderer's setting is the caller's");
+}
+
+#[test]
+fn a_sheet_in_black_is_black_wherever_the_colour_sheet_is_not_white() {
+    let doc = colourful();
+    let sheet = first_sheet(&doc);
+    let mut renderer = Renderer::new();
+    let colour = renderer.render_sheet(&doc, &sheet, PPI);
+    renderer.set_print_color(PrintColor::Black);
+    let black = renderer.render_sheet(&doc, &sheet, PPI);
+    assert_eq!((black.width, black.height), (colour.width, colour.height));
+    assert_eq!(black.rgba_premul.len(), colour.rgba_premul.len());
+    for (i, (c, b)) in colour.rgba_premul.as_chunks::<4>().0.iter().zip(black.rgba_premul.as_chunks::<4>().0).enumerate() {
+        let white = [c[0], c[1], c[2]] == [c[3]; 3];
+        let expected = if white { *c } else { [0, 0, 0, c[3]] };
+        assert_eq!(*b, expected, "pixel {i}: {c:?} became {b:?}");
+    }
+    let ink = black.rgba_premul.as_chunks::<4>().0.iter().filter(|p| **p == [0, 0, 0, 255]).count();
+    assert!(ink > 1_000, "the drawing is there, in black: {ink} pixels");
+}
+
+#[test]
+fn a_target_is_told_black_for_every_colour_but_white() {
+    let mut boxes = page(4.0, 4.0);
+    for (id, fill, x) in [(1, "#FFFF00", 0.2), (2, "#FFFFFF", 1.4), (3, "#FEFEFE", 2.6)] {
+        boxes = boxes.shape(rect(id, x, 0.5, 1.0, 1.0).cell("FillForegnd", fill).cell("LineColor", "#0000FF"));
+    }
+    let boxes = base().page(1, boxes).build();
+    let mut renderer = Renderer::new();
+    renderer.set_print_color(PrintColor::Black);
+    let mut told = Colours::default();
+    draw_sheet(&mut renderer, &boxes, &first_sheet(&boxes), &mut told).expect("draws");
+    // Each box is its fill and its line: only the white fill stays.
+    assert_eq!(told.all(), [Rgba::BLACK, Rgba::BLACK, Rgba::WHITE, Rgba::BLACK, Rgba::BLACK, Rgba::BLACK]);
+
+    let doc = colourful();
+    let mut told = Colours::default();
+    draw_sheet(&mut renderer, &doc, &first_sheet(&doc), &mut told).expect("draws");
+    let all = told.all();
+    assert!(all.len() > 5, "{all:?}");
+    assert!(all.iter().all(|c| (c.r, c.g, c.b) == (0, 0, 0)), "only black: {all:?}");
+    assert_eq!(told.texts, [Rgba::BLACK], "the words");
+    let [picture] = &told.pictures[..] else { panic!("one picture: {}", told.pictures.len()) };
+    assert_eq!(picture.len(), 8 * 8 * 4);
+    assert!(picture.as_chunks::<4>().0.iter().all(|p| *p == [0, 0, 0, 255]), "no quadrant of the picture is white");
+    assert_eq!(renderer.print_color(), PrintColor::Black, "the renderer's setting is the caller's");
 }

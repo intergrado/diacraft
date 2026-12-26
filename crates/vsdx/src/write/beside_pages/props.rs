@@ -13,14 +13,10 @@ use diacraft_opc::dates::{is_date_time, is_w3cdtf};
 use diacraft_opc::xml::{El, Node};
 use diacraft_sheetxml::build::weave;
 
-use crate::parts::props::{Bindings, NS_DC, core_title};
+use crate::parts::props::{APP_ORDER, Bindings, CORE_ORDER, NS_DC, core_title};
 use crate::write::WriteError;
 use crate::write::trees::build::{self, charge_kept, element, take_kept_for, with_kept_attrs};
 use crate::write::trees::parts::Tree;
-
-// ------------------------------------------------------------------------------------------------------------------ the model's own
-
-use crate::parts::props::{APP_ORDER, CORE_ORDER};
 
 pub(in crate::write) const NS_APP: &str = "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties";
 pub(in crate::write) const NS_CUSTOM: &str = "http://schemas.openxmlformats.org/officeDocument/2006/custom-properties";
@@ -73,6 +69,7 @@ pub(in crate::write) struct AppWrite<'a> {
 pub(in crate::write) struct CustomWrite {
     pub new_drawing: bool,
     pub recalc: bool,
+    pub metric: bool,
 }
 
 // ------------------------------------------------------------------------------------------------------------------ the page names
@@ -182,11 +179,11 @@ fn property(pid: u32, name: &str, vt: Node) -> Node {
     ))
 }
 
-/// A new `docProps/custom.xml`: the build number and the unit system, and `RecalcDocument` when the caller asks.
-pub(in crate::write) fn new_custom(recalc: bool) -> Tree {
+/// A new `docProps/custom.xml`: the build number and the unit system, `metric` for a metric drawing, and `RecalcDocument` when the caller asks.
+pub(in crate::write) fn new_custom(recalc: bool, metric: bool) -> Tree {
     let mut children = vec![
         property(2, "BuildNumberEdited", leaf("vt:i4", vec![], &BUILD_NUMBER_EDITED.to_string())),
-        property(3, "IsMetric", leaf("vt:bool", vec![], "false")),
+        property(3, "IsMetric", leaf("vt:bool", vec![], if metric { "true" } else { "false" })),
     ];
     if recalc {
         children.push(property(4, "RecalcDocument", leaf("vt:bool", vec![], "true")));
@@ -359,7 +356,7 @@ pub(in crate::write) fn model_custom(list: &[&CustomProp], w: &CustomWrite) -> R
     // What the list makes is taken from the room of the part before any of it is made: a model that lists more than a part may hold is refused in words.
     build::take_properties(list)?;
     let props: Vec<&CustomProp> = list.iter().copied().filter(|c| c.format == Format::Vsdx).collect();
-    let mut children = if w.new_drawing { new_custom(false).root.children } else { Vec::new() };
+    let mut children = if w.new_drawing { new_custom(false, w.metric).root.children } else { Vec::new() };
     children.retain(|own| !matches!(own, Node::El(e) if props.iter().any(|p| e.attr("name").is_some_and(|name| p.name.eq_ignore_ascii_case(name)))));
     let mut taken: Vec<u32> = children.iter().filter_map(|own| if let Node::El(e) = own { e.attr("pid")?.parse().ok() } else { None }).collect();
     let own = taken.len();
@@ -576,12 +573,8 @@ fn rewrite_titles(titles: &mut RawElement, (start, end): (usize, usize), pages: 
         return None;
     }
     let total = seen.checked_sub(removed)?.checked_add(pages.len())?;
-    let prefix = vector
-        .children
-        .iter()
-        .find_map(|n| element_of(n, "lpstr"))
-        .and_then(|e| e.name.split_once(':').map(|(p, _)| p.to_owned()))
-        .unwrap_or_else(|| "vt".to_owned());
+    // A title takes the vector's own prefix, which is declared where the vector stands, or none where the vector has none.
+    let title = format!("{}lpstr", vector.name.strip_suffix("vector").unwrap_or_default());
     let (mut at, mut inserted) = (0usize, false);
     let mut children: Vec<RawNode> = Vec::with_capacity(vector.children.len().saturating_add(pages.len()));
     for node in std::mem::take(&mut vector.children) {
@@ -592,7 +585,7 @@ fn rewrite_titles(titles: &mut RawElement, (start, end): (usize, usize), pages: 
         if at >= start && at < end {
             if !inserted {
                 inserted = true;
-                children.extend(pages.iter().map(|p| text_element(&format!("{prefix}:lpstr"), p)));
+                children.extend(pages.iter().map(|p| text_element(&title, p)));
             }
         } else {
             children.push(node);
@@ -669,11 +662,13 @@ fn patch_field(root: &mut El, local: &str, qualified: &str, old: Option<&str>, n
             true
         }
         (None, Some(text)) => {
-            let decls: Vec<(&str, &str)> = match qualified.split_once(':').map(|(prefix, _)| prefix) {
-                Some("dc") => vec![("xmlns:dc", NS_DC)],
-                Some("cp") => vec![("xmlns:cp", NS_CORE)],
-                _ => vec![("xmlns", NS_APP)],
+            let (attr, uri) = match qualified.split_once(':').map(|(prefix, _)| prefix) {
+                Some("dc") => ("xmlns:dc", NS_DC),
+                Some("cp") => ("xmlns:cp", NS_CORE),
+                _ => ("xmlns", NS_APP),
             };
+            // A declaration the root already makes is not made again on the field.
+            let decls = if root.attr(attr) == Some(uri) { Vec::new() } else { vec![(attr, uri)] };
             root.children.push(leaf(qualified, decls, text));
             true
         }
@@ -773,6 +768,7 @@ fn replace_page_group(root: &mut El, old: &[String], new: &[String]) -> Option<(
     let (g, start, end) = group?;
     // TitlesOfParts: the names of the group are replaced.
     let vector = child_mut(child_mut(root, "TitlesOfParts")?, "vector")?;
+    let title = format!("{}lpstr", vector.name.strip_suffix("vector").unwrap_or_default());
     let mut seen = 0usize;
     let mut out: Vec<Node> = Vec::with_capacity(vector.children.len() + new.len());
     let mut inserted = false;
@@ -782,7 +778,7 @@ fn replace_page_group(root: &mut El, old: &[String], new: &[String]) -> Option<(
             if seen >= start && seen < end {
                 if !inserted {
                     inserted = true;
-                    out.extend(new.iter().map(|n| leaf("vt:lpstr", vec![], n)));
+                    out.extend(new.iter().map(|n| leaf(&title, vec![], n)));
                 }
             } else {
                 out.push(node);

@@ -7,6 +7,8 @@
 pub(crate) struct Natively {
     pub parts: std::collections::HashSet<usize>,
     pub shapes: std::collections::HashSet<usize>,
+    /// The shapes whose SVG or WebP picture the file shows in a part of its own, which a save into it leaves as it is: no PNG of ours stands for it, and no item.
+    pub pictures: std::collections::HashSet<super::write::PicturePlace>,
 }
 
 impl Natively {

@@ -1114,7 +1114,7 @@ static SE_DIODE_DRESS: Dress = Dress { data: &SE_DIODE_DATA, ..Dress::NONE };
 pub(in crate::stencil) static SE_DIODE_MORE: More = More { dress: Some(&SE_DIODE_DRESS), hidden: false, ..More::NONE };
 static SE_PHOTODIODE_DATA: [FieldDef; 3] = [
     FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Visible", prompt: "" },
-    FieldDef { row: "SubType", label: "Type", kind: FieldKind::FixedList("Light emitting;Photosensitive"), value: "Light emitting", prompt: "" },
+    FieldDef { row: "SubType", label: "Type", kind: FieldKind::FixedList("Light emitting;Photosensitive"), value: "Photosensitive", prompt: "" },
     FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "D1", prompt: "" },
 ];
 static SE_PHOTODIODE_DRESS: Dress = Dress { data: &SE_PHOTODIODE_DATA, ..Dress::NONE };
@@ -1311,7 +1311,7 @@ static SC_DIODE_DRESS: Dress = Dress { data: &SC_DIODE_DATA, ..Dress::NONE };
 pub(in crate::stencil) static SC_DIODE_MORE: More = More { dress: Some(&SC_DIODE_DRESS), hidden: false, ..More::NONE };
 static SC_PHOTODIODE_DATA: [FieldDef; 2] = [
     FieldDef { row: "Envelope", label: "Envelope", kind: FieldKind::FixedList("Invisible;Visible"), value: "Invisible", prompt: "" },
-    FieldDef { row: "SubType", label: "Type", kind: FieldKind::FixedList("Light emitting;Photosensitive"), value: "Light emitting", prompt: "" },
+    FieldDef { row: "SubType", label: "Type", kind: FieldKind::FixedList("Light emitting;Photosensitive"), value: "Photosensitive", prompt: "" },
 ];
 static SC_PHOTODIODE_DRESS: Dress = Dress { data: &SC_PHOTODIODE_DATA, ..Dress::NONE };
 pub(in crate::stencil) static SC_PHOTODIODE_MORE: More = More { dress: Some(&SC_PHOTODIODE_DRESS), hidden: false, ..More::NONE };
@@ -2801,7 +2801,7 @@ static TS_FREQUENCY_BAND_DATA: [FieldDef; 2] = [
         value: "Frequency Band",
         prompt: "",
     },
-    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "0.0000", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" },
 ];
 static TS_FREQUENCY_BAND_DRESS: Dress = Dress { data: &TS_FREQUENCY_BAND_DATA, ..Dress::NONE };
 pub(in crate::stencil) static TS_FREQUENCY_BAND_MORE: More = More { dress: Some(&TS_FREQUENCY_BAND_DRESS), hidden: false, ..More::NONE };
@@ -2815,7 +2815,7 @@ static TS_FREQUENCY_SPECTRUM_ELEMENT_DATA: [FieldDef; 2] = [
         value: "Carrier Frequency",
         prompt: "",
     },
-    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "0.0000", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" },
 ];
 static TS_FREQUENCY_SPECTRUM_ELEMENT_DRESS: Dress = Dress { data: &TS_FREQUENCY_SPECTRUM_ELEMENT_DATA, ..Dress::NONE };
 pub(in crate::stencil) static TS_FREQUENCY_SPECTRUM_ELEMENT_MORE: More =
@@ -2853,7 +2853,7 @@ pub(in crate::stencil) static TS_TAPE_FILM_TYPE_MORE: More = More { hidden: fals
 pub(in crate::stencil) static TS_DRUM_TYPE_MORE: More = More { hidden: false, ..More::NONE };
 static TS_RECORDER_REPRODUCER_DATA: [FieldDef; 2] = [
     FieldDef { row: "SubType", label: "Type", kind: FieldKind::FixedList("General;Recorder/Reproducer;Reproducer"), value: "General", prompt: "" },
-    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "0.0000", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" },
 ];
 static TS_RECORDER_REPRODUCER_DRESS: Dress = Dress { data: &TS_RECORDER_REPRODUCER_DATA, ..Dress::NONE };
 pub(in crate::stencil) static TS_RECORDER_REPRODUCER_MORE: More = More { dress: Some(&TS_RECORDER_REPRODUCER_DRESS), hidden: false, ..More::NONE };
@@ -2900,7 +2900,7 @@ static TS_NETWORKS_DATA: [FieldDef; 2] = [
         value: "Pre-emphasize Higher Frequencies",
         prompt: "",
     },
-    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "0.0000", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" },
 ];
 static TS_NETWORKS_DRESS: Dress = Dress { data: &TS_NETWORKS_DATA, ..Dress::NONE };
 pub(in crate::stencil) static TS_NETWORKS_MORE: More = More { dress: Some(&TS_NETWORKS_DRESS), hidden: false, ..More::NONE };
@@ -2912,7 +2912,7 @@ static TS_TERMINATING_SETS_DATA: [FieldDef; 2] = [
         value: "Terminating Set",
         prompt: "",
     },
-    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "0.0000", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" },
 ];
 static TS_TERMINATING_SETS_DRESS: Dress = Dress { data: &TS_TERMINATING_SETS_DATA, ..Dress::NONE };
 pub(in crate::stencil) static TS_TERMINATING_SETS_MORE: More = More { dress: Some(&TS_TERMINATING_SETS_DRESS), hidden: false, ..More::NONE };
@@ -3078,7 +3078,7 @@ static TW_INDUCTOR_DATA: [FieldDef; 5] = [
         prompt: "",
     },
     FieldDef { row: "Taps", label: "Taps", kind: FieldKind::FixedList("0;1;2;3"), value: "0", prompt: "" },
-    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "0.0000", prompt: "" },
+    FieldDef { row: "Label", label: "Label", kind: FieldKind::String, value: "", prompt: "" },
     FieldDef { row: "Value", label: "Value", kind: FieldKind::String, value: "", prompt: "" },
 ];
 static TW_INDUCTOR_DRESS: Dress = Dress { data: &TW_INDUCTOR_DATA, ..Dress::NONE };
@@ -9006,7 +9006,7 @@ const AL_OPERATIONAL_AMPLIFIER: Catalog = Catalog {
     data: &[],
     actions: &[],
     layers: &["Electrical"],
-    points: Points::Observed(2),
+    points: Points::Observed(4),
     unknown: &["the size on a US page (a drop there takes the metric size)", "its double-click and link behaviour"],
     ..Catalog::NONE
 };

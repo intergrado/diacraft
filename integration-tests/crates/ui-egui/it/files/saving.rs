@@ -1,5 +1,7 @@
-//! Saving from the window: Save and Save As with the dialogs faked, the star in the title, and the question asked before New, Open and
-//! closing throw unsaved changes away. The engine's own commands (`file.save`, `file.save_as`) do the writing.
+//! Saving from the window: Save and Save As with the dialogs faked, the star in the title, and the question asked before closing throws
+//! unsaved changes away, which New and Open do not. The engine's own commands (`file.save`, `file.save_as`) do the writing.
+
+mod under_way;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -10,6 +12,7 @@ use diacraft_ui_egui::SavePicker;
 use egui::{Key, Modifiers, ViewportCommand, ViewportEvent, ViewportId};
 use serde_json::json;
 
+use crate::drawings::opening::drawings;
 use crate::edit::text::editing::{drag_tile_to, edit_window_with, key, key_without_waiting, shape_ids};
 use crate::support::{Rest, TempDir, Window, click, commands, press, run_command};
 
@@ -227,81 +230,57 @@ fn a_save_dialog_that_never_answers_holds_no_close_back() {
     drop(keep);
 }
 
-/// A Save dialog can still be up when a new drawing takes the place of the one it was opened for. The name was chosen for the drawing that is gone, so the new one is not written over the
-/// file of that name and does not take the file for its own.
+/// A Save dialog is about the drawing in front, so no other comes to the front while it is up: New says so, and the name that is chosen then is the file of the drawing it was chosen for.
 #[test]
-fn a_save_dialog_answered_after_new_does_not_save_the_new_drawing() {
+fn a_new_waits_for_the_save_dialog_and_its_name_is_for_the_drawing_it_was_chosen_for() {
     let dir = TempDir::new("save-after-new");
     let target = dir.file("old.vsdx");
-    std::fs::write(&target, b"the person's file, which the dialog was told to replace").unwrap();
-    let before = std::fs::read(&target).unwrap();
     let (answer, waiting) = std::sync::mpsc::channel::<PathBuf>();
     let waiting = Mutex::new(waiting);
     let held: SavePicker = Arc::new(move |_| waiting.lock().unwrap().recv().ok());
     let mut w = edit_window_with([1280.0, 900.0], |app| app.with_save_picker(held));
+    drag_tile_to(&mut w, "Rectangle", 4.0, 4.0);
     key_without_waiting(&mut w, Key::S, ctrl_shift());
     w.rest_holding();
     assert_eq!(w.state().window_state()["fileDialog"], "save");
     key_without_waiting(&mut w, Key::N, ctrl());
     w.rest_holding();
-    assert_eq!(w.state().window_title(), "Drawing2 - DiaCraft", "New works while the dialog is up");
+    assert_eq!(w.state().window_title(), "*Drawing1 - DiaCraft", "no drawing is made while the dialog is up");
+    assert_eq!(w.state().notice(), Some("Finish or close what is open first."));
     answer.send(target.clone()).unwrap();
     w.rest();
-    assert!(std::fs::read(&target).unwrap() == before, "the new drawing was written over the file chosen for the old one");
+    assert_eq!(w.state().session().path(), Some(target.as_path()));
+    key(&mut w, Key::N, ctrl());
+    assert_eq!(w.state().window_title(), "Drawing2 - DiaCraft");
     assert!(w.state().session().path().is_none(), "the new drawing has no file");
 }
 
-/// New asks first when the drawing has changes that are not saved: Cancel leaves everything, Don't Save goes on, Save saves and goes on. A
-/// drawing with nothing to save is not asked about.
+/// New throws nothing away, so it asks nothing: each drawing with changes stays open behind the new one, and its Save is still to be made.
 #[test]
-fn new_asks_before_it_throws_changes_away() {
+fn new_asks_nothing_and_keeps_every_drawing_with_its_changes() {
     let dir = TempDir::new("ask-new");
     let target = dir.file("kept.vsdx");
     let asked = Arc::new(Mutex::new(Vec::new()));
     let mut w = window_with_save(&target, &asked);
-    // Nothing to save: no question.
-    key(&mut w, Key::N, ctrl());
-    assert!(!w.state().prompt_open());
-    assert_eq!(w.state().window_title(), "Drawing2 - DiaCraft");
-    run_command(&mut w, "stencil.open", json!({"id":"basic"}));
-    run_command(&mut w, "window.stencil", json!({"stencil":"basic"}));
     drag_tile_to(&mut w, "Rectangle", 4.0, 4.0);
     key(&mut w, Key::N, ctrl());
-    assert!(w.state().prompt_open());
-    w.rest();
-    assert!(w.state().element("prompt.save").is_some(), "the question has its three answers");
-    // Cancel (and so Escape): the drawing stays.
-    press(&mut w, "prompt.cancel");
-    assert!(!w.state().prompt_open() && shape_ids(&w).len() == 1);
-    key(&mut w, Key::N, ctrl());
-    key(&mut w, Key::Escape, Modifiers::NONE);
-    assert!(!w.state().prompt_open() && shape_ids(&w).len() == 1, "Escape is Cancel");
-    // Save: asks for a file, writes it, then makes the new drawing.
-    key(&mut w, Key::N, ctrl());
-    press(&mut w, "prompt.save");
-    w.rest();
-    assert!(target.exists(), "the changes were saved first");
-    assert_eq!(w.state().window_title(), "Drawing3 - DiaCraft", "and then the new drawing was made");
+    assert!(!w.state().prompt_open() && asked.lock().unwrap().is_empty());
+    assert_eq!(w.state().window_title(), "Drawing2 - DiaCraft");
     assert!(shape_ids(&w).is_empty());
-    // Don't Save: the new drawing replaces it.
-    run_command(&mut w, "stencil.open", json!({"id":"basic"}));
-    run_command(&mut w, "window.stencil", json!({"stencil":"basic"}));
     drag_tile_to(&mut w, "Circle", 4.0, 4.0);
     key(&mut w, Key::N, ctrl());
-    press(&mut w, "prompt.dont_save");
-    assert_eq!(w.state().window_title(), "Drawing4 - DiaCraft");
-    // A Save that does not work (the dialog is cancelled) goes no further.
-    let mut w2 = edit_window_with([1280.0, 900.0], |app| app.with_save_picker(Arc::new(|_| None)));
-    drag_tile_to(&mut w2, "Circle", 4.0, 4.0);
-    key(&mut w2, Key::N, ctrl());
-    press(&mut w2, "prompt.save");
-    w2.rest();
-    assert_eq!(w2.state().window_title(), "*Drawing1 - DiaCraft", "nothing was replaced");
+    assert!(!w.state().prompt_open());
+    let expected = [("Drawing1".to_owned(), true), ("Drawing2".to_owned(), true), ("Drawing3".to_owned(), false)];
+    assert_eq!(drawings(&w), expected);
+    run_command(&mut w, "window.showView", json!({"view": 1}));
+    assert_eq!((w.state().window_title(), shape_ids(&w).len()), ("*Drawing1 - DiaCraft".to_owned(), 1));
+    key(&mut w, Key::S, ctrl());
+    assert!(target.exists(), "it is saved as it would have been");
 }
 
-/// A file chosen with the Open dialog is asked about first too.
+/// A file chosen with the Open dialog opens beside a drawing with changes, and one that is open already is gone to.
 #[test]
-fn open_asks_once_a_file_is_chosen() {
+fn open_asks_nothing_once_a_file_is_chosen() {
     let dir = TempDir::new("ask-open");
     let file = dir.file("other.vsdx");
     {
@@ -313,15 +292,14 @@ fn open_asks_once_a_file_is_chosen() {
     drag_tile_to(&mut w, "Rectangle", 4.0, 4.0);
     key_without_waiting(&mut w, Key::F12, ctrl());
     w.rest();
-    assert!(w.state().prompt_open(), "the drawing has changes: the chosen file waits for the answer");
-    assert_eq!(w.state().window_title(), "*Drawing1 - DiaCraft");
-    press(&mut w, "prompt.dont_save");
-    w.rest();
+    assert!(!w.state().prompt_open());
     assert_eq!(w.state().window_title(), "other.vsdx - DiaCraft");
-    // Opened, and nothing to save: a second Open goes straight through.
+    let expected = [("Drawing1".to_owned(), true), ("other.vsdx".to_owned(), false)];
+    assert_eq!(drawings(&w), expected);
     key_without_waiting(&mut w, Key::F12, ctrl());
     w.rest();
     assert!(!w.state().prompt_open());
+    assert_eq!(drawings(&w), expected, "the same file is not opened twice");
 }
 
 /// Closing the window with unsaved changes is held back and asked about; a program's quit is not.

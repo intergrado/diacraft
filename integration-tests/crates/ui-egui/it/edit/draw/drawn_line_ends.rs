@@ -131,7 +131,7 @@ fn the_first_vertex_of_a_path_of_more_than_one_segment_is_still_dragged_with_the
     run_command(&mut w, "tool.pencil", json!({}));
     drag_with(&mut w, (4.0, 3.0), (3.0, 2.0), Modifiers::NONE);
     assert_eq!(shape_ids(&w), vec![id], "no new shape");
-    assert_eq!(next_undo(&w).as_deref(), Some("Move Vertex"));
+    assert_eq!(next_undo(&w).as_deref(), Some("Edit Segment"));
     assert_path(&path(&mut w, id), &[(3.0, 2.0), (6.0, 3.0), (6.0, 4.0)]);
 }
 

@@ -1,0 +1,20 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the French note of docs/translating.md and by i18n/app/locales/fr/glossary.tsv.
+# No other program's translated help, window or documentation was read. The names of stencils and of the folders of More Shapes stay as the window shows them.
+title	Infographics stencils	Gabarits Infographie
+summary	Shapes for infographics: rows of figures that show a share, pie and donut charts, bars, numbered steps with ribbons, banners or bricks, and to-do lists.	Des formes pour l’infographie : rangées de figures qui montrent une part, secteurs et anneaux, barres, étapes numérotées avec rubans, bannières ou briques, et listes de tâches.
+keywords	infographic, infographics, pictogram, people, share, percentage, pie, donut, bar, chart, statistics, step, steps, ribbon, banner, brick, cube, world map, to do, to-do list, task, checklist	infographie, infographies, pictogramme, personnes, part, pourcentage, camembert, secteurs, anneau, barre, graphique, statistiques, étape, étapes, ruban, bannière, brique, cube, carte du monde, à faire, liste de tâches, tâche, liste de contrôle
+description	Every shape in DiaCraft's Infographics stencils, for posters and visual reports: a picture of each stencil and the names of all of its shapes.	Toutes les formes des gabarits Infographie de DiaCraft, pour les affiches et les rapports illustrés : une image par gabarit et le nom de ses formes.
+para	Turn a number, a series of steps or a list of tasks into a picture. Start with [Statistical Infographic](stencil:statistical-infographic), whose charts follow the percentages you type. In File, New, the template **Step Infographics** opens the steps, and **To-Do List** opens the lists. [Make infographics with pictograms, charts, steps and to-do lists](topic:infographic-shapes) explains the values.	Faites une image d’un nombre, d’une suite d’étapes ou d’une liste de tâches. Commencez par [Statistical Infographic](stencil:statistical-infographic), dont les graphiques suivent les pourcentages que vous saisissez. Dans Fichier, Nouveau, le modèle **Infographie d’étapes** ouvre les étapes, et **Liste de tâches** ouvre les listes. La rubrique [Créer une infographie](topic:infographic-shapes) explique les valeurs.
+heading	Pictogram	Pictogram
+para	24 shapes. [Open this stencil](stencil:pictogram)	24 formes. [Ouvrir ce gabarit](stencil:pictogram)
+alt	Shapes of Pictogram	Formes du gabarit Pictogram
+heading	Statistical Infographic	Statistical Infographic
+para	18 shapes. [Open this stencil](stencil:statistical-infographic)	18 formes. [Ouvrir ce gabarit](stencil:statistical-infographic)
+alt	Shapes of Statistical Infographic	Formes du gabarit Statistical Infographic
+heading	Step Infographic Shapes	Step Infographic Shapes
+para	24 shapes. [Open this stencil](stencil:step-infographic)	24 formes. [Ouvrir ce gabarit](stencil:step-infographic)
+alt	Shapes of Step Infographic Shapes	Formes du gabarit Step Infographic Shapes
+heading	To-Do List	To-Do List
+para	8 shapes. [Open this stencil](stencil:todo-list)	8 formes. [Ouvrir ce gabarit](stencil:todo-list)
+alt	Shapes of To-Do List	Formes du gabarit To-Do List

@@ -1,4 +1,4 @@
-//! Mermaid flowcharts through the command line itself. The files are written here.
+//! Mermaid diagrams through the command line itself. The files are written here.
 
 use diacraft_engine::Session;
 use serde_json::{Value, json};
@@ -68,4 +68,85 @@ fn a_text_that_is_not_read_is_refused_in_words_and_writes_nothing() {
             assert!(!d.path(out).exists());
         }
     }
+}
+
+/// `export --page` and `convert` write the text `file.export` writes, and each sentence that applies is a line on standard error.
+#[test]
+fn a_page_is_written_as_a_flowchart_and_what_was_left_out_is_said() {
+    let d = TempDir::new("mermaid-written");
+    let input = d.path("t.vsdx");
+    let mut session = Session::new();
+    let mut run_on = |id: &str, params: Value| session.execute(id, &params).unwrap();
+    run_on("file.new", json!({}));
+    run_on("shape.drop", json!({"master": "process", "page": 1, "x": 2.0, "y": 4.0}));
+    let second = run_on("page.add", json!({"name": "Second"}))["id"].as_u64().unwrap();
+    run_on("shape.drop", json!({"master": "uml-usecase.actor", "page": second, "x": 2.0, "y": 4.0}));
+    run_on("shape.drop", json!({"master": "star_7", "page": second, "x": 6.0, "y": 4.0}));
+    run_on("shape.set_text", json!({"id": 1, "page": second, "text": "User"}));
+    run_on("file.save_as", json!({"path": input}));
+
+    let written = |page: Option<u64>| {
+        let mut opened = Session::new();
+        opened.execute("file.open", &json!({"path": input})).unwrap();
+        let out = d.path("by-command.mmd");
+        let mut params = json!({"path": out});
+        if let Some(page) = page {
+            params["page"] = json!(page);
+        }
+        opened.execute("file.export", &params).unwrap();
+        std::fs::read(&out).unwrap()
+    };
+
+    let out = d.path("t2.mmd");
+    let r = cli(&["export", s(&input), "--out", s(&out), "--page", "2"], None);
+    assert!(r.status.success(), "{}", text(&r.stderr));
+    assert_eq!(std::fs::read(&out).unwrap(), written(Some(second)));
+    for sentence in
+        ["1 shape was written as a box, because a Mermaid flowchart has no such shape.", "1 shape with no text and no connector was left out."]
+    {
+        assert!(text(&r.stderr).lines().any(|line| line == sentence), "{}", text(&r.stderr));
+    }
+    assert_eq!(json_lines(&r.stdout).remove(0)["written"]["mermaid"], json!(true));
+
+    let out = d.path("t.mmd");
+    let r = cli(&["convert", s(&input), "--out", s(&out)], None);
+    assert!(r.status.success(), "{}", text(&r.stderr));
+    assert_eq!(std::fs::read(&out).unwrap(), written(None));
+    assert!(!text(&r.stderr).contains("Mermaid") && !text(&r.stderr).contains("left out"), "{}", text(&r.stderr));
+}
+
+/// A sequence diagram converts with its two lifelines, its bar, its note and its two messages, and what is left out is counted with no word of the file.
+#[test]
+fn a_sequence_diagram_is_converted_to_a_drawing() {
+    let d = TempDir::new("mermaid-sequence");
+    let bytes = format!(
+        "sequenceDiagram\n{SECRET}->>+B: {SECRET}\nNote over B: {SECRET}\nB-->>-{SECRET}: ok\nlink B: {SECRET} @ https://example.com/{SECRET}"
+    )
+    .into_bytes();
+    let input = d.write("talk.mmd", &bytes);
+    let out = d.path("talk.vsdx");
+    let line = run("convert", &input, &out);
+    assert_eq!((&line["in"], &line["format"]), (&json!("mermaid"), &json!("vsdx")));
+    assert_eq!(counted(&line), [("mermaid_click_ignored", 1)]);
+    let mut session = Session::new();
+    session.execute("file.open", &json!({"path": out})).unwrap();
+    assert_eq!(session.document().unwrap().pages.get(0).unwrap().shapes.len(), 6);
+    assert_eq!(std::fs::read(input).unwrap(), bytes);
+}
+
+/// A class diagram converts with its two classes, the member of one and their relation, and what is left out is counted with no word of the file.
+#[test]
+fn a_class_diagram_is_converted_to_a_drawing() {
+    let d = TempDir::new("mermaid-class");
+    let bytes = format!("classDiagram\nclass {SECRET}{{\n+{SECRET} int\n}}\n{SECRET} <|-- B\nlink B \"https://example.com/{SECRET}\" \"{SECRET}\"")
+        .into_bytes();
+    let input = d.write("shop.mmd", &bytes);
+    let out = d.path("shop.vsdx");
+    let line = run("convert", &input, &out);
+    assert_eq!((&line["in"], &line["format"]), (&json!("mermaid"), &json!("vsdx")));
+    assert_eq!(counted(&line), [("mermaid_click_ignored", 1)]);
+    let mut session = Session::new();
+    session.execute("file.open", &json!({"path": out})).unwrap();
+    assert_eq!(session.document().unwrap().pages.get(0).unwrap().shapes.len(), 4);
+    assert_eq!(std::fs::read(input).unwrap(), bytes);
 }

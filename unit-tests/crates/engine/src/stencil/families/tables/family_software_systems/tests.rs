@@ -10,7 +10,7 @@ use super::look::{Frame, Sys};
 use super::site_map::kinds;
 use super::{fixtures::all, site_map_master};
 use crate::stencil::family_general::figure::harness_tests::{self as harness, Built};
-use crate::stencil::family_general::figure::{Kind, leaving};
+use crate::stencil::family_general::figure::{Kind, direction};
 use crate::stencil::{Units, catalogue, find_master};
 
 const TABLE: &str = include_str!("tests.tsv");
@@ -112,7 +112,7 @@ fn the_connection_points_stand_where_the_spec_records_them() {
             if (x - want.0).abs() > 0.004 || (y - want.1).abs() > 0.004 {
                 bad.push(format!("point {}: ({x:.4}, {y:.4}), the spec ({:.4}, {:.4})", i + 1, want.0, want.1));
             }
-            let (wx, wy) = leaving(mark.arrival);
+            let (wx, wy) = direction(mark.arrival);
             if (dx - wx).abs() > 1e-6 || (dy - wy).abs() > 1e-6 {
                 bad.push(format!("point {}: direction ({dx}, {dy}), want ({wx}, {wy})", i + 1));
             }

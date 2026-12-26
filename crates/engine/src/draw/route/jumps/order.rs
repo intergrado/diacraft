@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use diacraft_doc::{Document, Owner, ShapeRef};
 
-use super::{MAX_JUMP_ROWS, MAX_PARTICIPANTS, MAX_TOTAL_POINTS, MAX_WORK, Pass, Rewrite, Settings, crosses, overlap, participants, spend};
+use super::{MAX_JUMP_ROWS, MAX_PARTICIPANTS, MAX_TOTAL_POINTS, MAX_WORK, Pass, Rewrite, Settings, Walk, crosses, overlap, participants, spend};
 use crate::draw::Problem;
 use crate::draw::connectors::write_route;
 use crate::draw::read::Reader;
@@ -14,8 +14,7 @@ impl Pass<'_, '_> {
     fn turned(&self, before: &Document) -> Result<Vec<Rewrite>, Problem> {
         let mut rows_left = MAX_JUMP_ROWS;
         let Some(parts) = participants(self.doc, self.reader, self.page, &mut rows_left, &mut |_, _| true) else { return self.past(None) };
-        let was: HashMap<u32, usize> =
-            before.page(self.page).map(|p| p.shapes.iter().enumerate().map(|(i, s)| (s.id, i)).collect()).unwrap_or_default();
+        let was = places_of(before, self.page);
         // The parts stand in the order they have now. Walked from the top, those seen that were below `me` before are the ones `me` changed places with.
         let mut above: BTreeMap<usize, usize> = BTreeMap::new();
         let mut turned: BTreeSet<usize> = BTreeSet::new();
@@ -44,6 +43,16 @@ impl Pass<'_, '_> {
         }
         self.routes(&parts, &parts, &turned, &mut work)?.map_or_else(|| self.past(None), Ok)
     }
+}
+
+/// The place of each shape of page `page` in its drawing order, the members of the groups counted.
+fn places_of(doc: &Document, page: u32) -> HashMap<u32, usize> {
+    let mut places = HashMap::new();
+    let Some(mut walk) = Walk::of_page(doc, page) else { return places };
+    while let Some(shape) = walk.advance() {
+        places.insert(shape.id, walk.place());
+    }
+    places
 }
 
 /// Writes `writes` on the connectors of page `page`. → the connectors written.

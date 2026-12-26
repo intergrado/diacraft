@@ -1,6 +1,8 @@
 //! A refresh the person asks for while its files are read: the Refresh Data box says so and Stop lets go of them, what the person changes meanwhile stays, and the rows come in one undo
 //! step. Configure Refresh waits for the file of a new source the same way.
 
+use std::sync::Arc;
+
 use base64::Engine as _;
 use diacraft_ui_egui::DiacraftApp;
 use diacraft_ui_egui::render_worker::bundled_drawer;
@@ -256,4 +258,85 @@ fn in_the_browser_the_box_says_that_it_reads_and_then_reads() {
     said.retain(|word| !word.is_empty());
     assert_eq!(said, ["Reading", "Completed"]);
     assert_eq!((rows(&w), held.most_at_once()), (vec![4], 1));
+}
+
+/// A window in a browser on a drawing with the data set `costs.csv` of three rows, for which the chooser gives a file of four, and the set's id. `reads` counts the reads of data files.
+///
+/// A browser gives the window no thread: the chosen file is read on the window's own, two frames after it is asked for. A reader held back would hold the window with it, so these tests hold
+/// nothing back and act between the two.
+fn in_a_browser(reads: &Held, page: &Arc<Page>) -> (Window, u32) {
+    let mut s = diacraft_testkit::fixtures::landscape_session();
+    let bytes = base64::engine::general_purpose::STANDARD.encode(COSTS);
+    let answer = s.execute("data.import", &json!({"kind": "csv", "path": "costs.csv", "bytes": bytes, "key": ["ID"]})).unwrap();
+    let reader = reads.clone();
+    let app = DiacraftApp::new(s, None).with_inline_pictures(bundled_drawer()).with_file_host(page.clone());
+    let mut w = fast_window(app.with_data_reader(move |work| reader.read(work)), [1280.0, 900.0]);
+    w.rest();
+    page.will_pick("costs.csv", MORE.as_bytes().to_vec());
+    (w, u32::try_from(answer["set"].as_u64().unwrap()).unwrap())
+}
+
+/// Draws until the window has asked for the read of the file chosen for the data set `set`, which it has not made yet.
+#[track_caller]
+fn until_asked(w: &mut Window, reads: &Held, set: u32) {
+    until(w, "the chosen file is asked for", |w| refresh_state(w)["reading"] == json!([set]));
+    assert_eq!(reads.begun(), Vec::<String>::new(), "the file was read before the test could act");
+}
+
+/// Draws on until the file has been read: its rows are there to go into the drawing.
+#[track_caller]
+fn until_it_is_read(w: &mut Window, reads: &Held) {
+    until(w, "the file is read", |w| !w.state().importing_data_now());
+    frames(w);
+    assert_eq!(reads.begun(), ["data.refresh"]);
+}
+
+/// In the browser the rows wait as on the desktop: a dialog that is up may name a row or a shape that the refresh changes.
+#[test]
+fn in_the_browser_the_rows_wait_while_another_dialog_is_open() {
+    let _memory = Memory::on();
+    let (reads, page) = (Held::free(), Page::new());
+    let (mut w, set) = in_a_browser(&reads, &page);
+    let steps = undo_steps(&w);
+    w.state_mut().execute("window.refreshAll", &json!({})).unwrap();
+    until_asked(&mut w, &reads, set);
+    w.state_mut().execute("window.linkData", &json!({"set": set})).unwrap();
+    until_it_is_read(&mut w, &reads);
+    assert_eq!((rows(&w), undo_steps(&w)), (vec![3], steps), "the rows went into the drawing behind the wizard");
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    assert_eq!((rows(&w), undo_steps(&w)), (vec![4], steps + 1), "they come once it is closed, in one step");
+}
+
+#[test]
+fn in_the_browser_the_rows_wait_while_a_text_is_edited() {
+    let _memory = Memory::on();
+    let (reads, page) = (Held::free(), Page::new());
+    let (mut w, set) = in_a_browser(&reads, &page);
+    run_command(&mut w, "shape.drop", json!({"master": "rectangle", "page": 1, "x": 4.0, "y": 4.0}));
+    let shape = shape_ids(&w)[0];
+    let steps = undo_steps(&w);
+    w.state_mut().execute("window.refreshAll", &json!({})).unwrap();
+    until_asked(&mut w, &reads, set);
+    w.state_mut().execute("window.editText", &json!({"id": shape})).unwrap();
+    until_it_is_read(&mut w, &reads);
+    assert_eq!(w.state().window_state()["editingText"], json!(true));
+    assert_eq!((rows(&w), undo_steps(&w)), (vec![3], steps), "the refresh changed the drawing under the text being edited");
+    key(&mut w, Key::Escape, Modifiers::NONE);
+    assert_eq!((rows(&w), undo_steps(&w)), (vec![4], steps + 1), "they come once the text is done, in one step");
+}
+
+/// The Refresh Data box is the refresh's own, and holds nothing back.
+#[test]
+fn in_the_browser_the_rows_come_at_once_under_the_refresh_data_box() {
+    let _memory = Memory::on();
+    let (reads, page) = (Held::free(), Page::new());
+    let (mut w, _) = in_a_browser(&reads, &page);
+    run_command(&mut w, "window.refreshData", json!({}));
+    let steps = undo_steps(&w);
+    press(&mut w, "refreshdata.refresh_all");
+    until(&mut w, "the rows come", |w| rows(w) == [4]);
+    assert_eq!((reads.begun(), undo_steps(&w)), (vec!["data.refresh".to_owned()], steps + 1));
+    // The box is drawn before a chosen file's rows go in: it says how the refresh went from the next frame on.
+    frames(&mut w);
+    assert_eq!(progress(&w), ["Completed"]);
 }

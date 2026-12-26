@@ -347,6 +347,22 @@ fn the_value_of_a_cell_of_a_formula_is_not_judged_of_an_entry_the_markup_gives()
     assert!(!derived(&[row("1")], &[row("2")]), "only a cell's value is not judged");
 }
 
+/// For a group with no entry, a length is the same in any unit that a length can be written in; another word in its place is judged, and so is what is no unit.
+#[test]
+fn the_unit_of_a_length_is_not_judged_of_a_group_that_has_no_entry() {
+    let same = |a: &Node, b: &Node| same_in_any_unit(std::slice::from_ref(a), std::slice::from_ref(b), &mut Steps::new(u64::MAX));
+    let shown = |name: &str, value: &str, unit: Option<&str>| {
+        let unit = unit.map(|unit| ("U".to_owned(), unit.to_owned()));
+        Node::El(el(name, [("V".to_owned(), value.to_owned())].into_iter().chain(unit).collect(), Vec::new()))
+    };
+    assert!(same(&shown("Cell", "1", Some("MM")), &shown("Cell", "1", Some("CM"))), "millimetres and centimetres");
+    assert!(same(&shown("Cell", "1", Some("PT")), &shown("Cell", "1", None)), "points, and no unit");
+    assert!(!same(&shown("Cell", "1", Some("MM")), &shown("Cell", "2", Some("CM"))), "another length");
+    assert!(!same(&shown("Cell", "1", Some("STR")), &shown("Cell", "1", None)), "a text is no length");
+    assert!(!same(&shown("Cell", "1", Some("DEG")), &shown("Cell", "1", Some("RAD"))), "nor is an angle");
+    assert!(!same(&shown("Row", "1", Some("MM")), &shown("Row", "1", Some("CM"))), "an attribute of what is no cell");
+}
+
 /// The walk takes a step for each node, says `false` when the room is not enough, and walks a tree a hundred thousand deep with no recursion.
 #[test]
 fn the_comparison_of_entries_is_charged_by_node_and_walks_a_deep_tree() {

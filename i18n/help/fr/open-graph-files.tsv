@@ -1,0 +1,143 @@
+# DiaCraft's Help in French: the topic `open-graph-files`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the French note of docs/translating.md
+# and by i18n/app/locales/fr/glossary.tsv. No other program's translation was read.
+title	Open a DOT, GraphML or Mermaid file	Ouvrir un fichier DOT, GraphML ou Mermaid
+summary	Open a DOT graph, a GraphML file or a Mermaid flowchart, sequence diagram or class diagram as an editable drawing, and see what is approximated or left out.	Ouvrez un graphe DOT, un fichier GraphML ou un logigramme, un diagramme de séquence ou un diagramme de classes Mermaid comme dessin modifiable, et voyez ce qui est approché ou laissé de côté.
+keywords	dot, gv, graphviz, graphml, yed, mermaid, mmd, flowchart, sequence diagram, lifeline, message, class diagram, uml, graph, open, import, paste, nodes, edges, links, layout, cluster, subgraph, shape data	dot, gv, graphviz, graphml, yed, mermaid, mmd, logigramme, diagramme de séquence, ligne de vie, message, diagramme de classes, uml, graphe, ouvrir, importer, coller, nœuds, arêtes, liens, disposition, ensemble de nœuds, sous-graphe, données de forme
+para	DiaCraft opens three kinds of graph and diagram file as a new drawing, on the desktop and in the browser. Each node becomes a shape you can edit, and each edge a connector glued to its shapes. The file stays as it was. For a business process, see [Open a BPMN or XPDL process model](topic:open-process-models).	DiaCraft ouvre trois sortes de fichiers de graphes et de diagrammes comme nouveau dessin, dans l’application de bureau et dans le navigateur. Chaque nœud devient une forme modifiable, et chaque arête un connecteur collé à ses formes. Le fichier reste tel quel. Pour un processus métier, voir [Ouvrir un modèle de processus BPMN ou XPDL](topic:open-process-models).
+heading	Open the file	Ouvrir le fichier
+item	Choose [Open](cmd:file.open).	Choisissez [Ouvrir](cmd:file.open).
+item	On the desktop, choose the type in the list of types. In the browser, choose the file.	Dans l’application de bureau, choisissez le type dans la liste des types. Dans le navigateur, choisissez le fichier.
+item	Read the card over the drawing. It counts what was approximated or left out.	Lisez la fiche au-dessus du dessin. Elle compte ce qui a été approché ou laissé de côté.
+para	DiaCraft tells the type by the end of the file's name. A file with another ending opens once you rename it.	DiaCraft reconnaît le type à la fin du nom du fichier. Un fichier qui a une autre extension s’ouvre une fois que vous l’avez renommé.
+cell	Type	Type
+cell	List of types	Liste des types
+cell	Ends in	Finit par
+cell	A DOT graph of Graphviz	Un graphe DOT de Graphviz
+cell	**DOT graphs**	**Graphes DOT**
+cell	`.dot` or `.gv`	`.dot` ou `.gv`
+cell	A GraphML file, such as one drawn in yEd	Un fichier GraphML, par exemple dessiné dans yEd
+cell	**GraphML graphs**	**Graphes GraphML**
+cell	`.graphml`	`.graphml`
+cell	A Mermaid flowchart, sequence diagram or class diagram	Un logigramme, un diagramme de séquence ou un diagramme de classes Mermaid
+cell	**Mermaid diagrams**	**Diagrammes Mermaid**
+cell	`.mmd` or `.mermaid`	`.mmd` ou `.mermaid`
+para	DiaCraft never opens a picture, a file or an address that a graph names.	DiaCraft n’ouvre jamais une image, un fichier ou une adresse que nomme un graphe.
+heading	Where the shapes go	Où vont les formes
+para	A file that holds a layout keeps it: the place and size of each node and the path of each edge.	Un fichier qui contient une disposition la garde : la place et la taille de chaque nœud et le tracé de chaque arête.
+item	**DOT:** a graph that Graphviz laid out keeps its page and the place of each edge's label too.	**DOT :** un graphe disposé par Graphviz garde aussi sa page et la place de l’étiquette de chaque arête.
+item	**GraphML:** a file that gives every node a place keeps it, as yEd writes it.	**GraphML :** un fichier qui donne une place à chaque nœud la garde, telle que yEd l’écrit.
+para	A file with no layout is laid out when it opens. The page is fitted round it, with half an inch of white space on every side.	Un fichier sans disposition est disposé à l’ouverture. La page est ajustée autour, avec un demi-pouce de blanc de chaque côté.
+item	**DOT:** in the direction the graph asks for (`rankdir`). The ranks stand at least `ranksep` apart, and farther where an edge's label needs the room.	**DOT :** dans le sens que demande le graphe (`rankdir`). Les rangs sont séparés d’au moins `ranksep`, et de davantage là où l’étiquette d’une arête a besoin de place.
+item	**GraphML:** down the page.	**GraphML :** du haut vers le bas de la page.
+item	**Mermaid:** the text holds no places. A flowchart is laid out in the direction it asks for. A sequence diagram has its participants from left to right and its messages from top to bottom. The result is not the picture another program draws.	**Mermaid :** le texte ne contient aucune place. Un logigramme est disposé dans le sens qu’il demande. Un diagramme de séquence a ses participants de gauche à droite et ses messages de haut en bas. Le résultat n’est pas l’image que dessine un autre programme.
+para	When only some nodes of a DOT or GraphML file have a place, the whole graph is laid out again, and the card says so.	Quand seuls certains nœuds d’un fichier DOT ou GraphML ont une place, tout le graphe est disposé de nouveau, et la fiche le dit.
+para	Lay a page out again at any time with [Re-Layout Page](cmd:page.relayout).	Vous pouvez à tout moment disposer de nouveau une page avec [Redisposer la page](cmd:page.relayout).
+heading	DOT graphs	Graphes DOT
+cell	In the graph	Dans le graphe
+cell	In the drawing	Dans le dessin
+cell	Node shapes	Formes des nœuds
+cell	Boxes, ellipses, circles and diamonds. Any other shape opens as the nearest of these, and the card counts it.	Rectangles, ellipses, cercles et losanges. Toute autre forme s’ouvre comme la plus proche de celles-ci, et la fiche la compte.
+cell	Labels	Étiquettes
+cell	Text you can edit, with its font, size, color and alignment. A node with no label shows its name.	Du texte modifiable, avec sa police, sa taille, sa couleur et son alignement. Un nœud sans étiquette montre son nom.
+cell	Colors and styles	Couleurs et styles
+cell	Line, fill and text colors with their transparency, dashed, dotted and bold lines, and rounded corners.	Couleurs de ligne, de remplissage et de texte avec leur transparence, lignes en tirets, en pointillés et épaisses, et coins arrondis.
+cell	Edges	Arêtes
+cell	Connectors with their arrowheads, line and label. An edge that names a side of a node, such as `a:n`, is glued to that side.	Connecteurs avec leurs pointes de flèche, leur ligne et leur étiquette. Une arête qui nomme un côté d’un nœud, comme `a:n`, est collée à ce côté.
+item	`\\n` in a node's name starts a new line there.	`\\n` dans le nom d’un nœud y commence une nouvelle ligne.
+item	A character name of HTML 4.01 in a label, such as `&beta;` or `&copy;`, shows as that character. So does a number such as `&#946;`.	Un nom de caractère HTML 4.01 dans une étiquette, comme `&beta;` ou `&copy;`, s’affiche comme ce caractère. Il en va de même d’un nombre comme `&#946;`.
+item	Edges between the same two nodes run beside each other.	Les arêtes entre les deux mêmes nœuds vont côte à côte.
+item	A loop from a side back to it keeps its arrowhead. With no path in the file, its end moves to the next free side of the node, and the card counts it. With a path, it gets a second connection point beside the first.	Une boucle qui part d’un côté et y revient garde sa pointe de flèche. Si le fichier ne donne pas de tracé, son extrémité passe au côté libre suivant du nœud, et la fiche la compte. S’il en donne un, elle reçoit un second point de connexion à côté du premier.
+item	Record and HTML-like labels open as plain text, a line for each field or cell. An edge to a field of a record is glued to the whole shape.	Les étiquettes d’enregistrement (record) et de type HTML s’ouvrent comme texte simple, avec une ligne par champ ou par cellule. Une arête vers un champ d’un enregistrement est collée à la forme entière.
+item	Clusters open without their frames. Their nodes are there, and the card names the clusters.	Les ensembles de nœuds (clusters) s’ouvrent sans leurs cadres. Leurs nœuds sont là, et la fiche nomme les ensembles.
+item	One graph opens from a file. When there are more, the first opens and the card counts the others.	Un fichier donne un seul graphe. S’il en contient plusieurs, le premier s’ouvre et la fiche compte les autres.
+heading	GraphML files	Fichiers GraphML
+cell	In the file	Dans le fichier
+cell	Nodes	Nœuds
+cell	Shapes with the outline, colors, line and text the file gives. A node with no label shows its name.	Des formes avec le contour, les couleurs, la ligne et le texte que donne le fichier. Un nœud sans étiquette montre son nom.
+cell	Connectors with their path, line, arrowheads and label. A path keeps its bends when you move a shape it joins.	Des connecteurs avec leur tracé, leur ligne, leurs pointes de flèche et leur étiquette. Un tracé garde ses coudes quand vous déplacez une forme qu’il relie.
+cell	Groups	Groupes
+cell	[Containers](topic:containers) with the group's label as the heading and its nodes as members. A closed group opens with its members shown.	Des [conteneurs](topic:containers) avec l’étiquette du groupe comme titre et ses nœuds comme membres. Un groupe fermé s’ouvre avec ses membres affichés.
+cell	Data	Données
+cell	[Shape Data](topic:shape-data) fields on the node's or the edge's shape, as text, numbers or yes and no.	Des champs de [données de forme](topic:shape-data) sur la forme du nœud ou de l’arête, comme texte, nombres ou oui et non.
+item	An outline DiaCraft has no match for opens as a box or a similar shape, and the card counts it.	Un contour sans équivalent dans DiaCraft s’ouvre comme un rectangle ou une forme semblable, et la fiche le compte.
+item	A label written in HTML opens as plain text. Its character names, such as `&copy;`, show as their characters.	Une étiquette écrite en HTML s’ouvre comme texte simple. Ses noms de caractères, comme `&copy;`, s’affichent comme leurs caractères.
+item	A curved path opens with straight lines.	Un tracé courbe s’ouvre avec des lignes droites.
+item	A loop that starts and ends at one connection point gets a second point beside it. The second point keeps the arrowhead.	Une boucle qui commence et finit au même point de connexion reçoit un second point à côté. Le second point garde la pointe de flèche.
+item	A file with several graphs opens with a page for each.	Un fichier avec plusieurs graphes s’ouvre avec une page pour chacun.
+item	Pictures are not drawn.	Les images ne sont pas dessinées.
+heading	Mermaid diagrams	Diagrammes Mermaid
+para	The first line of the text says whether it is a flowchart, a sequence diagram or a class diagram.	La première ligne du texte dit s’il s’agit d’un logigramme, d’un diagramme de séquence ou d’un diagramme de classes.
+heading	Flowcharts	Logigrammes
+cell	In the text	Dans le texte
+cell	Flowchart shapes: boxes, decisions, circles, cylinders, documents and more, large enough for their labels.	Les formes de logigramme : rectangles, décisions, cercles, cylindres, documents et autres, assez grandes pour leurs étiquettes.
+cell	Text you can edit. `<br>` and `\\n` start a new line. Codes such as `#35;` or `#check;` become characters. Unknown names stay as written.	Du texte modifiable. `<br>` et `\\n` commencent une nouvelle ligne. Les codes comme `#35;` ou `#check;` deviennent des caractères. Les noms inconnus restent tels qu’ils sont écrits.
+cell	Links	Liens
+cell	Connectors with their arrowheads and labels, dotted, thick or invisible.	Des connecteurs avec leurs pointes de flèche et leurs étiquettes, pointillés, épais ou invisibles.
+cell	Classes and styles	Classes et styles
+cell	Colors, line widths, dashes, and bold, italic and large text.	Des couleurs, des largeurs de ligne, des tirets et du texte en gras, en italique et en grand.
+cell	The accessible title and description	Le titre et la description pour l’accessibilité
+cell	The [alt text](topic:page-setup#alt-text) of the page.	Le [texte alternatif](topic:page-setup#alt-text) de la page.
+para	Some things are read differently. The card counts each of them but the `\\n`, and names the first few.	Certaines choses sont lues autrement. La fiche compte chacune d’elles, sauf les `\\n`, et nomme les premières.
+item	A subgraph opens without its frame. Its nodes are there, and a link to the subgraph itself is not drawn.	Un sous-graphe s’ouvre sans son cadre. Ses nœuds sont là, et un lien vers le sous-graphe lui-même n’est pas dessiné.
+item	A shape DiaCraft does not have opens as a box or as the nearest shape.	Une forme que DiaCraft n’a pas s’ouvre comme un rectangle ou comme la forme la plus proche.
+item	A cross at the end of a link opens as a slanted stroke.	Une croix au bout d’un lien s’ouvre comme un trait oblique.
+item	`\\n` always starts a new line, so a label with a path such as `C:\\new` breaks there.	`\\n` commence toujours une nouvelle ligne : une étiquette avec un chemin comme `C:\\new` se coupe donc à cet endroit.
+item	HTML tags and the names of icons stay in the label as text.	Les balises HTML et les noms d’icônes restent dans l’étiquette comme texte.
+item	Themes, settings, click actions, icons and pictures are left out.	Les thèmes, les paramètres, les actions au clic, les icônes et les images sont laissés de côté.
+heading	Sequence diagrams	Diagrammes de séquence
+cell	Participants and actors	Participants et acteurs
+cell	Lifelines, from left to right in the order the text first names them. An actor is an actor lifeline.	Des lignes de vie, de gauche à droite dans l’ordre où le texte les nomme. Un acteur est une ligne de vie d’acteur.
+cell	Messages	Messages
+cell	Messages of the UML Sequence stencil, from top to bottom, each with its arrow and its text above the line.	Des messages du gabarit UML Sequence, de haut en bas, chacun avec sa flèche et son texte au-dessus de la ligne.
+cell	A message to its own sender	Un message à son propre expéditeur
+cell	A self message.	Un message à soi-même.
+cell	`autonumber`	`autonumber`
+cell	A number before the text of each message.	Un nombre devant le texte de chaque message.
+cell	Activations and notes	Activations et notes
+cell	Activation bars on the lifelines, and notes beside or over them.	Des barres d’activation sur les lignes de vie, et des notes à côté ou au-dessus d’elles.
+cell	`loop`, `opt` and `break`	`loop`, `opt` et `break`
+cell	Frames of the UML Sequence stencil round their messages, with the text in square brackets as the guard.	Des cadres du gabarit UML Sequence autour de leurs messages, avec le texte entre crochets comme condition.
+cell	`alt`, `par` and `critical`	`alt`, `par` et `critical`
+cell	Frames too. With `else`, `and` or `option`, the frame is a list with one operand for each part. An `alt` is always a list.	Des cadres aussi. Avec `else`, `and` ou `option`, le cadre est une liste avec un opérande pour chaque partie. Un `alt` est toujours une liste.
+cell	`title`	`title`
+cell	A bold text over the drawing.	Un texte en gras au-dessus du dessin.
+para	Move a lifeline, and its messages and activation bars go with it. A frame does not hold the messages in it: move a frame, and they stay where they are. To add or remove a part of an `alt`, see [Show a choice in a sequence diagram](topic:uml-and-database#alternative).	Déplacez une ligne de vie, et ses messages et ses barres d’activation la suivent. Un cadre ne contient pas les messages qu’il entoure : si vous le déplacez, ils restent où ils sont. Pour ajouter ou retirer une partie d’un `alt`, voir [Montrer un choix dans un diagramme de séquence](topic:uml-and-database#alternative).
+para	Some things are read differently. The card counts each of them.	Certaines choses sont lues autrement. La fiche compte chacune d’elles.
+item	Boxes and highlights (`rect`) are not drawn. What is in them is drawn.	Les cadres et les zones colorées (`rect`) ne sont pas dessinés. Ce qu’ils contiennent l’est.
+item	A participant that is created or destroyed has a lifeline from top to foot.	Un participant créé ou détruit a une ligne de vie de haut en bas.
+item	A participant type other than an actor opens as a lifeline.	Un participant d’un type autre qu’un acteur s’ouvre comme une ligne de vie.
+item	Crosses and half arrowheads open as similar arrows.	Les croix et les demi-pointes de flèche s’ouvrent comme des flèches semblables.
+item	Themes, settings, links and menus are left out.	Les thèmes, les paramètres, les liens et les menus sont laissés de côté.
+item	In a very long diagram, an end more than 64 inches under the head is drawn in its place but not glued.	Dans un diagramme très long, une extrémité à plus de 64 pouces sous la tête est dessinée à sa place mais n’est pas collée.
+heading	Class diagrams	Diagrammes de classes
+cell	Classes	Classes
+cell	Classes, interfaces and enumerations of the UML Class stencil, with their attributes and operations as members.	Des classes, des interfaces et des énumérations du gabarit UML Class, avec leurs attributs et leurs opérations comme membres.
+cell	`<<interface>>`, `<<enumeration>>` and other annotations	`<<interface>>`, `<<enumeration>>` et autres annotations
+cell	The shape of the class, or the words over its name.	La forme de la classe, ou les mots au-dessus de son nom.
+cell	`$` and `*` after a member	`$` et `*` après un membre
+cell	An underlined member for a static one, italic for an abstract one.	Un membre souligné s’il est statique, en italique s’il est abstrait.
+cell	Relations	Relations
+cell	Inheritance, realization, composition, aggregation, association and dependency connectors, glued to the classes.	Des connecteurs d’héritage, de réalisation, de composition, d’agrégation, d’association et de dépendance, collés aux classes.
+cell	Labels and multiplicities	Étiquettes et multiplicités
+cell	A label on the connector, and a text at each end that follows the line.	Une étiquette sur le connecteur, et un texte à chaque extrémité qui suit la ligne.
+para	General classes stand above special ones. You can edit each class as one dropped from the stencil.	Les classes générales sont au-dessus des classes particulières. Vous pouvez modifier chaque classe comme une classe déposée depuis le gabarit.
+item	A namespace opens without its frame. Its classes are there.	Un espace de noms s’ouvre sans son cadre. Ses classes sont là.
+item	Notes and styles are not drawn.	Les notes et les styles ne sont pas dessinés.
+item	A lollipop interface opens as an interface class.	Une interface en sucette s’ouvre comme une classe d’interface.
+item	Click actions, links and settings are left out.	Les actions au clic, les liens et les paramètres sont laissés de côté.
+heading	Paste a diagram	Coller un diagramme
+para	Copy the text of a diagram from an editor or a web page, and choose [Paste](ctl:PasteMenu). The shapes are one step you can undo. The paste's message tells what was read differently.	Copiez le texte d’un diagramme depuis un éditeur ou une page web, et choisissez [Coller](ctl:PasteMenu). Les formes arrivent en une étape que vous pouvez annuler. Le message du collage dit ce qui a été lu autrement.
+para	DiaCraft knows a diagram by how its text starts:	DiaCraft reconnaît un diagramme au début de son texte :
+item	**A flowchart** must start with `flowchart` or `graph`, with a direction such as `LR` or with nothing after it.	**Un logigramme** doit commencer par `flowchart` ou `graph`, suivi d’un sens comme `LR` ou de rien.
+item	**A sequence diagram** must start with `sequenceDiagram` alone on its line, and name a participant.	**Un diagramme de séquence** doit commencer par `sequenceDiagram`, seul sur sa ligne, et nommer un participant.
+item	**A class diagram** must start with `classDiagram` alone on its line, and name a class.	**Un diagramme de classes** doit commencer par `classDiagram`, seul sur sa ligne, et nommer une classe.
+para	Settings and comments may stand before that line. Any other text pastes as text.	Des paramètres et des commentaires peuvent précéder cette ligne. Tout autre texte se colle comme texte.
+para	A Mermaid block copied from a Markdown page with the three backticks round it pastes as text. Copy only the lines between them. To paste a diagram's words as text, use [Paste Special](topic:copy-and-paste#paste-special) and choose the text.	Un bloc Mermaid copié d’une page Markdown avec les trois accents graves autour de lui se colle comme texte. Copiez seulement les lignes entre eux. Pour coller les mots d’un diagramme comme texte, utilisez [Collage spécial](topic:copy-and-paste#paste-special) et choisissez le texte.
+heading	Save the drawing	Enregistrer le dessin
+para	Choose [Save As](cmd:file.save_as) to give the new drawing a file. DiaCraft saves no DOT, GraphML or Mermaid file. To write a page as a Mermaid flowchart, see [Export a drawing](topic:export-a-drawing#mermaid). For a DOT graph or a GraphML file, Save asks for a new file too, and the card says so first. The file you opened stays as it is.	Choisissez [Enregistrer sous](cmd:file.save_as) pour donner un fichier au nouveau dessin. DiaCraft n’enregistre aucun fichier DOT, GraphML ou Mermaid. Pour écrire une page comme logigramme Mermaid, voir [Exporter un dessin](topic:export-a-drawing#mermaid). Pour un graphe DOT ou un fichier GraphML, la commande Enregistrer demande aussi un nouveau fichier, et la fiche le dit d’abord. Le fichier ouvert reste tel quel.
+heading	When a file is refused	Quand un fichier est refusé
+para	A file that is not of its type, or has a mistake in it, is refused in words. The drawing you had open stays, and nothing is pasted.	Un fichier qui n’est pas de son type, ou qui contient une erreur, est refusé avec une explication. Le dessin que vous aviez ouvert reste, et rien n’est collé.
+item	For a DOT graph, a GraphML file or a Mermaid diagram, the message names the line of the mistake.	Pour un graphe DOT, un fichier GraphML ou un diagramme Mermaid, le message nomme la ligne de l’erreur.
+item	A compressed GraphML file (`.graphmlz`) is refused. Save it as `.graphml` in the program that made it, and open that.	Un fichier GraphML compressé (`.graphmlz`) est refusé. Enregistrez-le comme `.graphml` dans le programme qui l’a créé, puis ouvrez ce fichier.
+item	DiaCraft opens Mermaid flowcharts, sequence diagrams and class diagrams. Another type, such as an entity relationship diagram, is refused by its name.	DiaCraft ouvre les logigrammes, les diagrammes de séquence et les diagrammes de classes Mermaid. Un autre type, comme un diagramme entité-association, est refusé par son nom.

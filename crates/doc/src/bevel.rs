@@ -1,7 +1,12 @@
 //! The profiles, the light rigs and the materials of a bevel and a 3-D solid: DiaCraft's own tables, with no claim about how the
-//! reference application looks. The `.odg` writer says them as ODF's extrusion attributes and the 3-D drawing shades with them.
+//! reference application looks. The `.odg` writer says them as ODF's extrusion attributes and the 3-D drawing shades with them. The distance of
+//! the eye of a perspective is here too, for both of them.
 //!
 //! **Directions** are in the face's own axes as the viewer sees it: x to the right, y down, z towards the viewer. A light's *azimuth* is measured clockwise from the top of the face.
+
+/// How far in front of a shape's pin the eye of a perspective stands in a field of view of a right angle, in paper inches. In another field it is this over the tangent of half the field: the
+/// same length for a shape of any size.
+pub const EYE_IN_A_RIGHT_ANGLE: f64 = 6.25;
 
 /// How high every key light is above the face, in degrees.
 pub(crate) const KEY_ELEVATION: f64 = 45.0;
@@ -14,7 +19,7 @@ const UPPER_RIGHT: f64 = 45.0;
 pub const PROFILES: i64 = 12;
 
 /// How many straight pieces a quarter round and the S curve are drawn as.
-const PIECES: usize = 8;
+const PIECES: u32 = 8;
 
 /// One key light: where it comes from (its azimuth, degrees) and its share of the light.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -77,7 +82,7 @@ pub type Profile = Vec<(f64, f64)>;
 fn round_from_upright(p: (f64, f64), q: (f64, f64)) -> Profile {
     (0..=PIECES)
         .map(|i| {
-            let (sin, cos) = (std::f64::consts::FRAC_PI_2 * i as f64 / PIECES as f64).sin_cos();
+            let (sin, cos) = (std::f64::consts::FRAC_PI_2 * f64::from(i) / f64::from(PIECES)).sin_cos();
             (p.0 + (q.0 - p.0) * (1.0 - cos), p.1 + (q.1 - p.1) * sin)
         })
         .collect()
@@ -87,7 +92,7 @@ fn round_from_upright(p: (f64, f64), q: (f64, f64)) -> Profile {
 fn round_from_level(p: (f64, f64), q: (f64, f64)) -> Profile {
     (0..=PIECES)
         .map(|i| {
-            let (sin, cos) = (std::f64::consts::FRAC_PI_2 * i as f64 / PIECES as f64).sin_cos();
+            let (sin, cos) = (std::f64::consts::FRAC_PI_2 * f64::from(i) / f64::from(PIECES)).sin_cos();
             (p.0 + (q.0 - p.0) * sin, p.1 + (q.1 - p.1) * (1.0 - cos))
         })
         .collect()
@@ -118,7 +123,7 @@ pub fn profile(n: i64) -> Option<Profile> {
         // softRound: an S curve, level at both ends.
         6 => (0..=PIECES)
             .map(|i| {
-                let a = i as f64 / PIECES as f64;
+                let a = f64::from(i) / f64::from(PIECES);
                 (a, (1.0 - (std::f64::consts::PI * a).cos()) / 2.0)
             })
             .collect(),
@@ -196,6 +201,12 @@ pub fn material(n: i64) -> Option<Material> {
         11 => Material { opacity: 0.4, ..plain(0.5, 0.9, 60.0) },
         _ => return None,
     })
+}
+
+/// How far in front of a shape's pin the eye of a perspective stands for half a field of view of `half` radians, in paper inches (`EYE_IN_A_RIGHT_ANGLE` over its tangent).
+#[must_use]
+pub fn eye_distance(half: f64) -> f64 {
+    EYE_IN_A_RIGHT_ANGLE / half.tan()
 }
 
 /// The unit vector **towards** a light of azimuth `azimuth` (degrees, clockwise from the top) at `KEY_ELEVATION`, in the axes of the module. `BevelLightingAngle` turns a rig's keys clockwise

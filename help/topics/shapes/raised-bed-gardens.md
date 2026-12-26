@@ -2,7 +2,7 @@
 id: raised-bed-gardens
 title: Raised bed gardens
 summary: Plan a raised bed garden: set the bed size, drop crops, set spacing and dates, repeat plants, and keep a planting key that follows them.
-keywords: raised bed, garden, vegetable, flower, fruit, kitchen garden, field and fibre crops, crop, plant, spacing, sowing, germination, variety, planting key, repeat plants, openfarm
+keywords: raised bed, garden, vegetable, flower, fruit, kitchen garden, field and fiber crops, field and fibre crops, crop, plant, spacing, sowing, germination, variety, planting key, repeat plants, openfarm
 site: no
 ---
 A raised bed garden is a scaled plan of beds and the crops in them. Each crop keeps its own spacing, sowing date and germination days, and a planting key lists the varieties and their expected dates.
@@ -14,11 +14,13 @@ A raised bed garden is a scaled plan of beds and the crops in them. Each crop ke
 
 The template opens **Garden Planning**, **Vegetables** and **Flowers**. Its page is scaled at 1 inch to 1 foot in US units, or 1 to 10 in metric units.
 
+To see the pictures of the crops first, read [Maps and Floor Plans stencils: gardens](topic:stencils-maps-floor-plans).
+
 ## The bed
 
 1. Drag **Raised Bed** from **Garden Planning** to the page.
 2. Type the length and the width in the card. Type a unit with each number, such as `8 ft` or `2.4 m`; a number with no unit takes the unit the card shows.
-3. Choose **OK**. Closing the card keeps the starting size: 6 ft by 3 ft, or 1.8 m by 0.9 m.
+3. Choose **OK**. If you close the card without **OK**, the bed keeps its starting size: 6 ft by 3 ft, or 1.8 m by 0.9 m.
 
 Shape Data changes the bed later; a handle does not resize it. A length of zero or less keeps the starting size. The bed shows its length and width below it.
 
@@ -30,15 +32,15 @@ Shape Data changes the bed later; a handle does not resize it. A length of zero 
 
 1. Choose a crop stencil in the Shapes window. The template has **Vegetables** and **Flowers** open. Open the others, such as **Kitchen Garden**, **Fruit** and **Field and Fibre Crops**, from **More Shapes**, **Maps and Floor Plans**.
 2. Drag a crop to the page.
-3. In the card, type the variety, the spacing, the sowing date and the germination days from your seed packet. The spacing shows in centimetres in a metric drawing and in inches in a US drawing. A number with no unit takes the unit shown, or type a unit, such as `6 in` or `15 cm`.
+3. In the card, type the variety, the spacing, the sowing date and the germination days from your seed packet. The spacing shows in centimeters in a metric drawing and in inches in a US drawing. A number with no unit takes the unit shown, or type a unit, such as `6 in` or `15 cm`.
 
 The crops have no spacing of their own. A new plant is the whole illustration, with no ring and no dates, until you type a spacing.
 
-A plant with a spacing is as wide and as tall as the spacing at the page's scale, with a dashed ring in its variety's colour. A handle does not resize it: type a spacing in Shape Data instead.
+A plant with a spacing is as wide and as tall as the spacing at the page's scale, with a dashed ring in its variety's color. A handle does not resize it: type a spacing in Shape Data instead.
 
 ## Varieties
 
-Plants of one page with the same **Variety** name are one variety, letter case and spaces round the name aside. They share the spacing, the sowing date, the germination days and one colour.
+Plants of one page with the same **Variety** name are one variety, letter case and spaces round the name aside. They share the spacing, the sowing date, the germination days and one color.
 
 - Change the value on one plant, and the other plants of the variety take it.
 - A new or renamed plant takes the values of the variety it joins.
@@ -89,10 +91,10 @@ An .odg file keeps the picture, the names, the Shape Data, the block rows and th
 
 After you reopen the file, the size follows its data again with your next change of a spacing, or of a bed's length or width.
 
-The save warns that the bed's text is a field, so it is written as plain characters. In a very large drawing of crop art, the later outlines are written as rectangles for other programs, and the save says how many.
+The save warns that the bed's text is a field, so it is written as plain characters.
 
 If the save has no memory left to record where the parts of the plants stand, it says so. The drawing is saved whole. If you then move one part of a plant in another program, inside the plant's own box, DiaCraft may put that part back.
 
-An .odg file holds only so much. A garden opened from an .odg file cannot be saved as .odg again above about 134 plants of Curly Endive, a crop with a detailed picture. The first save as .odg takes about 250 of them. When a save is refused, choose [Save As](cmd:file.save_as) and save the garden as a .diacraft file.
+An .odg file holds only so much. A save as .odg takes about 500 plants of Curly Endive, a crop with a detailed picture. When a save is refused, choose [Save As](cmd:file.save_as) and save the garden as a .diacraft file.
 
 For another program, the file holds the outlines of the art and the words as they were saved. The garden rules do not run there.

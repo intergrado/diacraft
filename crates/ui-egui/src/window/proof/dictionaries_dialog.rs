@@ -5,9 +5,11 @@
 
 mod card;
 
+use diacraft_i18n::reason;
 use serde_json::{Map, Value, json};
 
 use crate::app::DiacraftApp;
+use crate::commands::refusal::refusal_words;
 
 /// The most dictionaries, languages and words the window keeps.
 const MOST_LISTS: usize = 64;
@@ -101,7 +103,7 @@ impl DiacraftApp {
         let selected_file = dialog.list.get(dialog.selected).map(|entry| entry.file.clone());
         match self.session.execute("dictionary.list", &json!({})) {
             Ok(answer) => dialog.list = entries(&answer),
-            Err(e) => dialog.error = Some(e.to_string()),
+            Err(e) => dialog.error = Some(refusal_words(&e)),
         }
         dialog.selected = match selected_file.and_then(|file| dialog.list.iter().position(|d| d.file == file)) {
             Some(place) => place,
@@ -110,7 +112,7 @@ impl DiacraftApp {
     }
 
     fn read_words(&mut self, list: &mut WordList) -> Result<(), String> {
-        let answer = self.session.execute("dictionary.words", &json!({"dictionary": list.file})).map_err(|e| e.to_string())?;
+        let answer = self.session.execute("dictionary.words", &json!({"dictionary": list.file})).map_err(|e| refusal_words(&e))?;
         list.words = answer["words"].as_array().into_iter().flatten().filter_map(Value::as_str).take(MOST_WORDS).map(str::to_owned).collect();
         list.selected = None;
         Ok(())
@@ -118,9 +120,9 @@ impl DiacraftApp {
 
     /// Runs `id` and says what it could not save. → its answer.
     fn run_on_dictionaries(&mut self, id: &str, params: &Value) -> Result<Value, String> {
-        let answer = self.execute(id, params).map_err(|e| e.to_string())?;
+        let answer = self.execute(id, params).map_err(|e| refusal_words(&e))?;
         if let Some(why) = answer["save_error"].as_str() {
-            return Err(format!("the change was made for now and could not be saved: {why}"));
+            return Err(format!("the change was made for now and could not be saved: {}", reason(why)));
         }
         Ok(answer)
     }

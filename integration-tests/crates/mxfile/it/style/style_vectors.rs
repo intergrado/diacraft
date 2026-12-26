@@ -1,10 +1,5 @@
-//! The vectors of the style specification, each test named after the vector or the rule it holds the reader to.
-//!
-//! This file has one section for each part it tests: the first is the style strings (S-R1 to S-R9, S-R17 to S-R23, of the style
-//! spec), as the module `style_strings`, and the second the labels (S-R25 and S-R26 of it), as the module `label`. Every input is a string a test
-//! writes by hand from the spec.
-
-// ===== style strings =============================================================================================================================
+//! The vectors of the style specification, each test named after the vector or the rule it holds the reader to. Every input is a string written by hand from the spec.
+//! The module `style_strings` has the style strings (S-R1 to S-R9, S-R17 to S-R23), and `label` the labels (S-R25 and S-R26).
 
 mod style_strings {
     use std::sync::Arc;
@@ -808,10 +803,13 @@ mod style_strings {
             assert!(Key::from_name(name).is_some(), "{name} is a key the mapping spec reads");
         }
         // Beyond the table: the effects the model task counts, the stencil icons that M-KEEP keeps, the direction of a label's paragraphs (S-R40), the aspect that
-        // `LockAspect` is written as (S-R21), the border that makes a connector's label cell a box, `nl2Br` (S-R26) and the turn of the sides (S-R30).
-        let more = names.iter().copied().filter(|n| !table.contains(n)).collect::<Vec<_>>().join(" ");
-        assert_eq!(more, "aspect comic glass grIcon labelBorderColor nl2Br portConstraintRotation prIcon resIcon rough sketch textDirection");
-        assert_eq!(Key::ALL.len(), 93 + 12);
+        // `LockAspect` is written as (S-R21), the border that makes a connector's label cell a box, `nl2Br` (S-R26), the turn of the sides and that of the fixed points (S-R30). The keys of a few shapes have a test of their own.
+        let everywhere = |name: &&str| Key::from_name(name).is_some_and(|key| key.shapes().is_none());
+        let more = names.iter().copied().filter(|n| !table.contains(n)).filter(everywhere).collect::<Vec<_>>().join(" ");
+        assert_eq!(
+            more,
+            "anchorPointDirection aspect comic glass grIcon labelBorderColor legacyAnchorPoints nl2Br portConstraintRotation prIcon resIcon rough sketch stencilFlipH stencilFlipV textDirection"
+        );
         for name in ["", "Html", "fillcolor", "fillColor ", "pointerEvents", "jettySize", "libavoidRouting", "childLayout", "fontSource"] {
             assert!(Key::from_name(name).is_none(), "{name:?}");
         }

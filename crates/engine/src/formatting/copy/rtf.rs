@@ -50,7 +50,7 @@ fn character(out: &mut Out, c: char) -> Option<()> {
 /// The control words of a run, up to the delimiter of its text. `font` and `colour` are places in the tables; colour 0 of the table is the automatic one.
 fn run_words(look: &CharLook, font: usize, colour: usize) -> String {
     let mut words = format!("{{\\f{font}\\fs{}\\cf{}", half_points(look.size), colour.saturating_add(1));
-    for (on, word) in [(look.bold, "\\b"), (look.italic, "\\i"), (look.underline, "\\ul")] {
+    for (on, word) in [(look.bold, "\\b"), (look.italic, "\\i"), (look.underline, "\\ul"), (look.double_underline, "\\uldb")] {
         if on {
             words.push_str(word);
         }

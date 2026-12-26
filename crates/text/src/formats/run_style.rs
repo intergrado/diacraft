@@ -1,6 +1,8 @@
 //! One character format as the layout reads it.
 
-use crate::formats::Sanitizer;
+use diacraft_fonts::FontSlot;
+
+use crate::formats::{Hand, Sanitizer};
 use crate::limits::{MAX_LENGTH, MAX_NAME_CHARS};
 use crate::model::{CharFormat, Rgba, style};
 
@@ -36,11 +38,13 @@ pub(crate) struct RunStyle<'a> {
     pub decor: Decor,
     /// `LangID`, as a culture name: what the shaper picks a script's local forms by. Empty for none.
     pub lang: &'a str,
+    /// How the run is written, which its sizes above have been counted by.
+    pub hand: Hand,
 }
 
 impl<'a> RunStyle<'a> {
-    pub fn new(c: &'a CharFormat, san: &mut Sanitizer) -> RunStyle<'a> {
-        let size = san.len(c.size, 0.0).max(0.0);
+    pub fn new(c: &'a CharFormat, hand: Hand, san: &mut Sanitizer) -> RunStyle<'a> {
+        let size = hand.size(san.len(c.size, 0.0).max(0.0));
         let complex_raw = san.share(c.complex_size, -1.0);
         let complex_size = if complex_raw > 0.0 {
             complex_raw.min(MAX_LENGTH)
@@ -58,7 +62,7 @@ impl<'a> RunStyle<'a> {
             asian: short(&c.asian_font),
             complex: short(&c.complex_font),
             size,
-            complex_size: complex_size.min(MAX_LENGTH),
+            complex_size: hand.size(complex_size.min(MAX_LENGTH)),
             bold: c.style & style::BOLD != 0,
             italic: c.style & style::ITALIC != 0,
             complex_bold: c.style & style::COMPLEX_BOLD != 0,
@@ -76,6 +80,15 @@ impl<'a> RunStyle<'a> {
                 double_strike: c.double_strikethrough,
             },
             lang: short(&c.lang),
+            hand,
+        }
+    }
+
+    /// Whether the letters of `slot` are bold, and whether they are italic: complex script has a style of its own.
+    pub fn weight(&self, slot: FontSlot) -> (bool, bool) {
+        match slot {
+            FontSlot::Complex => (self.complex_bold, self.complex_italic),
+            _ => (self.bold, self.italic),
         }
     }
 }

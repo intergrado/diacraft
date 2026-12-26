@@ -3,16 +3,18 @@
 //! The program that opens a VSDX file leaves out, with no message, an instance of a master whose shapes are numbered from 1, and the shape that holds it. So a master
 //! with a shape numbered under 4 is written with every one of its shape numbers raised by one amount, 1 becoming 5, and what names one of them follows: `Sheet.<id>!`
 //! in a formula of the master, the ends of its connects, the `User` rows that hold a shape's number, a name `Sheet.<id>`, and the `MasterShape` of each member of an
-//! instance. A master numbered from 4 keeps its numbers, and so does every master of a file that cannot take the change. The drawing the caller keeps is not changed.
+//! instance. A master numbered from 4 keeps its numbers, and so does every master of a file that cannot take the change. A shape whose `ID` is no number, or that has none, is not numbered under 4: it
+//! stays as the file has it, also beside shapes that are given other numbers. The drawing the caller keeps is not changed.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, CellAddr, Connect, Connects, Document, FormulaSlot, SHAPE_ID_ROWS, ShapeList, Sheet, Value};
+use diacraft_doc::{Cell, CellAddr, Connect, Connects, Document, FormulaSlot, SHAPE_ID_ROWS, Shape, ShapeList, Sheet, Value};
 use diacraft_formula::{may_name_a_sheet, qualifier_chains, sheet_id};
 
 use crate::pages::follow::each_shape;
-use crate::pages::plain_languages::shape_mut;
+use crate::pages::place::shape_mut;
+use crate::write::trees::build::has_a_number;
 use crate::write::{WriteError, Written};
 
 /// The lowest shape number of a master that the program that opens the file shows.
@@ -24,8 +26,8 @@ const KEPT_NUMBERS: &str = "a master with a shape numbered under 4 kept its numb
 /// The new number of each shape of one master, by the old one.
 type Numbers = HashMap<u32, u32>;
 
-/// Saves `doc` by `save` with no shape of a master numbered under [`LOWEST_SHOWN`]. A save into a file that cannot take the change (two masters on one relationship, two pages on one part) is made with the
-/// numbers as they are and says so: a drawing is never refused for them.
+/// Saves `doc` by `save` with no shape of a master numbered under [`LOWEST_SHOWN`]. A save into a file that cannot take the change (two pages on one part, which show a member of the master) is made with
+/// the numbers as they are and says so: a drawing is never refused for them.
 pub(super) fn saved(doc: &Document, save: impl Fn(&Document) -> Result<Written, WriteError>) -> Result<Written, WriteError> {
     let Some(numbered) = numbered(doc) else { return save(doc) };
     match save(&numbered) {
@@ -69,15 +71,20 @@ pub(super) fn starts_too_low(shapes: &ShapeList) -> bool {
     lowest(shapes).is_some_and(|low| low < LOWEST_SHOWN)
 }
 
-/// The lowest `ID` of the shapes. A deleted-member marker is no shape.
+/// The lowest `ID` of the shapes that have a number. A deleted-member marker is no shape.
 fn lowest(shapes: &ShapeList) -> Option<u32> {
     let mut low: Option<u32> = None;
     each_shape(shapes, |_, shape| {
-        if !shape.del {
+        if is_numbered(shape) {
             low = Some(low.map_or(shape.id, |held| held.min(shape.id)));
         }
     });
     low
+}
+
+/// Whether the shape has a number that a save may change.
+fn is_numbered(shape: &Shape) -> bool {
+    !shape.del && has_a_number(shape)
 }
 
 /// The new numbers of the shapes of a master that starts too low: each raised by 4, or by 5 where a shape is numbered 0. `None` for a master that keeps its numbers,
@@ -88,7 +95,7 @@ fn numbers_of(shapes: &ShapeList) -> Option<Numbers> {
     let mut numbers = Numbers::new();
     let mut fits = true;
     each_shape(shapes, |_, shape| {
-        if !shape.del {
+        if is_numbered(shape) {
             match shape.id.checked_add(raise).filter(|new| *new < u32::MAX) {
                 Some(new) => {
                     numbers.insert(shape.id, new);
@@ -113,7 +120,7 @@ fn renumber_master(doc: &mut Document, at: usize, numbers: &Numbers) {
         let Some(shape) = shape_mut(&mut master.shapes, &path) else { continue };
         let cells = followed_cells(&shape.sheet, numbers);
         write_cells(&mut shape.sheet, cells);
-        if let Some(new) = numbers.get(&shape.id).copied().filter(|_| !shape.del) {
+        if let Some(new) = numbers.get(&shape.id).copied().filter(|_| is_numbered(shape)) {
             follow_name(&mut shape.name, shape.id, new);
             follow_name(&mut shape.name_u, shape.id, new);
             shape.id = new;

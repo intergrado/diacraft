@@ -1,10 +1,11 @@
-//! Quotes round a shape's name that a formula does not need are dropped when the formula is entered (`docs/commands/sheet.md` "Quotes
-//! round a name").
+//! A formula is put in the form every program reads when it is entered (`docs/commands/sheet.md`): a page that is named by its tab by its universal name, the own sheet of
+//! another page in full, `Pages[Plan]!ThePage!PageWidth`, a page's name without quotes, plain blanks, a shape of the formula's own page as
+//! `Sheet.5!Width` and not through `ThePage!`, and a shape's name without the quotes it does not need.
 //!
 //! A name in single quotes that begins a sheet qualifier (`'X'!`, `'X'.7!`) is written bare only when the parser reads it bare as that one name, it
 //! is no reserved word, function or section, it reads the same shape without the quotes on the sheet written, and the whole formula keeps its
-//! references. Only an entry is rewritten (`sheet.set_cell`, `sheet.set_cells`: [`crate::draw::sheet::apply_entered`]); a formula read from a file or
-//! written by a command is kept as it is.
+//! references. Only an entry is rewritten (`sheet.set_cell`, `sheet.set_cells`: [`crate::draw::sheet::apply_entered`], and what the formula of a custom field names:
+//! [`field_formula`]); a formula read from a file or written by a command is kept as it is.
 //!
 //! A text with no `'` and `!` is not read again, and one locator serves all the writes of a call. The work has a budget of its own, past which the
 //! quotes stay: an entry is never refused for them.
@@ -13,10 +14,13 @@ use std::collections::HashSet;
 use std::sync::{Arc, OnceLock};
 
 use diacraft_calc::{Budget, EvalCtx, EvalOptions, Locator, function_names};
-use diacraft_doc::{Document, SECTION_SPELLINGS, SheetRef};
+use diacraft_doc::{CommonForm, Document, Owner, SECTION_SPELLINGS, ShapeRef, SheetRef};
 use diacraft_formula::{
-    CellRef, Expr, Formula, Qualifier, QuotedQualifier, RefSpan, Segment, parse, parse_with_budget, quoted_qualifiers, reference_spans,
+    CellRef, Expr, Formula, MAX_NODES, PathQualifier, Qualifier, QuotedQualifier, RefSpan, Segment, parse, qualifier_chains, quoted_qualifiers,
+    reference_spans, sheet_id,
 };
+
+use crate::draw::remap::splice;
 
 /// The words a qualifier reads as something other than the name of a shape, in any letter case.
 const WORDS: [&str; 8] = ["Sheet", "Pages", "Masters", "Styles", "ThePage", "TheDoc", "TRUE", "FALSE"];
@@ -24,28 +28,90 @@ const WORDS: [&str; 8] = ["Sheet", "Pages", "Masters", "Styles", "ThePage", "The
 /// A cell every sheet can be asked for: only the sheet a reference finds is looked at.
 const ANY_CELL: &str = "Width";
 
+/// The word that names the sheet of the page a formula is on.
+const THE_PAGE: &str = "ThePage";
+
+/// The most bytes the formulas of one call grow by when their pages are named by their universal names, which a file may make long. A formula past it keeps the names typed.
+const MAX_GROWTH: usize = 4 << 20;
+
 /// The reader of the entries of one call.
 pub(in crate::draw) struct Entered<'d, 'c> {
+    doc: &'d Document,
+    form: CommonForm<'d>,
     locator: Locator<'d, 'c>,
+    /// What is left of [`MAX_GROWTH`].
+    growth_left: usize,
 }
 
 impl<'d, 'c> Entered<'d, 'c> {
     /// A reader of entries into the cells of `doc`, as it is before the call writes.
     pub(in crate::draw) fn new(doc: &'d Document, ctx: &'c mut EvalCtx) -> Entered<'d, 'c> {
-        Entered { locator: Locator::new(doc, ctx) }
+        Entered { doc, form: CommonForm::new(doc), locator: Locator::new(doc, ctx), growth_left: MAX_GROWTH }
     }
 
-    /// The formula `typed` into a cell of `sheet` as it is kept: with the quotes it does not need dropped. `nodes_left` is what the call has left of its parts of
-    /// formulas once `typed` is counted: a name without its quotes may be two parts where it was one, and the quotes stay where the formula then no longer fits.
+    /// The formula `typed` into a cell of `sheet` as it is kept: with each page by its universal name ([`FormulaPages::kept`](diacraft_doc::FormulaPages::kept)), with what it
+    /// names written as [`Entered::named`] says, and the quotes it does not need dropped.
+    /// `nodes_left` is what the call has left of its parts of formulas once `typed` is counted: the text kept may have a part more than the text typed, which stays where the formula then no
+    /// longer fits.
     pub(in crate::draw) fn formula(&mut self, sheet: &SheetRef, typed: Arc<Formula>, nodes_left: &mut usize) -> Arc<Formula> {
+        let typed = match self.form.pages().kept(&typed.source) {
+            Some(formula) => self.within_growth(typed, formula, nodes_left),
+            None => typed,
+        };
+        let typed = self.named(sheet, typed, nodes_left);
         let Some(text) = self.text(sheet, &typed.source) else { return typed };
-        let room = nodes_left.saturating_add(typed.node_count());
-        let bare = parse_with_budget(&text, room);
-        if !bare.is_parsed() || !same_references(&typed.source, &text) {
-            return typed;
+        if same_references(&typed.source, &text) { kept(typed, parse(&text), nodes_left) } else { typed }
+    }
+
+    /// `typed` in the form every program reads ([`CommonForm`]), and with a shape of the page of `sheet` named by its `ID` alone.
+    pub(in crate::draw) fn named(&mut self, sheet: &SheetRef, typed: Arc<Formula>, nodes_left: &mut usize) -> Arc<Formula> {
+        let typed = match self.form.of(&typed.source) {
+            Some(form) => kept(typed, form, nodes_left),
+            None => typed,
+        };
+        match self.by_id(sheet, &typed.source) {
+            Some(text) => kept(typed, parse(&text), nodes_left),
+            None => typed,
         }
-        *nodes_left = room.saturating_sub(bare.node_count());
-        Arc::new(bare)
+    }
+
+    /// `other`, which names the pages of `typed` by other names, when the call may still grow by what it is longer; else `typed`.
+    fn within_growth(&mut self, typed: Arc<Formula>, other: Formula, nodes_left: &mut usize) -> Arc<Formula> {
+        let Some(left) = self.growth_left.checked_sub(other.source.len().saturating_sub(typed.source.len())) else { return typed };
+        self.growth_left = left;
+        kept(typed, other, nodes_left)
+    }
+
+    /// The text of `source` with `Sheet.<id>!` for each shape it names through `ThePage!`, by `Sheet.<id>` or by a name; `None` when it names none so. A name that finds no shape stays as it is,
+    /// and so does a formula of a master, which is read on the page of each of its instances and names a shape of that page.
+    fn by_id(&mut self, sheet: &SheetRef, source: &str) -> Option<String> {
+        if !matches!(sheet, SheetRef::Page(_) | SheetRef::Shape(ShapeRef { owner: Owner::Page(_), .. })) || !mentions_the_page(source) {
+            return None;
+        }
+        let mut edits: Vec<(usize, usize, String)> = Vec::new();
+        for chain in qualifier_chains(source).ok()? {
+            let [Some(page), Some(shape)] = chain.as_slice() else { continue };
+            if !is_the_page(&page.path) {
+                continue;
+            }
+            let Some(id) = self.id_on_the_page(sheet, source, page, shape) else { continue };
+            let (Some(from), Some(to)) = (page.segments.first(), shape.segments.last()) else { continue };
+            edits.push((from.name.start, to.name.end, format!("Sheet.{id}")));
+        }
+        if edits.is_empty() { None } else { splice(source, edits) }
+    }
+
+    /// The `ID` of the shape that `shape` names after `page`, which is `ThePage`, in the formula `source` of a cell of `sheet`: the number of a `Sheet.<id>`, or that of the shape a name
+    /// finds. `None` when `Sheet.<ID>` alone reads another sheet than the two do.
+    fn id_on_the_page(&mut self, sheet: &SheetRef, source: &str, page: &PathQualifier, shape: &PathQualifier) -> Option<u32> {
+        let found = self.sheet_read(sheet, vec![Qualifier::Path(page.path.clone()), Qualifier::Path(shape.path.clone())]);
+        let id = match (sheet_id(source, shape), &found) {
+            (Some((_, _, id)), _) => id,
+            (None, Some(SheetRef::Shape(at))) if shape.path.iter().all(|segment| segment.index.is_none()) => self.doc.shape(at)?.id,
+            _ => return None,
+        };
+        let alone = Qualifier::Path(vec![Segment::new("Sheet"), Segment::new(&id.to_string())]);
+        (self.sheet_read(sheet, vec![alone]) == found).then_some(id)
     }
 
     /// The text of `source` with the quotes it does not need dropped; `None` when it keeps them all.
@@ -99,6 +165,30 @@ impl<'d, 'c> Entered<'d, 'c> {
         let reference = CellRef { qualifiers: chain, path: vec![Segment::new(ANY_CELL)] };
         self.locator.locate(sheet, &reference).map(|(found, _)| found)
     }
+}
+
+/// The text the formula `typed` of a field of the shape `at` is kept as: with what it names written as [`Entered::named`] says.
+pub(in crate::draw) fn field_formula(doc: &Document, at: &ShapeRef, typed: Formula) -> String {
+    let (mut ctx, mut nodes_left) = (context(), MAX_NODES);
+    Entered::new(doc, &mut ctx).named(&SheetRef::Shape(at.clone()), Arc::new(typed), &mut nodes_left).source.to_string()
+}
+
+/// `other`, which says what `typed` says in other words, when it parsed and fits in what is left of the call's parts; else `typed`.
+fn kept(typed: Arc<Formula>, other: Formula, nodes_left: &mut usize) -> Arc<Formula> {
+    let left = nodes_left.saturating_add(typed.node_count()).checked_sub(other.node_count());
+    let Some(left) = left.filter(|_| other.is_parsed()) else { return typed };
+    *nodes_left = left;
+    Arc::new(other)
+}
+
+/// Whether the qualifier `path` is `ThePage`, the sheet of the page a formula is on or of the page before it.
+pub(in crate::draw) fn is_the_page(path: &[Segment]) -> bool {
+    matches!(path, [word] if word.index.is_none() && word.name.eq_ignore_ascii_case(THE_PAGE))
+}
+
+/// Whether the text can hold a `ThePage!`: a cheap test, so that a formula is read only when it may need the work.
+fn mentions_the_page(source: &str) -> bool {
+    source.contains('!') && source.as_bytes().windows(THE_PAGE.len()).any(|word| word.eq_ignore_ascii_case(THE_PAGE.as_bytes()))
 }
 
 /// The context a call's entries are read in.

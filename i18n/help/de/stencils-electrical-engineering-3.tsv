@@ -1,0 +1,27 @@
+# DiaCraft's Help in German: the topic `stencils-electrical-engineering-3`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the German style note of docs/translating.md
+# and by i18n/app/locales/de/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Electrical Engineering stencils: T to V	Schablonen unter „Elektrotechnik“: T bis V
+summary	Shapes for circuits, wiring and breaker panels: resistors, switches, relays, logic gates, transistors, transformers, connectors, breakers and enclosures.	Formen für Schaltungen, Verdrahtung und Verteilerkästen: Widerstände, Schalter, Relais, Logikgatter, Transistoren, Transformatoren, Stecker, Sicherungsautomaten, Gehäuse.
+keywords	electrical, electronics, circuit, schematic, wiring diagram, resistor, capacitor, inductor, diode, transistor, switch, relay, logic gate, integrated circuit, chip, transformer, motor, fuse, ground, battery, connector, circuit breaker, breaker box, breaker panel, electrical panel, distribution board, fuse box, telecom, radio, waveguide	elektrotechnik, elektronik, schaltplan, stromlaufplan, schaltung, verdrahtung, widerstand, kondensator, spule, diode, transistor, schalter, relais, logikgatter, integrierter schaltkreis, chip, transformator, motor, sicherung, erdung, batterie, stecker, sicherungsautomat, sicherungskasten, verteilerkasten, stromverteiler, unterverteilung, telekommunikation, funk, hohlleiter
+description	T to V: Every shape in DiaCraft's Electrical Engineering stencils, for circuits and wiring plans: a picture of each stencil and the names of its shapes.	T bis V: Alle Formen der Schablonen unter „Elektrotechnik“ in DiaCraft, für Schaltungen und Schaltpläne: ein Bild je Schablone und die Namen der Formen.
+para	Draw a circuit, or lay out the breaker box of a home. For a circuit, start with [Fundamental Items](stencil:ee-fundamental-items) or with the template **Basic Electrical** in File, New: see [Draw electrical and electronic schematics](topic:electrical-diagrams). For a breaker box, start with [Residential Equipment](stencil:residential-equipment) or with the template **Residential Electrical Panel**: see [Plan a residential electrical panel](topic:electrical-panels).	Zeichnen Sie eine Schaltung oder planen Sie den Verteilerkasten eines Wohnhauses. Für eine Schaltung beginnen Sie mit [Fundamental Items](stencil:ee-fundamental-items) oder mit der Vorlage **Elektrotechnik, Grundlagen** unter Datei, Neu: siehe [Elektro- und Elektronikschaltpläne zeichnen](topic:electrical-diagrams). Für einen Verteilerkasten beginnen Sie mit [Residential Equipment](stencil:residential-equipment) oder mit der Vorlage **Verteilerkasten für Wohnhaus**: siehe [Verteilerkasten für ein Wohnhaus planen](topic:electrical-panels).
+heading	Telecom Switch and Peripheral Equipment	Telecom Switch and Peripheral Equipment
+para	28 shapes. [Open this stencil](stencil:ee-telecom)	28 Formen. [Diese Schablone öffnen](stencil:ee-telecom)
+alt	Shapes of Telecom Switch and Peripheral Equipment	Formen der Schablone Telecom Switch and Peripheral Equipment
+heading	Terminals and Connectors	Terminals and Connectors
+para	28 shapes. [Open this stencil](stencil:ee-terminals-connectors)	28 Formen. [Diese Schablone öffnen](stencil:ee-terminals-connectors)
+alt	Shapes of Terminals and Connectors	Formen der Schablone Terminals and Connectors
+heading	Transformers and Windings	Transformers and Windings
+para	21 shapes. [Open this stencil](stencil:ee-transformers-windings)	21 Formen. [Diese Schablone öffnen](stencil:ee-transformers-windings)
+alt	Shapes of Transformers and Windings	Formen der Schablone Transformers and Windings
+heading	Transmission Paths	Transmission Paths
+para	25 shapes. [Open this stencil](stencil:ee-transmission-paths)	25 Formen. [Diese Schablone öffnen](stencil:ee-transmission-paths)
+alt	Shapes of Transmission Paths	Formen der Schablone Transmission Paths
+heading	Transmission Paths (Classic)	Transmission Paths (Classic)
+para	25 shapes. [Open this stencil](stencil:ee-transmission-paths-classic)	25 Formen. [Diese Schablone öffnen](stencil:ee-transmission-paths-classic)
+alt	Shapes of Transmission Paths (Classic)	Formen der Schablone Transmission Paths (Classic)
+heading	VHF-UHF-SHF	VHF-UHF-SHF
+para	32 shapes. [Open this stencil](stencil:ee-vhf-uhf-shf)	32 Formen. [Diese Schablone öffnen](stencil:ee-vhf-uhf-shf)
+alt	Shapes of VHF-UHF-SHF	Formen der Schablone VHF-UHF-SHF

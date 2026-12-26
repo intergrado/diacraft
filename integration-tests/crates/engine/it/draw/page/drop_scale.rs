@@ -319,7 +319,7 @@ fn group_23() -> MasterSpec {
     master(1, "Pair", &at_scale(1.0, 1.0), &shape_with(23, r#" Type="Group""#, &format!("{}<Shapes>{a}{b}</Shapes>", box_cells(2.0, 1.0))))
 }
 
-/// A group master dropped at r = 10: the group holds the factor and the new size, A follows by the formulas it inherits, B keeps its plain size.
+/// A group master dropped at r = 10: the group holds the factor and the new size, A follows by the formulas it inherits, B by the group's stretch.
 #[test]
 fn v9_a_group_master_scales_the_group_and_its_members_follow_by_their_formulas() {
     let (mut s, _dir) = world((1.0, 10.0), vec![group_23()]);
@@ -334,7 +334,7 @@ fn v9_a_group_master_scales_the_group_and_its_members_follow_by_their_formulas()
     let (a, b) = (members[0], members[1]);
     assert_near("A's Width", num(d, a, "Width"), 8.75);
     assert_near("A's DropOnPageScale", num(d, a, "DropOnPageScale"), 10.0);
-    assert_near("B's Width", num(d, b, "Width"), 0.3);
+    assert_near("B's Width", num(d, b, "Width"), 3.0);
     for m in [a, b] {
         assert!(written(d, m, "DropOnPageScale").is_none() && inherits(d, m, "DropOnPageScale"), "member {m} holds no factor of its own");
     }
@@ -512,21 +512,21 @@ fn v17_a_background_page_is_the_target_with_its_own_scale() {
 
 // ----: what is not a drop -------------------------------------------------------------------------------------------------
 
-/// A paste, a duplicate or a copy to a page of another scale keeps the cells the shape has.
+/// A paste on a page of another scale follows the range of eight as a drop does, and a duplicate keeps the cells the shape has.
 #[test]
-fn v18_a_paste_and_a_duplicate_keep_their_cells() {
+fn v18_a_paste_follows_the_scale_of_the_page_and_a_duplicate_keeps_its_cells() {
     let (mut s, _dir) = world(ONE_TO_100, vec![flat(1, "Rect", 1.0, 0.5)]);
     let page2 = run(&mut s, "page.add", json!({"name": "Plain"}))["id"].as_u64().unwrap();
-    let r = drop_at(&mut s, "Rect", (5.0, 4.0));
-    let id = id_of(&r);
+    run(&mut s, "page.scale", json!({"page": page2, "preset": "none"})); // A page added takes the first page's scale: this one is one to one.
+    let id = id_of(&drop_at(&mut s, "Rect", (5.0, 4.0)));
     run(&mut s, "edit.copy", json!({"ids": [id], "page": 1}));
     let pasted = run(&mut s, "edit.paste", json!({"page": page2, "x": 3.0, "y": 3.0}));
     let new = pasted["ids"][0].as_u64().map(|n| u32::try_from(n).unwrap()).unwrap();
     let d = doc(&s);
     let at = d.find_shape(Owner::Page(u32::try_from(page2).unwrap()), new).unwrap();
     let cell = |name: &str| d.shape(&at).unwrap().sheet.cells.get(&diacraft_doc::CellName::new(name)).and_then(|c| c.value.as_ref()?.number());
-    assert_near("pasted Width", cell("Width").expect("kept"), 100.0);
-    assert_near("pasted DropOnPageScale", cell("DropOnPageScale").expect("kept"), 100.0);
+    assert_near("pasted Width", cell("Width").expect("written"), 1.0);
+    assert_near("pasted DropOnPageScale", cell("DropOnPageScale").expect("written"), 1.0);
     let dup = run(&mut s, "shape.duplicate", json!({"ids": [id], "page": 1}));
     let copy = dup["ids"][0].as_u64().map(|n| u32::try_from(n).unwrap()).unwrap();
     let d = doc(&s);

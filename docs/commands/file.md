@@ -4,25 +4,28 @@
 | Id | Label | Menu | Shortcut | Parameters | Kind |
 | --- | --- | --- | --- | --- | --- |
 | `document.activate` | Switch Windows | View > Window |  | document: text, the id of the document to make the active one: drawing, or master:N for a master window (see document.list). Every command then works on that document, and the drawing is as it was when it is made active again | edit |
-| `document.inspect` | Inspect Document |  |  | none | query |
+| `document.inspect` | Inspect Document |  |  | language: text, optional, a code the window offers (en for English). With it source_template has name, and shown, the name in that language | query |
 | `document.list` | Documents |  |  | none | query |
+| `document.remove_bpmn_details` | Remove Technical Details of BPMN Files |  |  | none | edit |
+| `document.remove_bpmn_settings` | Remove Settings of Other Programs |  |  | details: true or false, optional. Whether the technical details of BPMN files go too, in the same undo step (default false: they stay). Answers {holders}, how many elements held settings, and with details true also details, how many held details | edit |
+| `document.remove_unshown_objects` | Remove Objects and Pictures No Shape Shows |  |  | fills_in_styles: true or false, optional. Whether the pictures of fills that only a named style of the file uses go too (default false: they stay). Answers {removed, bytes}: how many things were taken out of the drawing and the bytes of their files. It takes out the embedded documents, controls, pictures and linked file addresses that no shape shows, and the pictures of fills that no shape, master, style of a shape or background uses, as one undo step. With none, it answers removed 0 and records no step | edit |
 | `document.run` | Run in Document |  |  | document: text, the id of the document to run the command in. It is drawing, stencil:ID for a stencil open for editing, or master:N for a master window (see document.list); command: text, the id of the command to run, which may not open, close, save or switch documents. Those are document.activate, document.run, file.new, file.open, master.edit, master.close and the stencil commands that open, close or save a stencil, which name the stencil in their own params; params: object, optional, the command's own params. The step the command makes is recorded in that document's undo history, and the active document is the one it was before | edit |
-| `file.check_compatibility` | Check Compatibility | File > Info |  | path: where the drawing would be written, as file.save_as takes it (its extension says which kind of file it is). Left out, it means the drawing's own file, as file.save saves it; drop_macros: true to leave the macro project out of the file, as file.save_as takes it. It is false when left out, and given only with a path; drop_objects: true to leave the embedded objects of the other format out of the file, as file.save_as takes it. It is false when left out, and given only with a path; force: true to ask as a save with force would. Such a save writes over the drawing's own file even if something else has changed it on the disk after the drawing was opened or last saved (false when left out) | query |
-| `file.export` | Export | File |  | path: where to write the picture, and its extension (.png, .svg or .pdf, in any case) says which. It may be a .drawio or .dio file, a copy of every page of the drawing as one diagram file, whose `written` field says what the file could not keep. A stencil is refused, and a macro project is left out and said there. It may be a .drawio.svg or .drawio.png, the picture of one page with that diagram file inside it. It may be an .html or .htm file, a web page: one file of inline SVG with a list of links to the pages, no script and nothing fetched, whose `pages`, `title` and `details` are below. It may be a .pptx file, a presentation: a wide slide for each page with the page's name as its title and the page as a picture under it, which takes `page` and `pages` and no other choice. An .excalidraw name writes one page as an Excalidraw scene, whose `written` field says what the file could not keep (a stencil is refused). An .excalidraw.png or .excalidraw.svg name writes the picture of that page with the scene inside it; page: the ID of the page to export. It is the first page that is not a background when left out, and it is ignored for a .drawio file, which holds every page. It is the page drawn by a .drawio.svg or .drawio.png, and the one page of a web page or a presentation, which is refused with pages; pages: for a web page or a presentation only. It is `all` (the default: every page that is not a background, in order) or a list of page ids. Each is a page of the drawing, refused with page; title: for a web page only, the title and heading of the page (the drawing's file name without its type when left out). The title of a presentation is the drawing's own, which document.set_properties sets; details: for a web page only. It is true (the default) for a closed Shape data table under each page that has shown shape data rows, false for none; dpi: pixels to the inch of a PNG. It is 96 when left out, above 0 and at most 2400, and refused for a .drawio file, a web page or a presentation; text: for an SVG, a PDF or a web page. It is `text` (the default: letters are text where the font allows it) or `outlines` (every letter as paths), refused for a .drawio file or a presentation; transparent: true for no white paper under the drawing. It is refused for a .drawio file, a web page or a presentation; compressed: true for the compressed form of a .drawio or .dio file. It is the same for the file inside a .drawio.svg or .drawio.png (false when left out: plain). Another type takes no form from it, and a web page or a presentation refuses it | edit |
-| `file.new` | New | File | `Cmd+N` | template: text, optional. A built-in id from template.list or a template file (.diacraft-template, .otg, .vstx or .vstm), blank when omitted; units: metric or us for a built-in or blank drawing. It defaults to the system measurement region; variant: text, optional, only with a built-in template that has variant_choices in template.list (cross_functional_flowchart). It is cross_functional (the template's own drawing), horizontal, shared_process or vertical, the last three making their lanes with a sample flowchart on them (not with wizard or sample); wizard: optional object for a built-in startup wizard. It is either {empty:true} to create its template page or {input:{...}} with the complete parameters of its diagram builder; sample: text, optional, an id from sample.list. That sample diagram is made by running its script into a drawing of its own, unsaved and with no file, in the units given (not with template or wizard) | edit |
-| `file.open` | Open | File | `Cmd+F12` | path: the drawing, stencil or template file to open (.diacraft, .diacraft-stencil or .diacraft-template, DiaCraft's own, or .vsdx, .vsdm, .vssx, .vssm, .vstx or .vstm), or an OpenDocument drawing (.odg) or drawing template (.otg). The file's own type decides, not its extension. A flat drawing .fodg is read, saved back as a flat file by file.save, and saved by file.save_as as a .diacraft file, an .odg or a VSDX type, as any drawing is, but never as a .fodg. It may be a draw.io diagram (.drawio or .dio, and any file whose bytes are one, a .xml among them, and an SVG or a PNG image that holds a diagram). The bytes decide, and the window's Open dialog lists only .drawio and .dio. Such a diagram opens as a drawing of its own that has no file, clean and with nothing to undo, and the result's imported field says what the open left out, drew plainly or routed again. An opened diagram has no file of its own, and file.save_as writes it as a .drawio file too, or as a .diacraft file, an .odg or a VSDX type. Its own file is written only by a save or an export that names it. It may be a legacy XML drawing, stencil or template (.vdx, .vsx or .vtx, told by its root). That opens as a drawing of its own that has no file, and a .vsx as a stencil of its own, clean and with nothing to undo, with what the open left out in the result's imported field. No save writes these three types. It may be an SVG drawing (.svg or .svgz, told by its bytes) that holds no diagram. That opens as a drawing of its own holding it as one picture in the middle of its page, with no file, clean and with nothing to undo, the result's warnings saying why a picture shows as a placeholder. It may be a scene JSON drawing (.excalidraw or .json) or saved clipboard JSON payload, which opens as a drawing of its own with counted import notes and no source file to save over. It may be a DOT graph (.dot or .gv), a GraphML graph (.graphml) or a Mermaid flowchart (.mmd or .mermaid), each opening as a drawing of its own with editable shapes and glued connectors. It may also be a BPMN process model (.bpmn), opening as a drawing of its own with editable BPMN notation; edit_template: true to open a template file itself, to change the template. It is false when left out. A template then opens as a drawing made from it, which has no file until it is saved with file.save_as; as_copy: true to open the file as a copy (Open a copy on a recent drawing's row). The copy is a drawing of its own that holds what the file holds, has no file, is clean and has nothing to undo, and that file.save_as gives a file to, while the file itself is only read. The answer's file.as_copy is true (false when left out) | edit |
+| `file.check_compatibility` | Check Compatibility | File > Info |  | path: where the drawing would be written, as file.save_as takes it (its extension says which kind of file it is). Left out, it means the drawing's own file, as file.save saves it; drop_macros: true to leave the macro project out of the file, as file.save_as takes it. It is false when left out, and given only with a path; drop_objects: true to leave the embedded objects of the other format out of the file, as file.save_as takes it. It is false when left out, and given only with a path; force: true to ask as a save with force would. Such a save writes over the drawing's own file even if something else has changed it on the disk after the drawing was opened or last saved (false when left out); drop_unread: true to replace a .bpmn file that holds things the drawing was not given, as file.save_as takes it (false when left out) | query |
+| `file.export` | Export | File |  | path: where to write the picture, and its extension (.png, .jpg, .gif, .tif, .bmp, .emf, .wmf, .svg or .pdf, in any case) says which. A JPG may be named .jpeg, .jpe or .jfif, a TIFF .tiff and a BMP .dib. A .emz or .wmz name writes the EMF or the WMF, and a .svgz name the SVG, in one gzip stream (RFC 1952), with the same choices, refusals and limits as the plain type, and the answer adds `plain_bytes`, the size of the plain file. It may be a .drawio or .dio file, a copy of every page of the drawing as one diagram file, whose `written` field says what the file could not keep. A stencil is refused, and a macro project is left out and said there. It may be a .drawio.svg or .drawio.png, the picture of one page with that diagram file inside it. It may be an .html or .htm file, a web page: one file of inline SVG with a list of links to the pages, no script and nothing fetched, whose `pages`, `title` and `details` are below. It may be a .pptx file, a presentation: a wide slide for each page with the page's name as its title and the page as a picture under it, which takes `page` and `pages` and no other choice. A .bpmn name writes a BPMN 2.0 process model of the pages chosen that hold a BPMN shape, as a copy, whose `written` field says what the file could not keep (a stencil is refused). It takes `page`, `pages`, `details` and `simulation`, and refuses dpi, text, transparent, compressed and title. A .mmd or .mermaid name writes one page as a Mermaid flowchart, whose `written` field says what the text could not keep (a stencil is refused). It takes `page`, and refuses dpi, text, transparent and compressed. An .excalidraw name writes one page as an Excalidraw scene, whose `written` field says what the file could not keep (a stencil is refused). An .excalidraw.png or .excalidraw.svg name writes the picture of that page with the scene inside it; page: the ID of the page to export. It is the first page that is not a background when left out, and it is ignored for a .drawio file, which holds every page. It is the page drawn by a .drawio.svg or .drawio.png, and the one page of a web page or a presentation, which is refused with pages; pages: for a web page, a presentation or a BPMN file only. It is `all` (the default: every page that is not a background, in order) or a list of page ids. Each is a page of the drawing, refused with page; title: for a web page only, the title and heading of the page (the drawing's file name without its type when left out). The title of a presentation is the drawing's own, which document.set_properties sets; details: for a web page or a BPMN file only. It is true (the default) for a closed Shape data table under each page that has shown shape data rows, and for the Shape Data in a BPMN file, false for none; dpi: pixels to the inch of a raster picture (PNG, JPG, GIF, TIFF or BMP), the short form of a custom resolution each way alike with no bound of 400. It is 96 when left out, above 0 and at most 2400, and refused with options.resolution, for an SVG, a PDF, an EMF, a WMF, a .drawio file, a web page or a presentation; text: for an SVG, a PDF or a web page. It is `text` (the default: letters are text where the font allows it) or `outlines` (every letter as paths), refused for a .drawio file or a presentation; transparent: true for no white paper under the drawing of a PNG, an SVG or a PDF, and for the see-through colour of a GIF being that of the background nothing draws on. It is refused for another type, a .drawio file, a web page or a presentation; compressed: true for the compressed form of a .drawio or .dio file. It is the same for the file inside a .drawio.svg or .drawio.png (false when left out: plain). Another type takes no form from it, and a web page or a presentation refuses it; simulation: for a .bpmn file only, false to leave the simulation out. It is true when left out; drop_unread: for a .bpmn file only, true to replace a .bpmn file that is an earlier form of the drawing's model and holds things that the new file lacks. It is false when left out: such an export is refused with the list of them, and nothing is written; scope: what the picture is of, for a raster picture, an EMF, a WMF, an SVG or a PDF. It is `page` (the default: the page on its paper), `content` (the box round every shape of the page, those of its background pages counted, line widths and shadows inside) or `selection` (the shapes of `shapes`, alone). A PDF may also be `all` (every page that prints, in file order), `view` (the part `view` of a page) or `custom` (the pages `from` to `to`). With such a scope, with `selection` or with `pdf` a PDF is published: its links, a contents list and its properties are in it, a layer is taken by its Print cell, and a selection is a page as large as its page. A page with nothing to draw is refused under `content`, and so is a selection that draws nothing; view: for a published PDF of the scope `view`, the part of the page as {left, bottom, right, top}. It is in inches from the page's lower left corner, cut to the page; from: for a PDF of the scope `custom`, the first page. It is counted from 1 among the pages that print; to: for a PDF of the scope `custom`, the last page, at most their count; pdf: for a PDF, the choices of the published file, an object with `minimum_size`, `color_as_black`, `background`, `properties`, `tags` and `archive`, each true or false. Left out, `background`, `properties` and `tags` are true and the others false; name: for a published PDF, the name that heads its contents list. It is the drawing's file name without its type, else its title, when left out; shapes: the ids of the shapes of a `selection`. It is needed for that scope and refused for another. With no `page`, the page is the first that holds them all; options: the choices of a raster picture, an object. Its keys are `resolution` (`screen`, `printer`, `source` or {"x", "y"} of 32 to 400), `size` (`screen`, `printer`, `source` or {"width", "height", "unit"} of `px`, `cm` or `in`), `background` (#RRGGBB), `rotation` (`none`, `left` or `right`), `flip_horizontal`, `flip_vertical`, `interlace` (PNG and GIF), `color_format` (PNG, TIFF and BMP: `bilevel`, `color16`, `color256`, `high16`, `true24`, `gray16` or `gray256`, JPG: `rgb`, `ycc`, `gray` or `cmyk`), `color_reduction` (PNG, GIF, TIFF and BMP: `none`, `adaptive`, `diffusion` or `halftone`), `transparent_color` (PNG and GIF, #RRGGBB), `compression` (TIFF: `none`, `group3`, `packbits`, `group4`, `lzw` or `modified_huffman`, BMP: `none` or `rle`), `operation` (JPG: `baseline` or `progressive`) and `quality` (JPG, 0 to 100). A key the type does not have, and a pair of choices that do not go together, are refused; screen_ppi: the pixels to the inch of the screen, for a raster picture, 96 when left out; printer_ppi: the pixels to the inch of the printer, 600 when left out | edit |
+| `file.new` | New | File | `Cmd+N` | template: text, optional. A built-in id from template.list or a template file (.diacraft-template, .otg, .vstx or .vstm), blank when omitted; units: metric or us for a built-in or blank drawing. It defaults to the system measurement region; variant: text, optional, only with a built-in template that has variant_choices in template.list (cross_functional_flowchart). It is cross_functional (the template's own drawing), horizontal, shared_process or vertical, the last three making their lanes with a sample flowchart on them (not with wizard or sample); wizard: optional object for a built-in startup wizard. It is either {empty:true} to create its template page or {input:{...}} with the complete parameters of its diagram builder; sample: text, optional, an id from sample.list. That sample diagram is made by running its script into a drawing of its own, unsaved and with no file, in the units given (not with template or wizard); language: text, optional, a code the window offers, English when omitted. The content of a finished BPMN process, and the lane and phase titles of a cross-functional variant, are in that language, where a text with no translation stays English | edit |
+| `file.open` | Open | File | `Cmd+F12` | path: the drawing, stencil or template file to open (.diacraft, .diacraft-stencil or .diacraft-template, DiaCraft's own, or .vsdx, .vsdm, .vssx, .vssm, .vstx or .vstm), or an OpenDocument drawing (.odg) or drawing template (.otg). The file's own type decides, not its extension. A flat drawing .fodg is read, saved back as a flat file by file.save, and saved by file.save_as as a .diacraft file, an .odg or a VSDX type, as any drawing is, but never as a .fodg. It may be a draw.io diagram (.drawio or .dio, and any file whose bytes are one, a .xml among them, and an SVG or a PNG image that holds a diagram). The bytes decide, and the window's Open dialog lists only .drawio and .dio. Such a diagram opens as a drawing of its own that has no file, clean and with nothing to undo, and the result's imported field says what the open left out, drew plainly or routed again. An opened diagram has no file of its own, and file.save_as writes it as a .drawio file too, or as a .diacraft file, an .odg or a VSDX type. Its own file is written only by a save or an export that names it. It may be a legacy XML drawing, stencil or template (.vdx, .vsx or .vtx, told by its root). That opens as a drawing of its own that has no file, and a .vsx as a stencil of its own, clean and with nothing to undo, with what the open left out in the result's imported field. No save writes these three types. It may be an SVG drawing (.svg or .svgz, told by its bytes) that holds no diagram. That opens as a drawing of its own holding it as one picture in the middle of its page, with no file, clean and with nothing to undo, the result's warnings saying why a picture shows as a placeholder. It may be a scene JSON drawing (.excalidraw or .json) or saved clipboard JSON payload, which opens as a drawing of its own with counted import notes and no source file to save over. It may be a DOT graph (.dot or .gv), a GraphML graph (.graphml) or a Mermaid flowchart, sequence diagram or class diagram (.mmd or .mermaid), each opening as a drawing of its own with editable shapes and glued connectors. The answer's file.diagram is flowchart, sequence or class for a Mermaid file. It may also be a BPMN process model (.bpmn) or an XPDL process model (.xpdl, or an .xml file whose root is an XPDL Package), opening as a drawing of its own with editable BPMN notation; edit_template: true to open a template file itself, to change the template. It is false when left out. A template then opens as a drawing made from it, which has no file until it is saved with file.save_as; as_copy: true to open the file as a copy (Open a copy on a recent drawing's row). The copy is a drawing of its own that holds what the file holds, has no file, is clean and has nothing to undo, and that file.save_as gives a file to, while the file itself is only read. The answer's file.as_copy is true (false when left out) | edit |
 | `file.print` | Print | File | `Cmd+P` | path: where to write what would be printed, a PDF with a page for each sheet of paper (.pdf, in any case); page: the ID of one page to print. It is every page that prints when left out, or the page of a scope that names one; text: `text` or `outlines`. With `text` (the default) letters are text where the font allows it, and with `outlines` every letter is drawn as paths; color: `color` or `grayscale`. With `color` (the default) the drawing's colours print, and with `grayscale` black and white: every colour as its grey, 0.299 red + 0.587 green + 0.114 blue; scope: what to print. It is `all` (every page that prints, in file order), `current` (the page `page` names) or `view` (the part `view` of the page `page`). It may also be `selection` (the shapes `shapes` of the page `page` and nothing else) or `custom` (the pages `from` to `to`). When it is left out `page` prints that page, and no `page` every page; view: the part of the page in view, {left, bottom, right, top}. It is in inches from the page's lower left corner, cut to the page; shapes: the IDs of the shapes to print, a member of a group printing with its group; from: the first page to print. It is counted from 1 among the pages that print; to: the last, at most their count | edit |
 | `file.print_header_footer` | Read Print Header and Footer | File |  | none | query |
 | `file.print_preview` | Print Preview | File |  | page: the ID of one page to look at. It is every page that prints when left out, or the page of a scope that names one; scope: what to print. It is `all` (every page that prints, in file order), `current` (the page `page` names) or `view` (the part `view` of the page `page`). It may also be `selection` (the shapes `shapes` of the page `page` and nothing else) or `custom` (the pages `from` to `to`). When it is left out `page` prints that page, and no `page` every page; view: the part of the page in view, {left, bottom, right, top}. It is in inches from the page's lower left corner, cut to the page; shapes: the IDs of the shapes to print, a member of a group printing with its group; from: the first page to print. It is counted from 1 among the pages that print; to: the last, at most their count | query |
 | `file.save` | Save | File | `Cmd+S` | force: true to save over the file even if something else has changed it on the disk after the drawing was opened or last saved (false when left out). A drawing opened from an .odg is saved as an .odg (an .otg as the template it is), and a change the .odg writer does not write is refused with the reason and nothing is written. A drawing opened from a flat .fodg is saved back as a flat file, whatever the file is called. A drawing opened from a .diacraft file, or saved as one with file.save_as, is saved as a .diacraft file of the same kind (a drawing, a stencil or a template), whatever the file is called. One opened from a VSDX file is saved as that. A drawing whose own file is a .drawio or .dio (one that file.save_as wrote) is written again as that, every page, from the drawing alone, in the form (plain or compressed) that Save As chose. The result's `written` field says what the file could not keep. A file is never turned into another format by its name: a file whose name is another format's (a VSDX package called a.odg, an .odg called a.diacraft) is refused with the way out, which is file.save_as | edit |
-| `file.save_as` | Save As | File | `Cmd+Shift+S` | path: where to write the drawing, and its extension says which kind of file it is. It may be .diacraft, .diacraft-stencil or .diacraft-template (DiaCraft's own format, which any drawing can be saved as, and the default for a drawing with no file). It may be .vsdx, .vsdm, .vssx, .vssm, .vstx or .vstm: a drawing opened from a VSDX file is written into that file's own parts as before. A drawing with no file and a .diacraft drawing have no VSDX file to write into, and are written from the drawing alone. It may be .odg (a drawing) or .otg (a drawing template), the OpenDocument package: a drawing opened from an .odg is written into that file's own package. A drawing with no file and a .diacraft drawing are written from the drawing alone, and a stencil is never saved as one. It may be .drawio (or .dio, its other name), every page of the drawing as one diagram file, written from the drawing alone, whose `written` field in the result says what the file could not keep. A stencil is never saved as one, and every page is written whatever is shown. It may be .drawio.svg or .drawio.png (any case), the same file inside the SVG or the PNG picture of the first page. It may be .excalidraw, one page of the drawing as an Excalidraw scene, written from the drawing alone, whose `written` field says what the file could not keep (a stencil is never saved as one). The file written becomes the drawing's own file. A drawing with a page that its .excalidraw file does not hold stays unsaved (`dirty` true), and a later file.save writes the same page again, the first when that page is gone. A drawing is saved in its own format unless this names another. A save across the VSDX and OpenDocument formats writes the file from the drawing alone, and what the type cannot say rides inside the file: the result's `carried` field says what. A flat .fodg is never offered (save the drawing as an .odg). A drawing opened from a flat .fodg is saved by this command as any drawing is, written from the drawing alone. The .fodg is left as it is, and file.save writes it back as a flat file; force: true to save over the drawing's own file. It does so even if something else has changed it on the disk after the drawing was opened or last saved (false when left out); drop_macros: true to leave the macro project out of the file. It does so when the drawing holds one and the type cannot hold it: a VSDX type that allows no macros (.vsdx, .vssx or .vstx, whatever language the project is in), or a file of the other format. It is false when left out: a save to a type that cannot hold the project is refused, and nothing is written. A Save As that leaves it out leaves it out of every file.save into that file after it, and the drawing keeps it; drop_objects: true to leave the embedded objects of the other format out of the file. Each shape that showed one shows its picture, and the drawing still holds them. It is false when left out, and the objects are then written where the type can hold them and ride in the file where it cannot. A Save As that leaves them out leaves them out of every file.save into that file after it. The result's `carried` says what the file carries. A .drawio file holds each object as its picture whatever this says, and no macro project. So a drawing with one is saved as it only with drop_macros; compressed: true for the compressed form of a .drawio or .dio file. It is the same for the file inside a .drawio.svg or .drawio.png (false when left out: plain). Another type takes no form from it; page: for an .excalidraw file only, the ID of the page it holds (the first page that is not a background when left out) | edit |
+| `file.save_as` | Save As | File | `Cmd+Shift+S` | path: where to write the drawing, and its extension says which kind of file it is. It may be .diacraft, .diacraft-stencil or .diacraft-template (DiaCraft's own format, which any drawing can be saved as, and the default for a drawing with no file). It may be .vsdx, .vsdm, .vssx, .vssm, .vstx or .vstm: a drawing opened from a VSDX file is written into that file's own parts as before. A drawing with no file and a .diacraft drawing have no VSDX file to write into, and are written from the drawing alone. It may be .odg (a drawing) or .otg (a drawing template), the OpenDocument package: a drawing opened from an .odg is written into that file's own package. A drawing with no file and a .diacraft drawing are written from the drawing alone, and a stencil is never saved as one. It may be .drawio (or .dio, its other name), every page of the drawing as one diagram file, written from the drawing alone, whose `written` field in the result says what the file could not keep. A stencil is never saved as one, and every page is written whatever is shown. It may be .drawio.svg or .drawio.png (any case), the same file inside the SVG or the PNG picture of the first page. It may be .excalidraw, one page of the drawing as an Excalidraw scene, written from the drawing alone, whose `written` field says what the file could not keep (a stencil is never saved as one). The file written becomes the drawing's own file. A drawing with a page that its .excalidraw file does not hold stays unsaved (`dirty` true), and a later file.save writes the same page again, the first when that page is gone. It may be .bpmn, a BPMN 2.0 process model of every page that holds a BPMN shape, written from the drawing alone, whose `written` field says what the file could not keep (a stencil is never saved as one, and neither is a drawing without a BPMN shape). The drawing stays unsaved (`dirty` true) while the last save left out something a person drew. A drawing is saved in its own format unless this names another. A save across the VSDX and OpenDocument formats writes the file from the drawing alone, and what the type cannot say rides inside the file: the result's `carried` field says what. A flat .fodg is never offered (save the drawing as an .odg). A drawing opened from a flat .fodg is saved by this command as any drawing is, written from the drawing alone. The .fodg is left as it is, and file.save writes it back as a flat file; force: true to save over the drawing's own file. It does so even if something else has changed it on the disk after the drawing was opened or last saved (false when left out); drop_macros: true to leave the macro project out of the file. It does so when the drawing holds one and the type cannot hold it: a VSDX type that allows no macros (.vsdx, .vssx or .vstx, whatever language the project is in), or a file of the other format. It is false when left out: a save to a type that cannot hold the project is refused, and nothing is written. A Save As that leaves it out leaves it out of every file.save into that file after it, and the drawing keeps it; drop_objects: true to leave the embedded objects of the other format out of the file. Each shape that showed one shows its picture, and the drawing still holds them. It is false when left out, and the objects are then written where the type can hold them and ride in the file where it cannot. A Save As that leaves them out leaves them out of every file.save into that file after it. The result's `carried` says what the file carries. A .drawio file holds each object as its picture whatever this says, and no macro project. So a drawing with one is saved as it only with drop_macros; compressed: true for the compressed form of a .drawio or .dio file. It is the same for the file inside a .drawio.svg or .drawio.png (false when left out: plain). Another type takes no form from it; page: for an .excalidraw file only, the ID of the page it holds (the first page that is not a background when left out). It is refused for a .bpmn file, which holds every page; pages: not for a save, which holds every page: file.export chooses pages; simulation: for a .bpmn file only, false to leave the simulation out. It is true when left out, and file.save keeps the choice of the Save As; drop_unread: for a .bpmn file only, true to replace a .bpmn file that is an earlier form of the drawing's model and holds things that the new file lacks. It is false when left out: such a save is refused with the list of them, and nothing is written. A file.save never asks, since the file is then the drawing's own | edit |
 | `file.set_print_header_footer` | Edit Print Header and Footer | File |  | header_left: text, optional, the left text of a printed header (empty clears it, as with the other five texts); header_center: text, optional, the centre header text; header_right: text, optional, the right header text; footer_left: text, optional. The left footer text; footer_center: text, optional, the centre footer text; footer_right: text, optional, the right footer text; header_margin: number, optional. The distance from the top of the paper in inches; footer_margin: number, optional, the distance from the bottom of the paper in inches; font_family: text, optional. The shared font family (empty for the default); font_points: whole number, optional, the shared font size in points; bold: true or false, optional. Use the bold face; italic: true or false, optional, use the italic face; color: text, optional, the text colour as #rrggbb | edit |
 | `file.status` | File Status | File |  | none | query |
-| `report.export` | Export Shape Report to CSV | Review > Reports |  | report: text, the id of a report that report.list gives or its name in any letter case, as report.run reads it; path: text, the file to write, whose name must end in .csv in any letter case. Another type is refused before anything is read, and so is the drawing's own file, and the file is written whole or not at all; scope: text, optional. With page (the default) it reads one page, and with all every foreground page in order with a Page column first and no background page; page: whole number, optional, only with scope page. The id of the page read (default: the first page that is not a background); separator: text, optional, comma (the default), semicolon or tab. Answers {report, name, path, bytes, scope, pages, matched, rows, read, cut, notes, message}. Its bytes is the file's size, pages the pages read and matched the shapes of the report's class. Its rows are the records written under a heading record (for inventory one for each kind of shape, and with scope all one for each page and kind). Its read is the shapes the scan read, and cut whether a cap stopped it (at most 20000 shapes read on a page and 200000 in all, 100000 records and 64 MiB). Its notes are the caps met, the fields that got a quote before them because a spreadsheet would run them and the fields cut at 32767 characters, never written into the file. The columns are report.run's, so the heading of a process list's file starts with Displayed Text. A run that matches nothing answers matched 0 and message (inventory's goes on to say what it counts when the scan read shapes) and writes no file. It changes nothing in the drawing and records no undo step | edit |
+| `report.export` | Export Shape Report to CSV | Review > Reports |  | report: text, the id of a report that report.list gives or its name in any letter case, as report.run reads it; path: text, the file to write, whose name must end in .csv in any letter case. Another type is refused before anything is read, and so is the drawing's own file, and the file is written whole or not at all; scope: text, optional. With page (the default) it reads one page, and with all every page, the foreground pages in order and then the background pages, with a Page column first; page: whole number, optional, only with scope page. The id of the page read (default: the first page that is not a background); separator: text, optional, comma (the default), semicolon or tab. Answers {report, name, path, bytes, scope, pages, matched, rows, read, cut, notes, message}. Its bytes is the file's size, pages the pages read and matched the shapes of the report's class. Its rows are the records written under a heading record (for inventory one for each kind of shape, and with scope all one for each page and kind). Its read is the shapes the scan read, and cut whether a cap stopped it (at most 20000 shapes read on a page and 200000 in all, 100000 records and 64 MiB). Its notes are the caps met, the fields that got a quote before them because a spreadsheet would run them, the fields cut at 32767 characters and the values of Shape Data longer than 32768 characters that were cut as they were read, never written into the file. The columns are report.run's, so the heading of a process list's file starts with Displayed Text. A run that matches nothing answers matched 0 and message (inventory's goes on to say what it counts when the scan read shapes) and writes no file. It changes nothing in the drawing and records no undo step | edit |
 | `report.list` | List Shape Reports | Review > Reports |  | none | query |
 | `report.run` | Run Shape Report | Review > Reports |  | report: text, the id of a report that report.list gives (inventory, door-schedule, window-schedule, space-report, asset-report, move-report, equipment-list, pipeline-list, valve-list or instrument-list) or its name in any letter case; page: whole number, optional. The id of the page read (default: the first page that is not a background); place: true or false, optional. Whether the table is placed on the page as well, as one undo step (default false); at: array of two numbers, optional, with place. It is where the table's centre goes, in inches from the page's left edge and from its bottom edge (default: the page's centre). Answers {report, name, page, matched, columns, rows, read, cut, notes, message, id, width, height}. Its matched is the shapes of the report's class, and columns {key, label} in order. Each list's first column, Displayed Text, is always there, and in the equipment, pipeline and instrument lists it holds the shape's tag where the shape has no text. Its rows are the cells of each match as plain text, at most 500 rows of at most 16 columns and 160 characters a cell. For inventory there is one row for each master's name with how many shapes of it the page holds, in name order. The connectors of the Connector tool are in the row Dynamic connector, the shapes with no master's name are left out, and matched is the shapes counted. Its read is the shapes the scan read (at most 20000, top-level shapes and members), and cut whether a cap stopped it. With place it adds the table's id and its size in inches. A run that matches nothing answers matched 0 and message (inventory's goes on to say what it counts when the scan read shapes), places nothing and records no undo step | edit |
 | `sample.list` | Sample Diagrams | File > New |  | none | query |
-| `template.list` | Templates | File > New |  | query: text, optional, at most 128 characters. Each word must start a word of the template's name, category, ID, description or keywords, ignoring case and accents. Omit it or use empty text for the full catalogue. | query |
+| `template.list` | Templates | File > New |  | query: text, optional, at most 128 characters. Each word must start a word of the template's name, category, ID, description or keywords, ignoring case and accents, in English or in the language asked for. Omit it or use empty text for the full catalogue; language: text, optional, a code the window offers (en for English). It adds shown, the name in that language, beside each name | query |
 <!-- end generated -->
 
 ## Results
@@ -30,43 +33,96 @@
 | Command | Answer |
 |---|---|
 | `document.activate` | `{document, switched}`. No undo step, and no document changed. `switched` is false for the document that is active already. A call that would change the active document is refused inside a batch. A stencil is never the active document: it has no page to show. |
-| `document.inspect` | `{title, version, pages: [{id, name, background}], history: {undo, redo}}`, the pages in the order they are numbered: the foreground pages first, then the background pages, each in the file's order. It includes `source_template` (ID and units) when the extended properties record a known template filename. |
+| `document.inspect` | `{title, version, pages: [{id, name, background}], history: {undo, redo}}`, the pages in the order they are numbered: the foreground pages first, then the background pages, each in the file's order. The list below the table has the members that it adds for some drawings. |
 | `document.list` | `{active, documents}`, each document `{id, kind, title, active, unsaved}`, and for a master window `owner` and `master` (the master's `ID`). The drawing is first, and with no drawing open `active` is null. |
+| `document.remove_bpmn_details` | `{holders}`: how many elements held [technical details of a BPMN file](#technical-details-of-a-bpmn-file). One undo step, or none when `holders` is 0. |
+| `document.remove_bpmn_settings` | `{holders}`: how many elements held [settings of other programs](#settings-of-other-programs). With `details: true`, also `details`: how many elements held [technical details](#technical-details-of-a-bpmn-file). One undo step. |
+| `document.remove_unshown_objects` | `{removed, bytes}`: the things taken out of the drawing and the bytes of their files. One undo step, or none when `removed` is 0. |
 | `document.run` | `{document, command, result}`, `result` being the command's own answer. The document is active for the call only, a failure included, and the command's undo step is recorded in that document. |
-| `file.check_compatibility` | `{writer, format, variant, carried, checked, bytes}`: what the save would write, made in memory and not written. The writer is `diacraft`, `vsdx_model`, `odg_model`, `vsdx_splice`, `odg_splice`, `drawio_model` or `excalidraw_model`. It fails as the save would, in the same words, and changes nothing. |
-| `file.export` | `{format, page: {id, name}, width, height, bytes, skipped: [{kind, count, first}]}` for a picture, in the format's own units. A draw.io name answers, a web page, and a presentation. |
-| `file.new` | The drawing as `document.inspect` gives it, with `template` (`{id, name, builtin: true, units}`, and `variant` when one was asked for), `stencils` (`{open, ignored}`) and `warnings`. A template file adds `file`. A sample adds `sample` (`{id, name}`). |
+| `file.check_compatibility` | `{writer, format, variant, carried, checked, bytes}`: what the save would write, made in memory and not written. The writer is `diacraft`, `vsdx_model`, `odg_model`, `vsdx_splice`, `odg_splice`, `drawio_model`, `excalidraw_model` or `bpmn_model`, and for `bpmn_model` the answer also holds `written`. It adds `notes`, a line for each thing that no shape shows, when there is one. It fails as the save would, in the same words, and changes nothing. |
+| `file.export` | `{format, page: {id, name}, width, height, bytes, skipped: [{kind, count, first}], scope, part: {left, bottom, width, height}}` for a picture. The size is in the format's own units and `part` in inches. A raster picture adds `ppi: {x, y}`, and an SVG with shapes of hidden layers adds `hidden_shapes`. A draw.io name answers, a web page, a presentation, and a Mermaid name. |
+| `file.new` | The drawing as `document.inspect` gives it, with `template` (`{id, name, builtin: true, units}`, and `variant` when one was asked for), `stencils` (`{open, ignored}`) and `warnings`. A template file adds `file`. A sample adds `sample` (`{id, name}`). With `language`, `template` also has `shown`, the name in that language. |
 | `file.open` | The drawing as `document.inspect` gives it, with `file`: `{variant, bytes, warnings, warning_count, skipped_count, diacraft}`, and `stencils` when the file's list opened any. `diacraft` is `{state: "absent"}`, `{state: "loaded", version, children}` or `{state: "unreadable", why}`. |
 | `file.print` | `file.print_preview`'s answer, with `bytes` and `skipped` added. It writes the PDF a printer would be given, a page for each sheet, and changes nothing in the drawing. |
 | `file.print_header_footer` | `header` and `footer`, three stored texts each (left, centre, right); `header_margin` and `footer_margin` in paper inches; `font_family`, `font_points`, `bold`, `italic` and `color`. |
 | `file.print_preview` | `{sheet_count, pages: [{page: {id, name}, paper: {kind, name, known, width, height}, orientation, sheet, printable, page_size, scale, across, down, sheets: [{number, column, row}]}], jobs: [{first, sheets, paper}]}`, sizes in inches. A print the drawing cannot have is an error in words. |
 | `file.save` | As `file.save_as` answers for the drawing's own file and type. An `.odg` answers, a `.diacraft` file, and a draw.io file. |
-| `file.save_as` | For a VSDX type `{bytes, variant, dirty: false, parts: {kept, rewritten, added, removed}, warnings, warning_count, carried, checked}`: `carried`, and `checked`. The other formats answer as their rules say. |
+| `file.save_as` | For a VSDX type `{bytes, variant, dirty: false, parts: {kept, rewritten, added, removed}, warnings, warning_count, carried, checked}`: `carried`, and `checked`. The other formats answer as their rules say. Both save commands add `flushed: false` when the system did not confirm the file ([Saving](#saving)). |
 | `file.set_print_header_footer` | The answer of `file.print_header_footer`. One undo step. |
 | `file.status` | `{dirty, has_file, format, variant, kind}`. |
 | `report.export` | `{report, name, path, bytes, scope, pages, matched, rows, read, cut, notes, message?}`. It writes the CSV file whole or not at all, changes nothing in the drawing, and is no undo step. A run that matches nothing writes no file and says `No shape on the page matches the report "<name>", so no file was written.` |
 | `report.list` | `{reports: [{id, name, description, provisional, columns: [{key, label}]}], caps: {shapes, rows, columns, cell_chars}}`, the ten in the dialog's order, Inventory first. A query. |
 | `report.run` | `{report, name, page, matched, columns, rows, read, cut, notes?, message?, id?, width?, height?}`. With `place: true` the table is placed as one undo step, and the answer adds its `id` and size in inches. A run that matches nothing answers `matched: 0` and `message`, places nothing, and records no undo step. |
 | `sample.list` | `{samples: [{id, name, description, stencils: [{id, name}]}]}`, in the order of the gallery. The scripts are not run. |
-| `template.list` | The matching entries whose stencils have shipped, their categories and the ordered Featured IDs. Each entry has its default page, theme and stencils, its `variants` (the units), a `starts` entry per unit (pages, paper size in inches, stencil IDs), and `variant_choices` where it has kinds. |
+| `template.list` | The matching entries whose stencils have shipped, their categories and the ordered Featured IDs. Each entry has its default page, theme and stencils, its `variants` (the units), a `starts` entry per unit (pages, paper size in inches, stencil IDs), and `variant_choices` where it has kinds. With `language`, each entry and each of its `variant_choices` also has `shown`, the name in that language; `name` stays English. |
+
+`document.inspect` adds a member when the drawing has something to say in it:
+
+- `source_template` (ID and units), when the extended properties record a known template filename. With `language` (a code the
+  window offers) it also has `name`, the template's name in English, and `shown`, the name in that language.
+- `unshown_objects`, when the drawing holds what no shape shows:
+  `{count, bytes, items: [{part, bytes}], kept_by_styles?: [{fill, bytes, styles}]}`, at most 20 of each.
+- `bpmn_settings`, when elements of the drawing hold [settings of other programs](#settings-of-other-programs):
+  `{holders, bytes, programs, namespaces}`.
+- `bpmn_details`, when elements of the drawing hold [technical details of a BPMN file](#technical-details-of-a-bpmn-file):
+  `{holders, bytes}`.
 
 ## Saving
 
-- **A file changed on the disk is not replaced without `force`.** The session records the size and modified time of the file
-  it read or wrote. `file.save`, and `file.save_as` onto the drawing's own file, compare them with the file before they
-  write. If they differ, the command fails with an error that says so and names `force`, writes nothing, and leaves the
-  drawing as it was. `{"force": true}` saves anyway. A file that has gone from the disk is written again. A save as another file
-  is not compared.
+- **A refused save says what to do.** A save to a VSDX type that cannot be made says what stands in its way, such as two pages
+  that share one drawing, a damaged theme or a drawing too large. Where the old file cannot take the change, the words name
+  Save As a `.diacraft` file. The sentence that names parts and relationships goes to the log.
+- **A file changed on the disk is not replaced without `force`.** The session records the size, the modified time and the
+  content of the file it read or wrote. `file.save`, and `file.save_as` onto the drawing's own file, compare them with the
+  file before they write. Where the size and time match, they read the file once to compare its content. If anything
+  differs, the command fails with an error that says so and names `force`, writes nothing, and leaves the drawing as it was.
+  `{"force": true}` saves anyway. A file that has gone from the disk is written again. A save as another file is not
+  compared. A file that cannot be read is judged by its size and time. In the browser only a stencil of My Shapes is
+  compared by content.
 - Our rule. In the window that error is a question: Overwrite (the same command with `force`), Save As, or
-  Cancel. A save that was to be followed by `file.new`, `file.open` or the close is followed only when the file is written.
+  Cancel. A save that was to be followed by a close is followed only when the file is written.
 - Our rule. While a file is being read, the window takes no edits from the person. A program on the control
-  channel is not held: what it changes is replaced when the file arrives, as any `file.open` replaces the document.
+  channel is not held.
+  - A file that a person opens gets a tab of its own, so what the program changed stays in its drawing.
+  - A program's `file.open` was to take the place of the drawing in front. When that drawing changes while the file is read, the
+    drawing is kept, the file is not opened, and the answer says so.
+- Our rule. The desktop window makes and writes the file of a save beside its own thread, and goes on drawing. The
+  drawing that is being saved takes no changes until the save has ended: none by key or by hand, and none from a program, which is
+  told "A save is under way. Try again when it has ended." Queries, exports and changes to the other open drawings go on.
+  - A save that has not ended after half a second shows a card over its drawing, "Saving Plan.vsdx...", and the seconds from the
+    second one on. The card has no Cancel. The tabs of the other drawings stay free.
+  - A program's `file.save` or `file.save_as` is answered when the save has ended, with the command's result or its error. One of
+    a drawing that is being saved already waits its turn. A save inside a `command.batch` or a `document.run` holds the window.
+  - `file.new`, `file.open` and `window.closeDrawing` of a program are refused, with the same words, for the drawing that is being
+    saved. When a person asks for one of the three, it waits for the save, and is dropped when the save fails.
+  - No recovery copy is written while a save runs. DiaCraft that ends waits for the save, 10 seconds at most. A save that has not
+    ended by then leaves the recovery copy, if there is one, for the next start.
+  - The browser has no other thread for it: a save there runs to its end on the page's thread.
 - **A link is resolved when the drawing is opened.** A drawing opened or saved through a link writes the file the link led
   to then. `file.save` and `file.save_as` judge the extension of the file that would be written. `file.save` of a file
   opened from a name with another extension is an error, and `file.save_as` names the kind of file.
+- **A folder the system does not confirm** (ours). Some network drives and mounted file systems take the saved file and never
+  confirm that its folder is on the disk. The save is done all the same: the file holds the drawing, and the drawing has
+  no unsaved changes. The answer of `file.save` and `file.save_as` then has `flushed: false`. A safe save has no such
+  field. If the power fails in the next moments, the old file may be there again.
+  - The window says it in the status bar, once for each folder in a run of the program: "Saved Plan. This folder does not
+    confirm that the file is on the disk, so DiaCraft keeps a recovery copy." With recovery copies turned off, the
+    sentence ends after "on the disk".
+  - The window writes a recovery copy at once, although the drawing has no unsaved changes. The copy goes with the next
+    save that is safe, when the drawing is closed, or when DiaCraft ends in the ordinary way. After a loss of power the
+    next start offers it, and its row says "Saved, but not confirmed on the disk".
+  - `diacraft-cli convert` still ends with status 0 and says it in one line on standard error. Exports, settings and
+    stencils do not say it.
 - Our rule. A save of a VSDX type reads the file it made back to check it, a page at a time. A shape the file says as
-  the drawing does is the drawing's own as soon as its page is read. Beside what the session holds, the save so holds the file's
-  parts, and its largest page as XML and as shapes. All of it and 150 MiB for the program may come to 2,883 MiB.
+  the drawing does is the drawing's own as soon as its page is read; of a page of 8 MiB of XML or more, as soon as a run of 1,024
+  shapes is read. What the save holds at its worst moment and 150 MiB for the program may come to 2,883 MiB.
+  - **From its first moment to its last** a save holds what the session holds, the file the drawing stands on, the pictures and
+    kept parts, and a tenth of the drawing for the room round its allocations.
+  - **While the file is made** it also holds the package of the file the drawing stands on, inflated, and the text of the file
+    being made.
+  - **While the file is read back** it also holds the file it made, its text, a copy of its pictures, and the page or the run of
+    shapes that is being read. The package of the old file is let go of by then, so the figure is the larger of the two moments
+    and not their sum.
   - **A file whose shapes differ from the drawing's holds more**, and is not kept when that passes the same figure.
   - **The session holds a drawing it saved once.** The model the file reads as is kept for the next save to compare with. It
     shares each page, master, style sheet and shape that equals the drawing's own.
@@ -76,9 +132,12 @@
   - Nothing is let go of when that would not make the room. A stencil, and a drawing that stands on an `.odg`, let go of the
     steps alone.
   - `file.check_compatibility` lets go of nothing. It is refused, in words that say the save itself has the room.
-  - **The room is an estimate, and it is more than the save takes.** So a drawing of tens of thousands of shapes can open and
-    then be refused by a save. Of plain shapes on three equal pages, a `.vsdx` save is refused from about 77,000 shapes and a
-    `.diacraft` save from about 58,000.
+  - **The figure is known before anything is made**, and it is a little more than the save takes. A drawing of plain shapes on
+    three equal pages has the room of a `.vsdx` save at 77,000 shapes, about as many as open.
+  - **A drawing of a few very large shapes can open and have no room for a save**, because a run of 1,024 of them is most of the
+    drawing.
+  - **A `.diacraft` save is held to what an open of the file may take**, so that the file opens again. Of plain shapes on three
+    equal pages, it is refused from about 58,000 shapes. A `.vsdx` save takes such a drawing.
   - No option raises the figure. The drawing saves once a page or enough shapes are deleted. To keep all of it, save it in
     parts: delete the other pages and use Save As, once for each part.
 - Our rule. A drawing that one type of file refuses for its size is saved as another. The refusal begins with the
@@ -124,6 +183,16 @@
   prompts and the absence of Quick Shapes are the file's alone: a stencil save does not change the drawing in the session.
 - Our rule. A stencil file has no place for Quick Shapes, so a save of a VSDX stencil leaves DiaCraft's
   `quick_shapes` data out of the file, and only that. A stencil opened again has no choice of its own.
+- Our rule. A save of a VSDX file, a stencil or a drawing, writes each master that DiaCraft made or changed
+  with an icon. DiaCraft draws it from the master's shapes: an `.ico` of one 32 by 32 picture, a 32-bit bitmap with its mask
+  (4,286 bytes).
+  - A master whose shapes and connections are as the file reads keeps the file's icon text as it is, or none if it had none.
+    Another name does not count as a change.
+  - A save with no unsaved change draws nothing.
+  - A master with no shape, with more than 2,000 shapes or with a frame that cannot be drawn whole gets no icon, and the save
+    goes on. So does a master past the limits of one save: 4,096 masters, 4,096 frames, 32 million units of drawing work, and
+    four frames that run out of the 25,000 steps of their themed or unsaved cells.
+  - The drawing in the session is not changed: the icons are in the file.
 - Our rule. The display names of the built-in stencils and masters come from one table keyed by their
   stable ids, which translations read.
 - **A row an instance holds of its own is saved with its type.** After a size change, an instance holds the `X` or `Y` of a
@@ -134,12 +203,30 @@
   - The root of a drawing made by `file.new` holds a `Paragraph` row 0: `HorzAlign` 1, `SpLine` -1.2, `BulletFontSize` -1,
     the rest 0 or empty. It holds the nine cells of the text block: `DefaultTabStop` 0.5, and `TextBkgnd`,
     `TextBkgndTrans` and `TextDirection` 0, beside the margins and `VerticalAlign`.
-  - It holds the cells of the first `Character` row: `FontScale` 1, `ComplexScriptSize` -1 and the cells that are 0. The root
-    states no face and no language. `TextPosAfterBullet` and `ColorTrans` are left out, as a reader takes them as 0.
+  - It holds the cells of the first `Character` row: `FontScale` 1, `ComplexScriptSize` -1 and the cells that are 0. The model
+    states no face; puts one into the file. `TextPosAfterBullet` and `ColorTrans` are left out, as a reader takes
+    them as 0.
   - A Save As to a VSDX type of a drawing that came from no VSDX file adds to its root the cells whose absence a reader
     reads as another value, and only those. A cell the root holds is never changed.
-  - A drawing read from a VSDX file keeps the root it has in every save. The `.odg` writer takes a `ComplexScriptSize` of -1
-    as no attribute.
+  - A drawing read from a VSDX file is given none of these cells by a later save. The `.odg` writer takes a
+    `ComplexScriptSize` of -1 as no attribute.
+- Our rule. The root style of a `.vsdx`, `.vsdm`, `.vssx` or `.vstx` file written from the model names four cells
+  of its first `Character` row: `Font`, `AsianFont`, `ComplexScriptFont` and `LangID`. The reference application draws words in
+  a face with serifs where the root names no face.
+  - `Font` is `Calibri`, the default face, and the font table lists it. `AsianFont` and `ComplexScriptFont` are 0.
+  - `LangID` is the drawing's language. Where the drawing states none, it is the person's editing language, or `en-US`.
+  - A cell the root holds is kept. A `Font` of 0 or empty names no face, and is written as `Calibri`.
+  - The cells are written for a drawing made here or from a template, and for one from a `.drawio`, `.odg`, `.svg`, `.vdx`,
+    `.bpmn`, Mermaid, DOT, GraphML or `.diacraft` file. A save into a file leaves the root as it is.
+  - A save into a file keeps what the first save stated beside the drawing, while the drawing says nothing
+    else. A font table it replaces keeps the rows by name alone of faces that cells still name, `Calibri` among them, at
+    their places. No face gets a second row. `DocumentSettings` keeps its attributes and its list of angles. A file of
+    another program is given no row.
+  - A drawing read from a VSDX file is given the cells only where the file names DiaCraft as its application and its table
+    lists `Calibri` by name alone, as DiaCraft writes them. Any other drawing from a VSDX file keeps the root it has.
+  - **The cells are the file's and not the drawing's.** Such a file opens without the three face cells. It also opens without
+    `LangID` where the drawing states no language. So the faces on screen, the Font box, the list of missing fonts and the
+    language of the words are as they were, and a second save is no edit.
 - Our rule. A `Character` or `Paragraph` row past the first that DiaCraft makes holds every cell
   In its section, so a reader of the file and the renderer read one value.
   - The 12 cells of `Character` are `Size`, `Color`, `Style`, `Case`, `Pos`, `FontScale`, `Letterspace`, `DblUnderline`,
@@ -152,6 +239,28 @@
   - The held styles of an `.odg` stand beside the completed rows, so the `.odg` written back says what the source said.
   - A drawing that came from a VSDX package keeps the file's own rows on every route. A save into a file leaves the rows it
     holds as they are, and a save with no edit writes the same bytes.
+- Our rule. A VSDX file and an `.odg` hold a wider text block for a label whose words stay whole
+  ([text](text.md#text-boxes-and-the-text-block)) and that has a word longer than its block. Other programs do not
+  know the row, and would break the word.
+  - **It is the file's and not the drawing's.** The save measures the words and puts the block in, and an open takes it out again. So
+    the drawing keeps its cells, and a `.drawio` save of the opened file writes the box and the margins it had.
+  - `TxtWidth` of a label that is one word is
+    `IF(ISERR(FIND(" ",SHAPETEXT(TheText))),MAX(Width,TEXTWIDTH(TheText)),Width*1)`. It follows the word when another program
+    changes it.
+  - `TxtWidth` of any other label is `MAX(Width,0.7893 in)`, with the width its longest word needs. When another program changes
+    the words, that width stays until DiaCraft saves the drawing again.
+  - The block stands where the words do. For words at the left, `TxtPinX` is `Width*0` and `TxtLocPinX` is `TxtWidth*0`, for words
+    at the right `Width*1` and `TxtWidth*1`, and for words in the middle there is neither. The first paragraph says the side.
+  - A VSDX file holds the rest of the block too, so words in the middle have both pins there. An open takes these
+    cells off a label that had no cell of a block. A label with a block of its own keeps them.
+  - An instance gets a `TxtWidth` of its own, and the value of a `TxtLocPinX` that is its master's. Both are the master's again
+    when the file is opened.
+  - A label with a block of its own (turned, beside its shape, a lane's title) has what that block's `TxtWidth` says in place of
+    `Width`. It is written letter for letter, so an open gives the label's own formula back as it was. It keeps its pin on the shape, and
+    `TxtLocPinX` alone says the side. Where that cell says `Width` itself, as beside the shape, the `MAX` has `(Width)`: the bare
+    name there stands for no cell.
+  - A save into a file measures again only the labels whose words, formats or width changed. The others keep the block they have.
+  - A label whose lines run down, and one with a pin that a person set in its block, are left as they are.
 - Our rule. Every VSDX writer writes a language cell as the tag alone (`<Cell N="LangID" V="fr-FR"/>`), with
   no formula and no unit: `LangID` and `DocLangID` under a sheet, and the `LangID` of a `Character` or `Property` row.
   - A formula that is no string is written with its unit. A cell the file already holds, a number a file holds (read as the
@@ -166,6 +275,9 @@
   - A drawing never saved and a Save As from `.diacraft` or `.odg` give the unit in a drawing whose units are DiaCraft's to
     state: one that came from no VSDX package, or from one whose properties name DiaCraft. The drawing becomes what the file
     reads as.
+  - The `Label`, `Prompt`, `Format` and `SortKey` of a Shape Data (`Property`) row say no unit: what DiaCraft writes or
+    builds holds none, and a `STR` found on such a cell by a write or a build is taken off. A cell that no edit writes keeps
+    the unit its file gave it. `Value` and the cells of a user-defined cell, an action, a link, a layer and a field say `STR`.
 - Our rule. A shape that states one of the seven cells of its text block, itself or by its master, is written
   with all seven: `TxtPinX`, `TxtPinY`, `TxtWidth`, `TxtHeight`, `TxtLocPinX`, `TxtLocPinY` and `TxtAngle`. A program that reads
   a missing width as 0 puts one letter on a line.
@@ -181,29 +293,42 @@
     draws it.
   - The session's cells are not changed by a save, and the check after the save counts the added cells as no difference.
 - Our rule. A shape is written with the `Character`, `Paragraph` and `Tabs` rows its words use: the first, and
-  each one that a `cp`, `pp` or `tp` of its text names. A master of ours can hold another, and so can words typed over a text
-  in two formats.
+  each one that a `cp`, `pp` or `tp` of its text names. Words typed over a text in two formats leave another behind.
   - A row past the first that no words use is left out. The rows that stay keep their numbers. A master keeps a row that
     the words of one of its shapes name.
   - A shape on a page that shows fewer formats than the words of its master holds the others as deleted (`Del`). Formatting a
     part of its text later gives the part a row with a number above them. A row that a master keeps for the words of one of its
     shapes alone is deleted on none, because the program that opens the file would then show no word of that shape.
-  - A save marks at most 100,000 rows as deleted. The shapes after that are written with every row they hold.
-  - A save into a file leaves a row that no words used there as the file holds it.
+  - A shape that holds such a row as deleted already is written without the `Del`: the words of its master named the row, and
+    other words were typed over them. A row that the words of the master name stays deleted, and so does one that they did not
+    name in the file either.
+  - A formula can name a row past the first by its number, such as `Char.Size[2]`. A shape with such a formula, its own or its
+    master's, keeps every row of that section. A master also keeps them for a formula of one of its shapes. A formula of another
+    shape that names the row, such as `Sheet.5!Char.Size[2]`, does not count for shape 5.
+  - A save marks at most 100,000 rows as deleted, and looks at no more than 20,000,000 rows, cells and parts of texts. A shape
+    past a limit is written as it is, never with a part of the change.
+  - A save into a file leaves a row or a `Del` that stood so there, with no words using the row, as the file holds it. A shape
+    that gets its first text of its own is written with the rows its words use.
+  - A row that the master did not hold in the file did not stand so there. When the words of a master get another format, a
+    shape of it with fewer gets the `Del`.
+  - A shape with no text of its own shows the words of its master, in the file too. A row of the shape that only those words
+    used goes with them. So does a row of a master that only the words of its shapes used.
   - The session's rows are not changed by a save, and the check after the save counts the rows left out as no difference.
-- **How much a file holds.** One page of a VSDX file holds about 1,570 Tasks of the BPMN stencil.
-  - The limit is on the XML elements and attributes of a file: 6,000,000 in one page and 12,000,000 in the file. The save and the
-    open have the same limits.
-  - The file writes every shape whole, however many are alike. A Task is 12 shapes and 3,819 elements and attributes, because it
-    holds the geometry of every mark it can show.
-  - A save past the limit writes nothing and says "the drawing could not be saved: … more items in one page or master part than a
-    read of the file takes". An open past it says "this file is too big to open safely (xml_too_complex)".
+- **How much a file holds.** One page of a VSDX file holds about 8,000 Tasks of the BPMN stencil.
+  - One page has at most 256 MiB of XML and 32,000,000 elements and attributes, and the file 48,000,000. One shape, or one
+    group with all that is in it, has at most 6,000,000. The save and the open have the same limits.
+  - The file writes every shape whole, however many are alike. A Task is 12 shapes, 3,819 elements and attributes and 33 KB of
+    XML, because it holds the geometry of every mark it can show. 5,000 Tasks on one page are 167 MB of XML in a file of 14 MB.
+  - The memory has a limit of its own. An open may hold 2.6 GB, and 1 GiB in the browser: the file, its parts and the drawing,
+    in which what is alike is held once. A save holds the XML of the largest page twice beside the drawing.
+  - A save past the limit writes nothing and says "the drawing could not be saved: the drawing is larger than a VSDX file can
+    take". An open past it says "this file is too big to open safely" and names the limit, such as `xml_too_complex`.
   - A `.diacraft` file keeps such a drawing, because it writes what is alike once. 5,000 Tasks on one page are a file of 480 KB.
 - Our rule. A document, a control or a linked file whose last shape was deleted is not in the file a save writes: not
   its bytes, its picture, its address or what only it led to.
   - A delete and a cut count, and so do a deleted layer, group, page or master of the Document Stencil, and Convert to Group.
   - A shape, a master or another part that still leads to it keeps it. A macro project stays, also when a deleted shape named
-    it.
+    it. Where what a part that stays leads to cannot be read, no part leaves the file.
   - Undo brings it back after the save too, and the next save writes it again. So does a paste of a shape that was cut.
   - What comes back leads in the file to its own document, object, picture or link. This holds for a shape that Undo or Redo
     brings back after a save, a page that Undo brings back beside a copy of it, and that copy.
@@ -217,15 +342,40 @@
     page "<name>" was saved without its embedded object: more than one object fits it, and the drawing does not say which is
     the right one`, or the same of `N shapes` (`object_unclear`).
   - What another program left in the file and no shape showed when it was opened stays. So does what an older version of
-    DiaCraft left there after a delete: no shape names it either.
+    DiaCraft left there after a delete.
   - The same holds for a save as `.diacraft`, for what a save across formats carries, and for a recovery copy.
   - A `.diacraft` saved after an edit, and a recovery copy, leave out the preview picture that the VSDX file or the `.odg` had
     of the first page: it shows the drawing as it was. With no edit the picture stays.
-  - A save into an `.odg` takes out the picture of a deleted frame, and a picture that was replaced, when no element of the
-    drawing names it. A second picture of the frame that nothing shows, the preview of a deleted table and the pictures inside a
-    deleted text stay ([gaps](../gaps.md) F283).
-  - An object of the `.odg` itself whose frame was deleted is still in a `.diacraft`, a VSDX file or a recovery copy made from
-    the drawing before the `.odg` is saved. That save takes it out of the `.odg`.
+- **What a save into a `.vsdx` keeps.** In the part of a page or a master it writes the shapes that changed, and copies the
+  bytes of the rest.
+  - A shape that no edit touched keeps its exact text, with the quotes, the line ends and the empty tags that another program
+    gave it. So does what stands between two shapes, such as a comment or an element of another program.
+  - A group is one shape here: an edit of a member writes the whole group.
+  - An added shape stands right behind the shape before it in the drawing. A deleted shape takes the white space before it along.
+  - A part in UTF-16 is written whole. Its content stays, and its spelling becomes DiaCraft's.
+  - A page or master part that is damaged anywhere, or that is not the one the drawing was opened from, refuses the save, and
+    nothing is written.
+- Our rule. A save into a file of an unusual build changes what the edit changed and nothing else.
+  - Two masters of such a file share one part, by two relationships or by one. A changed master gets a part and a relationship
+    of its own. The other master keeps its bytes, and each page leads to the part of the master it shows.
+  - The copies that one save makes of such parts hold at most 1 GiB together, the most a package may hold. A save past that
+    writes nothing and says "the masters of this file share one part, and each would need its own".
+  - Two pages, masters or styles of a damaged file have one number. A save that renames a page follows its name in the formulas
+    and links of every sheet, the second page of a number included.
+  - A language cell stays as the file holds it when an edit only moves its page or shape in the order.
+  - The row of a deleted page leaves the file's list of published pages, and no later save puts it back.
+- Our rule. DiaCraft up to 0.2.8 left a deleted document in the file, 0.3.0 some deleted pictures in an `.odg`, and
+  another program may leave such a thing too. A save cannot tell it from one that is wanted, so it stays and a person is told.
+  - `document.inspect` and `file.check_compatibility` name the embedded documents, controls, pictures and linked file
+    addresses that no shape shows, and in an OpenDocument drawing also the pictures of fills that no shape, master, style
+    of a shape or background uses. A fill that only a named style uses is told as such.
+  - They name a thing of a page or master that is gone too, which an older version can have left in a `.diacraft` or an
+    `.odg` when the page was deleted. A picture or document that another part of the file has, such as a theme, is not named.
+  - `document.remove_unshown_objects`, **Remove Objects and Pictures No Shape Shows**, takes them out of the drawing as one
+    undo step. A fill that only a named style uses stays unless `fills_in_styles` is true. A macro project is never
+    counted or taken. The window has no button for it.
+  - A save into the drawing's own file then takes them out of the file, and after an Undo writes them back.
+  - A flat OpenDocument drawing (`.fodg`) keeps its fill pictures inside itself, and they are not offered.
 
 ## Opening other formats
 
@@ -247,14 +397,19 @@
 - Shapes, text, groups, connected paths and labels, freehand and the supported embedded pictures stay editable.
   - Damaged or unusual input is repaired as the source editor repairs it, and each repair is counted. A repair mends no
     `elements`, a missing or repeated id, or a missing position or size. It also mends a negative size, a line with fewer
-    than two points, a label position outside 0 to 1, or a text two shapes list.
+    than two points, a label position outside 0 to 1, or a text two shapes list. Of a key written twice the last value
+    counts, a `null` reads as the value left out, and groups or frames that hold each other are taken apart. What the
+    editor deletes on opening is left out and counted: texts with no words, arrows whose two points coincide and
+    elements with no width and no height.
   - An element of an unknown type is left out and counted. A locked element gets every lock, selection included.
   - The look follows the source editor's rules: CSS colours and their alpha, a 2 px stroke, each font's line height, the
     width of a freehand stroke, closed and filled loops, rounded corners and part ellipses. Older files' `strokeSharpness`
     and `font` are read. Only an arrow's bindings glue. No router runs.
-  - The drawing is worked out before the open drawing is replaced, so a refusal keeps its document and history. Frame
-    clipping, binding movement and other differences of look are counted. [The mapping](../scene-json-import.md) lists the
-    fields and limits.
+  - The drawing is worked out before the open drawing is replaced, so a refusal keeps its document and history. A large page
+    is worked out some shapes at a time, as a draw.io page is. A drawing that does not fit even so is
+    refused before any page is worked out.
+  - Frame clipping, binding movement and other differences of look are counted. [The mapping](../scene-json-import.md) lists
+    the fields and limits.
 - `file.save_as {path, page}` with a name that ends in `.excalidraw` writes one page: the one `page`
   names (the window gives the page on view), or the first that is not a background, with the background pages it shows. The
   answer has `format` and `variant` `excalidraw`, `page {id, name}`, `elements`, `written` and `dirty`. The file becomes the
@@ -280,7 +435,23 @@
     A route's line jumps are not drawn.
   - A text whose block is in the middle of its shape, level with it and no larger, is bound to it. So is a label shape tied
     to a box or an arrow that has no text of its own. Any other text is free, in a group with its shape.
-  - An element opened from a scene gets its own `id` and `seed` back, and nothing else of it.
+  - An element opened from a scene gets its own `id` and `seed` back. Everything else of it comes from the cells.
+  - **Hand-drawn look.** A shape is sketched when its own cells, its master's or its styles' say so, so a drawing that
+    `document.sketch` switched on is sketched as a whole. The ground of a page design stays clean.
+    - `roughness` is 1, or 2 when `SketchLineChange` is 0.275 or more. It is 0 when `SketchLineChange` and
+      `SketchFillChange` are both 0, and when `SketchAmount` rounds to 0.
+    - A sketched shape with no kept `seed` is written with its `SketchSeed` as `seed`, when that is 1 or more.
+    - The added weight of a sketched line (`SketchLineWeight`) is not written
+      (`excalidraw_write_sketch_weight_dropped`). A curve of a sketched outline is written as straight pieces, which wobble
+      apart from the curve (`excalidraw_write_sketch_curve_straightened`).
+  - **Hatches.** `FillPattern` 2, 5, 15 and 16 are written with `fillStyle` `hachure`, and 3 and 4 with `cross-hatch`; the
+    pattern's colour is `backgroundColor`. Level and upright lines (6, 7, 13 and 14) are `hachure` too, counted
+    (`excalidraw_write_hatch_approximated`), as is a hatch whose ground shows a colour other than white. Any other pattern is
+    a solid fill, counted (`excalidraw_write_fill_pattern`).
+  - **Handwritten labels.** The text of a page that `page.handwriting` made handwritten is written in Excalidraw's own
+    handwriting, Excalifont, whatever its face. Words on the ground of a page design and on the Sketch Paper keep theirs.
+  - **Broken lines.** `text` has the lines as they are drawn, with the hyphen of a line cut at an optional hyphen (U+00AD).
+    `originalText` has the text's own breaks alone, and no such hyphen.
 
 ### DOT graphs
 
@@ -294,16 +465,22 @@ bytes has passed on it. The result has `file.variant: "dot"` and `file.form: "te
     other takes the first free side. A loop whose two ends name one port, with no path in the file, moves its end to the first
     free side (top, right, bottom, left), counted as `dot_loop_port_moved`.
   - Of the edges between the same two ends with no path, the first is routed. The others run on either side of it in turn,
-    up to 64 of them (`ConFixedCode` 1). A label stands upright.
+    or farther and farther outside it where it turns one corner, up to 64 of them (`ConFixedCode` 1). A label stands upright.
 - **Layout.** With a `bb` on the graph and a `pos` on every node, places and sizes are the file's, and an edge's `pos` is its
   path, held as drawn by hand (`ConFixedCode` 3). Any other graph is laid out by `page.relayout`'s flowchart style, and the
   page is fitted round it.
   - The space between ranks is `ranksep`, or more where an edge's label needs it, with room for the marks at both ends.
   - Where the page would pass its limits, the space is `ranksep`. A graph past the limits of a layout stays in rows, and
     the report says why.
+- **Subgraphs** give defaults to their nodes and edges, and an edge to a subgraph goes to each of its nodes.
+  - A name used again inside the same parent goes on with that subgraph: its nodes, and the defaults it set itself. Any other
+    default is the parent's at that place.
+  - The same name inside another parent is another subgraph.
 - **Text** is measured, and a shape grows round its label unless `fixedsize` says otherwise. A node with no label, or with
   `\N` alone, shows its name, in which `\n`, `\l` and `\r` end a line. An edge label that keeps the file's path stands with
   its middle at `lp`, or half way along the path on a white ground.
+- **Character names** in a label are read as characters: every name of HTML 4.01, such as `&beta;`, and numbers such
+  as `&#946;` or `&#x3b2;`. Any other `&` stays as written.
 - **Limits.** A file holds at most 16 MiB, 8,192 nodes and 16,384 edges.
 
 ### GraphML graphs
@@ -314,7 +491,8 @@ named after the graph when there are several.
 
 - **Nodes** are shapes in the file's order, with ids from 1, named after the node's id. The outline, line, fill and label are
   the file's drawing extension's, else those of a shape drawn in DiaCraft. The label is the look's own, else the key called
-  `label` (or `name`), else the id. A label beside or under its node stands there.
+  `label` (or `name`), else the id. A label beside or under its node stands there. A label written in HTML is read as text,
+  with character names as a DOT label has them.
 - **Groups** are containers that keep the file's size, with the label at the top and the nodes inside as members. A closed
   group is drawn open and counted. A node that holds a graph and is no group has no frame.
 - **Edges** are connectors. An edge with a path keeps it as drawn by hand (`ConFixedCode` 3), and its ends are where the path
@@ -322,6 +500,8 @@ named after the graph when there are several.
   - An end away from the middle of its node is glued to a connection point there: one of the node's four within half a unit,
     else a point added, up to 256. Any other end is glued to the whole shape.
   - An edge with no path is routed, and edges between the same two ends are drawn beside each other.
+  - A `hyperedge` of two ends is a connector from its `in` end to its `out` end. With one of the two given, the other end is
+    the opposite one; with none, it has no arrowhead. A hyperedge of any other number of ends is left out and counted.
 - **Data** is Shape Data: a row for each key the node or edge has a value or a default for, as text, a number or a Boolean.
   A whole number a drawing cannot hold exactly stays text.
 - **Layout.** When every node has a place, the file's is kept at 72 units to the inch. Any other graph is laid out down the
@@ -332,18 +512,103 @@ named after the graph when there are several.
 ### BPMN models
 
 `file.open` reads a BPMN 2.0 model whose name ends in `.bpmn`. The result has `file.variant: "bpmn"`, `file.form: "xml"` and
-the prefix `bpmn_`.
+the prefix `bpmn_`. The classes that tell of a simulation have the prefix `bpsim_`.
 
 - **Pages.** Each diagram of the file is a page with its name, at most 128. A file with no diagram is one page with all its
   processes.
 - **Units.** A diagram's `resolution` from 1 to 10,000 says how many units make an inch. Any other value, or none, is read as
   96. The report names the number used.
 - **Shapes** are instances of the BPMN Shapes masters, at the file's places and sizes. Their Shape Data holds the kind, the
-  markers, the id, the name and the documentation. An event on the edge of an activity is a shape of its own that does not
-  move with it.
+  markers, the id, the name and the documentation. What triggers an event is in the general trigger row and the row of its type.
+  A boundary event is attached to its activity: on a task or a collapsed sub-process
+  by its pin, on an expanded one as a member on its edge. One whose middle is not on the outline is attached to the nearest place
+  of it and is not moved. Only an event whose activity cannot be found stays loose, and the report counts it
+  (`bpmn_boundary_unattached`).
 - **Pools** hold their lanes, and the lanes their shapes. Where lanes hold lanes, the innermost are the pool's. Lanes with no
   pool get one. A pool with no process is as long as the longest pool of the page.
-- **Connectors** are glued to the shapes they join, with the file's bends, else routed.
+- **Expanded sub-processes** hold what the model puts in them, wherever the diagram draws it: steps, data and notes are
+  members of the shape. So they go with it in a move, a copy and a delete. A sub-process in another is a member of that one. The
+  outermost one is in the lane, and what it holds only through it. Nothing is moved or sized for this. A sub-process that the page
+  shows closed, or does not show, holds nothing there.
+- **Connectors** are glued to the shapes they join, with the file's bends, else routed. An association of a text annotation is
+  such a connector, and the note draws no leader of its own beside it. Each is a
+  member of the containers that hold both its ends.
+- **Envelopes.** A message flow whose edge has `messageVisibleKind` gets a Message shape on its middle. The shape has the id, the
+  name and the documentation of the message that the flow's `messageRef` names, and `BpmnInitiating` is true for `initiating`. A
+  `messageRef` that names no message leaves the shape without text and is counted.
+- **Data on a flow.** An edge that names no element, between a data shape and the edge of a sequence flow, is one Association with
+  the direction One. Its `BpmnId` is the id of the edge without `_di` at the end. The two data associations that it stands for
+  are not counted as missing. An edge without an element of any other form is left out and counted.
+- **An association to a flow.** An association whose end is a sequence flow or a message flow, as a note's may be, is a
+  connector that ends on that flow, in a file with a diagram and in one without. The line of an association has no such point,
+  so an end on one is glued to nothing. It stays where its path ends, or at the middle of the other line on a page that DiaCraft
+  lays out, and the report counts it (`bpmn_end_unglued`).
+- **All of these follow their flow.** An Association is glued by its end to the flow's own connection point, the first row of the
+  flow's `Connection` section. The envelope is glued there by its pin, as in
+  [Connections a file's formulas make](connectors.md#connections-a-files-formulas-make). The row of such a flow holds a formula
+  that keeps the point half way along the path, whatever way the flow is routed.
+- **Colors** of BPMN in Color (`background-color` and `border-color` of a shape, `border-color` of an edge and `color` of a
+  label) are the shape's own fill, line and text colors. The fill is that of the body, so of a pool it is not the name strip. A
+  lane with no fill of its own shows the fill of its pool. A value that is not `#` and six hexadecimal digits counts the colors
+  as a setting of another program.
+- **Label places.** A label with a box puts the block of the shape's name there, also outside the figure. A box within 1 unit of
+  the master's own block, or without a size, sets nothing. A label of a routed connector stays where the route puts it.
+- **Label sizes.** A label whose `labelStyle` names a `BPMNLabelStyle` of its diagram has the `size` of the `Font` in it, in
+  units of the diagram. So 12 is 9 points where 96 units make an inch. A size from 1 to 400 is taken. The master's own size, and
+  any other value, sets nothing. The name of the font, bold and the rest of it are not read.
+- **Resources and roles.** Every resource of the file is in the drawing's list, in `User.BpmnResources` and its numbered rows,
+  with its kind. A name loses blanks at its ends, gets a comma for a semicolon and keeps at most 100 characters. Two names that
+  differ only in letter case are one, and the list holds 256. A resource that the simulation names stays apart, with ` 2`, ` 3`
+  and so on after a name that is taken. An activity with a role that names a resource gets the rows
+  `BpmnResponsible`, `BpmnAccountable`, `BpmnConsulted` and `BpmnInformed`. A role named `Accountable`, `Consulted` or
+  `Informed` goes into its row, `Simulation` into none, and any other into Responsible. A row holds at most 32 names.
+- **Categories and process properties.** The categories of a flow node, a data reference and a sequence flow are in
+  `BpmnCategories`, apart at semicolons. The documentation of what a plane names is the page's `BpmnDocumentation`. The frame of
+  a pool has the process's name in `BpmnProcessRef_Name`, its type in `BpmnProcessRef_ProcessType` and the number of lanes in
+  `BPMNLanes`.
+- **Simulation scenarios.** `BPSimData` of BPSim 1.0 and 2.0 becomes the drawing's [simulation](diagrams.md#simulation). It is
+  read in the `extensionElements` of `definitions`, of a `relationship` of any type, of a process and of a collaboration. The
+  scenarios of up to 16 such parts are joined in the order of the file, as BPSim 2.0. A scenario or a calendar whose id is taken
+  gets `_1`, `_2` and so on after it, and what names it in its part follows.
+  - **Where a value goes.** The values of an element stand on its shape, on each page that shows it. Those of a process stand on
+    the frame of its pool, or on its page when it has no pool. Those of a resource stand on the resource in the drawing's list.
+  - **Who is needed.** The selections of an activity and of its roles become its `needs`, in every scenario that states one. A
+    resource is found by its id, else by a name that one resource alone has. A selection that asks for all of some and any one of
+    others, or that is another expression, is kept and no run uses it.
+  - **What no run uses is kept** in the drawing: calendars and the values that belong to them, expressions, priorities,
+    properties, results and the content of other programs. Nothing in the data is run or fetched.
+  - **What the report says.** `bpsim_scenarios_read` counts the scenarios and names them. `bpsim_not_carried` counts the values of
+    what the drawing does not show, such as a lane, and those that BPSim 2.0 or one currency has no place for.
+    `bpsim_kept_unread` counts the values that no run uses. `bpsim_refused` counts the parts that are left out whole, with the
+    reason.
+  - **An open never fails because of a simulation.** Data past a [limit](diagrams.md#limits-of-a-simulation), such as 65
+    scenarios, is left out, and the drawing opens without it. The other parts of the file are read.
+- **Links to pages.** A sub-process drawn closed that another diagram's plane names gets a `Hyperlink` row that leads to that
+  diagram's page. So does a call activity whose `calledElement` is a process that another page shows. It is the row
+  `process.link_subprocess` writes ([Diagrams](diagrams.md#sub-process-pages)), so the shape leads there as a shape made here
+  does. When several diagrams name one sub-process, or show one process, the first in the file is taken. No page leads to
+  itself, nothing is turned into a sub-process, and nothing is counted. No diagram means no page for the content.
+- **What no shape shows is kept** in `User` rows, for a later save as BPMN. A row stands only where the file says something.
+  - The drawing: `bpmn_definitions_id` and `bpmn_target_namespace`.
+  - A page: `bpmn_diagram_id`, `bpmn_collaboration_id` and `bpmn_process_id`, the process of what is in no pool. Its
+    `bpmn_resolution` is the file's number when it is used. `bpmn_origin_x` and `bpmn_origin_y` say where the page's upper
+    left corner is in the diagram, in its units.
+  - The frame of a pool: `bpmn_process_id`.
+  - A data object or data store: `bpmn_object_id`, the same on all shapes of one object or store. A save as BPMN gives the
+    object or store that id again.
+  - An event with several triggers: `bpmn_triggers`, their words separated by semicolons.
+  - A sequence flow: `bpmn_condition`, the text of its condition, and `bpmn_condition_language`.
+  - An id is kept once, and only when it is an XML name without a colon of at most 255 characters.
+- **DiaCraft's extension** has the namespace `urn:app.diacraft:extension`. Other programs can ignore it.
+  - Four attributes on a plane, `pageX`, `pageY`, `pageWidth` and `pageHeight`, give the page its size and every shape its
+    place. When one is missing or is no usable number, the page is fitted round the drawing.
+  - `shapeData` in the `extensionElements` of an element puts its rows on the shape, and `pageData` puts them on the page. A
+    row goes on when `shapedata.define` takes it, and every value is a constant, never a formula. A shape holds at most 512
+    fields, and one file gives at most 200,000 rows.
+  - A row that says what kind of thing a shape is counts only where the file's element leaves that open. So a change that
+    another program made to the element wins.
+  - `name` on the edge of an association is its text, for BPMN gives an association no name.
+- **Technical details** that no shape shows are kept in the drawing ([Technical details of a BPMN file](#technical-details-of-a-bpmn-file)).
 - **Layout.** A model with no diagram is laid out. With no pool and no lanes, the flowchart style runs from left to right.
   With them, each step stands in its lane, in the column its place in the flow gives.
 - **Limits.** A file holds at most 16 MiB, 5,000 shapes, 8,000 connectors and 256 pools of at most 128 lanes. A file with a
@@ -352,27 +617,227 @@ the prefix `bpmn_`.
   whose 5,000 tasks all differ in size needs more memory than an open has, and is refused before a shape is made; 4,200 such
   tasks open.
 
-### Mermaid flowcharts
+#### Technical details of a BPMN file
 
-`file.open` reads a Mermaid flowchart whose name ends in `.mmd` or `.mermaid`. The result has `file.variant: "mermaid"`,
-`file.form: "text"` and the prefix `mermaid_`. Another type of Mermaid diagram is refused by its name.
+A BPMN file says more than its diagram shows. A drawing opened from it keeps those parts, so that a save as BPMN writes them
+again.
 
-- `edit.paste_external` pastes a text as the same shapes when its first line is a flowchart's header (`flowchart`, `graph`
-  or `flowchart-elk`, then a direction or nothing). Front matter, directives, comments and blank lines before it are passed
-  over. Any other text is pasted as text. A flowchart that cannot be read pastes nothing.
+- **What is kept.** A root element that nothing drawn names stays with the drawing. Among the details are:
+  - data types, messages, signals, errors, interfaces and correlations;
+  - the date, duration or cycle of a timer, and the message, signal or error that an event names;
+  - the condition and the number of a loop, the condition of a complex gateway, and the service of a task;
+  - data associations that no line shows, and data objects that no reference names;
+  - the inputs and outputs of a process, assignments, the roles of a process, and the mark that a process can be run;
+  - the notes of a process or a collaboration that no page shows;
+  - the name of the whole file (`definitions`), when it is not the title of the drawing.
+- **Where.** In the drawing's data, beside the [settings of other programs](#settings-of-other-programs): through `.diacraft`,
+  `.vsdx` and `.odg`, through a copy and a paste, and a deleted shape takes its own with it.
+- **What is left out.** `bpmn_details_kept` counts what is kept. These are left out:
+  - elements that no diagram shows;
+  - nested lanes, a further lane set and a lane set of a sub-process;
+  - choreographies and conversations;
+  - the fonts of labels, and the ids and name of a category;
+  - the name and version of the program that wrote the file;
+  - a detail that names nothing in the file, has a form that BPMN does not know or is too large. The open counts it
+    (`bpmn_details_left_out`).
+- **What a save says.** `bpmn_write_details_written` counts the details in the file. `bpmn_write_details_left_out` names the
+  shapes and pages whose details were not all saved. `bpmn_write_settings_missing` names those whose data is gone from the
+  drawing.
+- **Handing a file on.** A detail may be a secret, as the address of a service or a script is. `file.export` with
+  `details: false` keeps the technical details, because the process would say something else without them, and leaves out
+  the settings of other programs inside them.
+- **Taking them out.** `document.remove_bpmn_details` takes every technical detail out of the drawing, the condition rows of
+  flows included, in one undo step, **Remove Technical Details of BPMN Files**, and answers `{holders}`. With none, it makes
+  no step. Shapes and texts stay as they are. `document.remove_bpmn_settings` with `details: true` takes settings and
+  details out in one step.
+
+#### Settings of other programs
+
+A drawing opened from a BPMN file can hold settings of the program that made the file. No page shows them, and they may hold
+a password.
+
+- **What is kept.** Attributes and elements of other namespaces on the root, on a page's diagram, plane, collaboration and
+  process, on a pool, a lane, a step, a definition of an event, data, a flow, their shapes and labels, and on a resource.
+  They are kept in the drawing: through `.diacraft`, `.vsdx` and `.odg`, through a copy and a paste, and a deleted shape takes
+  its own with it.
+- **What is left out.** Content of another program on anything that no shape or page holds, and a setting past the reader's
+  limits. The open counts them (`bpmn_extension_ignored` and `bpmn_settings_too_large`).
+- **What a save says.** `file.save_as`, `file.save` and `file.export` write the settings back, and `written` counts the shapes
+  and pages:
+  - `bpmn_write_settings_written`: the settings are in the file;
+  - `bpmn_write_settings_left_out`: not all settings of the shape or page had a place;
+  - `bpmn_write_settings_missing`: what the shape names is gone from the drawing;
+  - `bpmn_write_settings_names`: a copy still names the shape it was copied from.
+- **Handing a file on.** A drawing handed on holds these settings too. `file.export` with `details: false` writes none of them,
+  for a `.bpmn` file that goes to somebody else.
+- **What is told.** `document.inspect` answers `bpmn_settings` when an element holds a setting: `holders` (the shapes,
+  pages, resources and the document that have one), `bytes`, `programs` (the programs they belong to) and `namespaces`, at
+  most 20 of them. A namespace is cut at 120 characters, and control characters and marks that turn the writing direction
+  are shown as codes. A name and password in an address are left out. No answer, note or log holds a value.
+- **Taking them out.** `document.remove_bpmn_settings` takes every setting out of the drawing in one undo step, **Remove
+  Settings of Other Programs**, and answers `{holders}`. Settings inside technical details go too, and the details stay.
+  With `details: true` the technical details go in the same step, and the answer has `details`. It is refused with "This
+  drawing holds none." when there is nothing to take out. Shapes and texts stay as they are.
+- **File, Info.** The page shows a block **From a BPMN file** when the drawing holds settings or technical details. The block
+  says how many elements hold each, and names at most three programs: the host of each namespace without `www.`, or the word
+  after `urn:`. A tip has the whole namespaces. One button takes out what is there with one click: **Remove What the BPMN File
+  Brought** when there are details, else **Remove Settings of Other Programs**. Undo brings it all back. A drawing with
+  neither shows no block.
+
+#### Saving and exporting a model
+
+`file.save_as` with a `.bpmn` name writes every page that holds a BPMN shape as a BPMN 2.0 process model, from the drawing
+alone, and `file.save` writes to it from then on. `file.export` writes the pages chosen (`page`, or `pages`: `all` or a list
+of page ids) as a copy.
+
+- **An end at a flow's point beside its line** is written where it is drawn once that point is on the line.
+- **What is written.** The BPMN shapes and flows with their places, names, colors and Shape Data, the settings of other
+  programs and the technical details that the drawing holds. `details: false` leaves the Shape Data and the settings out of
+  an export, also the settings inside a technical detail, and keeps the technical details. `simulation: false` leaves the
+  simulation out.
+- **The simulation.** A drawing with a simulation scenario writes every scenario as BPSim 2.0, in one `relationship` at the end
+  of the file, so that a tool that reads BPSim gets the same arrivals, times, costs and needs. The entries name the file's ids.
+  A resource that a selection needs and Responsible does not name gets a role called `Simulation`. A scenario that inherits
+  from none gets the times, costs and probabilities of the Shape Data rows where it has none. An event that waits and has
+  arrivals but no interval gets an interval of 0. The values of shapes that are not in the file are left out and counted. The
+  drawing does not change. A drawing without a scenario writes nothing of this. A simulation that DiaCraft does not read is left
+  out, and a note says so.
+- **What is left out** is in the answer's `written`, a class at a time with its count and first cases. The window, the command
+  line and MCP say the same sentences. A drawing with no BPMN shape, and a stencil, are refused.
+- **The unsaved mark.** While the last save left out something a person drew, the drawing stays unsaved, and closing it asks.
+- **A fuller file of the same model** is not replaced without being asked. Before a Save As or an export to a `.bpmn` file that
+  exists and is not the drawing's own, DiaCraft reads that file. When it can be read, and one of its processes, collaborations
+  or participants has an id that the save writes too, DiaCraft counts what the old file has and the save lacks.
+  - **What is counted.** Settings of other programs, technical details, elements that no diagram shows, kinds DiaCraft does not
+    draw, nested lanes and anything else that an open would count as lost.
+  - **How it is compared.** Settings and details are looked for on the element with the same id, and those of an element that
+    was deleted from the drawing are not counted. A technical detail is compared with its whole content, and a root element
+    counts as one. An export with `details: false` counts every setting of the old file.
+  - **What is not counted.** The direction of a gateway follows its flows, and a process is called after its page, so neither
+    is counted. A reference to another file is a detail, and the save writes it. A file that is opened and saved to its own
+    name raises no question for its details when all its elements are drawn.
+  - **The answer.** When anything is counted, the command fails, writes nothing and says: "*name* holds things that DiaCraft did
+    not open, and this save would remove them: *list*. Give another name, or say drop_unread: true." With `drop_unread: true`
+    it goes on. `file.check_compatibility` fails in the same way and takes the same parameter.
+- **No second question.** Once the file is the drawing's own, `file.save` does not read it. A change that another program made
+  to it is the changed-file question, which `force` answers.
+- **Other files.** A file of another model is replaced as any file is, and so is one that cannot be read, because it is
+  damaged or past a limit. The web version has no file to read and asks nothing.
+
+### XPDL packages
+
+`file.open` reads an XPDL package of versions 1.0 to 2.2 whose name ends in `.xpdl`, or in `.xml` with a `Package` root in one
+of the four XPDL namespaces. Other `.xml` files open as before. The result has `file.variant: "xpdl"`, `file.form: "xml"`
+and the classes with the prefix `xpdl_`, beside those of [BPMN models](#bpmn-models).
+
+- **One drawing for both.** Steps, flows, pools and lanes become the same shapes as for a BPMN model.
+- **Pages.** Each `Page` of the file is a page, named by it. A connector between two pages is not drawn and is counted. Two
+  processes without a pool or a page that lie over each other are two pages.
+- **Places.** Shapes, pools, lanes and paths stand where the file puts them, with the units to an inch that the file says, else
+  96 (`xpdl_units_used`). Programs do not agree on what a place is counted from, so the open reads each file by what fits it
+  and says so (`xpdl_places_read`). Of the places of several programs those of one are used (`xpdl_tools_left_out`).
+- **Blocks.** A sub-process that the file shows open is drawn open when it holds at least half of its steps, else closed. All
+  its steps are members of its shape then.
+- **What has no place.** On a page with places, the rest stands in rows under the drawing (`xpdl_place_made`). A path that does
+  not meet its shapes gives way to a routed one (`xpdl_path_left_out`). A page without any place is laid out
+  (`bpmn_layout_made`).
+- **Ends without a name.** An association or a message flow that names no shape is glued to the one its path ends on
+  (`xpdl_end_by_path`).
+- **Hidden elements** are not drawn, and are counted (`xpdl_not_shown`).
+- **Simulation data** in an XPDL file is not read, and is counted (`bpsim_refused`).
+- **Other files** that a package names are never opened, and are counted (`bpmn_import_ignored`). The answer and the card name
+  no address, because an address can hold a password.
+- **What is left out** is counted: the kinds of detail an engine needs, such as performers and data fields, all of them named,
+  and each extended attribute by its name.
+- **Limits.** Those of a BPMN model. A file holds at most 16 MiB.
+- **Saving.** No save or export writes XPDL.
+
+### Mermaid diagrams
+
+`file.open` reads a Mermaid flowchart, sequence diagram or class diagram from a file whose name ends in `.mmd` or `.mermaid`.
+The header says which of the three it is. The result has `file.variant: "mermaid"`, `file.form: "text"`, `file.diagram`
+(`flowchart`, `sequence` or `class`) and the prefix `mermaid_`. Another type of Mermaid diagram is refused by its name.
+
+`edit.paste_external` pastes a text as the same shapes when its first line is a header DiaCraft claims. Front matter,
+directives, comments and blank lines before it are passed over. Any other text is pasted as text. A claimed text that cannot
+be read is refused and pastes nothing.
+
+Nothing in a diagram runs: click actions, menus, pictures, icons and settings are counted and never run, fetched or applied.
+
+#### Flowcharts
+
+A paste claims a flowchart by its header: `flowchart`, `graph` or `flowchart-elk`, then a direction or nothing.
+
 - **Nodes** are instances of Basic Flowchart and Basic Shapes. Five outlines no master has, and a block of text, are shapes of
-  their own. Each is as large as its label needs. Letters are 8 points unless a style says otherwise.
-- **Labels** keep their lines (`<br>`, a line end and `\n`). `#35;` and `#quot;` are characters. Markdown marks are taken
-  off. Other HTML tags and icon names stay as text.
+  their own. About twenty shape names open as a plain box. Each node is as large as its label needs. Letters are 8 points unless a style says otherwise.
+- **Labels** keep their lines (`<br>`, a line end and `\n`). A code is a character: `#35;` by its number, `#quot;` or `#check;`
+  by any name of the HTML standard that ends in `;`. A name the standard lacks stays as written and is counted. Markdown
+  marks are taken off. Other HTML tags and icon names stay as text.
 - **Connectors** are glued to the whole shapes. Dotted, thick and invisible links and their end marks are cells of the
   connector. A link's length is not used.
 - **Styles.** `classDef`, `class`, `:::`, `style` and `linkStyle` give fill, line, line width, dashes, text colour, size, bold
   and italic. Any other property is counted.
 - **Layout.** The flowchart style runs in the header's direction, 0.52 in between nodes and ranks, with right-angle
   connectors with curved bends. Subgraphs give their nodes with no frame, and a link to a subgraph is not drawn.
-- **Nothing runs.** Click actions, pictures, icons and settings are counted and never run, fetched or applied.
 - **Limits.** A text holds at most 1 MiB, 10,000 nodes, 10,000 links and 32 levels of subgraphs. A label is cut at 8,192
   characters.
+
+#### Sequence diagrams
+
+A paste claims a sequence diagram when `sequenceDiagram` stands alone on its line and the text names a participant. A file is
+read whatever follows its header, and a header alone opens an empty drawing.
+
+- **Lifelines.** A participant is a lifeline, an actor an actor lifeline, from left to right in the order the text first names
+  them. Every head is as tall as the tallest. Lifelines stand at least 1.5 in apart, and farther where a text needs it. The
+  other participant types are drawn as lifelines and counted.
+- **Messages** go down the page in the order of the text. Each is the master of its arrow (message, reply message,
+  asynchronous message or self message), a level line glued at both ends to points 0.25 in apart on a lifeline or an
+  activation. Its text stands above the line, or right of the loop of a self message, in 8-point letters. Crosses, half
+  arrowheads and central connections are drawn as similar arrows and counted. `autonumber` puts numbers before the texts.
+- **Activations and notes.** `activate`, `deactivate`, `+` and `-` give activations, each nested one half a width to the
+  right. A note stands left or right of a lifeline, or over one or two.
+- **Blocks.** A `loop` is a Loop fragment and an `opt` an Optional fragment, with the block's text in square brackets as the
+  guard. A `break`, and a `par` or `critical` with no section, is an Other fragment with that word in its tag. An `alt`, and a
+  `par` or `critical` with sections, is an Alternative fragment with that word in its tag and one Interaction operand for each
+  part. `par_over` is drawn as `par`. A block or a part with no text has an empty guard.
+- **Frames** stand behind the lifelines. A frame reaches past the lifelines, messages and notes of its statements and past
+  the frames in it. On the left it reaches far enough that no lifeline runs through its tag, and on the right as far as a
+  long guard needs. A guard that a lifeline would cross moves just right of it where the next lifeline leaves room, else it
+  stays and is crossed. Lifelines, messages and notes are not members of a frame: a frame that you move leaves them.
+- **The title,** from `title` or else from the front matter, is a text of 12 points, bold, over the middle of the drawing.
+- **Moving a lifeline** takes its messages and activations with it. No connector is routed.
+- **No text wraps.**
+- **Not drawn,** and counted: boxes, highlights (`rect`; what is in one is drawn), and the places where `create` and
+  `destroy` start and end a lifeline.
+- **The accessible title and description** become the page's alt text.
+- **Long diagrams.** A lifeline has points down to 64 in under its head, an activation down to 12.5 in under its top. An end
+  further down is drawn in its place, not glued, and counted.
+- **Limits.** A text holds at most 1 MiB, 500 participants, 5,000 messages, 5,000 notes and 32 levels of blocks. A label is
+  cut at 8,192 characters.
+
+#### Class diagrams
+
+A paste claims a class diagram when `classDiagram` or `classDiagram-v2` stands alone on its line and the text names a class.
+A file is read whatever follows its header, and a header alone opens an empty drawing.
+
+- **Classes.** Each class is an instance of the Class, Interface or Enumeration master of UML Class. `<<interface>>` and
+  `<<enumeration>>` (or `<<enum>>`) name the master. Any other annotation is shown in the keyword line. Attributes and methods
+  are the members of the class's list, with a separator between them, so a class is edited like one dropped from the stencil.
+  A static member is underlined and an abstract one is italic. Generic types show angle brackets. A class is as wide as its
+  widest text, at most 6 in, and a longer member wraps.
+- **Relations.** A connector is glued to the two classes. Its master follows its marks and its line: Generalization (`<|--`),
+  Realization (`..|>`), Composition (`*--`), Aggregation (`o--`), Directed Association (`-->`), Dependency (`..>`) and
+  Association (`--`, and `..` drawn dashed). With a mark at both ends, a triangle names the master before a filled diamond, a
+  hollow diamond and an arrow, and the other mark is drawn on the line.
+- **Labels and multiplicities.** A label is the text of its connector. A multiplicity is a text of 8 points beside its end of
+  the line, and follows the line when a class moves. Up to 2,000 of them on a page follow. The rest stand at their places and
+  are counted.
+- **Layout.** The flowchart style runs in the diagram's `direction`, with a general class above a special one, 0.52 in between
+  classes and 1 in between ranks when a relation has a multiplicity. Connectors are routed at right angles.
+- **Not drawn,** and counted: the frames of namespaces (their classes are drawn), notes and styles. A lollipop interface
+  is drawn as an Interface class.
+- **Limits.** A text holds at most 1 MiB, 1,000 classes and lollipop interfaces, 500 members in one class and 10,000 in all,
+  5,000 relations, 1,000 notes and 500 namespaces in at most 32 levels. A label is cut at 8,192 characters.
 
 ### Legacy XML drawings
 
@@ -384,6 +849,9 @@ the prefix `bpmn_`.
 - **What is kept.** Pages, backgrounds, layers, shapes, groups, masters and their icons, styles, colours, fonts, connections,
   text, and the cells of every section with their formulas, units and values. Pictures are kept by what their bytes are: PNG,
   JPEG, GIF, TIFF, BMP and enhanced metafiles.
+- **A page with no size.** A page sheet with no width or no height, or with an empty one, gets that side from the page of
+  a blank drawing, times `DrawingScale` over `PageScale`. A scale that is absent, not a number or not above 0 counts as
+  1. A side the file writes is kept, 0 included, and nothing is counted. A master's sheet gets nothing.
 - **What is left out** is counted, and `file.warnings` says the same in words. Macros are never run or kept. Windows
   metafiles, embedded objects and ink are not shown, and the shape keeps its frame, cells and text. Print settings, event
   lists, data connections and add-on data are dropped.
@@ -446,6 +914,14 @@ describes the file.
   - A save that changed nothing writes the file it read. One that changed a page rewrites that page's part and the picture
     of the first page, and copies the rest. A page of more than 5,000 shapes has no picture, and neither has a stencil. The
     same drawing gives the same bytes after a reopen.
+- A PNG that a file held beside an SVG, WebP or TIFF picture goes into a
+  `.diacraft`, `.diacraft-stencil` or `.diacraft-template` file with the picture ([format page](../diacraft-format.md), 3.7).
+  - So the drawing shows the same picture after it is opened again, and a later save as `.odg` or VSDX writes that PNG. A
+    recovery copy, a paste into another drawing and a master made from such a shape keep it too.
+  - A picture that arrives with such a PNG does not change what a picture of the drawing shows. Where the two have the same bytes and show different PNGs, each
+    keeps its own.
+  - A PNG that DiaCraft drew is not stored: it is drawn again.
+  - A copy that these PNGs would take past the clipboard's 64 MiB goes without them.
 - `file.save_as` writes the crossings: a drawing opened from a VSDX file as an `.odg` or `.otg`, and one
   opened from an `.odg` as one of the six VSDX types, each by the target's model writer.
   - A title or property changed or taken away after an `.odg` is read wins over the file's in a copy of another type, one by
@@ -457,8 +933,11 @@ describes the file.
     patterns, fill images, page layouts, package details, digital signatures, shape data, page data, style data and
     document data. Nothing is carried
     unnamed. The window's note words the field.
-  - A deleted embedded object is not carried. A VSDX object that an undo brings back after
-    a save into the `.odg` is written again, as the object frame it was.
+  - A deleted embedded object is not carried, nor is a deleted picture. An `.odg` that was
+    not saved after the delete makes no difference, and stays as it was. An object that an undo brings back after a save is
+    written again, as the object frame it was.
+  - An `.odg` holds the objects of a background page in DiaCraft's own data, for such a page has no object frames. An object
+    that another page shows too is then in the file twice: once as a frame, and once in that data.
   - **Options, never requirements.** `drop_macros` leaves the macro project out where the type cannot hold it. A macro
     project goes into a VSDX file of a macro-enabled type only. `drop_objects` leaves the other format's embedded objects
     out, and a shape that showed one keeps its picture. The drawing keeps both, so a `.diacraft` saved later holds them.
@@ -477,39 +956,70 @@ describes the file.
     does not reach the shape.
   - A style sheet that lacks a `Name`, a `NameU` or both is written under a name made for it, and read back without the names
     it lacks.
-  - Refused in words: a picture the `.odg` reader does not draw, as a TIFF. Background pages are written.
+  - **A StarView metafile (`.svm`)**, the picture LibreOffice writes for an embedded object, a chart or a formula, and for some
+    pictures, is drawn from its own bytes, on the page and in every picture of the page. An `.odg` keeps it as it was, as its own
+    entry under the media type and the ending its file gave it. A `.vsdx` shows it by an EMF made from it, and a `.drawio` or an
+    `.excalidraw` file holds a PNG made from it. DiaCraft's data in the `.vsdx` holds the metafile, so DiaCraft reads it back.
+    [What a metafile picture leaves out](clipboard.md#what-a-metafile-picture-leaves-out) says what it draws plainer.
+  - **A picture in a format DiaCraft does not draw goes along as its bytes**, such as a PDF, or a StarView metafile whose header
+    does not read. An `.odg` holds it as its own entry, under the media type and the ending its file gave it: in the opened file,
+    for a copy, and in an `.odg` written whole. A TIFF is written with a PNG that stands for it.
+    Background pages are written.
+  - **A VSDX type holds no such picture.** It shows a frame of the same size with the placeholder the page shows, and
+    DiaCraft's data in the file holds the picture, so DiaCraft reads it back. An embedded object of an `.odg` that is no OLE
+    object is the picture that stands for it there, and a table likewise; the object rides in DiaCraft's data.
+    - The warnings say by number and kind what other programs do not find. Examples are "2 embedded objects are pictures in
+      this file" and "1 table with no picture that a .vsdx holds is an empty frame". For a picture it is "1 picture in a format
+      that a .vsdx does not hold is an empty frame". The save that writes the file from the drawing says it, and a later save into the file does not.
+    - The check after the save counts none of them, because the file read back holds them. A `.drawio` file names such a picture
+      in its own notes (`drawio_write_picture_dropped`).
   - **The save after a Save As, with no edit, is no edit**, and gives the file's own bytes (`edited: false`). An object or a
     picture is held once by every save into the file, an edit too.
-- `file.check_compatibility`, File, Info, Check Compatibility, makes in memory what a save would write,
-  reads it back, and writes nothing.
+- `file.check_compatibility` makes in memory what a save would write, reads it back, and writes nothing. It is
+  a command for programs: the window has no place for it.
   - Its params are `file.save_as`'s. Without `path` it means the drawing's own file as `file.save` saves it, and then
     `drop_macros` and `drop_objects` are refused.
   - The answer is `{writer, format, variant, carried, checked, bytes}`. Its `writer` is `diacraft`, `vsdx_model`,
-    `vsdx_splice`, `odg_model`, `odg_splice`, `drawio_model` or `excalidraw_model`. Its `checked` is `null` where the save
-    is not checked, and `carried` is empty for a splice.
+    `vsdx_splice`, `odg_model`, `odg_splice`, `drawio_model`, `excalidraw_model` or `bpmn_model`. Its `checked` is `null`
+    where the save is not checked, and `carried` is empty for a splice. For `bpmn_model` the answer also holds `written`.
   - It fails as the save would, with the same error in the same words, naming this command. The one exception is a save that lets
     go of undo steps to have the room.
   - It is a query: no undo step, and the unsaved mark, the history, the working file, the ledger and every baseline stay as
-    they were. A save that follows it writes the same bytes and answers the same. The window's card with Continue and
-    Cancel asks before such a save.
+    they were. A save that follows it writes the same bytes and answers the same.
 - Every save that splices into a VSDX file is checked after the file is made, as a save from the model is.
   The file is read back and compared with the drawing class by class, and `checked` names each class that differs. The file
   is written all the same.
   - The forms a save gives the drawing are no loss: page names the target program keeps, language cells as tags
     and the unit of a text cell. So are a section other than Geometry without another program's
     `IX`, and root cells a writer stated. A macro project the person chose to leave out is no loss.
+  - Each embedded object, linked object and linked picture is asked for where its shape leads: the same document or address as
+    in the drawing. A shape that leads to its preview picture, to another shape's document or to nothing counts in `objects`
+    (a linked picture in `pictures`), even when the document itself is in the file.
 - Every save that splices into an `.odg` is checked the same way, and `file.check_compatibility` answers the
   same `checked` for `odg_splice`.
   - A shape or page the save rewrote is not asked for the markup it held. Shapes are paired by their place. Points come back
     within a hundredth of a millimetre, and an angle may come back a whole turn off. A turned or flipped shape's outline is
     judged by its values. A cell the theme gives is the theme's to draw.
+  - **A very large file is read in parts.** The file is read whole when half of the memory the save has left holds a second
+    drawing like the one saved. Any other file is read twice, first all but the shapes of its pages and then the shapes, a
+    part at a time. The check names the same classes with the same counts either way, and in parts the save takes longer.
+  - `done` is false for want of memory only when the parts of the package, or one shape of it, have no room.
+  - A Save As of another program's drawing kept as a `.diacraft`, and the saves after it, ask for the markup that the save
+    writes as the first file had it. Where a person changed the letters of a paragraph, the look of a run or the outline of a
+    custom shape, the file is asked for the cells. The look of each letter is compared, and a link is still asked for.
+  - A gradient that nothing shows is no content: No Fill leaves one in the drawing, and no file holds it. One that the drawing
+    or the file shows is compared.
+  - The number of a shape is asked for where a formula or an issue of Check Diagram names it. An `.odg` numbers the others by
+    their place, so a shape brought to the front has another number there, and nothing is told.
+  - A flat file turns or flips the members of a group and not the group. Each member is asked for where it stands on the page.
+  - A row of text formatting that no letter is on, or a field's row with no field, is no content. A copy or a paste is judged
+    in every later save as in the first.
   - What the save said in its own notes is not named again: a route kept as the file has it, a group frame not kept, or an
     outline approximated. Nor are a pattern written solid, a field written as text, or a shape whose markup was not written.
   - Letters of one look have one row in the file, whatever rows the drawing holds them in. The plain letters after a word made
     bold are such letters. The look of each letter is compared.
-  - A link in a text the save rewrote is asked for by its address, where the changed text still has its words.
-    The places are told from the text at the last save. A link whose words were deleted is not asked for, nor one whose words
-    the save did not find (`text_links_left_out`).
+  - A link in the text of an `.odg` is asked for by its address, on the characters where the drawing has it. A
+    link whose words were deleted is not asked for. A `.diacraft` and a `.vsdx` are asked for the places of the links.
   - **A colour of fixed numbers is no loss.** A colour chosen in DiaCraft is held as `RGB(r,g,b)`, the save writes the colour
     alone, and the check names nothing when the file holds that colour. A colour formula that reads a cell or the theme is
     named lost (`formulas`) when it does not come back.
@@ -526,8 +1036,9 @@ describes the file.
     `.odg` by splicing, or as `.diacraft`.
 - A deleted shape's id is not given again, also after a reopen. The file keeps, for each page, the
   highest shape id ever given on it. A ledger raises a mark and never lowers one: a row below the page's highest id reads as
-  that id, and a row for a page the drawing lacks is ignored. A mark of 4,294,967,295 ends the page's ids with `no shape ids
-  are left on the page`.
+  that id, and a row for a page the drawing lacks is ignored. An id above 2,147,483,647 raises no mark: such a shape is kept
+  and saved as it is, and a shape added takes the id after the page's others. A page with fewer than 1,000,000 ids left up
+  to 2,147,483,647, as many as a page holds shapes, takes no more shapes: `no shape ids are left on the page`.
 - The content stamp is the fingerprint of the model as it was read from a VSDX file, or as a `.diacraft`
   file says it.
   - It is made when it is first needed, not at the open and not at a save into the VSDX file. The document it is made from is
@@ -576,7 +1087,10 @@ file in the package, which DiaCraft reads back and other programs ignore.
   - A line follows for each class, with its count. Form controls are kept as placeholders, which a copy writes as plain
     shapes. The other classes are font declarations that repeat a name, style properties no copy writes (a default tab
     distance), and markup no part of the drawing holds.
-  - A file that does not open leaves the open document as it was. The words hold neither the path nor the file's text.
+  - A file that does not open leaves the open document as it was. The words hold neither the path nor the file's text. The
+    reader's words say what is wrong in plain terms: "this file holds no drawing", "this file is not an OpenDocument drawing",
+    "the file is damaged: a part of it is missing". The exact cause follows in brackets, and may name a part or an element of
+    the format. A cause that would quote the file is told alone and cut short.
   - **A drawing template (`.otg`) opens as a drawing made from it.** The key `file` says `variant: "otg"`, `kind: "template"`
     and `new_from_template: true`. The drawing keeps no file's bytes and has no file until `file.save_as` gives it one. With
     `edit_template: true` the template file itself opens, and a save writes a template.
@@ -593,11 +1107,37 @@ file in the package, which DiaCraft reads back and other programs ignore.
     carried, checked}`. The key `notes` is, `carried` is the (empty for a save into the file), and
     `checked` is the check of the file read back.
   - There are no `parts`: the writer keeps every part it does not edit, and `edited` says whether it changed any.
+  - **A deleted shape takes its files out of the package**, each with its row in the manifest.
+    These are the files of an embedded object and the picture that stands for it, the preview of a table, and a picture. A
+    picture that another took the place of goes too.
+    - A file that another shape, a fill or a style still names stays. So does a file that no shape named when the drawing was
+      opened.
+    - After an Undo the next save puts them back under their names. When another object has the name by then, the one that came
+      back takes the next number (`Object 2`).
+    - The files that a save wrote for a copy of an object are in no `.diacraft` or VSDX file made after it with nothing to show
+      them: such a file holds the object once.
+  - A custom property of a VSDX drawing is a date, a number or a truth value in `meta.xml` only when its text is one, and
+    otherwise a string that holds the text exactly.
   - **A value that a formula works out from elsewhere is saved when it moves.** A formula may read another shape, a page, the
     document, the clock, the text or another cell of its sheet. The file's element cannot work such a value out by itself, so
-    the save writes the shape, or the page's cell, again when the value differs from the file's. A formula that reads only the
-    shape's own width and height, or the equations of its own outline, changes nothing: the frame stretches what it draws. A
-    flat `.fodg` holds no document cell and only the size, margins and orientation of a page.
+    the save writes the shape, or the page's cell, again when the value differs from the file's. The equations of a shape's own
+    outline change nothing: the element works them out. A flat `.fodg` holds no document cell and only the size, margins
+    and orientation of a page.
+  - **A resized shape is saved with the outline it shows.** The frame of the file stretches an outline whose parts are shares of
+    the width and the height, and the save leaves such an outline as it is. Where a part keeps another measure, the save writes
+    the outline again, and DiaCraft's data keeps its formulas. That covers the round ends of a Start/End shape and the corners
+    of a rounded rectangle, also in the session that first saved the shape. A size of letters, a line weight or a margin that a
+    formula works out from the shape's size is written again too. A shape with no width or no height, such as a door in plan, is
+    written with the line that its first save gives it.
+  - **A two-ended shape is saved with the `Width` that is typed over its own.** Its ends stay where they are, and the path or the
+    points in the file follow the typed width. DiaCraft's data keeps the cells that the two ends do not say, such as `LocPinX`. A
+    figure that needs another kind of element, or that is in a group of the file, is written anew where it stood. A width that
+    the shape guards does not change, and the file stays as it was. What other programs show of a plain line.
+    Its connection points are at the middles of its sides at that width when the file is opened again.
+  - **Corners that are rounded later are arcs in the file.** A change of `Rounding` alone writes the path again where the shape
+    has corners between straight lines, so other programs round them too. A shape with no such corner, such as a circle, keeps
+    the outline it has there. So do a shape whose outline the file works out with equations, and a rectangle or a polygon that
+    another program wrote as such.
   - **The type a drawing is saved as is the type it was read as**, not what its file is called. An `.odg` called `a.vsdx` is
     saved as an `.odg`, and a VSDX file called `v.odg` as a VSDX one.
   - Save As in the window starts with a name of that type, and gives that type to a name typed with no extension. A call of
@@ -611,11 +1151,40 @@ file in the package, which DiaCraft reads back and other programs ignore.
   - **`file.save` writes a flat file back in place, whatever it is called.** Unedited, it writes the file's own bytes with
     `edited: false`. An edit is spliced into the one document, and untouched markup stays byte for byte. No thumbnail is
     rendered. A second save is no edit. The changed-on-disk check and `force` hold.
-  - **What the flat writer cannot write is a refused save:** a change of the document's masters (a dropped stencil shape brings
-    its master), themes, colours or cells, and a page added, taken away, moved or renamed. The file and the drawing stay as
-    they were.
-  - Those words end `Undo the change (edit.undo) to save, or use Save As to save the drawing as a .diacraft file, which holds
+  - **The title and the properties are written into `office:meta`**, by the code that writes a package's `meta.xml`. The element
+    is written again whole, or made as the root's first child. Elements that DiaCraft does not read and comments keep their
+    places, and everything outside the element keeps its bytes.
+    - A namespace the root lacks is declared on the root. A prefix the root binds to another namespace stays, and DiaCraft's
+      names take the next free one (`dia1`).
+    - A custom property is written with its name, its value and the nearest OpenDocument type.
+    - The drawing's language goes with them, as `dc:language`.
+    - An `office:meta` that has an attribute is not read into fields, so a title or property that is set or changed is refused
+      there. Other edits are saved.
+  - **What the flat writer cannot write is a refused save.** The file and the drawing stay as they were. Such a change is:
+    - one of the document's masters (a dropped stencil shape brings its master), themes, color table, cells, style sheets
+      or Snap & Glue settings;
+    - a page added, taken away, moved or renamed.
+  - The refusal says that a flat file has no place for the change, and names a change of the whole drawing: `What changed belongs
+    to the whole drawing (a theme)`. When several changed, it names the first in this order: masters, theme, color table,
+    cells, other elements of the root, Snap & Glue, style sheet. A title or a property that an `office:meta` with an attribute
+    does not take is named too.
+  - The refusal ends `Undo the change (edit.undo) to save, or use Save As to save the drawing as a .diacraft file, which holds
     it: a drawing opened from a flat file is saved only as a flat file by Save.`
+  - **Data that OpenDocument has no field for goes into an element of DiaCraft's own**, `document`, the last child of the root
+    ([file format](../diacraft-format.md) 7.4). It holds the print header and footer, shape data sets, linked data with its
+    links, diagram rules with their issues, and what pages, the document and custom properties keep beside their cells.
+    - A change of this data alone is an edit. With none of it left, a save takes the element out.
+    - Another program that saves the file may drop the element: the drawing then opens without the data, with no error. A title
+      or a property changed there leaves the header and footer out, for they are stamped with it.
+    - A shape that a link or an issue names gets its `ID` written when the save moves its number. A group has no place for one,
+      so a save that would move the number of a linked group, or of an added one, is refused in words.
+    - An element of another version is kept as it is and not read. The save then says which data it could not write.
+  - **Data a flat file has no place for is said, and the file is written all the same** (`not_in_a_flat_file`). These are the parts kept from another
+    program's file, whose bytes need entries of a package.
+    - The first of `warnings` says it: `The kept parts were not saved: a flat .fodg file has no place for them. Save the drawing
+      as .diacraft, .odg or .vsdx to keep them.`
+    - It comes on every save while the drawing holds them, a save with nothing else changed among them.
+    - `dirty` stays `true`, so closing asks. The rest of the file is written as for a drawing without the data.
   - **`file.save_as` is available for a drawing from a flat file**, and writes it from the model: a `.diacraft` file, an `.odg`
     or `.otg` by the model writer, or a VSDX type. The flat file stays as it was, and the file written becomes the drawing's
     own.
@@ -632,21 +1201,34 @@ file in the package, which DiaCraft reads back and other programs ignore.
   - **The same drawing saved again is no edit and writes the same bytes** (`edited: false`), and a note is said once. This
     holds for a move, a resize, a turn, a restyle, a retext, a delete, a reorder, an added shape, a connector, a page resized
     and a page split.
-- The writer's gate counts the drawing, the file read again, the package it makes and the model's growth after
-  the read. The save also counts what the engine holds beside the drawing: the undo and redo steps, the pages the last save
-  gave the writer, the shapes it flattened and the shapes the copy replaced.
+- The writer's gate counts the drawing, what the save reads of the file beside it, the package it makes and the
+  model's growth after the read. The save also counts what the engine holds beside the drawing. That is the undo and redo
+  steps, the pages as the file was read and as the last save gave them to the writer, the shapes that save flattened and the
+  shapes the copy replaced.
   - These are measured, never priced by a share. Each page, chunk of a shape list and shape is counted once, whoever holds it,
-    and a group's members are walked as a page's shapes are.
-  - A shape is priced by its cells, rows, sections, text and kept attributes. A shared formula is priced once, and an unshared
-    one at 25 times its text.
+    and a group's members are walked as a page's shapes are. What the drawing shares costs nothing.
+  - A shape is priced by its cells, rows, sections, text and kept attributes. An outline of a master that many shapes hold is
+    priced once. A shared formula is priced once too, and an unshared one at 25 times its text.
   - The walk stops as soon as the sum passes what a save may hold. A refusal for memory names the save's limit, never what is
     left, and names what the engine holds beside the drawing when that is much. A drawing whose history holds more than a save
     may hold is refused before anything is made.
+  - **A save holds the drawing once.** It compares each page with the page as the file gave it, or as the last save had it,
+    which the session holds. It reads the file again once, for the numbers of its shapes, its styles and the shapes that
+    changed, and lets go of each shape after it is read. Of a shape on a page that the last save changed it keeps the element,
+    and the place only on a page with a group, a connection or a formula that names a shape. So a large drawing opened from an
+    `.odg` can be saved again and again.
+  - The gate weighs the drawing itself, with each sheet and list that shapes share counted once, and takes that where it is less
+    than what the read counted. So a page of thousands of copies of one shape counts for what it holds.
+  - Once the package is made, the memory of the edit and of the read of the old file is free for the reads that check the file made.
+  - After a save, DiaCraft reads the file it wrote to check it. A check that the memory left does not hold is left out, and the
+    file has been checked by its markup all the same.
   - **An `.odg` that DiaCraft wrote whole is written whole again** when there is no room to change it in place, by the writer of
     the first Save As, which holds no second model of the file. The first of the answer's `warnings` says so. The refusal for
     another program's file names the types that take the drawing.
   - A Save As of a drawing opened from an `.odg` to another format reads that file's package data, one shape at a time. So it
     holds no second model of the file.
+  - The check after the save has what the save leaves of its memory. Where that does not hold a second model, the
+    check holds one part of the shapes at a time, at most a quarter of what is left.
   - A mass delete is no such case: 4,000 rectangles with 3,990 deleted cost a few megabytes. The estimate stays within a factor
     of three of the reader's own figure. Whole-drawing edits of 350,000 shapes are refused after one or two.
 - An edited save writes a PNG of the first page, at most 256 pixels on its long side, on white paper, as the
@@ -657,7 +1239,7 @@ file in the package, which DiaCraft reads back and other programs ignore.
   - A first save whose picture cannot be made writes none and says so. An edited save writes no second manifest row for a
     thumbnail the manifest lists.
 - A signed drawing keeps its signature parts as they are. An edited save warns that the signature does not
-  match the edited drawing. An unedited save says nothing.
+  match the edited drawing, and a Save As too. A Save with no edit says nothing.
 - A save keeps to the version a part declares in `office:version`, and never raises it.
   - A part of ODF 1.0 or 1.1, or one that declares none, gets **no `xml:id`**. A shape an added connector is glued to gets
     `draw:id` alone, and glue is by `draw:id`.
@@ -669,6 +1251,59 @@ file in the package, which DiaCraft reads back and other programs ignore.
     and 1.1 require it there.
   - Saves of every kind of edit in 1.0 and 1.1 documents are valid against OASIS's RelaxNG schemas of those versions. A part of
     1.2 or later is written as usual.
+- A connector that the file holds no path of is routed when the file is opened. A file of ODF 1.0 or 1.1
+  says only the ends and the kind of a connector, and so do some later files.
+  - The connector gets the first route DiaCraft makes for one of its kind between these ends, with the line jumps of the page.
+    A `standard` one bends at right angles and a `curve` is a curve. A `line` and a `lines` are straight.
+  - That route goes round the two shapes it is glued to and through any other, as the routes of an import do ([routes past other
+    shapes](connectors.md#routes-past-other-shapes)). A route that went round another shape and was saved into a file of ODF 1.0
+    or 1.1 comes back without its way round. The save names such a connector (`route_dropped_for_version`).
+  - A `standard` connector with a `draw:line-skew` has the route that LibreOffice Draw draws for it: its own one, each leg moved
+    by the length the file says. Where that route is not known, such as at a shape whose words stick out, the connector gets
+    DiaCraft's.
+  - Its words stand on the middle leg of that route, or on the longer of the two in the middle. Words typed later on a connector
+    that had none stand there too.
+  - The words keep the turn that they have on a connector with a path. They are level on the page. In a group, and on a connector
+    that the file turns, they lie along the line between the two ends. A turn that DiaCraft's data in the file says stays.
+  - The route is a line and has no fill (`NoFill` 1), also where the style of the connector has one.
+  - A connector with a path in the file keeps the path, and gets no jump over one that is routed.
+  - **The open is no edit.** The drawing is not marked as changed, a save with no edit writes the bytes of the file, and an edit
+    of another shape leaves the connector's element as it is. The check after a save opens the file in the same way.
+  - A drawing saved as a `.diacraft` or a `.vsdx` and then as an `.odg` again has no path on such a connector, and the skew that
+    the file said, until something routes the connector or frees an end of it.
+  - A connector that loses a shape it is glued to (a cut, or a delete that leaves the connectors) is routed again from its free
+    end. The next save writes the route it has then as its path.
+  - A save that writes the first path of a connector keeps the place of its words beside it, in DiaCraft's data.
+  - One open routes at most 10,000 connectors. The others keep a straight line, and so does one that DiaCraft makes no route
+    for. A warning says how many (`connectors_not_routed`).
+- The faces of a cube, a can, a sheet with a turned corner, a bevel and the other shapes with more than one
+  filled part are painted one over the other, each in its shade, as LibreOffice Draw paints them.
+  - The shade goes by the type of the shape. The top of a cube is 20 percent lighter than its front and the side 20 percent
+    darker. A shape with no type of its own can say the shade in its path.
+  - The shades are worked out from the fill the shape has when it is drawn. Another fill or theme colors the faces too.
+    Every color of a gradient is shaded, and of a hatch the lines. A picture and a pattern of a master keep their colors.
+  - The shape stays one shape. Its `User` row `DiaCraftFaces` lists, for each `Geometry` section, the part it belongs to and the
+    shade in percent, such as `1,0;2,20;3,-20`, or `-` for a section that is not filled. A part that lies on one before it has
+    `NoFill` 1. With another number of sections than entries the row is passed over, and the shape is filled as its cells say.
+  - The row is not written into the markup of an `.odg`: the path and the type of the file say the same, and stay as they are
+    until the outline is edited. Then the row goes along in DiaCraft's data. A `.vsdx` holds the row and the cells, and another
+    program shows the whole shape in the plain fill.
+  - In a shape that is turned in space, and in one with the hand-drawn look, every face has the plain fill.
+- A shape that LibreOffice took over from another program's drawing has its outline twice in the file.
+  DiaCraft reads the second path, `enhanced-path` in the namespace `http://openoffice.org/2010/draw`, which is whole, and the
+  first one where the second does not read.
+  - A view box of no size on such a shape counts in hundredths of a millimeter of the frame. A resize gives it the size that the
+    shape had, so that the outline follows the frame. This holds for a shape by itself and for one in a group that is resized.
+    - Everything the outline says is stretched as one: its paths, the text area, the connection points and the handles. Round
+      corners are stretched too.
+    - The equations of such a shape name the size of the frame, `logwidth` and `logheight`. Along a side that the view box has no
+      size for, they read as the side of the box. The save that gives the box its size writes `width` and `height` for them, so
+      that the file opened again draws what the window drew.
+    - A side with a size of its own keeps it, and `logwidth` or `logheight` along it still follows the frame.
+    - Any other edit leaves the view box and the equations as the file has them.
+  - Some files name such a shape by its type alone, with no path. DiaCraft draws the type at the size the shape has when the file
+    is opened. A resize stretches that outline, and the save writes it as the path.
+  - An edit of the outline writes the first path and takes the second one out.
 - Some pages of a VSDX drawing have no form in an `.odg`. The drawing is saved, every save tells what the
   file says in their place, and the drawing in the window stays as it is.
   - A page with no width or no height is written at the size its root style gives it. Where that gives none, it is written on
@@ -708,7 +1343,7 @@ file in the package, which DiaCraft reads back and other programs ignore.
   - It is judged by shape on the copy the writer gets. A trigger is a cell whose formula names another shape (by `Sheet.<ID>`
     or by name), a `Property` row, or a `User` row other than the engine's markers `DiaCraftRoute` and `DiaCraftAddedPoints`.
   - A connector's glue is not counted, and an instance of a master is no trigger. The members' formulas that read their group
-    are counted.
+    are counted. So is a member whose master has such a formula for its place or its size.
   - It is no warning, and comes with every save, unedited ones too. The window shows its words once a session, in a banner a
     person dismisses. The count is held to the flattening's step bound.
 
@@ -732,8 +1367,21 @@ file in the package, which DiaCraft reads back and other programs ignore.
     those such a style sheet gives as constants. One with no outline draws no end, and the check after the save names them.
   - **A line end of none that the shape holds over another is kept as none.** The other is the end its master, its style sheet
     or its theme gives. A shape with an open outline also keeps the size it holds for an end of none.
-  - Its `Geometry` and `Connection` sections are merged with the master's. A 1-D shape's connection points ride in DiaCraft's
-    data, so a shape glued to a point of a line is glued again after a reopen.
+  - **A `Geometry` section that is the master's is said to be so, and is not written out.** It is the master's when the shape
+    holds none of that number, or holds the master's rows with each cell inherited or equal to the master's constant. The file
+    then has a few words for the outlines of a shape (`as-master`, [the file format](../diacraft-format.md) 7.3), with the
+    values that are not the master's. An edit of the master reaches the shape after the file is opened, as it did before.
+  - The outline is in the markup for other programs as always. A shape that a person edited by hand carries that section
+    whole, and its other sections stay the master's. So does each shape of a flat file, which holds no masters, and each line
+    and connector.
+  - **A save into the file says these words again of each shape that it changes.** They follow the shape's size, the values its
+    outlines come to, and its master. A move or another look leaves them as they are.
+    - An edit of the master's outline writes them again for every shape of the master, though nothing of those shapes changed.
+    - An outline that a person edits is written out whole, and goes back into the words once an undo makes it the master's again.
+    - A shape that loses its master, as a member of a group that is taken apart, has its outlines written out.
+    - An outline that the file has written out, and that the shape holds as the file does, stays written out.
+  - Its other `Geometry` sections and its `Connection` section are merged with the master's. A 1-D shape's connection points
+    ride in DiaCraft's data, so a shape glued to a point of a line is glued again after a reopen.
   - A row or a section of the master's that the shape deletes is named as deleted in DiaCraft's data, so it does not come
     back from the master when the file is opened.
   - A line of a VSDX drawing, glued or not, keeps the formulas of its frame, such as `GUARD(EndX-BeginX)` for its `Width`.
@@ -754,11 +1402,14 @@ file in the package, which DiaCraft reads back and other programs ignore.
     its fill, line, line ends, transparency, gradient and shadow, its vertical alignment, and the font, size, color and
     alignment of its text. DiaCraft's data in the file says that the shape does not hold these cells, so the shape opened
     again follows its theme. A cell that another program changes becomes the shape's own.
-  - **A page with no theme states none of this**, for the empty style draws as its shapes do.
+  - **A fill, a line, a shadow or letters that a shape has of its own stay its own under a theme**, also where the common
+    style of the file gives the same value. DiaCraft's data holds the value, for a reader takes it from the common style.
+  - **A page with no theme states none of this**, for the empty style draws as its shapes do. A theme that is taken away leaves
+    no face of its own on the words either.
   - **A change of the theme writes these values again**, for each shape of the file that follows the style, in a group or
     not. An edit of such a shape, or of its group, writes them again for that shape, so bold words keep the font, the size and
-    the color of the theme. A part of a text that is formatted alone has its values too. A shape added to an opened `.odg` has
-    them too, the color, the font and the size of its words among them.
+    the color of the theme. A part of a text that is formatted alone has its values too, and so has a shape added to an opened
+    `.odg`, with its words.
   - **A save that these values make impossible is made without them.** The save says so in `warnings`. Other programs may then
     show older colors, lines and fonts, or none. DiaCraft shows the drawing as it is, and a drawing that is refused without the
     values too is refused as before.
@@ -771,6 +1422,8 @@ file in the package, which DiaCraft reads back and other programs ignore.
   - That covers rounding, a shadow (one from a style sheet as constants), a moved text block, shape data and `User` rows. It
     covers the layer, the text's background and direction, `Character`, `Paragraph` and `Tabs` rows, run markers, fields, and
     any other cell or section.
+  - A shape, and a member of a group, that takes its shadow from its master holds none of it when the file is opened again. The
+    markup says the shadow for other programs, and the shape goes on following its master.
   - What a style sheet other than the root style gives a shape is the shape's own in the file, under its own cells and its
     master's. This covers the cells of the fill, the line and the text block, such as the second color of a pattern, the
     stops of a gradient that is on, and the rows that format the text. A shape with no text has them too, for words typed
@@ -780,7 +1433,8 @@ file in the package, which DiaCraft reads back and other programs ignore.
   - **A save says when other programs show words without a format that no `.odg` can say**, such as the transparency of a
     color. The warning gives how many shapes it is and the first. DiaCraft keeps the format in its data, and shows it again.
   - A group has the same in DiaCraft's data, for its frame and its words, because the format gives a group no look.
-  - A shape or a group that shows none of its master's words shows none when the file is opened again.
+  - A shape or a group that shows none of its master's words shows none when the file is opened again. A group that shows them
+    has no text of its own when the file is opened again, so a later edit of the master reaches it.
   - Three losses are left, and are classified and said. They are a cell of the text formatting, or one of the fill or the
     line, that a style sheet gives and that comes to no value, and the link to the Theme style when the three links differ.
   - The note gives how many shapes lost it and the first. It is said again only for a shape that loses something more.
@@ -792,20 +1446,35 @@ file in the package, which DiaCraft reads back and other programs ignore.
     `svg:x` and `svg:y`. The layer and text style name are written only where the file had them.
   - Dashes, gradients, hatches, turns and flips are written, as is a turned or flipped group. What stays a refusal says its way
     out ("What is refused", below).
-  - The work is counted and held to 6,000,000 steps, about 74,000 added rectangles in one save. Each copy is charged to the
-    save's memory before it is made.
+  - The work is counted and held to 14,300,000 steps, about 140,000 added rectangles in one save. A group with no name of
+    its own makes the save look through every shape of its page, which more than doubles the steps of a BPMN task. Each copy
+    is charged to the save's memory before it is made.
 - A shape copied from a shape of the file can hold attributes and elements the model has no field for. The save
   is not refused, because copying a shape is common.
+  - A copy of a custom shape is written with the geometry of its program (its type, its handles and its formulas) and with
+    the attributes and elements of the file's own that the shape has. Once its outline is changed, its geometry is
+    DiaCraft's.
   - One warning says how many attributes and elements the copy held that the file does not.
     The attributes and the geometry element the writer writes itself are not counted.
   - Cells, sections and text the writer does not write are told.
+  - A copy keeps a fill that the shape has from the file, a hatch or a gradient of another program, while the cells that it
+    gave are as they were. It keeps a dash that the shape's style, or a style above it, names in the same way. So another
+    program draws both alike. A dashed line whose styles name no dash has the dash that its cells say.
+  - **What such a shape names, the file holds.** A save takes out the automatic styles that nothing names. So a shape that
+    Undo brings back after a save can name one that is gone, or a name that another style has by then. The save looks for
+    each. A style that says what the opened file said of it keeps its name. Any other is written again as it was, under its
+    own name where that is free and else under another. This holds for the styles of a table and its cells, of a link, a
+    field and a ruby text, and of the words of a callout. The paragraph style that another shape names for its text says the
+    side and the indents of its first paragraph.
+  - **A name that the opened file itself has no style of** stays as it is, and the save makes no style under it.
 - The text of an added shape is written with its look in a save into an opened `.odg`, and in a Save As of
   it to another `.odg`, as in one written anew: its runs, paragraphs, lists and fields. So other programs show
   a bold red heading bold and red. This holds for a drawn or pasted shape, a text box, a picture, the label of a line or a
   connector, and the words of a group.
   - An automatic style of the file that says exactly the same is named. Else the save makes one, which every text of that look
-    shares. A copied text names only the common styles of the file, and no automatic style of the text it was copied from, where
-    the same name may say something else.
+    shares. So the paragraphs and runs of a copied text name none of the styles of the text it was copied from but common ones.
+    A link, a field and a ruby text in it keep theirs. They lose them in a paste into another drawing, where the
+    same name may say something else.
   - A value that a formula gives is in the markup, and DiaCraft's data keeps the formula. What the markup cannot say, such as a
     tab stop, rides in that data too. So DiaCraft reads every cell back.
   - No look refuses the save. A length past what a file holds, a font that has no name and a color that is none are left out of
@@ -826,8 +1495,8 @@ file in the package, which DiaCraft reads back and other programs ignore.
   - Where the turn cannot be worked out, the upright box of the turned frame is used, with the note `scene_turn_approximate`.
     The turn, width, height and flips ride in DiaCraft's data.
   - **A turned callout is written upright about the middle of its frame**, its turn in DiaCraft's data, in a copy and a save
-    into the file alike. The style keeps what no cell reads: `draw:caption-type`, `draw:measure-align` and a solid's
-    `dr3d:edge-rounding`.
+    into the file alike. The data of a callout or a scene in a group holds the turn and the flips the page shows. The style
+    keeps what no cell reads: `draw:caption-type`, `draw:measure-align` and a solid's `dr3d:edge-rounding`.
   - **A form control is written as a custom shape that stands for it.** So is an object whose element cannot say what the
     drawing holds: a text added to a callout, dimension line or scene, an outline drawn on it, a callout without its points,
     or a dimension line that is not one-dimensional.
@@ -843,10 +1512,22 @@ file in the package, which DiaCraft reads back and other programs ignore.
     shown as labelled boxes". The labels have their own layout budget (`Limits::max_label_chars`, `Limits::label_time`).
   - **A custom shape with an extrusion is no such object.** It reads, edits and draws flat as an ordinary custom shape, with
     its outline, glue points and text, and keeps the extrusion's attributes for the save.
-  - **A copy of an embedded object, a table or a form control is refused in words** when the drawing is saved as an `.odg`, as
-    is one an undo brought back after a save deleted it. The way out is to delete it.
-  - The same refusal covers a copy of an object that has a picture, a copy of a text box that holds an object's frame, and an
-    added group that holds either at any depth.
+  - **A copy of an embedded object or a table is saved whole.** That covers a duplicate, a copied page, a copied group and an
+    undo after a save.
+    - The copy is a frame with the object's own element. Its files stand in a folder of its own under the next number above
+      every `Object N` of the file, its picture under the same number, each with its row in the manifest. No two frames share
+      an object, in a save into the file and in an `.odg` written whole. A flat `.fodg` holds the object in the frame.
+    - The picture that stands for the object is written with the bytes it has, also one in LibreOffice's own metafile, which
+      DiaCraft draws. A copied table has none of the ids of the first one.
+    - An object with no picture is a frame with its object too, and no plain shape. One whose file names a picture and does not
+      have it is copied as well, and its frame names the picture as before.
+    - An object that came from a VSDX file and is copied after the drawing was saved as an `.odg` has its object in the next
+      save, which writes the file whole.
+  - **An embedded object or a table that an undo brought back is no copy.** The save writes it again with its files, under
+    their old names while the file has no others there.
+  - **Three things are refused in words**, with nothing written, as a copy and after an undo. They are a form control or
+    another object that DiaCraft shows as a labelled box, a text box that holds an object's frame in its text, and an object
+    that lacks one of its own files. The words name which it is, and the way out is to delete it.
 - An added custom shape's outline is written as the path it draws, in sets.
   - The sections that fill go in one set, with `S` when none of them strokes. The sections that only stroke (`NoFill`) go in
     a set with `F`. Hidden sections (`NoShow`, or `NoFill` and `NoLine`) go in a set with `F` and `S`.
@@ -864,7 +1545,8 @@ file in the package, which DiaCraft reads back and other programs ignore.
     names another cell or calls a function, such as `MIN(Width,Height)*0.12`, is the share its value is at the size written.
     So is a plain number of inches, and a length beside the size (`Width*0.5+0.25`).
   - A row that no path says, such as a `NURBSTo` whose values are missing, is refused. The shape then keeps the stand-in
-    rectangle, with a warning that says so. The rectangle is filled only where the outline is filled, and stroked only where it
+    rectangle, with a warning that says so. A later change of its rows, such as a line weight that a point stands by, is saved in
+    DiaCraft's data, and the rectangle stays. The rectangle is filled only where the outline is filled, and stroked only where it
     is stroked, so an open line with no fill hides nothing in another program.
   - Rows of shares (`RelMoveTo`, `RelLineTo`, `RelCubBezTo`, `RelQuadBezTo`, `RelEllipticalArcTo`) are written by their values.
     The reader makes such rows for polygons, polylines, regular polygons, rectangles and straight paths. So a flipped triangle
@@ -874,17 +1556,22 @@ file in the package, which DiaCraft reads back and other programs ignore.
   - The reader makes a section of each subpath. A shape whose sections follow the sets, one run each with plain flags and
     rows, carries nothing more. Any other carries its rows in DiaCraft's data.
   - An outline of more than 8,184 subpaths or 100,000 rows is refused and keeps the stand-in, because the reader stops at 8,188
-    sections. No master of Basic Flowchart Shapes or the Gane-Sarson stencil is written as the stand-in.
+    sections. No master of Basic Flowchart or the Gane-Sarson stencil is written as the stand-in.
   - An outline edited in a shape of the file is written in the plain form while its rows are that, else as an added shape's
     outline. Rows the reader would give back as others are carried, stamped with the path written, so a path another program
     changes wins over them.
   - The points of a polygon or a polyline, and the path of a `draw:path`, say no fill flag and no formula of a row. An edit
     that sets one writes the points or the path, and DiaCraft's data carries the rows in the same way.
+  - No path says `NoSnap`, `NoQuickDrag` or a formula of a flag. DiaCraft's data carries each beside the path, for every kind
+    of element, in an `.odg` and in a flat file.
   - A cell that names the first point of its section (`Geometry1.X1`, `Geometry1.Y1`) is that point's own place. So an outline
     that the drawing tools close is written closed, whatever its saved values round to.
-  - **A shape that shows no `Geometry` section** (it never had one, or its sections are deleted) is written as its frame, with
-    its words, neither filled nor stroked. The save says nothing of it, and the shape has no section when the file is read
-    again.
+  - **A shape that shows no row** (it never had a `Geometry` section, or its sections or all their rows are deleted) is written
+    as its frame, with its words, neither filled nor stroked. The save says nothing of it, and the shape has no row when the
+    file is read again.
+  - **A polygon, polyline or path of the file with no point left** keeps its element, its size, its place and its view box.
+    All its points stand on one corner of the view box, so that another program has no outline to draw. DiaCraft's data says
+    that it has no row, so DiaCraft reads it with none.
   - **A row or a section that a master's instance deleted stays deleted**, in `Geometry` and in `Connection`. The path draws what
     the shape shows, and DiaCraft's data keeps the mark.
 - A `draw:circle` whose outline is stretched out of round is saved as a `draw:ellipse`, because a reader
@@ -937,14 +1624,21 @@ file in the package, which DiaCraft reads back and other programs ignore.
   - **A connector read from an `.odg` takes no fill**, whatever its style says: its own, its parent's or the default
     style's. Its `Geometry` section has `NoFill` 1, so nothing is painted between its bends or under its curve. The fill cells
     are read as any shape's: the inside of a hollow mark takes them, and a save writes them back. `NoFill` set to 0 in the
-    ShapeSheet is DiaCraft's own: it is carried for a connector the save adds or routes again. A change of the flag alone on a
-    connector of the file is not written, and the check after the save names it.
+    ShapeSheet is DiaCraft's own, and rides in its data with the rows of the route.
   - **A route that a read of its path does not give back rides whole in DiaCraft's data**, with its `NoFill`. A read gives
     the path's points on the file's grid of 0.01 mm, with no formula. So a route with a formula, a curve, a frame of the
     connector's own or a point off the grid comes back as DiaCraft saved it. A straight route along the ends, every point on
     the grid, is read from the path alone.
   - LibreOffice 26.8.2.2 draws the inside of every marker empty, and no fill on a connector. Nothing is dropped from the file,
     and `checked` says no more than it did.
+- **A copy of a shape of the file says its whole look itself.** The file gives the copy a style with no common style above it. So
+  that style says what the file's styles say for the shape that was copied: the width and the place of another program's
+  arrowhead, the name of a dash, and the gradient, the hatch or the picture of the fill.
+  - The copy looks the same after the file is opened again, and another program finds the whole look in its style. A duplicate, a
+    paste after a cut and a shape in a drawing saved under another name do the same.
+  - A color, a fill or a line end that was set on the shape, or in a style nearer to it, wins as before.
+  - DiaCraft reads the size of another program's arrowhead from its width and the line's weight. Where another weight or a
+    Quick Style would give another size, DiaCraft's data carries the size that the drawing shows.
 - **A line pattern of 2 to 23 is a dash of DiaCraft's own**: `draw:stroke="dash"` and a `draw:stroke-dash`
   named `DiaCraft_20_dash_20_<n>` in `office:styles`, with `_20_flat` after the number for the form a flat cap draws. Its
   lengths are in percent of the line's weight.
@@ -955,10 +1649,27 @@ file in the package, which DiaCraft reads back and other programs ignore.
   - The model writer writes the stroke as it read it, and names no dash of DiaCraft's beside it. A dash of another make that
     the line's own style names is written as held.
   - A dash of DiaCraft's that the file names is written as held when the cells cannot say the same name again: a style with no
-    stroke, or a flat form under another style's cap. Else it is written from the cells. DiaCraft draws pattern 2 for a line
-    that says `dash` and names none.
+    stroke, or a flat form under another style's cap. Else it is written from the cells.
   - **A pattern the person sets after the read** is written as above, over the inherited or named dash. An edit of anything
     else leaves the dash as the file has it.
+  - A dot, a mark of no length under a round or square cap, is written `1%`. A file that holds `0%`, or no length, under one
+    of DiaCraft's dash names reads as a dot too.
+  - A line or shape that you add, and one whose pattern is set to 2 to 23, says its cap where no style of the file gives one.
+- **A line end of another program is drawn as one of DiaCraft's.** The number follows the marker's
+  outline: its form, its length, whether its back is hollowed and whether it is filled. The marker's name is not read. The
+  size class follows the marker's width; no width, or a percentage, counts as 0.2 cm.
+  - A width of 0, and a name that no marker of the file has, draw no end.
+  - The marker, its width and its centre stay in the file as they were until the end or its size is set.
+  - A size class grows with the line's weight and a marker does not. On a line heavier than about half the mark's width the
+    smallest class is still too big.
+- **A dash of another program is drawn as the nearest of the 22 patterns**, by its marks and gap at the
+  line's weight, lengths in centimetres too. A dash that is one of the patterns exactly is that pattern.
+  - A line that says `dash` and names none, or one the file has not, is drawn with marks and gaps of 0.027 cm.
+  - A line, a dimension line and a dashed shape whose styles name no cap have flat ends. Other shapes keep round corners.
+    A dashed shape that is made solid keeps the flat cap, and Save writes it.
+    Flat ends stay flat under a theme too: Save writes the flat cap where the common style of the file names another one.
+  - The dash stays in the file as it was until the pattern is set. After a change of the weight or the cap the pattern stays. A
+    copy of the line, and another shape put in its place, have the pattern too, whatever their weight and cap.
 - A colour set, or a gradient turned off, on a shape whose edit says nothing of `FillPattern` writes
   `draw:fill="solid"` when the model's fill pattern is 1.
   - The pattern is the shape's own, else its master's, else the first its style sheets give, ending at the root.
@@ -973,6 +1684,9 @@ file in the package, which DiaCraft reads back and other programs ignore.
 - Style sheets in a saved `.odg`.
   - A style sheet the model adds is an empty common `graphic` style at the end of `office:styles`, with its sheet an entry of
     DiaCraft's document file. A shape whose three links name it has it as its automatic style's `style:parent-style-name`.
+  - Another program finds no look in that empty style. So the shape's own style says what the `Theme` style gives it, and
+    DiaCraft's document file holds the theme. It says the shadow any style sheet gives, and a save writes that again when the
+    style sheet's shadow changes ([the markup of an `.odg`](format.md)).
   - A style sheet of the file is named by its own markup's `style:name`, not by the `NameU` the document file may restore: `My
     Theme` is held as `My_20_Theme`. Names use the characters of an XML 1.0 `NCName`, so `ª`, `µ`, `²` and `½` are written
     `_AA_`, `_B5_`, `_B2_` and `_BD_`.
@@ -998,6 +1712,9 @@ file in the package, which DiaCraft reads back and other programs ignore.
   - The automatic styles of `styles.xml` and `content.xml` go back to their own part, also when the two hold one name. A style
     that repeats a name goes after the first.
   - A `style:writing-mode` comes back as the file wrote it.
+  - A heading stays a heading when its words change, and an item stays in its list, with the list's style and numbers. A line
+    typed beside an item is an item of that list, as in a save into the file. A numbered list that a line left
+    goes on with its numbers after that line.
   - What cannot be kept is counted in the answer's `warnings` ([gaps](../gaps.md) F257, F270).
 - **What a style's attributes cannot say is carried, not refused.** A dash, gradient, hatch, palette colour, shadow,
   transparency past 1 and a formula in a style cell are saved. The style keeps its attributes, and DiaCraft's data carries the
@@ -1005,16 +1722,20 @@ file in the package, which DiaCraft reads back and other programs ignore.
   - User cells, sections the writer does not write and a handle's section are carried the same way. So is a formula on a pose
     cell whose value stays the same, as `shape.pin` sets on `LocPinX` and `LocPinY`.
   - **A connector's end is the exception.** Its ends are rebuilt from its glue, so a formula or attribute of its own on an end
-    whose glue did not change is refused in words.
+    whose glue did not change is refused in words. An error that a recalculation put beside a value is no formula: it is not written.
   - A shape a LibreOffice paste made, whose style repeats another shape's `ID`, reads as a copy with none of that shape's data.
     An edit that adds a cell gives it an `ID` and data of its own. A duplicate `ID` is a refused save, never a lost edit.
   - A group's own cells are carried by its `group` entry. A flat drawing refuses them in words, but for the rows
-    that format the group's words, which its face carries. A group's rename is refused in words.
+    that format the group's words, their margins and their alignment up and down, which its face carries.
 - Other programs draw a saved drawing as DiaCraft does, for three cases found in a UML Class and Interface
   joined by an association.
   - **A hidden text is written as no characters.** A shape whose `HideText` works out to a value other than 0, such as a
     classifier's keyword line or its template parameter box, has an empty paragraph, and its words go in DiaCraft's data.
     Written out, the parameter box made LibreOffice route glued connectors round a rectangle metres wide.
+  - The same holds for a group's own text, such as a label that a data graphic hides: its face has none of the words, and the
+    group's entry in DiaCraft's data has them. A flat drawing has no such entry, so its save is refused in words.
+  - A text hidden after the file was written leaves its paragraphs with the save that writes the change. A file that still has
+    a hidden text in its paragraphs loses it there with the next edit of its shape.
   - Such a text, changed in the drawing opened from the file, stays in DiaCraft's data. Once it is shown, a save writes it in
     its paragraph.
   - The words stay in the data when another program saves the file, in a drawing with a theme too.
@@ -1033,17 +1754,25 @@ file in the package, which DiaCraft reads back and other programs ignore.
   - Many `.vsdx` drawings state no alignment at all. DiaCraft draws their words in the middle, so the file says `center` and
     `middle` on that style. The drawing reads back with none stated.
 - What other programs show otherwise in a saved `.odg`. DiaCraft reads each of these back as it was.
-  - LibreOffice works out the route of a connector that is glued at both ends itself, so its line can run another way.
+  - LibreOffice works out the route of a connector that is glued at an end itself. For a right-angled connector a save writes
+    how far each leg DiaCraft draws stands from LibreOffice's own place for it (`draw:line-skew`), and LibreOffice draws the
+    legs there. A route that LibreOffice draws the same by itself gets none.
+  - Such a connector gets no `draw:line-skew`, and its line can run another way in LibreOffice, when:
+    - it is curved, or DiaCraft's route has more legs than LibreOffice's;
+    - DiaCraft's route leaves a shape by another side than the one nearest to the connection point. LibreOffice takes that side,
+      whatever way out the point says;
+    - an end is glued to another connector, or to a point as near to two sides, such as a corner or the middle of a shape;
+    - a shape it is glued to has words that stand outside it, an arrowhead, a bevel or a turn in space, or a line whose width
+      no style of the file says;
+    - LibreOffice could go round the shapes by either side, or the part is of ODF 1.0 or 1.1.
   - LibreOffice gives every page the size of the first page. It cuts the shapes of a background page at the page's margins.
   - LibreOffice sets the words of a line along the line and at its middle. The format has no other place or turn for them.
-  - A shape whose parts are only in its master, and not listed in the drawing, is an empty box. A shape that lists its parts is
-    a group with them.
-  - LibreOffice draws a gradient that starts in a corner smaller than DiaCraft, with the middle colour round it. A connector, a
-    drawn line and a group get no gradient that comes from a pattern, a master or a style.
+  - A shape whose parts are only in its master is a group with those parts, whether the drawing lists them or not.
+  - LibreOffice draws a gradient that starts in a corner smaller than DiaCraft, with the middle colour round it. A connector
+    and a group get no gradient that comes from a pattern, a master or a style.
   - The transparency of a single gradient stop is only in DiaCraft's data.
   - A picture whose `NoLine` is changed after its file was opened keeps the border it had.
-  - A shape that is resized after a save as `.odg` keeps the outline it was written with, and other programs stretch it to the
-    size of the shape. That shows where the outline does not follow the frame, such as the round ends of a Start/End.
+  - A plain line whose `Width` is typed over is the line between its two ends. So is a two-ended figure in a group.
 - The size and alignment of a text that states none are what the drawing program draws.
   - **An added shape's text whose rows state no size is written at the size DiaCraft draws it.** Each paragraph's characters go
     in one `text:span` of an automatic text style with the root's `fo:font-size` (12 points in a blank drawing) and
@@ -1060,7 +1789,8 @@ file in the package, which DiaCraft reads back and other programs ignore.
   - A text whose every row states a `Size`, and the text of a shape read from a file, are written as usual. A save into an
     opened file writes the style for added shapes only.
   - **A file whose default styles say no `fo:text-align` reads a root aligned left** (`HorzAlign` 0), as LibreOffice draws it.
-    The line spacing of such a file still reads as the root's 1.2 lines where LibreOffice draws one line (open).
+    One that says no `fo:line-height` reads a root at a single line (`SpLine` -1), and so does each later paragraph that says
+    none. A save writes no line height that the file did not say.
 - The line break that ends a text is not a paragraph of the `.odg`. It draws nothing in DiaCraft, and another
   program draws an empty paragraph as a line, which moves the words up by half a line in the middle of a shape.
   - DiaCraft's data on the shape says the line break, and the text reads back with it. Once another program changes the words,
@@ -1075,14 +1805,88 @@ file in the package, which DiaCraft reads back and other programs ignore.
   - A line, a connector and a picture have no place in the format for a block. Other programs set their words in the middle, and
     DiaCraft reads the block back.
   - A turned block whose local pin is not in its middle is only in DiaCraft's data. So is a block that is changed in an opened
-    `.odg`, and the block of a shape of the file that gets its first words there.
+    `.odg`, or that a resize moves against its shape there, and the block of a shape of the file that gets its first words.
+- Words that LibreOffice keeps on one line stay on one line, also when they are wider than their shape.
+  - The styles of the file say which: a shape that does not wrap, a text box that grows as wide as its words, and the words of
+    a plain shape, a line or a connector. The styles also say where the line stands.
+  - DiaCraft works out the width as it opens the file. That is no edit: the drawing is not changed, and a save writes the bytes
+    the file had. A width that a person sets is kept.
+  - A shape that you add says in its style whether its words break, where the styles of the file say the other. So does a
+    shape that you give another style sheet: its words break, or stay on one line, as before.
+  - The first words that you type into an empty shape of the file break in the shape. They still do when the file is opened
+    again, whatever its styles say. In another program they stand as those styles say.
+- Words that run from top to bottom in an `.odg` run so in DiaCraft, as in LibreOffice.
+  - Only the shape's own style says it (`style:writing-mode`, on its paragraph properties first, else on its graphic ones). A
+    style above the shape's own changes nothing.
+  - The margins and alignments turn with the words: each margin cell holds the padding of the side it is at. A save that
+    changes one writes the attribute of the side it came from. A save without an edit writes the bytes the file had.
+  - A `TextDirection` that a person sets is kept in DiaCraft's data; the file keeps its own mode. So a drawing made in
+    DiaCraft with words that run down shows them across in another program.
+- Words whose styles name no place along the height of their shape stand at the top, as in LibreOffice.
+  - This holds for shapes and text boxes, not for lines, connectors or words that fill their area.
+  - A save without an edit writes the bytes the file had. A change of the words alone names no place.
+  - Words typed into a shape that had none stand in the middle, and the save says so on the shape's style.
+  - A shape that DiaCraft drew, from a stencil or with a drawing tool, shows such words in the middle. A save that puts DiaCraft's data on a shape whose words
+    stand at the top names the top on its style.
 
 ### Text in an `.odg`
 
+- Each paragraph of an `.odg` is a line of its own, also one that ends with a blank in a format of its own, and one
+  of nothing but blanks.
+  - The indentation that a `.vsdx` file has among its words draws nothing there, and nothing from the `.odg` it is saved as.
 - A line break is a line feed. The text commands refuse a carriage return (`BadParams`), as they refuse any
   control character other than a line break and a tab. A text that a file of another format gave one is written with the
   line break it shows, and DiaCraft's data keeps the text as it was, after an edit of it too. A text that DiaCraft's data
   does not keep is written by its lines, and is read with line feeds.
+- A run that another program hid (`text:display="none"` on it, its paragraph or its shape's style) is not
+  drawn, takes no room in the line and is not found by a search. A run that says `true` or `condition` is shown. DiaCraft
+  keeps the words where they are:
+  - An edit of the shown words round them keeps them, and so does Undo. Characters are counted without them, so what is typed
+    where they stand goes before them. Replacing the whole text (`shape.set_text` with no range) takes them with the rest.
+  - A save into an `.odg` writes them in a run with `text:display="none"`. A `.diacraft` file keeps them.
+  - A `.vsdx` file has no hidden text: DiaCraft's data in it carries the words, and no text of the file holds them, so
+    other programs do not see them. A `.drawio` file has no hidden text: it holds only the letters of a draw.io label that draw
+    nothing. Both saves say in a warning how many words they leave out or hide from other programs. A `.vsdx` whose shape
+    another program changed afterwards does not put the words back: they are left out, and the open says so.
+  - [`text.copy`](clipboard.md) lists them. The window shows no mark of them.
+  - A field among them is its shown text once DiaCraft writes that paragraph again.
+  - Words typed into a paragraph or a shape whose own style (not a run) hides its text are written without `true`, so they are
+    hidden when the file is opened again.
+- See-through letters are `loext:opacity` of the text properties, the attribute LibreOffice writes
+  (`urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0`). It says how much of the letters stays:
+  `ColorTrans` of the `Character` row is 0 for opaque and 1 for clear, so `ColorTrans` 0.5 is `50%`.
+  - It is read from a text style, the text properties of a paragraph style and an automatic style, by the chain of styles as
+    the other letter attributes. A value that is not a percentage from 0% to 100% makes no cell and stays in the file.
+  - **A share goes with its colour.** The nearest style of the chain that says a share gives it, but none from above the style
+    that gives the colour. A style with a colour (`fo:color`) and no share is opaque.
+  - LibreOffice writes its automatic colour as `style:use-window-font-color="true"` with `loext:opacity="0%"` and draws it
+    opaque. So beside the automatic colour 0% is `ColorTrans` 0, also where no style says a colour, which is automatic too.
+    Beside `fo:color` 0% is `ColorTrans` 1, and any other share reads as it says. The file keeps both attributes as they were.
+  - A run with a constant `ColorTrans` above 0 is written with it, to nine places. Where no style gives the words a colour, the
+    run says the colour they are drawn in too. 0 writes nothing. Where the shape's file, a style above or a master gives
+    see-through letters, an opaque run says `100%`, which takes that value back. One of the automatic colour says `0%`, for
+    LibreOffice draws such letters white with `100%`.
+  - A run or a style that is given a colour drops `style:use-window-font-color`, and the `0%` that stood beside it. A style that
+    keeps the automatic colour keeps its `0%` for opaque letters, in a file written anew too.
+  - The root of a part declares the namespace only when a part of it has the attribute. A save into an opened file changes the
+    attribute of a run whose `ColorTrans` or colour changed and keeps everything else.
+  - A `ColorTrans` with no value, or with one outside 0 to 1, has no attribute. It is a row cell with no attribute.
+    A `.fodg` is read and written the same way.
+- Letters that no style gives a colour, or that say `style:use-window-font-color="true"`, have the
+  automatic colour. DiaCraft draws them white on a dark ground and black on a light one, and works the colour out each time it
+  draws.
+  - The nearest style that says something decides, and `true` wins over `fo:color` of the same style. `Color` is then 0 with a
+    mark of DiaCraft's own, which a `.diacraft` file keeps and no `.vsdx` file holds.
+  - The ground is the highlight of the text block, else the fill of the shape. A solid fill counts as its colour, a gradient as
+    the middle of its first and last colour, and a pattern as the middle of its two. A see-through fill is mixed with white. A
+    shape with no fill stands on the white page. What DiaCraft does not draw does not count: the fill of a line, a page background
+    of the file, a hatch or a picture. A shape underneath, or the group round it, does not count either.
+  - A change of the fill changes the letters in the same picture, with no undo step of its own. A colour that a person gives
+    them ends the automatic one, black included, and Undo brings it back.
+  - A save writes nothing for such letters, or `style:use-window-font-color="true"` where a style above gives a colour. Letters
+    that are see-through as well are written with the colour drawn. Letters given a colour lose the attribute and its opacity.
+  - A picture, a print, a `.drawio` file and a `.vsdx` file get the colour drawn. In the `.vsdx` it does not follow the fill.
+  - An `.odg` written anew says the colour of its letters on the default graphic style, so that LibreOffice does not choose one.
 - A text is compared with the file's paragraph by paragraph: by the characters, the `Paragraph` row and each
   run's `Character` row, **never by a row's `IX`**. A plan keeps the equal paragraphs, edits those that differ, and puts in or
   takes out the rest.
@@ -1098,32 +1902,35 @@ file in the package, which DiaCraft reads back and other programs ignore.
   - The attributes are `fo:text-align`, `fo:margin-*`, `fo:text-indent`, `fo:line-height`, `style:writing-mode`, and
     `fo:font-size` in points. The bits of `Style` give the weight, style, variant and the complex forms. Underline,
     strike-through, overline, `fo:text-transform`, `style:text-position`, `fo:color`, `fo:letter-spacing` and
-    `style:text-scale` follow their cells.
+    `style:text-scale` follow their cells, and so does `loext:opacity`.
   - A face is the `style:font-name` of the part's own `style:font-face`, declared in `office:font-face-decls` when the part has
     none for the family.
   - Every colour written (`fo:color`, `draw:fill-color`, `svg:stroke-color`) is `#` and six hexadecimal digits. A palette
     index becomes its RGB, and a chosen `RGB(r,g,b)` becomes a constant.
   - A paragraph put in is a `text:p`. Beside a list item with its row, it is an item of that list, with that paragraph's
-    style. A paragraph taken out takes its list item when it is the item's only child.
-  - Where no neighbour has its row, it goes outside any list. Between two items of one list it is refused in
-    words.
+    style. Beside a paragraph of a list header with its row, it stands in the header.
+  - A paragraph put between two paragraphs of one list item is an item of its own. What followed it in the old item stays
+    behind it, in its item.
+  - A paragraph taken out takes its list item or header only when nothing else is left in it.
+  - Where no neighbour has its row, it goes outside any list. Between two items of one list, the list is cut there.
   - Paragraphs put in at one place are written in the model's order. One that would become a list item ahead of a paragraph
-    already put in after the list is written after it, outside the list. One that would fall between two items of one list is
-    refused.
-  - **Refused, in words:** a change mark, an index mark or another element the writer does not map. So are a format that cuts
-    through a field, and a list item whose paragraph settings change.
+    already put in after the list is written after it, outside the list.
+  - **Refused, in words:** a change mark, an index mark or another element the writer does not map. So is a format that cuts
+    through a field.
   - **A text with a part or a format that no markup says is written, and DiaCraft's data carries it.** Such a part is a tab
-    stop marker or markup of another format. Such a format is the transparency of a color. The file need not have it before: an
-    undo can bring it back after the edit was saved. A text that is too long for the data is refused in words.
-  - Links, bookmarks, reference marks, soft page breaks and text fields are put back. A page number, page count or
-    file name field is kept: its shown text is among the characters, and its element stays.
-  - **A text format of a shape that shows no words is in DiaCraft's data.** The words typed there later have it, in the markup as
-    well. A style sheet or a theme gives a shape such a format too.
-  - **Also refused:** a text format set where no character is beside others, such as an empty paragraph, or a formatted run
-    deleted from a paragraph's end. The cells of a row no character uses are not written, and the file would read as having none.
-  - A row that no marker holds in force, or that only an empty stretch holds, is no format a person sees, and is saved.
-  - Also refused: a bullet of more than one character (`BulletStr`) and a bullet font other than 0. So is a list item that
-    holds more than its paragraph, a list header or another list, next to a paragraph put in or taken out.
+    stop marker or markup of another format. Such a format is a size below 0, or a color whose formula has no value. The file
+    need not have it before: an undo can bring it back after the edit was saved. A text that is too long for the data is refused
+    in words.
+  - Links, bookmarks, reference marks, soft page breaks and text fields are put back. A page number, page count or file
+    name field is kept: its shown text is among the characters, and its element stays.
+  - **A text format set where no character is** is saved: on a shape with no words, on an empty line, or left by a formatted run
+    deleted from a line's end. DiaCraft's data keeps the rows, and a style sheet or a theme gives a shape such a format too. The
+    first word typed into a shape with no words has the format, and letters typed after others join the run before them.
+  - On a shape with no words the empty paragraph names a style that says the format too, so the first word typed in another
+    program has it. A drawing written anew, and an empty line of a text, have the format in DiaCraft's data alone.
+  - A format taken away from a shape with no words is gone from the file too.
+  - Also refused: a bullet of more than one character (`BulletStr`), a bullet font that is a number other than 0, and an edit
+    that cuts a list whose elements the file writes under more than one prefix.
   - A row cell that holds a formula is written as the value it works out to, and DiaCraft's data in the file keeps the formula.
     It also keeps a cell that no attribute gives back: a `Size` or an `SpLine` of 0, two strike-throughs in one row, and the
     size, the font or the character of a bullet beside `Bullet` 0. A `Paragraph` row from 1 with no `HorzAlign` is another: it
@@ -1134,18 +1941,19 @@ file in the package, which DiaCraft reads back and other programs ignore.
     a shape added to an opened `.odg` are saved with such a text the same way. The save says so once for the shape
     (`long_text`). A text that DiaCraft's data in the file already holds cannot grow past that size.
   - A run that is written again states each attribute that its paragraph's style or a parent of its own style states and its
-    row does not, with the value the drawing shows. The parents count to the last, an automatic style or a common one. A font
-    of 0 is the exception, because no attribute says it.
-  - No attribute says a `Bullet` of 0 either. So a text set to font 0 or to no bullet, over a style that gives one, has the
-    style's font or bullet in the file.
+    row does not, with the value the drawing shows. The parents count to the last, an automatic style or a common one. A
+    paragraph put on another row does so for its alignment, its indents and its spacing. An `.odg` written anew leaves this to
+    DiaCraft's data, so other programs can show the style's look there.
+  - No attribute says a font of 0 or a `Bullet` of 0. Where a style or a master gives another, DiaCraft's data in the file keeps
+    the text with its rows. Other programs show the style's font there, and no bullet.
   - A row that only loses cells takes them out of its run's own style, and what a parent of that style states shows again.
   - A shape whose file holds no `text:p` is a shape with one empty paragraph. Its first text goes after its title, its
     description and its glue points and before a custom shape's geometry, or into the text box of a frame.
   - An empty paragraph with a style is kept while its shape has no text. A file made anew writes the shape's first text in place
-    of that paragraph. A save into the file gives the first text that paragraph's alignment, also where the window shows
-    another.
-  - Also refused: a font other than entry 0 of the table, a family that cannot be a name, and a row cell with no attribute
-    (`Locale`, `Tabs`). So is a formula with no value worked out. None of these refuses the text of an added shape.
+    of that paragraph. The first text has the look of that paragraph's style, in the window and in the file.
+  - Also refused: a family that cannot be a name. It does not refuse the text of an added shape.
+  - A row cell with no attribute, such as `TextPosAfterBullet`, is kept in DiaCraft's data with its row, and the row's other
+    cells are written. So are a font other than entry 0 of the table and a formula with no value worked out.
   - The work is counted and linear: each paragraph and run is walked once, and each paragraph of the file is tokenized once,
     its bytes charged before. A text over 2,000,000 paragraphs or 16 MiB is not rewritten.
   - The lists of paragraphs, about 250 bytes each, are charged before they are made. When a paragraph is put in, taken out or
@@ -1160,8 +1968,32 @@ file in the package, which DiaCraft reads back and other programs ignore.
     `Bullet` of 8 or more with no `BulletStr` is refused in words.
   - The items that come in a row at one place are one list: two bulleted paragraphs and a plain one are one list and a
     paragraph. A plain paragraph of the file given such a row is wrapped in a list of its own.
+  - The style of another list of the shape is named again when its level reads as the row's cells, and no style is made. So a
+    bullet taken off, saved and put back has the look it had while another line of its list is there.
   - A nested bullet list from an `.odg` that keeps its source markup keeps each horizontal indent its paragraph style declared,
     and the list level keeps its own spacing and label alignment.
+- When the row of a line of a list in the file changes, only the kind of cell that changed decides where the
+  line goes.
+
+  | Changed | Whose it is | In the file |
+  |---|---|---|
+  | alignment, text direction, right indent, spacing, line spacing | the paragraph's | The line stays in its list. Its paragraph gets a style made from the one it names. |
+  | left and first-line indent | the list's, when its level states them (`style:list-level-label-alignment`) | As another bullet. |
+  | | the paragraph's, when it does not | As the alignment. The margin adds to the level's `text:space-before`. |
+  | another bullet: its mark, size or face | the list's | The line goes into a list of its own at its depth. Its style is a copy of the file's with that level changed. |
+  | no bullet | | The line leaves its lists and is a plain paragraph at its place. |
+  | a bullet on a numbered line or a header's | | The line leaves its list, for a list of its own. |
+
+  - A numbered line reads with no bullet and no number. A change of the other cells leaves it numbered.
+  - What stands before the line stays in the list. What stands after it goes into a second list of the same style at the same
+    depth. No empty list or item is left behind.
+  - The list's and the item's `xml:id` and the item's `text:start-value` stay with the first. The second list has
+    `text:continue-numbering="true"` when a level of its style is numbered.
+  - Lines in a row that changed alike are items of one list.
+  - A soft page break, a comment, an element of another program and an item with no paragraph stay at their place between the
+    lines.
+  - The bytes between two paragraphs are written anew, and those of a list that is not cut stay. A prefix that a list declares is
+    declared again on a paragraph that leaves it.
 - A field put into a text of the file after the file was read has no element in a save into that file.
   Another program shows the characters the field shows. DiaCraft's data on the shape keeps the field and its row, so DiaCraft
   reads the field back. The save's note says both.
@@ -1206,14 +2038,19 @@ file in the package, which DiaCraft reads back and other programs ignore.
     - Enter inside it makes two links with one address, and an `xml:id` stays with the first. Two joined paragraphs keep each
       link on its words.
     - When the text changed on both sides of it, it is looked for by its words, as whole words. It goes to the same one of
-      them when the changed stretch holds them equally often before the edit and after it. Else it stays round the whole words
+      them when the changed stretch holds them equally often before and after the change. Else it stays round the whole words
       left at its start or end.
+    - This is settled when the text is edited, and the drawing holds the answer. So it holds in a drawing kept as `.diacraft`
+      or as `.vsdx` too, and in an `.odg` written from it.
+    - A paragraph that is again as the file had it, after an undo or a word typed again, has its links again.
+    - A link that was deleted, saved into the opened `.odg` and then brought back by an undo is not written into that file
+      again, and the check names it (`hyperlinks`). A Save As writes it.
     - A link whose words are deleted goes with them, and nothing is said. One whose text was replaced and whose words are not
       found is left out, and the save says so once for the shape (`text_links_left_out`).
-    - Words of at most 64 different lengths are looked for in one change: the shortest ones.
+    - Words of at most 64 different lengths are looked for in one change, the shortest first.
   - **The paragraph written is read again** and must hold exactly those elements, each at its offset with its bytes.
-  - **Refused in words:** a link inside a link, a change or index mark, any other element the writer does not map, and a
-    format that cuts a field. So is an element put where the namespace prefixes its bytes use are not in force.
+  - **Refused in words:** a link inside a link, a change or index mark, and any other element the writer does not map. So are a
+    format that cuts a field, and an element put where the namespace prefixes its bytes use are not in force.
   - The work is counted and charged to the save's memory before the elements are listed. It is linear in the elements, the
     spans and the characters compared.
 
@@ -1229,16 +2066,25 @@ file in the package, which DiaCraft reads back and other programs ignore.
 - An edit routes again only the connectors glued to the shapes it changed. Every other connector keeps its
   bytes.
   - The line-jump rebuild rewrites a connector no command routed only when a hop is made or taken away. A hop has no place in
-    an `.odg`, so the save keeps the file's path for such a connector and says it could not write the route.
+    an `.odg` path, so the save keeps the file's path for such a connector and says it could not write the route.
+  - **The rows with the hop ride in DiaCraft's data beside that path**, so the hop is there when DiaCraft opens the file again.
+    They are stamped with the path. Once another program writes another path, the file draws that one, and nothing is said of the
+    hop.
+  - A connector that the file gives no path has no rows there: it is routed when the file is opened, with its hops. If its ends
+    moved, the save writes the path without its hops, and the rows ride beside it.
   - A route is compared with the file's by its corners on the page, hops out. Rows that spell the route another way are no
     change, and keep the bytes and `draw:line-skew`. After a save that kept the file's path, a later save writes the model's
-    route once its hop is gone.
+    route once its hop is gone. A route that is written gets a `draw:line-skew` of its own.
+  - A line jump that goes, as when the line it hops over is deleted, goes from the file too. Where the file's own path draws the
+    jump, as a gap between two pieces or an arc, the path is written again. Where only DiaCraft's rows draw it, the path stays,
+    and the rows without the jump take the place of those with it. Where the file draws none, as for a connector without a path,
+    nothing is written.
   - A change of the page's height keeps `PinY`, so every end moves by the change. An untouched connector keeps its own path
     shifted by it, with its `draw:line-skew` and `svg:viewBox`, hops included.
   - A kept route is named once, in the save that kept it, until it changes, and a height change does not name it again. A path
     with two subpaths is no hop.
   - A connector's element draws its route alone, and a line's element draws its first path from its two ends. Their other paths
-    ride in DiaCraft's data when they change, as a line's first path does while it runs from end to end. Such paths are the
+    ride in DiaCraft's data when they change, and so does a line's first path, whatever its form. The other paths are the
     bracket of a message to itself and the hidden path of a message line. The element stays as it is.
   - A path that begins with no move gets `M 0 <shift>` in front. A number that moves keeps four places, or the places it had
     when it had more.
@@ -1255,13 +2101,21 @@ file in the package, which DiaCraft reads back and other programs ignore.
     own frame puts it on the page, its rows carried too. One that draws no line has a style with no line. One that draws more
     than one line is written with no path and with a note that names it (`path_not_written`). Other programs draw a line of
     their own between its ends, and DiaCraft reads what it draws.
-  - **A turn of a shape of the file glued at a `draw:glue-point`, or at a standard point of a polygon, polyline or path, is
-    refused in words.** LibreOffice places those points on the shape's box on the page, which a turn moves.
-  - A resize is saved, and so is a turn of a shape glued only at a custom shape's standard or listed points. A frame's
-    `draw:glue-point` counts too; a move or resize of such a frame carries the end glued to it.
+  - **A turn, a flip or a resize writes the `draw:glue-point` elements of a shape of the file again**, on the box the shape
+    then takes up on the page, which is where LibreOffice places them. That holds for a custom shape, a rectangle, an ellipse,
+    a circle, a polygon, a polyline, a path and a frame, a picture with points of its own too. It holds in a save into the file
+    and in a Save As.
+  - Such a point's way out turns with the shape to the nearest side. A point placed by `draw:align` or by a percentage keeps
+    that form through quarter turns, and is written as lengths from the middle after any other turn.
+  - **A turn of a polygon, polyline or path glued at a standard point is refused in words.** LibreOffice places those points
+    on the shape's box on the page, and no attribute says otherwise. So is a turn of an outline with an elliptical arc glued
+    at a `draw:glue-point`, whose box DiaCraft does not work out.
+    - With nothing glued to it, such a shape is turned, and DiaCraft's data keeps the standard points on its own sides. A
+      drawing opened from that file and saved as another `.odg` has them there too.
   - An added shape whose connection points are not the four side middles is written with them as its geometry's glue points
     (`draw:glue-points`, their directions in `draw:glue-point-leaving-directions`) and `diacraft:glue="own"` on its style.
     An added picture with such points has a `draw:glue-point` for each of them after its image, and the same mark.
+  - An added line, arc or figure along a line has a `draw:glue-point` for each point that lies on its element, and the same mark.
   - A connector glued to its row r names glue point r + 4, as does one glued to a shape of the file whose style says so. A
     move of a shape whose `draw:transform` gives plain numbers writes plain numbers back.
 - A save into the file writes a change of a shape's flips (`shape.flip`, `FlipX`, `FlipY`) by what the element
@@ -1278,30 +2132,32 @@ file in the package, which DiaCraft reads back and other programs ignore.
     data. An undo before a save leaves the file as it was. An undo after a save is a flip back, written the same way.
   - A connector glued to point 1 or 3 names the point the file numbers for the flips. Connection points come back as the
     session has them: where the markup would read a point elsewhere, the points go in DiaCraft's data.
-  - That covers any point of a polygon, polyline or path, a frame's own glue point, glue points numbered with a gap, and a way
-    out that is no direction along the page's axes.
+  - That covers any point of a polygon, polyline or path, and a way out that is no direction along the page's axes.
   - A flip of a polygon, polyline or path the file turned, glued at a standard point, is refused in the words of a turn.
     Written as a custom shape, its standard points are on its frame in LibreOffice, and the connector would end elsewhere.
   - A Save As to `.odg` of a drawing that is not the opened file follows the same rule for points and refusals. A flip of an
     upright outline, and a flip alone of a turned one, save.
-  - Two limits remain in LibreOffice, with no refusal. A resize of an outline the file turned ends a connector at a standard
-    point 0.15 to 0.30 cm off. On the model route, a connector at the file's own glue point ends 0.1 to 2.0 cm off after a turn
-    of a polygon, path or frame, or a resize of a turned outline. DiaCraft reads both right.
+  - One limit remains in LibreOffice, with no refusal. A resize of an outline the file turned ends a connector at a standard
+    point 0.15 to 0.30 cm off. DiaCraft reads it right.
   - **Elements with no place for a mirror.** A caption keeps its element, `draw:caption-point-x` and `-y` mirrored in its
     frame, and its flips in DiaCraft's data. A dimension line with one flip on the page is written from its second point to
     its first.
   - A frame that holds an image, an image map or a contour beside its text box, or shows nothing, keeps its element. A 3-D
     scene takes a mirror along its camera's axis as the last term of its `dr3d:transform`, and a flip back takes it out.
     LibreOffice shades mirrored faces dark.
-  - A connector glued to a caption, such a frame or a scene names the file's point at the place the session has it. A flip of
-    an element written empty (`<draw:rect .../>`) is saved with a text, title or description given in the same save.
+  - A connector glued to a caption, such a frame or a scene names the file's point on the side of the page that its row faces,
+    after the flips. A caption and a scene stand upright in the file, so there the turn counts too, a group's with their own:
+    as the nearest quarter turn, and half way between two as the lower one (45 degrees as none). A frame says its turn itself.
+  - A flip of an element written empty (`<draw:rect .../>`) is saved with a text, title or description given in the same save.
   - A turn or resize of a plain element whose `draw:transform` flips it writes its frame whole as `scale (1 -1) rotate (...)
     translate (...)`.
   - An outline with a `NURBSTo`, a spline, a turned elliptical arc, a turned ellipse or an infinite line is written as follows.
     A spline of degree 1 to 3 with equal weights is exact, and any other is fitted cubics. A turned ellipse is four cubics,
     and an infinite line is cut at the page's edges.
-  - **Refused in words:** a flip of an embedded object, a table or a form control (the words say to undo it, or to save as
-    `.diacraft`), and a flip of a shape whose outline no path can say.
+  - **A flip of an embedded object or a table rides in DiaCraft's data.** Its frame says none, because no program draws
+    an object mirrored.
+  - **Refused in words:** a flip of a form control (the words say to undo it, or to save as `.diacraft`), and a flip of a shape
+    whose outline no path can say.
 - A drawing opened from an `.odg` is saved in place after a connector's glue changed. That covers
   `connector.reconnect`, `connector.reverse_ends`, an end dropped on or taken off a shape, a glued shape moved or deleted, and
   the undo of any of them.
@@ -1323,7 +2179,7 @@ file in the package, which DiaCraft reads back and other programs ignore.
     (`diacraft_connection_ended`).
   - **Refused in words, with nothing written:** a line of the file glued to a shape (`draw:line` has no attribute for it). So
     are a shape that is not the first holder of its name on the page or whose name is empty, and a formula of its own on a
-    glued connector end whose glue did not change. A formula on a free end rides in DiaCraft's data.
+    glued connector end whose glue did not change. An error beside the value is no formula. A formula on a free end rides in DiaCraft's data.
   - **The file made is read again**, and each glued end is held to the model's glue; a save that would number a point
     otherwise is refused.
   - A connector glued to a point the shape's rows hold and its file does not declare, as doubling adds, is saved naming the
@@ -1332,18 +2188,22 @@ file in the package, which DiaCraft reads back and other programs ignore.
   saved with the shape and the glue.
   - `connector.style` with no `ids` changes the page's own cells, which DiaCraft's document file carries: it is saved and says
     nothing of the page. A curved connector is written.
-- A shape of an `.odg` that a formula or a connection names keeps its `ID` through a save into the file. The
-  reader numbers a page's shapes by their place, so a shape put or taken away before a named one moves its number.
+- A shape of an `.odg` that a formula, a connection, a comment, a data link or an issue of Check Diagram names
+  keeps its `ID` through a save into the file. The reader numbers a page's shapes by their place, so a shape put or taken away before
+  a named one moves its number.
   - The save writes the number where the reader takes it: `diacraft:id`, with `diacraft:version`, on the shape's automatic
     style, copied for that shape alone when another shape shares the style. A group's `id` goes in its entry, with `nth` where
     its name is not its own.
   - It is written for each shape of the file that a formula of an added shape names: a lane put in a structure from the file,
     a shape dropped into a container, a callout for a shape of the file.
   - It is also written for the target of each added connection, and for each named shape whose number the save moves.
+  - A shape a comment, a data link or an issue names gets it too when the save moves the places of its page. A data link also gets it
+    when the file would read the shape under another number.
+  - A flat drawing cannot name a group, so a comment on one is saved as a comment of its page (`comments_on_groups`).
   - The file made is read, the shapes it numbers otherwise than the session are found, and the save is made again with their
     numbers, at most four more times. A save that moves no place and names nothing anew writes no number.
-  - **Refused in words:** a formula that names a group of a flat drawing whose number the save would move. LibreOffice drops
-    the attribute on a save, and the reader then numbers the shapes by place.
+  - **Refused in words:** a formula, a data link or an issue that names a group of a flat drawing whose number the save would
+    move. LibreOffice drops the attribute on a save, and the reader then numbers the shapes by place.
 
 ### Groups in an `.odg`
 
@@ -1366,8 +2226,8 @@ file in the package, which DiaCraft reads back and other programs ignore.
     The text block is the face's text area, and the margins go on its style.
   - DiaCraft's data of the words rides on the face's style. So other programs draw the words in place, and DiaCraft reads them
     back as they were while their characters and their look are the ones written.
-  - A bookmark among the words of a group of the file can be lost in a save after the group is moved, and so can a link among
-    words that have a look of their own.
+  - The words of a group of the file keep their paragraphs as the file has them until the words are changed. So a group that is
+    moved, turned or given another fill keeps the links, the bookmarks and the bold type of its words, also in other programs.
   - A group of the file whose text changed has its face written again. One that gained text gets a face, and one that lost it
     loses it.
   - DiaCraft folds the face back into the group, with or without an entry, taking the markup's words when another program
@@ -1377,6 +2237,7 @@ file in the package, which DiaCraft reads back and other programs ignore.
     largest length, whichever is more. A group of members turned by any angle is the box, and is written with no note.
   - A group whose frame is not that box is written as its members, with one note for each such group naming it and its page.
     Such a frame is held by `LockCalcWH` after a member moved out, has a margin, or has a pin set away from the middle.
+    A resize of a group with a member set to Reposition only can make one too.
   - A group in a group is judged by the box of its leaves. A group of the file that a save changed something under is judged
     the same way. A connector glued to the group itself is named in the note, because its end stays where it was in the file.
   - **DiaCraft's document file keeps such a frame** for a group whose `draw:name` is its own on the page and that no connector
@@ -1394,16 +2255,19 @@ file in the package, which DiaCraft reads back and other programs ignore.
   - **A group's own outline is no edit of its element:** its `Geometry` rides in its entry, so a resize of a group of the file
     that draws a figure of its own is saved.
   - **A group that draws a figure of its own is written with one more member:** a custom shape on the group's frame. Its path
-    is the group's `Geometry`, with its master's merged in. Its automatic style says the group's fill and line and carries
-    `diacraft:face="1"`.
+    is the group's `Geometry`, with its master's merged in. Its automatic style says the group's fill, line and shadow and
+    carries `diacraft:face="1"`.
+  - **The shadow of the figure is the one the group shows**, its own, its master's, a style sheet's or of the page's default
+    type. An inner one is written hidden, as a shape's is ([the markup of an `.odg`](format.md)).
   - The figure member is first when `DisplayMode` is 1, and last otherwise. A group whose `DisplayMode` is 0, or whose outline
     is rows no path can say, has none.
   - The figure member has the group's layer, no name and no id, takes a number among the page's shape elements, and is no shape
     of the model. A group with an entry is read by it.
   - A group with no entry, from a file another program saved without DiaCraft's document file, takes the member's frame, its
-    `Geometry`, and the fill and line its style gives. A text on it is not read, and the reader says so.
-  - A save writes the figure of a group of the file again, in its place, when the group, a group round it or the page changed.
-    A figure that moves between first and last is taken out and written anew.
+    `Geometry`, and the fill, the line and the shadow its style gives. A text on it is not read, and the reader says so.
+  - A save writes the figure of a group of the file again, in its place, when the group, a group round it or the page changed,
+    or when its master, its style sheet or its page gives it another shadow. A figure that moves between first and last is
+    taken out and written anew.
   - A save writes a figure for a group of the file that has none once the group changes, and takes it out when the group draws
     none. A save that changes nothing of the group leaves it as the file has it.
   - **A picture that is a member of an added group is written where the group's map puts it.** An added picture that holds
@@ -1411,9 +2275,25 @@ file in the package, which DiaCraft reads back and other programs ignore.
   - **An added line or connector that holds members** (a block arrow, a bus) **is a group in the file.** Its entry holds its
     two ends, their formulas and what each is glued to, and its frame. The save says how many such groups a page has and how
     many of their ends are glued (`line_groups`), because other programs show what they draw and not their ends.
+    - The entry also holds a turn that a formula of the group's master gives, so the arrow turns with its ends when the file is
+      opened again. A save after an end was moved writes the turn and the length together.
+  - A line may hold a turn of its own while its pin follows its ends, as a junction or a pair of fan blades does. It keeps
+    that turn in the file, also where the ends happen to say the same.
   - A shape or a group whose `Width` or `Height` is 0 or negative (a line drawn to the left, a flat arrow) is drawn on a
     frame of the same middle with sides above 0. DiaCraft reads its own sizes back from its data in the file.
   - A line in a group keeps a pin or an angle that its two ends do not say, until another program moves an end.
+  - **A group whose last shape is deleted stays in the file, empty.** Nothing in the file's own markup says where it is, so its
+    entry holds its frame, and the group comes back in it. A group round it is measured without it.
+  - An empty group that has no such entry, as in a file another program wrote, is no shape of the drawing. The open says so, and
+    a save into the file keeps it. When another program puts a shape in the empty group, that shape says where the group is, with
+    the warning `diacraft_group_frame_stale`.
+  - A flat `.fodg` has no entry. The save leaves the empty group out and says so: "1 empty group was left out: a flat file cannot
+    hold it" (`empty_groups_left_out`). An end that was glued to it stays where it is, glued to nothing.
+  - A group with words or a figure of its own whose last shape is deleted is written as the plain shape it draws, with the note.
+  - **A part that a shape leaves to its master is in the file too.** A shape of a `.vsdx` drawing need not list every part of its
+    master, and its page shows the master's. The file has an element for each such part, where the page shows it, so other
+    programs show the whole group. The group's entry marks the element (`from-master`). DiaCraft makes no part of it, so the
+    shape still leaves the part to its master. A flat `.fodg` gets no such element.
   - Read again, it is the same one-dimensional shape. An end that another program moved with its group stands where the group
     has it in the file, with no glue and no formula, and one warning says so (`diacraft_group_ends_moved`).
   - A group's own cells beyond its frame, its sections, its `ID` and its link to a master ride in `group` entries of
@@ -1440,6 +2320,12 @@ file in the package, which DiaCraft reads back and other programs ignore.
     2 on the page "Page-1"`) and says nothing was written; for a flat file it says so.
   - It gives three ways out: name the group, put its data on a shape beside it, or use Save As to save the drawing as a
     `.diacraft` file, which holds it.
+  - **The rename of a group is saved as any edit is.** The save writes it in the group's element, where other programs read it,
+    and writes the group's entry under it. So a nameless group that is named can be given data, in the same save too.
+  - A name that an undo takes away is taken out of the element. A group that has a look or data by then is named `Group_<ID>`
+    in the file, so that its entry is found.
+  - A group that is given the name of another group on its page, as one inside another group can be, is drawn as `<name>_<ID>`
+    when one of the two has data. Its entry says the name it was given.
   - The cause is the group's, not the last change. A second save, a save after another shape moved, and the undo of that move
     leave it as it was. The words are short and cut the page name at 40 characters. The window shows the first 1,000
     characters of a refused save.
@@ -1454,6 +2340,13 @@ file in the package, which DiaCraft reads back and other programs ignore.
   - So a save that rewrites the document file for something else, such as a window setting turned, is no refusal. It keeps the
     item of the group's VSDX data ([the `.diacraft` format](../diacraft-format.md), 7.3). The same group given data in
     DiaCraft is still refused.
+  - **Words are no such data.** A nameless group of the file can be given words, in bold or another look, and saved as often as
+    a person likes. The words and their look are on a shape that the file holds for them. When the words are deleted and
+    their look stays on the group, the save is refused, because no shape holds the look then.
+  - **A group that is cut and pasted, or copied, is written anew.** Its entry then holds the fill, the line and the connection
+    points that the markup of the first one gave it, also when both have one name.
+  - **A group with a name of its own keeps the unit it shows its size in.** With words it is measured by the shape that holds
+    them, and without by its first member. Its entry names the unit where that would be another.
   - **This is judged up to a save's rounding.** A cell value within a trillionth of an inch and of its own size is the same
     number, so a moved nameless group with glue points of its own saves again.
   - The cached value of a formula cell is not judged for a group whose entry is left out, because the reader makes it again, so a
@@ -1466,21 +2359,35 @@ file in the package, which DiaCraft reads back and other programs ignore.
   - **An entry with no `nth` binds to a group only while exactly one group of the page has that name.** Else it is left unread,
     with one warning (`diacraft_group_name_shared`). The `ID` of an entry no group takes is given to no other group of the
     page, so a formula that names it reads no shape.
-  - A copy of a group that holds an object is refused in words, as a copy of an object on the page is. A member the file holds,
-    put into the group, moves into it with its object.
+  - A copy of a group that holds an object has an object of its own, as a copy of an object on the page has. A member the file
+    holds, put into the group, moves into it with its object.
   - A group dropped from a master of several shapes carries its links to the master (`master`, `master-shape`) in its entry,
     and a file read again has them. A saved group can be moved, given data and deleted.
   - **A shape of the file can move into or out of a group.** Group, Ungroup, Add to Group, Remove from Group and an added shape
     put into a group of the file are saved into the file.
+  - **A shape of the file can become a group**, as a data graphic made of items makes it (`data_graphic.apply` with `graphic`, and
+    `data.link` with one). The save writes the group where the shape stood, with the shape's outline and words, and its
+    connectors stay glued. When the graphic is taken off, the shape is plain in the file again.
+  - **An arc, a curve or a figure along a line in a group is written as the outline it draws**, as one of the page is. It is a
+    `draw:path` or a `draw:polyline` on the page, in groups of groups too, turned and flipped as the groups round it are. Each
+    of its connection points is a `draw:glue-point`, and a connector's end on one names it.
+    - DiaCraft measures the group by the two ends of such a line and not by its outline, so the group and its members read back
+      where they are.
+    - DiaCraft 0.3.0 wrote the line between the ends in a group. That element stays while the member is as it was, and an edit of
+      the member gives it the outline.
+    - When another program moves the group, or the figure in it, the figure moves with its ends. When one turns or reshapes the
+      outline, the file's own shape is read.
   - Each element of the file moves whole into the list that holds its shape (the page or a `draw:g`). It keeps its bytes: its
     name, layer, styles, text, `xml:id` and `draw:id`, kept attributes and children, and its position.
   - What changes is `draw:z-index` (none inside a `draw:g`; a page whose top-level shapes carry it is numbered again), the
     formulas in DiaCraft's data, `diacraft:id` when a named shape's number moves, and a position the same save moved.
+  - A group whose last member is deleted is written as the shape it draws, and as an empty `draw:g` when it draws nothing. When it
+    holds shapes again, by an undo or by Add to Group, the save writes a `draw:g` in the place of that shape.
   - A group taken apart loses its tags, title, description, face, entry, and its automatic style when nothing else names it. A
     hyperlink round the group goes with it, and a hyperlink round a member moves out with the member. A connector keeps its
     element and its glue.
-  - **Refused in words:** a group's rename, and in a flat `.fodg` a regroup that would move the number of a group that a
-    formula or a connection names.
+  - **Refused in words:** in a flat `.fodg`, a regroup that would move the number of a group that a formula or a connection
+    names.
   - **A flat drawing keeps none of a group's own data**, because it has no document file. User cells, Shape Data, its own
     connection points beyond the markup's, alt text, and any other cell or section the markup does not give a group are
     refused in words.
@@ -1495,12 +2402,19 @@ file in the package, which DiaCraft reads back and other programs ignore.
 - A group read back from an `.odg` keeps its size and place formulas, and so do its members.
   - A group's own `PinX`, `PinY`, `Width`, `Height`, `LocPinX`, `LocPinY`, `Angle`, `FlipX` and `FlipY` that hold a formula,
     its own or its master's, ride as cells in its entry, formula and value.
+  - A group of the file whose local pin gets such a formula is saved in place, as an item of a data graphic is when it is drawn
+    again with an offset. A local pin set to another number is refused in words, as a formula put on its pin alone is.
   - The reader puts each over the cell it rebuilt while the value agrees at the precision of a group's frame: an `Angle` within
     a billionth of a radian, a flip exactly. Else it keeps the rebuilt cell without the formula and warns once
     (`diacraft_group_frame_stale`).
   - A member at any depth keeps every formula of its frame and pose cells, its own and its master's, on its own style. The
     reader gives it the markup's value before it judges the formula. A member another program moved or resized loses that
     formula, with the warning `diacraft_stale`.
+  - **A shape of another program's file that is grouped in DiaCraft keeps its numbers in the file.** The session ties it to its
+    group, and the save leaves its element and its style byte for byte. A shape DiaCraft made, in this
+    session or in an earlier one, carries its ties.
+  - A flat `.fodg` takes no added tie of a shape with no master, because it cannot keep the `ID` of the group the tie names. The save
+    writes the numbers and is not refused.
   - **Every group keeps its frame:** a glued group, one keyed by `nth`, and one in a flat `.fodg`, whose `box`, `frame` and
     `turn` go on its automatic style (LibreOffice drops them on a save).
   - So a reopened org chart position widens its parts, a UML class grows with its compartments, a page design follows the
@@ -1533,50 +2447,59 @@ file in the package, which DiaCraft reads back and other programs ignore.
 
 ### What an `.odg` save refuses
 
-- **A refusal is in the writer's words, with nothing written and the session as it was** (`EngineError::Failed`). The window
-  shows it as its banner, the CLI prints `step N (file.save): ...`, and the MCP server returns an `isError` result. The cases
-  are:
+- **A refusal says, in words of its own, what was done and what to do next, and the log has the exact cause.** Nothing is
+  written and the session is as it was (`EngineError::Failed`). The window shows it as its banner, the CLI prints
+  `step N (file.save): ...`, and the MCP server returns an `isError` result. The cases are:
   - an outline edited in a shape of the file that no path can say, and a text edit lists;
   - in a flat `.fodg`, a regroup that moves the number of a group a formula or a connection names;
   - a page whose `draw:z-index` values repeat, when an added shape or a reorder cannot be read back in the model's order;
-  - a text set on an object frame of the file (a chart, a table, an embedded file), which has no place for words;
+  - a copy of a form control, of a text box that holds an embedded object in its text, or of an object one of whose files the
+    drawing lacks;
   - a text set on a picture whose image holds words another program wrote, because they would be lost;
   - a text typed on a picture that is not the first of its frame, such as the PNG that DiaCraft shows after a Windows metafile
     with letters in a symbol font;
-  - a shape of the file made into a group, as a data graphic made of items (`data_graphic.apply` with `graphic`, and `data.link`
-    with one) and Convert to Group make it;
-  - a gradient fill given to a shape of the file with a hatch pattern (2 to 24);
-  - in some drawings of other programs, a Quick Style given to a shape on a page with a theme;
-  - any later save, once words typed on a group with no name and a style of its own (as LibreOffice Draw writes groups) were
-    saved. A save after an undo, or a Save As to another `.odg`, is refused too. A Save As `.diacraft` works, and so does
-    opening the file again after the first save;
   - the flips refuses, and a carriage return in a comment.
 - **A refusal for something of one shape names it.** Examples are an outline no path can say and a text cell whose formula has
-  no value. The words name the shape and its page, counted from 1 (`shape 3 on page 2`). Where one cell is the cause, they name
-  it as a formula spells it (`Geometry1.NoLine`, `Char.Color[1]`).
+  no value. A second sentence names the shape and its page, counted from 1 ("It is shape 3 on page 2"). Where one cell is the
+  cause, a third names it as a formula spells it ("The cell is Geometry1.NoLine").
 - **A refusal says the way out.** A refused save into the opened file says "Undo the change (edit.undo) to save, or use Save
   As to save the drawing as a .diacraft file, which holds it", and the undo is followed by a save.
   - A refusal that an undo caused says to redo. The one for a group with no name that holds data has its own words and no
     undo.
+  - A file written in a way that the change cannot be added to asks for no undo. It says to Save As a `.diacraft` file, from
+    which Save As writes another `.odg`. A fault in DiaCraft itself says so, and that a `.diacraft` file keeps everything.
   - A refused save of a drawing that is not the opened file asks for no undo, but for its size (below). It names a
     `.diacraft` file, a VSDX type, or taking out what an `.odg` cannot say.
 - **A refusal for the work or memory of a save says one reason.** It reads "as an .odg this drawing needs more work or memory
-  than a save may take, because each shape is written with all that it takes from its master". It gives no count. Only when
-  the drawing has a change to take back does it add "undo the change (edit.undo) to save as an .odg".
+  than a save may take, and about 1,900 BPMN tasks are the most that one file holds". It gives no count of the drawing. Only
+  when the drawing has a change to take back does it add "undo the change (edit.undo) to save as an .odg".
 - **A picture's words are written in its image.** LibreOffice Draw shows them over the picture, and DiaCraft reads them back
   as the picture's text, with their formatting. DiaCraft shows the words another program changed there. It keeps the words of
   a picture that another program made as they are, and does not show or edit them.
-- **The words of an added object frame ride in DiaCraft's data.** The save warns that other programs do not show them
-  (`object_words`).
+- **The words of an object frame ride in DiaCraft's data**, of an added one and of one of the file whose words changed. The save
+  warns that other programs do not show them (`object_words`).
+- **A picture that came from the file can always go back into it.** A copy of one, or one that an undo brought back after a
+  save, is written also where an inserted picture is refused:
+  - in a file with a broken picture link, and in one whose `styles.xml` is in UTF-16. The copy names the entry that the file
+    has of the picture;
+  - when the picture would shrink past the ratio a package may have. Its entry is then stored.
+- **A picture needs no drawing to be written.** One in a format DiaCraft does not draw goes into the file with its bytes.
 - **Two shapes of a page with one `ID`** (a VSDX file may hold them) **get their own when the drawing is saved as
   `.odg`.** The first shape keeps the `ID`, and each later one takes a free number. The save says how many
   (`shape_ids_given`), and the session has the same numbers as the file.
 - **A shape with two sections of one name** (two `Character` sections, say) keeps both, in their order.
-- **How much a file holds.** One `.odg` file holds about 300 Tasks of the BPMN stencil.
-  - The limit is on the memory a save may use, 2,766 MiB. The style of each member of a Task carries its whole geometry as escaped
-    XML, hidden marks too, with formulas that name its own instance. So no two Tasks share a style.
-  - A `.vsdx` drawing of about 12,000 shapes or more can pass a limit too. That is so when its shapes take much from their
-    masters or stand in thousands of groups. Such a drawing saves as a `.vsdx` or a `.diacraft` file.
+- **How much a file holds.** One `.odg` file holds about 1,900 Tasks of the BPMN stencil with their flows, and fewer when they
+  have long texts.
+  - The limit is the memory that a save may use, 2,766 MiB. A save reads the file it made beside the drawing, to note where the
+    members of a group stand and to check the file. A drawing for which that read has no room is not saved.
+  - An open may take 20,000,000 items, where an item stands for 64 bytes of the drawing in memory. A Task with its flow takes
+    8,660 to 8,740. Half of them are the formulas of the places and sizes of its members.
+  - DiaCraft's data in the file names each outline of a Task that is its master's, and does not repeat its rows and formulas.
+  - A shape that carries its whole geometry takes more room. Each member of a Task does so in a flat drawing (`.fodg`). A Task
+    that is moved, resized or changed in an opened `.odg` takes no more room than before.
+  - A `.vsdx` drawing of 12,000 shapes that take their outlines from masters is saved, single or in a thousand groups. One of
+    tens of thousands of shapes that hold formulas or outlines of their own can pass a limit. It saves as a `.vsdx` or a
+    `.diacraft` file.
   - A save past the limit writes nothing and says the reason above. The types of file that take the drawing stand before these
     words.
 - **A curved connector is written.** Its spline is written as the cubic pieces that draw it,
@@ -1617,10 +2540,17 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
     file it came from is written only by a Save As or an export that names it.
   - The result's `file` is `{variant: "drawio", kind: "drawing", form: "plain" | "compressed" | "svg" | "png" | "page",
     new_from_import: true, bytes, pages, warnings, warning_count, skipped_count: 0, diacraft: {state: "absent"}}`.
+- **Shapes right below the root.** The root of a page is its one cell without a parent, whatever its id, so a page another
+  program wrote with no cell `0` opens with its shapes. A vertex or an edge with a geometry that is directly below the root
+  stands on a layer the reader makes, in the order of the file among the file's own layers. A save writes the cell `0` and
+  the layer `1` as draw.io does.
 - The engine finishes the drawing before it is the session's.
   - **Every page is worked out once**: every formula cell, because the reader cannot work `TEXTWIDTH(TheText)` out. The pages
     share one budget of an edit's steps. A page past it keeps the reader's values, and the card says how many pages
     (`drawio_values_not_worked_out`). On every page the budget reached, a full evaluation changes no cell.
+  - **A large page is worked out some shapes at a time** where the memory left beside the drawing is short for all of it, and holds
+    the same values. A diagram is refused before any page is worked out only when the drawing and 50,000 cells of its largest page,
+    or the largest group, do not fit together.
   - **The right-angle connectors the reader lists are routed** (no waypoint, both ends placed), a page at a time, as
     `connector.reset` routes a connector. At most 10,000 are routed for the whole open, in the file's order.
     The rest keep the reader's first guess, and the answer counts them (`left_unrouted`).
@@ -1630,13 +2560,29 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
     no label of its own has the place, as every connector DiaCraft routes has.
   - The routing's commits share one index of the drawing's readers, as an edit's do, so their cost grows with the pages and
     not with their square.
+  - A frame that opens as a container and that a shape in it stands out of takes the Automatic Resize None, so it keeps the size
+    the file gives it.
 - **A connector from a shape to itself** with no waypoint is a loop out of the shape's right side, unless its style fixes
-  its ends. With both ends fixed at one place it has no line. Neither has one with the `exit` point alone,
-  `orthogonalLoop=1` and an edge style of `none`, `orthogonalEdgeStyle` or none at all. With both ends fixed at two places it
-  is a straight line where the edge style is `none` or not set, or is `orthogonalEdgeStyle` without `orthogonalLoop=1`.
-  - Two cases differ from draw.io. With the `exit` point alone, `orthogonalEdgeStyle` and `orthogonalLoop=1`, draw.io shows
-    no line only where the point is the middle of the bottom side, and DiaCraft shows none at any place. With two fixed places
-    and those two keys, DiaCraft draws the loop and draw.io a right-angle route.
+  its ends. With both ends fixed at one place it has no line. With both fixed at two places it is a straight line where the
+  edge style is `none` or not set, or is `orthogonalEdgeStyle` without `orthogonalLoop=1`. With `orthogonalLoop=1` and
+  `orthogonalEdgeStyle` it is a right-angle route between the two.
+  - With the `exit` point alone and `orthogonalLoop=1`, an edge style of `none` or none at all has no line. An
+    `orthogonalEdgeStyle` one has none only where the point is the middle of the bottom side, and else runs from the point to
+    that middle.
+  - For a point inside the shape and no edge style, draw.io draws a short line to the outline, and DiaCraft none.
+  - The loop's ends are on the right side of the shape as it is turned, a quarter of its height above and below its middle.
+- **A shape's connection points, and the ends a file fixes on it, lie where draw.io has them.** They are the
+  entries of its `points`, the `connections` of its stencil, and the `exitX` and `exitY` (`entryX` and `entryY`) of an end, each
+  with its offset.
+  - **`direction` turns them with the drawing.** With `direction=south`, `exitX=1;exitY=0.5` is the middle of the bottom side.
+    This holds for every shape, a group and a picture too.
+  - Three things do not turn. The four standard points stay the middles of the sides. The frame of an annotation is turned
+    already, and its points with it. A shape with `anchorPointDirection=0` keeps its points where they are, and
+    `User.drawio_anchor_direction` keeps the setting.
+  - **A flip mirrors a point whose perimeter is off**: an end with `exitPerimeter=0`, an entry of `points` with the third number
+    0, and a stencil's `constraint` without `perimeter="1"`. With `legacyAnchorPoints=0` on the shape it mirrors every point.
+    Any other point stays on the side of the page that its shares name.
+  - An end with its perimeter on is moved to the outline from there, and `rotation` turns every point with the shape.
 - **An end of a draw.io connector whose terminal is another connector** is glued by point glue to a
   connection point the reader adds on that connector. The place is draw.io's, from the points of that connector as the file
   gives them.
@@ -1670,8 +2616,8 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
   each), the connectors routed and the connectors left.
   - The card's sentences are one for each class that applies, and one for the routing. The first says the file was opened as
     a drawing with no file, and that Save asks before it replaces the file.
-  - For a format DiaCraft opens and never writes (legacy XML, BPMN, Mermaid, DOT and GraphML), the first says Save asks for a
-    file name and the file stays as it is.
+  - For a format whose open gives a drawing with no file (legacy XML, BPMN, XPDL, Mermaid, DOT and GraphML), the first says
+    Save asks for a file name and the file stays as it is.
   - The result's `file.warnings` holds the same sentences without the first, at most 20. **No sentence names the file's
     format.**
   - A class this build has no sentence for is still said, with its count and class. A test reads the reader's source for every
@@ -1700,6 +2646,28 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
     keeps its outline, fill, line and words, and is tied to the route as a label shape is.
   - A hidden label cell, and one with data, a link, a tooltip or tags, is a shape of its own and is never the connector's text.
     A hidden one stays hidden.
+- **A label goes with its connector.** A label of a connector can be a shape of its own: a box, a figure on
+  the line, a hidden label, and each label after the first. Such a label is deleted, cut, copied, duplicated and moved to another
+  page with its connector. One Undo brings all back, and the answer counts such labels no more than it counts callouts.
+  - **Which shapes.** A shape that is no connector and no guide, in the same list as its connector (the page, or one group). Its
+    `PinX` and `PinY` both still hold `PNTX(PAR(POINTALONGPATH(Sheet.<c>!Geometry1.Path,<t>,<d>)))` and `PNTY(...)`, with or
+    without a number added. Both name one connector and one place. A save as `.drawio` writes such a shape as a label of the
+    connector. No mark of the import is asked for, so a drawing saved by an earlier version is mended too. A figure with a
+    picture is a group: it is such a shape, and goes with all it holds. The text of an arrow opened from an Excalidraw file is such a
+    shape too; its pins are tied another way, and `.drawio` does not write it as a label.
+  - Changed words, look, size, turn, data, link or layer make no difference: it is still that connector's label.
+  - **What stays.** A shape a person has moved is a shape of its own: a drag or an arrow key writes numbers into its pin. So is
+    one tied to another connector, and one with a connector glued to it or to a shape inside it. A label with its own
+    `LockDelete` (draw.io's `deletable=0`) stays too, and is listed under `locked` as a callout is.
+  - It goes by `shape.delete`, with a shape whose connectors go along, by a cut, with a layer's
+    shapes, and by every command that deletes connectors as part of its work. A callout or a comment on a label goes with it.
+    A label on a locked layer refuses the whole delete.
+  - Copy, Cut, Duplicate and Move to Page take the labels along, as they take callouts; pasted, they are tied to the copy.
+    A label copied alone is copied as any shape is.
+  - **What stays names nobody who is gone.** `PinX`, `PinY` and `Angle` of a shape of the same list whose formula names a
+    deleted connector become the values they show. A shape operation that uses a connector up leaves its labels so. A shape
+    on a locked layer that would be written so refuses the command.
+  - More than 20,000 labels refuse the command in words.
 - A refusal ends the open in words, and the open drawing stays as it was.
   - The reader's refusals are `OpenProblem::NotAPackage` for a library or an encoding it does not read, and `Damaged` for a
     document type, an entity, or XML that does not parse.
@@ -1715,8 +2683,8 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
     from All files. The browser's chooser takes `.drawio` and `.dio`, and a file dropped on its page opens whatever it is
     called.
   - **The card** is the engine's words for the result's `imported` field, over the drawing, under the message and over the
-    save note. There is one card at a time, closed by its button (`import-note.dismiss`), and gone when another drawing
-    replaces the open one.
+    save note. Each drawing has one card, closed by its button (`import-note.dismiss`). It shows while its drawing is in
+    front, and is gone when a program's `file.new` or `file.open` replaces the drawing.
   - The card is never a modal, and takes no key from the drawing. It wraps to the width and scrolls in a window too short for
     it, and `ui.inspect` has its sentences as `importNote`. A file that does not open leaves the card of the open drawing.
   - **The status bar's list** of what the reader said is the sentences after the first, a line for each class. It says "and N
@@ -1728,13 +2696,20 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
     name is the diagram's. A compressed diagram is saved compressed, and every write of a `.drawio` shows the summary card.
   - The title is the stem, with no mark until an edit. The diagram's own file is written only by a save or an export that names
     it, and the person is asked first when it would replace the file.
-  - The desktop window takes a dropped file, asking first about unsaved changes, and the browser's page takes a drop.
+  - The desktop window takes a dropped file, and so does the browser's page.
 - The text and data of a shape.
+  - In an HTML label, every character name of the HTML standard that ends in `;` is its character, such as `&copy;` or
+    `&check;`, and so is a number. Any other `&` is text. A save writes the character itself.
   - A label is the shape's `Text`, its HTML runs `Character` rows and its paragraphs `Paragraph` rows. A label of line breaks
     alone is text, while one empty line is none, as an empty value is. A plain label keeps a line break at its end. In an HTML
     label a line feed of the value breaks the line, as draw.io draws it, unless the style has `nl2Br=0`.
   - A line feed at the end of an HTML label, and an empty last block, are one more line, as draw.io counts them. A `br` at the
     end of a block is none. Such a text ends in one line feed more, as a text's last line feed adds no line.
+  - **Letters that draw nothing**, which pasting can leave in a label with its markup: a `font-size` of 0, or a `color` with no
+    opacity. They are hidden words of the text, as those of an `.odg` are: they take no width and no line, Find
+    and a screen reader leave them out, and ranges do not count them. Their `Character` row keeps their `Size` of 0 or their
+    `ColorTrans` of 1, so a save writes them back. A color that is half clear is half transparent. Letters typed beside them
+    take the look of letters that show, and in a label of hidden letters alone that of the cell's style.
   - A right-to-left paragraph (`textDirection=rtl`) carries `Flags` 1, and its `HorzAlign` is the one `align` or `text-align`
     says. It is then mirrored as every right-to-left paragraph is, so left is drawn on the right. Whether the
     file means that side is open ([gaps](../gaps.md) F221).
@@ -1745,6 +2720,12 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
     line below the title, and `strokeColor=none` all of them. The lines follow the sizes of the cells, as draw.io's do: a merged cell has no line
     inside it, and cells of other widths bend the line between two columns. The lines are a section of the table: they stretch
     with it when it is resized, but do not move when a row or a cell is.
+  - **A label that wraps** (`whiteSpace=wrap`) breaks between words only, as draw.io breaks it, so a word longer than its box
+    stands out of it. The shape gets the row `User.DiaCraftWrap` 1 for it ([text](text.md#text-boxes-and-the-text-block)),
+    with a label or without, and a connector's label gets it when it has a width.
+  - A label that draw.io cuts at its box (`overflow` as `hidden`, `fill` or `width`) gets no row. DiaCraft clips no text, so it
+    breaks the long word there. The row goes along in every format, and a `.drawio` save writes `whiteSpace=wrap`. A VSDX file and
+    an `.odg` also hold a block as wide as the long word, for other programs.
   - A label beside, above or below its shape that does not wrap begins, ends or is centred where the shape's own width would
     put it, as it is aligned, so a long label does not cross the shape.
   - A wrapper's properties are the shape's `Property` rows (names made safe and unique, 320,000 at most). Its link is a
@@ -1778,6 +2759,10 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
 - An import holds what a drawing DiaCraft makes holds.
   - Every connector has `ObjType` 2 and `GlueType` 2 beside No Fill. A floating end is glued to the whole of
     its shape (a `Connect` row with `ToPart` 3) and holds plain places.
+  - **A shape whose style takes its fill or its line away** (`fillColor=none`, `strokeColor=none`) has `FillPattern` 0 or
+    `LinePattern` 0, and its outline is not marked for it, so a fill or a line that you set later shows. `NoFill` 1 or
+    `NoLine` 1 stands only on a part that draw.io never paints: the sides of a table row, the tab of a figure, a path of a
+    stencil that is only stroked or only filled. A connector's route keeps `NoFill` 1.
   - **A save across to a VSDX type gives it the `_WALKGLUE` formulas and the trigger**, and from then on the
     session's drawing is the drawing its file reads as.
   - A field's row holds the picture of its kind (`@` for a text, `esc(0)` for a number), and every text a cell holds says
@@ -1794,13 +2779,15 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
   - Open, `convert`, `export`, MCP and a pasted draw.io diagram read the same, and the open's card says nothing of it. A VSDX
     save writes the cell, and an `.odg` save puts the group's figure first in its group.
   - A `.drawio` save does not write the cell. A group that draws its figure or its words over its members is written with a
-    front cell, and reopens drawn in front. A group that hid them reopens with them shown behind its members.
+    front cell, and reopens drawn in front. A group that hid its figure is written without it,
+    and its words reopen hidden.
   - **The front cell** is a plain cell, the last child of its group, named `<group id>_front`, in the group's own box, turned and
     flipped as it, with no connector on it, in a group that draws nothing itself. It is no shape: the group takes its figure and
     words and draws them in front (`DisplayMode` 2), and keeps its own name, data, link, locks and connection points. A
     changed text, font, colour or outline of it is taken as it is. A cell that another program moved, resized, turned, wrapped,
     connected, gave a child or followed with another stays an ordinary member, and the group has no figure and no words.
-  - A flipped group's connection points are mirrored with its outline, as those of a flipped shape are.
+  - A flipped group's connection points lie where those of a flipped shape do. The `direction` of a front cell
+    turns the outline and not the points, which are on the group's own cell.
 - A data address of PNG, JPEG, GIF, BMP, WebP or SVG is decoded once for each distinct address. It is
   checked by its first bytes against the type it says, and held as its own bytes, shared by every shape that shows it.
   - One picture is at most 32 MiB decoded and 64 megapixels by its header, and all the pictures of a file at most 256 MiB.
@@ -1821,15 +2808,14 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
   - An `http`, `https` or `mailto` address, or a plain relative path, is kept as a `Hyperlink` row after the cell's own link. A
     script, a file, a share, a drive, an absolute path or a path that goes up is not kept.
   - A data picture that cannot be read (`drawio_picture_unreadable`) or is past a cap (`drawio_picture_too_large`) is the same
-    rectangle with no link. GIF is held and saved, and drawn as a placeholder. SVG and WebP are shown through a PNG made of
+    rectangle with no link. SVG and WebP are shown through a PNG made of
     them.
 - A page whose `backgroundImage` is a page link is given the linked page as its `BackPage`, and the linked
   page is a background page.
   - A link to no page, to the page itself or one of a loop gives no `BackPage` (`drawio_background_link_dropped`). A background
     picture is not kept (`drawio_page_picture_dropped`).
-  - A `background` colour other than white and `none` becomes a background page named "Background colour", numbered when the
-    name is taken, one for each colour and scale, a print scale apart from a drawing scale. It comes after
-    the file's pages.
+  - A `background` colour other than white and `none` becomes a background page named "Background color", numbered when the
+    name is taken, one for each colour and drawing scale. It comes after the file's pages.
   - It holds one rectangle the size of the largest page of the colour, with size and place formulas of the page, no line and
     `LockSelect`. The pages of the colour take it as their `BackPage`.
   - A page number or page name field on a background page shows the first page that uses it, directly or through other
@@ -1852,13 +2838,12 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
     and margins are shown in millimetres for a metric unit (`MM`, `CM`, `M`, `KM`) and in inches for any other.
   - No value changes, so the pages are as large as they were, and the rulers follow the page's unit. The shapes' cells stay in
     inches. The command line's `convert` and `export`, and the MCP server, open by the same rule.
-- A page's `pageScale` measures its words and lines only where DiaCraft wrote the page with a drawing scale.
-  It is the page's drawing scale either way, so the shapes are drawn at it.
+- A page's `pageScale` is a drawing scale only where DiaCraft wrote the page with one. In draw.io's own files
+  it says how the page prints, and the drawing opens 1 to 1 at every `pageScale`.
   - **DiaCraft's mark** is `diacraftScaled="1"`. A save writes it on the page's `diagram` element, and Copy as draw.io Diagram
     on the model. An open and a paste take it in either place, and any other value is no mark.
-  - **Without the mark**, as in draw.io's own files, `pageScale` is draw.io's print scale, and it measures nothing. Each size on
-    paper is read as on a page with no scale: a label of 12 px is 8.64 points at every `pageScale`.
-  - The page sheet keeps such a scale in a `User.drawio_print_scale` row, by which a save knows it for a print scale.
+  - **Without the mark** the page has no drawing scale. A px is a hundredth of an inch of every size: a box of 120 px is 1.2
+    inches wide, and a label of 12 px is 8.64 points.
   - **With the mark** the scale is a drawing scale, and what is on the page keeps its proportions. In draw.io the letters and
     lines of a shape are in the px of its box. A **size on paper** in DiaCraft is therefore the px over the scale. On a page of
     `pageScale` 2 with the mark, a label of 12 px is 4.32 points, and its shape is half as large on paper too.
@@ -1869,11 +2854,59 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
     in px (`arcSize`), a picture's `imageWidth` and `imageHeight`, and the `startSize` of a lane or a table. A `dashPattern` is
     in line widths.
   - Letters are held to 1 to 500 px of a page with no scale, which is 0.72 to 360 points on paper at every scale.
-- Two things of an opened draw.io page look otherwise than in draw.io.
-  - On a page whose `pageScale` is not 1 and that has no `diacraftScaled` mark, the shapes are drawn at that scale and the text
-    at its own size. So a label can spill over its shape, or break at other words.
-  - A right-angle connector that belongs to a lane or a group, and not to the page's layer, can run in a U between two shapes
-    in line. draw.io draws it straight.
+- A page of a draw.io file with no mark prints on the sheets draw.io prints it on.
+  - **`pageScale` is the print scale**: how much of the drawing one sheet of paper holds. The page is as many sheets of
+    `pageWidth` × `pageScale` by `pageHeight` × `pageScale` as the drawing covers. Its print zoom (`ScaleX` and `ScaleY`) is 1
+    over `pageScale`. On Letter paper at `pageScale` 2, one sheet is 17 by 22 inches of the page, printed at 50%.
+  - **The printer paper is `pageWidth` by `pageHeight`**, held the way they are, when that is a paper DiaCraft knows within 1 px a
+    side. A page of another size, such as 1600 by 900, names no paper and prints on Letter.
+  - **A page of several sheets has no margins.** The sheets of a print share a band as wide as both margins, and draw.io lays
+    its sheets edge to edge.
+  - A paper in whole px can be half a hundredth of an inch longer than the printer's, as A3 at 1169 by 1654 is. A print, of any
+    page, leaves out a last sheet that would hold no more than that for each sheet before it, up to ten.
+  - The page sheet keeps the print scale and the paper in two rows, `User.drawio_print_scale` (`2`) and `User.drawio_paper`
+    (`850 1100`), for a save. A page of `pageScale` 1 has neither row and no print zoom.
+- One thing of an opened draw.io page looks otherwise than in draw.io. A right-angle connector that belongs to
+  a lane or a group, and not to the page's layer, can run in a U between two shapes in line. draw.io draws it straight.
+- **Ten shapes that draw.io draws itself open with draw.io's own outline**: `cloud`, `singleArrow`,
+  `doubleArrow`, `curlyBracket`, `module`, `folder`, `cube`, `umlFrame`, `callout` and `umlLifeline`. `umlActor` opens as the
+  Actor of UML Use Case.
+  - A measure that draw.io keeps in px is a length in the outline's formulas (`MAX(Height-0.4,0)`), so a folder's tab and a
+    lifeline's head keep their size when the shape is resized. The arrows, the bracket and the cloud are shares of the box.
+  - `direction` turns the outline in its box, and a cell with members is a group that draws it.
+  - The arrows and the bracket are rounded by `Rounding`. The round corners of a folder, a callout and a lifeline's head are arcs
+    of the outline. A curly bracket is never filled.
+  - A frame fills its tab. Its body is filled when `swimlaneFillColor` is the colour of the tab, and another colour is dropped and
+    counted (`drawio_swimlane_fill_dropped`).
+  - Three things look otherwise than in draw.io. The two shaded sides of a cube have its fill colour. A head of a lifeline that is
+    neither a box nor the actor is a box, counted as a stand-in. The line below the head is solid and has the head's colour: the
+    card counts it where draw.io dashes or colours it (`drawio_lifeline_stem_plain`).
+  - **The label** is in the part of the box where draw.io lays it out: the tab of a frame, the body of a callout, the head of a
+    lifeline. With `boundedLbl=1` it is on the front of a cube, and in the body of a folder, or in its tab with `labelInHeader=1`.
+    The text block holds formulas of the box, so it stays there after a resize. It turns and mirrors with the outline.
+  - **A connector** ends on the box of the shape, or on what the style's `perimeter` names: the outline of a cloud, the body of a
+    callout, or the line below the head of a lifeline. An end on that line is at the height of the next point of the connector,
+    and is glued to a connection point there. So messages keep their heights when the lifeline moves.
+  - The measures of these shapes are style keys of theirs alone. On any other shape they are counted as settings that DiaCraft does
+    not use.
+  - The shape keeps its name in `User.drawio_shape`, its measures in `User.drawio_library_values` and its `direction` in
+    `User.drawio_direction`. It is in no count of library shapes.
+  - **Saved as `.drawio`**, it goes back by its name with these while its outline is the one they give, at any size and through a
+    `.diacraft` or VSDX file. A frame that fills its body writes `swimlaneFillColor`, and an arrow or a bracket with a `Rounding`
+    writes `rounded=1`. The label's margins are measured from its part of the box.
+  - An edited outline, Replace Shape, a `Rounding` on a shape draw.io rounds otherwise, and a mirrored group end that way back: the
+    outline is written as a stencil.
+- **A connector that draw.io draws as a wide arrow or as two lines opens as one** (`shape=flexArrow`,
+  `arrowConnector`, `arrow` and `link`): a connector that follows its shapes, with an outline along its route.
+  - `width`, `startWidth`, `endWidth`, `startSize` and `endSize` give the measures of a `flexArrow`, and `width` that of a `link`.
+    A measure below 0 is 0. The two others have draw.io's fixed measures.
+  - Any `startArrow` and `endArrow` but `none` gives a head, as in draw.io. The fill, the line, the dashes, the opacity and the
+    shadow are the outline's.
+  - The label is level at its place on the route, as any connector's, and has the background its style gives it.
+  - **Saved as `.drawio`**, it is an edge with its name and these keys, whose numbers are the ones it has: a width changed by the
+    handle or in Size & Position is the `width` written. An `arrow` whose measures were changed is written as a `flexArrow`.
+  - A VSDX file and an `.odg` hold the outline as a figure. Another program that opens the `.odg` shows a path that is glued to
+    nothing. DiaCraft keeps the glue in its own data.
 - An inline stencil (`shape=stencil(…)`, or a `shape=def(n)` that names one) opens as its outline. Each
   figure a paint follows is one `Geometry` section whose rows are formulas of `Width` and `Height`, so a resize keeps it.
   - A `stroke` gives `NoFill`, and a `fill` gives `NoLine`. A `background` figure is painted by the first paint of
@@ -1909,9 +2942,9 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
   - A key is a `shape` value exactly as written (`mxgraph.Flowchart.annotation_1` is no row), or the shape and its icon joined
     by `|`. No key is a name, an alias or a search word of DiaCraft's. The table is the list of what is drawn; the rules below
     say how.
-  - **The flowchart library.** `annotation_1` and `annotation_2` are the BPMN Text Annotation. 27 more names are DiaCraft's
-    flowchart masters. Two go by the picture draw.io draws, not the name: `database` stands upright and `direct_data` lies on
-    its side.
+  - **The flowchart library.** `annotation_1` and `annotation_2` are the BPMN Text Annotation, with no leader drawn. 27 more
+    names are DiaCraft's flowchart masters. Two go by the picture draw.io draws, not the name: `database` stands upright and
+    `direct_data` lies on its side.
   - Among those, `or` is Summing Junction (a circle with two diagonals), `or_2` and `summing_function` are Or (a circle with an
     upright cross), and `summing_junction` is Summing Junction. The wave of DiaCraft's Document and Multiple Documents stays
     the mirror of draw.io's.
@@ -1927,14 +2960,21 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
   - `twoWayArrow` is the Left-Right arrow (east or west) or the Up-Down arrow (north or south). The name `stripedArrow` (east
     only) is the Striped arrow, and `bendArrow`, `uTurnArrow` and `triadArrow` (east only) are the Bent, U-Turn and Left-Right-Up
     arrows. `quadArrow` is the Four-Way arrow in any direction.
-  - **BPMN.** `event`, and the older `shape`, is the Start Event with `outline=standard`, the Intermediate Event with
-    `eventInt`, `eventNonint`, `catching`, `boundInt`, `boundNonint` or `throwing`, and the End Event with `end`.
+  - **BPMN.** `event`, and the older `shape`, is the Start Event with `outline=standard`, `eventInt` or `eventNonint`, the
+    Intermediate Event with `catching`, `boundInt`, `boundNonint` or `throwing`, and the End Event with `end`.
   - `gateway2`, and the older `shape` with `outline=none` and a `symbol` ending in `Gw`, are the Gateway. The names `task` and
-    `task2` are the Task with no `bpmnShapeType`, the Sub-Process with `subprocess` and the Call Activity with `call`. The names `data` and
-    `data2` are the Data Object.
-  - The other BPMN names and values have no row, `bpmnShapeType` `transaction` among them. An event's `symbol`, a task's
-    `taskMarker` and a gateway's `gwType` are not put into the master's Shape Data, so the instance shows the master's default
-    trigger and type.
+    `task2` are the Task with no `bpmnShapeType`, the Sub-Process with `subprocess`, or with `transaction` and `isLoopSub=1`,
+    and the Call Activity with `call`. The names `data` and `data2` are the Data Object.
+  - The other BPMN names and values have no row, a `transaction` with no `isLoopSub=1` among them.
+  - **The words and the Shape Data.** The words of the style fill the instance's Shape Data, so it shows its trigger, task
+    type and gateway kind, and Check Diagram, the simulation and the BPMN export know them.
+  - An event's `outline` gives the Event Type, and its `symbol` the trigger, in the general trigger row and the row of the
+    type. A trigger that the event's type may not have is not written, and its word stays for the save.
+  - A task's `taskMarker` gives the Task Type, on a Task alone. The loop, multi-instance, compensation and ad hoc keys give the
+    markers, `isLoopSub` makes a collapsed sub-process, and `transaction` a transaction.
+  - A gateway's `gwType`, `outline` and `symbol` give the Gateway Type. The older gateway form gives none.
+  - A data object's `bpmnTransferType` and `isCollection` give its role and its collection mark.
+  - Any other word writes no row and stays for the save.
   - **C4.** `person` and `person2` are the Person, and `webBrowserContainer`, `webBrowserContainer2` and
     `mobileDeviceContainer` the Container; the browser or device frame is not drawn. draw.io's other C4 entries are plain
     shapes that carry C4 data. A BPMN or C4 shape turned by `direction` is a stand-in.
@@ -1952,6 +2992,8 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
     value's name with `_` written `-` (`kubernetes.c-role`).
   - A value that is none of the 39 (`control` among them), and an icon with no value, leave the shape a stand-in. The other
     rows are 23 of the second cloud library, nine of the third and two of the management library.
+  - An `icon2` without `kubernetesLabel`, or with it off, draws no words and opens unlabelled; with it on, and for `icon`, it
+    opens labelled. A save writes `kubernetesLabel=1` for a labelled `icon2`, so it keeps its form.
   - A Kubernetes master is a group of two constant paints, so its picture is the set's own blue and white. The
     group keeps the file's fill and line and a save writes them back, and the label stands under the picture where the file
     puts it.
@@ -1978,13 +3020,23 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
     length and takes the height its master draws (0.315 in and 0.394 in).
   - Its connection points and text block are that box's. A connector fixed to a side that moved in with the thinner box follows
     it, its legs kept as keeps them; a curved one keeps the file's path.
-  - **A block arrow that stays a stand-in** keeps what its style gave `direction`, `dy` and `notch` in
-    `User.drawio_arrow_values`, which `.vsdx` and `.diacraft` hold too. A save as draw.io writes them back beside its name.
-  - **A BPMN or C4 stand-in** does the same with `User.drawio_library_values`: what its style gave `direction`, `outline`,
-    `symbol`, `bpmnShapeType`, `taskMarker` and `gwType` (a C4 shape: `direction`). Each is only a word of letters, digits,
-    `_` and `-`.
+  - **A block arrow** keeps what its style gave `direction`, `dy` and `notch` in `User.drawio_arrow_values`, which `.vsdx` and
+    `.diacraft` hold too. A save as draw.io writes them back beside the arrow's name.
+  - **A BPMN or C4 shape** does the same with `User.drawio_library_values`: what its style gave `direction`, `outline`,
+    `symbol`, `bpmnShapeType`, `taskMarker`, `gwType`, the loop, compensation and ad hoc keys, `bpmnTransferType` and
+    `isCollection` (a C4 shape: `direction`). Each is only a word of letters, digits, `_` and `-`, and a flag is `0` or `1`. A
+    shape drawn as a master keeps it too.
+  - **Every library shape** keeps the settings of its style that the reader does not read, such as `dx`, `indent` and `mainText`,
+    in `User.drawio_params`: `key=value` joined by `;`, at most 40 keys and 2,000 bytes. A stand-in, a master, a figure and a
+    group do.
+  - A key has 1 to 40 letters, digits and `_`, with no digit first. A value has 1 to 200 characters, none of them `;`, `=`, `<`,
+    `>`, `"`, `&` or a control character. The keys whose address draw.io opens or fetches are never kept: `link`, `fontSource`
+    and `indicatorImage`.
+  - A kept setting is not counted with the style keys that were ignored. A shape with a setting that is not kept is counted once
+    (`drawio_params_not_kept`): "*N* shapes keep only part of the settings of their library shape".
   - **A `figure` row** needs no master. The reader draws the vertex as `shape=ellipse` is drawn, moves a connector's end to the
-    ellipse, keeps `drawio_shape`, and counts it as drawn.
+    ellipse, keeps `drawio_shape`, and counts it as drawn. The oval and the circle of the flowchart library are drawn for every
+    `direction`, which stays in `User.drawio_direction`.
   - **The reader** makes a vertex of a master row as a stand-in and marks it with three transient `User` rows. It does not when
     the vertex holds a member or an `image`, or when no row of its name fits its style. A name with no condition asks that
     `direction` be east.
@@ -2009,12 +3061,18 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
     shade, the Smiling Face's eyes stay the line colour, and an End Event's ring stays thick.
   - **Saved as `.drawio`**, or copied in draw.io's clipboard form, a shape that is still an instance of its row's master, with
     no `Geometry` of its own, is written with `shape=<its name>` and its icon key. draw.io then draws its own library shape.
-  - A block arrow writes the values that chose its master: `direction` when it is not east, `dy=0` and `notch=15` for the
-    Chevron, `notch=15` for the Notched arrow. The arrow's other parameters are not kept, so draw.io draws its defaults.
+  - A block arrow writes the `direction`, `dy` and `notch` of its file while they choose its master. An arrow that Replace Shape
+    gave another master of its name writes what chooses that one: `direction` when it is not east, `dy=0` and `notch=15` for the
+    Chevron, `notch=15` for the Notched arrow.
+  - A shape written by its name has the settings of `User.drawio_params` after its style. Each is checked again, and a key that
+    the save writes itself is left out. A shape that stops being written by its name loses them, and the save counts it
+    (`drawio_write_params_dropped`).
   - A BPMN shape writes the values that chose its master: `outline` for an event, `outline=none` and `symbol` for the older
     gateway, `bpmnShapeType` for a sub-process or call activity. Where several choose it, the file's own word comes back from
-    `User.drawio_library_values` (`outline=catching`, `symbol=parallelGw`). An event's marker and a `gateway2`'s type are not
-    kept.
+    `User.drawio_library_values` (`outline=catching`, `symbol=parallelGw`).
+  - It then writes the file's other words, among them an event's `symbol`, a task's `taskMarker` and a gateway's `gwType`.
+    A word stays while the Shape Data row still says what the word says. A kind chosen in DiaCraft writes the first word of
+    its row, and a kind with no word writes none. A shape that Replace Shape gave another master writes none of the old words.
   - Its other keys are a vertex's, and `points` come from its own `Connection` rows only. An edit of the outline, or Replace
     Shape, ends the way back.
   - A Notched or Striped arrow with both ends free is written the same way, as a vertex as long as the line and as high as the
@@ -2022,10 +3080,12 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
   - The parts of a group master are draw.io's to draw, and are not written in a save or a copy. Text typed into a part, or an
     edit of its outline, ends the way back, and the shape is then written as the group it is.
   - A figure's shape is written with its name the same way while it is no master's instance and its one outline is still the
-    ellipse. Saved as `.vsdx`, `.odg` or `.diacraft`, a library shape is an instance like any other and keeps its `User` rows.
+    ellipse. One made a rectangle is written as that rectangle. Saved as `.vsdx`, `.odg` or `.diacraft`, a library shape is an
+    instance like any other and keeps its `User` rows.
   - **Data and labels in a save.** A shape that keeps a library name (`User.drawio_shape`) writes the Shape Data it holds
-    itself, the file's and the person's, not the rows its master gives it. So a draw.io file that is opened and saved gains no
-    data, and a row a person fills in is written. Inherited rows are not counted as data kept as text.
+    itself, the file's and the person's, not the rows its master gives it, nor a BPMN shape's kind rows that its style says. So a
+    draw.io file that is opened and saved gains no data, and a row a person fills in is written. Inherited rows are not counted
+    as data kept as text.
   - A label beside, above or below its box, as high as the box and at least as wide, is written as that label position. That
     covers `annotation_2`'s, and any cell whose label position puts it outside without `whiteSpace=wrap`.
   - Such a label is written with the shape's own four margins and no offset that moves the block, and `whiteSpace=nowrap` when
@@ -2056,21 +3116,28 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
     paper is written times the scale. Words of 10 points on a plan of 1:50 are 694.44 px, and a line of 1 point
     is 69.44 px, beside walls in the same px. Each page goes by its own scale, a background page too. An open gives back the
     sizes the drawing had.
-    - A drawing scale is any scale but a print scale (below): one set in DiaCraft, or that of an opened `.vsdx` or `.odg`
-      drawing.
+    - It is a scale set in DiaCraft, or that of an opened `.vsdx` or `.odg` drawing.
     - A page that enlarges its drawing, such as 10:1, writes these sizes to five decimals. A hundredth of a px would be much of
       a thin line there.
     - A scale outside 0.001 to 1,000 drawing units to the paper unit, such as 1 inch to 100 feet (1,200), is written as 1, with
       no mark, and no size is multiplied. It is counted (`drawio_write_scale_dropped`).
-  - **A print scale**, the `pageScale` of an opened draw.io page with no mark, is written back as it was, with no mark. Nothing
-    is written times it, so the page is written as a page with no scale is, `pageScale` apart.
-    - The page's `User.drawio_print_scale` row says which scale is the print scale, also in a drawing saved as `.vsdx`,
-      `.diacraft` or `.odg` and opened again.
-    - A page whose scale is set to another number than the row's has a drawing scale, and is written with the mark.
+  - **A page that a draw.io file gave a print scale** is written with that scale and its paper.
   - **A page is written large enough for its shapes.** The file holds a place, a size and a page to a hundredth of a px. So
     `pageWidth` and `pageHeight` are rounded up to the next hundredth where a shape that ends on the page's edge would be
     written past it, and a metric page reopens at its own size. An open takes an end within 0.02 px of an edge (times the page
     scale, when that is above 1) as on the edge.
+  - **A page that a shape reaches past is said** (`drawio_write_page_grown`). The paper is not moved or stretched to hold such a
+    shape. draw.io shows more pages for it, and an open makes the model's page the whole grid of them, so the page comes back larger
+    than it was: a shape above the top edge gives a page twice as high.
+  - **A dashed line is written as the page draws it.** `dashPattern` holds the marks and gaps of the line's pattern in line
+    widths. Under a flat cap (`LineCap` 1) each mark is one width longer and each gap one shorter than the pattern's list, which is
+    for a round cap. The file has no place for a flat or a square cap, so such a line is counted
+    (`drawio_write_effect_dropped`): opened again here, its marks have round ends.
+  - **A line drawn with a pattern master is written as dashes where the master is a dash, and as a solid line otherwise**.
+    It is counted the same way.
+  - **The titles of the phases of vertical swimlanes keep their place.** They read from bottom to top in a strip of their own, and
+    the phase's cell has no place for that. So a text cell over the strip, inside the phase's cell, holds them. draw.io moves it with
+    the phase, and opened again here the phase is a group with that text in it.
   - **The file becomes the drawing's own**, and the drawing is marked saved. A drawing that stands on a `.drawio` is written as
     a `.diacraft` file, a VSDX type or an `.odg` from the model. The words for a name of no type list `.drawio`,
     `.drawio.svg` and `.drawio.png`.
@@ -2089,6 +3156,9 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
   - **Hidden words.** A label that the page does not show is written hidden (`noLabel=1`). That is a shape with `HideText` on
     or a `DisplayMode` of 0, a text of no size or fully transparent, and a member on hidden layers in a shown group. A
     transparent layer color hides a label too.
+  - **Hidden letters** are written as they stood: `font-size:0px`, or a `color` of no opacity. A run more see-through than the
+    rest of its label writes its own opacity (`color:rgba(r,g,b,a)`), and `textOpacity` is that of the most opaque letters. A
+    `.vsdx` or `.odg` save keeps them as the hidden words.
   - `drop_objects` is accepted and changes nothing: an embedded object is written as the picture it shows.
     `file.check_compatibility` of such a name answers `writer: "drawio_model"`, with nothing written.
 - `file.save` of a drawing whose own file is a `.drawio` writes it again from the model, in the form (plain
@@ -2113,6 +3183,11 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
   kind of thing the file cannot hold.
   - The summary's sentences are the first always, then one for each class counted, and none names the format. `convert` prints
     them to standard error, one a line, and the MCP server's `command_run` answer carries the field.
+  - A shape that is saved under its library name, as the master it opened as, is counted for behaviour and locks
+    (`drawio_write_behaviour_dropped`, `drawio_write_lock_dropped`) only for the rows and cells of its own sheet. What its
+    master brings was never in the file, and an open brings it again.
+  - The ground of a page design is drawn plain whatever the drawing's styles say, so a drawing drawn by hand counts no effect
+    for it, in a `.drawio` write or in an Excalidraw one.
 - Locks, text blocks, routes and glue, for Save and Copy alike.
   - **Locks.** `LockAspect` 1 is `aspect=fixed`, which the reader reads back as `LockAspect`. `movable=0`, `rotatable=0`,
     `deletable=0`, `editable=0`, `resizable=0` and `locked=1` are written on connectors as on shapes. The locks with no key
@@ -2121,11 +3196,17 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
     Basic Ellipse's text is. It is written as the margins (`spacing…`, negative past the box) that leave the text the same
     room.
     Flips and turn are counted, and it is not counted as moved.
+  - **A label turned half round or three quarters against its box** is saved with both flips changed and `rotation` half a turn
+    on. That draws the same, and the label reads as it does in DiaCraft. It holds for every 2-D shape with text but a lane and a
+    group whose members are written, because draw.io turns no member with its group. Those two are counted as below.
+  - **A connector's text** stands at its share of the route and its distance to the side. A text that stands off an end or a
+    corner of the route, not square to it, has no side. The whole way from that place to the text is its `offset`, so the text
+    stays where it is.
   - **A negative margin** of a shape (`LeftMargin` and the others below 0) takes the text past the box in DiaCraft, and is
     written as the negative `spacing…` of the same size.
   - **A label over its shape that does not wrap** opens with a text block as wide as its words. It is saved with
     `whiteSpace=wrap` and the margins of that block, so draw.io can break it where its letters are wider.
-  - A block turned against the shape, or turned a quarter and not the size of the box, is counted
+  - A block turned some other way against the box, or turned a quarter and not the size of the box, is counted
     (`drawio_write_text_moved`). A lane's heading stands where draw.io puts a lane's title, so it is not counted.
     A shape with no text writes its margins alone.
   - **A route** that was not all written, because its `Geometry` was past the rows read or it has more than 4,096 points, is
@@ -2133,7 +3214,7 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
     route, because its route could not be written whole.").
   - **A route's style.** A connector DiaCraft routes (it holds `User.DiaCraftRoute`, as every connector read from a `.drawio`
     or `.odg` file does) that draws at right angles is `edgeStyle=orthogonalEdgeStyle`. A curved one is `curved=1` with
-    `edgeStyle=none`, and the rest are `edgeStyle=none`.
+    `edgeStyle=none`, or with `edgeStyle=orthogonalEdgeStyle` where it follows its shapes. The rest are `edgeStyle=none`.
   - A route with a slanted leg is `edgeStyle=none` with its points, so that draw.io draws it straight between them.
   - Right angles means that its own `ShapeRouteStyle`, or the page's `RouteStyle` where that is 0, is neither straight (2) nor
     centre to centre (16), and its `ConLineRouteExt` is not 2. `ConLineRouteExt` 1 says nothing of it: the Connectors menu
@@ -2145,22 +3226,49 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
     shape's side. It gets `exitX`, `exitY`, `exitDx=0`, `exitDy=0` and `exitPerimeter=0` (the `entry` keys for the end), its
     place as shares of the shape's box to four decimals, the shape's turn and flips taken back.
   - So is a floating end of a loop, a connector with both ends on one shape, with waypoints or without.
+  - **An end on the line below a lifeline's head** is glued to a point. It is saved floating when the connector has waypoints and
+    the one beside the end puts it there again, and else at its place. It is at its place on a lifeline with a `direction` too,
+    and on one whose outline is drawn in front of its members.
   - **A loop with no line**, one with both ends at one place on its shape, is saved with `exit` and `entry` keys at that one
     place. draw.io and DiaCraft then show no line for it when the file opens.
   - So is a floating end of a right-angle route with no bend that runs beside the centre of a glued shape. "Beside" means more
     than 1/100 px off that centre. draw.io and DiaCraft would put such an end in line with the centre, or turn the route there.
-  - So is a floating end of a curved connector when the leg at it, made longer into the shape, misses the centre by more than
-    1/100 px. Each end is tested alone. A floating end would move along the outline, and the curve would change with it.
-  - draw.io and DiaCraft both show such an end where DiaCraft drew it, and every corner stays. In draw.io the end is fixed
-    there, so it does not slide along its side when the shape moves, and DiaCraft reads it back as glued to a point. After a
-    shape is moved in draw.io, curved connectors and connectors with an automatic bend may need to be drawn again.
+  - **A curved connector follows its shapes** where draw.io draws its route again. It is saved with
+    `edgeStyle=orthogonalEdgeStyle` and no `exit` or `entry` keys, so that draw.io moves its ends with the shapes. All of these
+    hold for it:
+    - its route has level and upright legs, and no waypoints of a file or of a segment dragged by hand;
+    - its ends are glued to the whole of two shapes, as a floating end of a draw.io file is, and as an end drawn in DiaCraft on a
+      shape away from its connection points is;
+    - draw.io's ends and bends, worked out from the boxes of the two shapes and the corners written, are each within 1.1 px of
+      the connector's;
+    - with no corner, it is one leg through the centres of its shapes, with a gap between them.
+  - A curved connector that was saved so opens with its corners as waypoints, and a save writes it so again. Once its route is
+    changed, it is written as any other curved connector.
+  - A floating end of any other curved connector is saved at its place when the leg at it, made longer into the shape, misses
+    the centre by more than 1/100 px. Each end is tested alone. A floating end would move along the outline, and the curve would
+    change with it.
+  - draw.io and DiaCraft both show an end saved at its place where DiaCraft drew it, and every corner stays. In draw.io the end
+    is fixed there, so it does not slide along its side when the shape moves, and DiaCraft reads it back as glued to a point.
+    After a shape is moved in draw.io, connectors with an automatic bend may need to be drawn again, and so may curved
+    connectors that do not follow their shapes.
   - A right-angle route with no bend through the centres of its shapes reopens with its ends where they were. Its floating ends
     are saved with no place and stay floating. So do the floating ends of a straight connector, of a curved one whose leg runs
     toward the centre, and of one on a connector.
+  - **The points of a turned or flipped shape** go back so that draw.io takes each to the place it has in DiaCraft.
+    For a shape saved with a `direction`, the shares of its `points` and of the ends glued to it are turned
+    back first, and `anchorPointDirection=0` is written where the shape keeps it. For one saved with a flip, each entry of
+    `points` has the third number 0.
   - **Glue to a point of a 1-D shape** is a share of the box of the points of its cell (a line of no height has a box of no
     height). DiaCraft's reader reads it back as glue to a point added on that connector.
   - **An end on the middle of a connector's own path** (the row adds for a floating end) is written as a floating
     end on that connector, with no `exit` or `entry` keys.
+  - **Glue to a connection point the shape does not have**, such as a point of a 1-D group that is written as a group, is a
+    fixed end at the end's own place.
+  - **A control handle's glue** is not written, for draw.io has no handle. A handle that is glued is no end: the connector keeps
+    its two ends, and each glued handle is counted (`drawio_write_glue_dropped`), on a 2-D shape too.
+  - **A see-through gradient** is written with the fill's one opacity (`fillOpacity`): the stops' own where all are alike, else
+    the mean of the first and the last, counted (`drawio_write_gradient_approximated`). A gradient with no stops of its own takes
+    the opacity of the foreground color.
   - **An end holds on a line**, known by its two formulas, is written as glue to the line, fixed at its shares of
     the box of the line's written points (`exitDx=0;exitDy=0;exitPerimeter=0`, the `entry` keys likewise). Any other formula
     of an end is written as its value.
@@ -2187,6 +3295,37 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
   - A stencil is refused, and a macro project is handled as for a `.drawio`. The window offers the two types after `.drawio` in
     Save As and Export, the browser too. For a drawing opened from an image it offers that image first, named
     `<stem>.drawio.svg` or `<stem>.drawio.png` in its folder.
+- A page that a draw.io file gave a print scale is written with no mark, and no size of it is
+  multiplied. An open and a save give back `pageScale`, `pageWidth` and `pageHeight` as they were, also in a drawing saved as
+  `.vsdx`, `.diacraft` or `.odg` in between. What a person changes on the page is in the file:
+
+  | Change | `pageScale` | `pageWidth` and `pageHeight` |
+  |---|---|---|
+  | None, or of shapes, data and layers | The file's | The file's |
+  | Auto Size makes the page larger, or it is given a size of whole sheets | The file's | The file's |
+  | Another printer paper, or the paper held the other way | The file's | That paper |
+  | The page is turned | The file's | The file's, turned |
+  | Another print zoom (`ScaleX`) | 1 over the zoom, from 0.001 to 1,000 | The printer paper |
+  | The print is fitted to sheets (`OnPage`) | 1 over the zoom of the fit | The printer paper |
+  | Another page size, not of whole sheets, with Auto Size off | 1 over the print zoom | The page over `pageScale`, so the page is as large in draw.io |
+  | A drawing scale is set | The drawing scale, with the mark `diacraftScaled="1"` | The page on paper |
+
+  - Taking the drawing scale off again gives the print scale back.
+  - A drawing that DiaCraft 0.3.0 saved holds a print scale as the scale of its page, with the `User.drawio_print_scale` row
+    alone. It is written with that `pageScale` and no mark.
+- **A file saved again.** A `.drawio` file that DiaCraft wrote keeps the numbers of its connectors when it is
+  opened and saved again. They are the places of a connector's ends and waypoints, the shares at which its ends are fixed, and
+  whether it draws at right angles.
+  - The open keeps these numbers beside the drawing (`Document::file_lines`), and a save writes them for each connector whose
+    ends, glue and route are as the open left them. No format stores them.
+  - A connector whose route an edit changed is measured again, and an undo of that edit brings its numbers back. A connector in a
+    group that moves keeps its numbers, which are measured from the group.
+  - A file of another program is written. DiaCraft knows its own files by `host="DiaCraft"` on the `mxfile`
+    element.
+  - **A connector's label keeps the place that its file gave it**, a file of any program, until it is moved. The numbers are the
+    share along the route, the distance beside it and the offset. A label that is dragged is written where it was dragged to.
+  - A waypoint that would be written where the waypoint before it is, within a hundredth of a px, is left out. A curve keeps it,
+    because its shape depends on it.
 - **A turned connector text.** draw.io does not turn a connector's own label. So a connector whose text lies
   turned on the page, more than 0.01 degree from level, is written as the edge with no `value` and one label cell under it.
   - The label cell is `s<ID>_label` in a saved file: `vertex="1" connectable="0"`, the text and its keys after `edgeLabel;`,
@@ -2205,7 +3344,7 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
   - The write counts it once (`drawio_write_group_as_line`: "1 one-dimensional group with a glued end was saved as a line,
     without its members, because a line has no place for them."). An end glued to one of its members is saved unglued and
     counted (`drawio_write_glue_dropped`).
-  - Copy as draw.io Diagram writes both kinds the same way, and gives no note for the second.
+  - Copy as draw.io Diagram writes both kinds the same way, and its notes say the second.
   - **A 1-D shape with no members that an edge cannot show**, glued at no end, is a vertex of its path with a stencil, as an
     arc is. That is a shape that closes on itself (a polygon, or a curve that comes back to its start, such as a pie slice) or
     that draws several lines, such as a bus. A connector DiaCraft routes is one line, however its line jumps cut it, and so
@@ -2217,18 +3356,23 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
   - **An edge follows the line the shape shows.** A section with no line is not its route, and a path with no line at all is
     written `strokeColor=none`.
   - **A 2-D shape whose frame has no width or no height** and whose lines run outside it, glued or not, is a cell of the box of
-    what it draws, with the path as a stencil. A 1-D one follows the edge rules above.
+    what it draws, with the path as a stencil. Its words stand where its text block stands on the page, spaced from the sides of
+    that box; a block of no width keeps them in the box and is counted (`drawio_write_text_moved`). A 1-D one follows the edge
+    rules above.
 - An open makes a connector's second and later label cells text shapes tied to its route
   (`PNTX(PAR(POINTALONGPATH(Sheet.<c>!Geometry1.Path,<t>,<d>)))` and `PNTY(…)`, plus an offset). A save writes such a shape as
   a label cell under its connector's edge, so it follows the connector in draw.io and opens again tied.
+  - **The text of an arrow of an Excalidraw drawing** is tied too: both its pins take one point with a step along the arrow. It
+    is written the same way. The step, turned by the leg that it runs on, is added to the cell's `offset`, and the file opens
+    it again tied.
   - The cell is `vertex="1" connectable="0"`, its text and keys after `edgeLabel;`, with a relative geometry `x` = 2*t* − 1 and
     `y` = *d* in px. It holds the offset, its width and height when it has them, and `rotation` when it is turned.
   - The side is taken from the connector as it shows: a mirrored connector writes *d* the other way. The label cells of a
     connector follow its own cell and its turned text, whatever the drawing order was, so a reader takes the connector's text
     first.
   - A **figure** on a connector is written back as a cell of it, with its size, place and style, and with its words or none.
-    One that a person moved is written as a shape of the page. A hidden label cell is written hidden, and one with data, a link
-    or a tooltip keeps its wrapper.
+    A figure whose pin was moved off its middle (`LocPinX`, `LocPinY`) stays where it shows. One that a person moved is written
+    as a shape of the page. A hidden label cell is written hidden, and one with data, a link or a tooltip keeps its wrapper.
   - **A label's fill or line of its own is kept as an approximate box.** The fill is `labelBackgroundColor` and the line
     `labelBorderColor`. A dash pattern, weight, transparency, gradient or shadow of them is counted
     (`drawio_write_effect_dropped`).
@@ -2241,11 +3385,13 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
 - A save writes again what the open kept of a style that DiaCraft does not draw.
   - A connector whose `shape` was not `connector` is written as an edge with that `shape`, its widths and its fill. It is drawn
     plain in DiaCraft, and a `link` without arrowheads.
+  - A library shape that goes back by its name has the settings of its style again, such as the shaft of an arrow or the words of a
+    wireframe. One whose outline was changed has not, and the card counts it.
   - A table row is written as `shape=tableRow` with the sides it draws, while its outline is still a row's. It says the width of
     its title, 0 for a row with none, as draw.io gives a row that says no width a title of 40 px.
   - A table that was read from a `.drawio` file is written as `shape=table` with its title's size and its line keys, so draw.io
     draws its lines again, while its outline is still a table's. A table with a merged cell, or with a row that has a title of
-    its own, is written as a stencil that draws the same box and lines, and its title stays in its bar.
+    its own, is written as a stencil that draws the same box and lines, and a title at its top stays in its bar.
   - A line feed at the end of a text adds no line and is not written.
   - A picture's `opacity`, which DiaCraft does not draw, and the `labelBorderColor` round a label that has words are written
     back.
@@ -2265,15 +3411,27 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
     `startSize` the heading's size), its title in the header and its colours in `fillColor` and `swimlaneFillColor`. A heading
     at the right or the bottom of a group is written with one flip more, and its connection points and glue with it. A title
     longer than its side keeps `align` and `whiteSpace=nowrap`.
+  - **A group that hides its own figure** (`DisplayMode` 0, its own or inherited) and has members is written as `group;` with
+    no fill and no line. Its words stay, hidden (`noLabel=1`), and its place, turn, flips, data, link,
+    locks and connection points stay. A group that had an outline is counted (`drawio_write_group_figure_hidden`).
   - **The words of a group.** draw.io draws a group's own figure and words before its members. A group that draws them over a
     member gets a `group` cell that holds its place, data and locks, and one more cell after its members, the front cell,
     with its figure and words. draw.io fills no placeholder of a plain cell, so a field in those words is
     written as the text it shows (`drawio_write_field_as_text`), and is plain text when the file is opened again.
-- **A tied label after its connector is deleted** keeps its value and shows `#REF!`, because `shape.delete` freezes no
-  reference into its value.
 
 ## Exporting a picture
 
+A program that wants the picture itself, and no file, runs [`page.picture`](page.md#a-picture-of-a-page-for-a-program).
+
+- Unless `text` is `outlines`, the letters of an SVG, a web page and a PDF are text that can be selected, found
+  and copied. Each stands where the window draws it.
+  - A ligature, a letter with marks and a letter that the face builds from its own letter and accent are text with all their
+    characters.
+  - An SVG and a web page hold the letters as they are drawn, after `Case` and small capitals. A PDF holds the stored characters.
+  - These are outlines: a letter that no face draws, a letter on its side in vertical text, right-to-left and joined scripts in
+    an SVG, and in a PDF the text of a face that may not be embedded.
+  - Such letters are outlines by themselves, and the words beside them stay text. `skipped` counts each piece of outlines as
+    `TextAsOutlines`.
 - `file.export` of a page as a PNG, an SVG or a PDF, a print of a sheet, and each page of a web page or a
   presentation have **a minute for the page**, and half of it for its text. A frame of the window leaves out what it has no time
   for and draws it in the next. A file has no next frame, so its counts are larger than the window's:
@@ -2292,12 +3450,138 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
     `TextBudget` for the time, with how many blocks and the first of them.
   - **Past the steps, a shape is drawn without its theme**: a white box with a black line (`ThemeUnanswered`). A cell with no saved
     value reads as its default (`UnsavedUnanswered`). The clock is looked at between shapes, so one shape has at most 4,000,000
-    steps of the first kind and 32,000,000 of the second. One that takes them all ends that working out for the page.
+    steps of the first kind and 750,000 of the second. One that takes all of the first ends that working out for the page. One that
+    takes all of the second is alone in it, and the next shape has steps of its own.
   - Text that was laid out is kept for the next frame in at most 64 MiB, and so are the outlines of letters.
 - **A picture's `Transparency`** is drawn on the canvas, in a print and in each export. It takes that share off the picture's alpha
   after everything else, so the shape's fill shows through. The picture's other adjustments (Brightness, Contrast, Gamma, Blur,
   Sharpen and Denoise) are kept but not drawn: `skipped` names `PictureAdjustment` for each picture that sets one, with which of
   them. A metafile takes no adjustment and reports none.
+
+- `file.export` writes the types that the file name ends in: `.png`, `.jpg` (also `.jpeg`, `.jpe`, `.jfif`), `.gif`,
+  `.tif` (`.tiff`), `.bmp` (`.dib`), `.emf`, `.wmf`, `.svg` and `.pdf`. It also writes the compressed forms `.emz`, `.wmz` and `.svgz`.
+  The diagrams inside pictures (`.drawio.svg`, `.drawio.png`, `.excalidraw.svg`, `.excalidraw.png`), a web page, a presentation and a
+  BPMN file take none of `scope`, `shapes`, `options`, `screen_ppi` and `printer_ppi`.
+  - **Compressed.** `.emz`, `.wmz` and `.svgz` are the bytes of the `.emf`, `.wmf` or `.svg` export in one gzip stream (RFC 1952).
+    It has the best compression, no file name, no time and the system byte 255. The same drawing gives the same bytes on every
+    machine. The choices, the refusals and the limits of bytes are the plain type's, and the limits hold for the plain file before it
+    is compressed. The answer is the plain type's with `format` `emz`, `wmz` or `svgz`, `bytes` of the file written and `plain_bytes`.
+    `.drawio.svgz` and `.excalidraw.svgz` are no types.
+  - **What is written** (`scope`). `page`, which is what leaving it out means, is the page on its paper. `content` is the box round every
+    shape of the page and of its background pages, with line widths and shadows inside. Guides are not counted, and neither is a shape
+    that only a hidden layer would draw. `selection` with `shapes` is those shapes alone, as a copy takes them: a member of a group lies
+    where the page shows it, and a container, a callout and a data graphic go with what they belong to. The box is exact and not rounded to
+    pixels: a rectangle of 2 by 1 in with a line of 0.0104 in gives 2.0104 by 1.0104 in. A page with nothing to draw under `content`, and a
+    selection that draws nothing, are refused.
+  - **Paper.** A page and `content` lie on white in every type. A selection lies on white in a raster type, or on
+    `options.background` when given, and on no paper in a vector type. `transparent` (PNG, GIF, SVG, PDF) leaves the paper out. A GIF
+    has no half see-through pixels, so what nothing draws becomes its one see-through colour and a white fill stays white.
+  - **Size of a raster picture.** It is drawn at the final size, never made larger or smaller from another picture. A side is inches
+    times pixels to the inch, rounded to the nearest whole pixel. It is at least 1 and at most 16,384 pixels, and a picture holds at
+    most 64 MiP.
+    `resolution` is `screen` (`screen_ppi`, 96), `printer` (`printer_ppi`, 600), `source` (the screen) or `{x, y}` of 32 to 400 each. `dpi`
+    is a `{x, y}` of one number for both, with no bound of 400 and at most 2400, and is refused beside `resolution`. `size` is `screen` or
+    `source` (the part's own inches), `printer` (the part's screen pixels at the printer's resolution) or `{width, height, unit}` of `px`, `cm`
+    or `in`. A given size keeps the drawing's proportion in the middle of the canvas, with the background on the sides left over.
+  - **A PNG with no `options`** is what it was: 8-bit RGBA, not interlaced. With `options`, also an empty one, it is written as the
+    choices say (interlaced unless `interlace` is false).
+  - **Choices of a raster picture** (`options`). A key the type does not have, and a pair of choices that do not go together, are refused
+    before anything is drawn, and nothing is written.
+
+    | Key | Types | Values | When left out |
+    |---|---|---|---|
+    | `resolution` | all | `screen`, `printer`, `source`, `{x, y}` | `screen` |
+    | `size` | all | `screen`, `printer`, `source`, `{width, height, unit}` | `source` |
+    | `background` | all | `#RRGGBB` | `#ffffff` |
+    | `rotation` | all | `none`, `left`, `right` | `none` |
+    | `flip_horizontal`, `flip_vertical` | all | true, false | false |
+    | `interlace` | PNG, GIF | true, false | true |
+    | `color_format` | PNG, TIFF, BMP | `bilevel`, `color16`, `color256`, `high16`, `true24`, `gray16`, `gray256` | `true24` |
+    | `color_format` | JPG | `rgb`, `ycc`, `gray`, `cmyk` | `rgb` |
+    | `color_reduction` | PNG, GIF, TIFF, BMP | `none`, `adaptive`, `diffusion`, `halftone` | `adaptive` for GIF, else `none` |
+    | `transparent_color` | PNG, GIF | `#RRGGBB` | none |
+    | `compression` | TIFF | `none`, `group3`, `packbits`, `group4`, `lzw`, `modified_huffman` | `none` |
+    | `compression` | BMP | `none`, `rle` | `none` |
+    | `operation` | JPG | `baseline`, `progressive` | `baseline` |
+    | `quality` | JPG | 0 to 100 | 75 |
+
+    Not every pair goes together (Group 4 is bi-level, a bi-level picture takes black or white as its see-through colour only). A
+    `compression` or a `color_format` given alone turns the other choices with it, as a dialog does, and a pair given together is checked
+    as it stands.
+  - **Metafiles.** An EMF is EMF+ Dual. A WMF is made from a plain EMF of the part, so its letters are outlines. Both keep the true
+    size.
+  - **Vector types.** An SVG is in CSS pixels, 96 to the inch, and holds the shapes of hidden
+    layers in a group that is not drawn (`hidden_shapes` counts them), for a page and for `content`, not for a selection. A PDF is in points
+    and holds at most 200 in a side. None of the four takes `options`, `dpi`, `screen_ppi` or `printer_ppi`, and `text` is for an SVG, a
+    PDF or a web page.
+  - **Hidden layers in an SVG.** A picture inside a diagram, a web page and the clipboard hold none of those shapes. When the file would
+    pass its size limit, they are left out first, and `skipped` says so.
+  - **The answer** has `scope` and `part` (`left`, `bottom`, `width`, `height` in inches from the page's lower-left corner), and for a raster
+    picture `ppi` (`x`, `y`). `width` and `height` are those of the picture, after its turn.
+
+- Export in the window lists PNG, SVG, JPG, GIF, TIFF, BMP, EMF and WMF before PDF. `.jpeg`, `.jpe`, `.jfif`,
+  `.tiff` and `.dib` name the same types. A `.pdf` asks for the options of a published PDF instead of a part.
+  - **The part.** The shapes selected when Export is pressed, alone (`scope: selection`). With none selected, the box round every shape
+    of the page (`scope: content`) for a raster picture, an EMF and a WMF, and the page (`scope: page`) for an SVG.
+  - **The options.** After the name of a PNG, JPG, GIF, TIFF or BMP file is chosen, a card called **PNG Output Options** (and so on) asks
+    them. An SVG, an EMF and a WMF are written at once. The card has the groups General, Transformation, Resolution and Size, with the
+    lists and first states of `options` above, and one choice turns another as a `compression` or `color_format` given alone does.
+  - **Greyed boxes** show what the choice gives: the resolution in pixels to the inch and the size in inches. Screen is 96 times the scale
+    of the display the window stands on, and in the browser 96 times the page's ratio. Printer is what the default printer's driver says
+    (macOS and Linux), else 600.
+  - **OK** sends `file.export` the `page`, `scope`, `shapes`, `options`, `screen_ppi` and `printer_ppi` off the window's thread. **Cancel**
+    writes nothing. A number out of its range is said under its box, and the card stays.
+  - **Kept.** Each type keeps the choices of its last OK until the program ends, never in a file or a setting.
+  - A program that presses the card's controls gets what a person gets. A `file.export` with a `path` opens no card.
+  - **Opening it.** In the desktop program a person's export of one of these types opens the picture with the system's program for its type, while
+    [`window.openExported`](window.md#recent-drawings-recovery-and-the-start) is on. A program's export or press opens nothing.
+
+## Publishing a PDF
+
+- `file.export` of a `.pdf` with `scope` (`all`, `view`, `selection` or `custom`) or with `pdf` writes several pages with
+  their links, a contents list and properties, as the Publish as PDF dialog does. With neither, and with `scope` `page` or `content` and no
+  `pdf`, it writes one page as any picture of a page is written, except that a layer's shapes are kept or left out by its `Print` cell.
+  `view`, `from`, `to` and `name` are for a published file: without one they are refused.
+  - **Pages.** `all` is the pages a print of the drawing covers, in order, hidden pages left out. `page` is the page named, or the first that
+    is not a background. `view` with `view` is the part of a page, cut to it. `selection` with `shapes` is one page as large as its page,
+    holding those shapes alone (a member prints with its group), with no background page. `custom` with `from` and `to` counts among the
+    pages of `all`. A param of another scope, a range that runs backwards or past the pages, and a `scope` of `content` with `pdf` are refused
+    in words, and nothing is written. A published page is drawn as a print draws it: a layer by its `Print` cell, a shape marked non-printing
+    left out, no paper.
+  - **The choices** (`pdf`, an object): `minimum_size`, `color_as_black`, `background`, `properties`, `tags` and `archive`. Left out,
+    `background`, `properties` and `tags` are true and the others false.
+  - **Links.** The link a shape's drawing carries (the one a web page takes) is an annotation over the box of the shape. A link to
+    a page or to a shape of this drawing goes to that page. A link no click follows, one to a page that is not in the file, and links that
+    cannot be read are counted in `links_left_out`.
+  - **Contents list.** One entry, the drawing's name (`name`, else the file's name without its type, else its title), with a line for each
+    page.
+  - **Properties** (with `properties`): the drawing's title, subject, keywords and author.
+  - **The answer** is `{format, scope, width, height, bytes, pages: [{id, name}], links_written, links_left_out, skipped}`, with `width` and
+    `height` those of the first page in points, and `archive` (the level written) for an archive file.
+  - **Tags (ours).** With `tags` the file holds a part for each page, titled with the page's name. A shape with alt text is a figure that says
+    its title and then its description. A shape with words and no alt text is a paragraph. A group with alt text is one figure with its members
+    inside. Lines, fills and everything on a background page are passed over. A link stands in its shape's element and says its description, or
+    else its address or the name of its page.
+  - **PDF/A (ours).** With `archive` the file is PDF/A-2b, and PDF/A-2a when `tags` is on and the drawing states a language. Without a
+    language it is PDF/A-2b with its tags kept, and the answer says which level was written. It always holds a title and the drawing's dates,
+    and letters that cannot be embedded are drawn as outlines.
+  - **Color as black (ours).** With `color_as_black` every color of fills, lines, gradients, words and pictures that is not white is black.
+    White stays white, and what is see-through stays as see-through as it was.
+  - **Minimum size (ours).** With `minimum_size` a picture that has more than 150 pixels to the inch where it is drawn is made smaller to
+    that, and a photograph is stored as a JPEG without what the camera wrote about it (place, time, remarks). Lines and letters do not
+    change, and the file is never larger than the standard one.
+- Export in the window asks **Publish as PDF** after a `.pdf` name is chosen: **Standard** or **Minimum size**, **Open
+  file after publishing**, **Options...**, **Publish** and **Cancel**.
+  - **Options** holds the page range: All, Current page, Current view, Selection and Page(s). Selection is grayed with nothing selected.
+    From 1 and To the last page are grayed until Page(s) is chosen.
+  - It also holds Color as black, Include background, Document properties, Document structure tags for accessibility and PDF/A compliant.
+    Background, properties and tags are ticked at first. PDF/A grays Document properties and leaves its tick. A range that is not one is said
+    in words and the dialog stays.
+  - **Kept.** PDF/A compliant stays until the program ends. Color as black, the tags, the page range, the background and the properties go back
+    at the next opening, and Standard is chosen each time. Open file after publishing is a setting of the program, kept from the last publish
+    (`[interface] open_published`).
+  - **Open file after publishing** is drawn only in a window that can open a file with the system's program, and never in the browser. A
+    program that presses Publish writes the file and opens nothing.
 
 ## Exporting a web page or a presentation
 
@@ -2328,9 +3612,12 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
   - The drawing is not changed: no undo step, no saved mark, no file for it. The file is written whole beside its place and
     renamed over it, and the drawing's own file is never written. The command starts no browser.
   - The answer is `{out, format: "html", bytes, pages: [{id, name}], links: {written, refused}, data_rows, data_rows_left_out,
-    skipped}`, with `skipped` as a picture's.
-  - `links.written` counts the links the file holds: a shape's own link, and its other links when the table holds their rows
-    (none with `details` off). A link of a shape inside a linked shape is not written, and counts as refused. A shape whose
+    documentation_plain, links_dropped, skipped}`, with `skipped` as a picture's.
+  - `documentation_plain` counts the documentations of the table that are past a limit of one text and so are written as typed,
+    and `links_dropped` the links of those documentations that are written as their words. Both are 0 when there
+    are none.
+  - `links.written` counts the links the file holds: a shape's own link, its other links when the table holds their rows
+    (none with `details` off) and the marker. A link of a shape inside a linked shape is not written, and counts as refused. A shape whose
     data cannot be read counts as one row in `data_rows_left_out`.
   - `diacraft-cli export FILE --out x.html` writes the same page for every page, or for the one `--page N` counts. Its `--dpi`
     and `--transparent` are refused, and `diacraft-cli convert` writes no web page.
@@ -2348,17 +3635,38 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
     `ftp`, `ftps` or `mailto`, with no space, quote, angle bracket, backslash or control character.
   - The shape's other `Hyperlink` rows that are not `Invisible` are rows of its "Shape data" table (Label `Link`, the value a
     link by the same rules), and count in `links` as the first does. A link is followed by a plain click in the page.
+- A shape whose sub-process page is in the file also has a link of its own to that page, a marker. The
+  page is the one `process.subprocesses` names ([Diagrams](diagrams.md)): a two-dimensional shape that stands on the page
+  itself, with a link to another page of the drawing.
+  - The marker is an `<a href="#page-<id>">` with an `aria-label` and a `<title>` of `Open page "<name>"`, and a figure of its
+    own: a rounded square with an arrow that points down and right to a short line.
+  - It stands after all the shapes of its page, beside the shape's own link and never inside it. So a shape whose default
+    link is a web address still leads to its page.
+  - The square is 0.15 in on paper, in the lower right corner of the shape's upright box and 0.05 in from its edges. A box
+    narrower than 0.5 in or lower than 0.3 in has it right of the box.
+  - `links.written` counts it. A page the file leaves out gives no marker, and `links.refused` counts that row as before and
+    no more. A shape on hidden layers has none.
 - With `details`, a page whose shapes have shown Shape Data rows gets a closed `<details>` "Shape data". A
   shown row is a `Property` row that is not `Invisible`, a master's too.
   - It holds a table of Shape, Label and Value. The shape is its alt text title, else its name, else the first 80 characters of
     its text, else `Sheet.<id>`. The label is the row's label, or its name when it has none.
   - The value is **the value the row shows**: through the row's `Format`, and a cell that holds a formula and no saved value as
     the picture reads it.
-  - A cell is cut at 2,000 characters. The rows of one file are held to 100,000 and 64 MiB of text, past which a row is left
-    out and counted in `data_rows_left_out`.
+  - The documentation of a BPMN element, a flow or a lane (the row `BpmnDocumentation`, or `BpmnPoolDocumentation` of a lane)
+    is read as Markdown and written formatted in its cell. The cell has paragraphs with their line breaks, bold, italic, struck and
+    code words, lists with their levels, tables, quotes, rules and links. A heading is a bold paragraph. A link is written for an address a
+    click follows (web, FTP and mail, with no user part before the host and no invisible mark), and any other link
+    shows its words. A picture shows its alternative text and nothing is fetched. An HTML tag shows as typed, save `<br>` (a line break), an empty anchor and a comment. The same row on
+    any other shape is shown as typed.
+  - Past a limit of one text (65,536 characters, 2,000 blocks, 32 levels of lists and quotes, 4,096 table cells) a documentation
+    is written as its lines as typed, whole.
+  - An empty documentation gives no row.
+  - A cell of any other row is cut at 2,000 characters; a documentation is not. The rows of one file are held to 100,000 and
+    64 MiB of text, where a documentation counts its letters and the addresses of its links. The documentations of one file are
+    held to 1,000,000 blocks, table cells and runs in all. Past any of these a row is left out and counted in `data_rows_left_out`.
   - A shape whose layers are all hidden is left out of the table, as it is out of the drawing. A group's member goes by its own
     layers. The browser's own Find searches the drawing's text and this table.
-- Export in the window lists **Web page (.html)** after PDF. Once the name is chosen (in the browser, the
+- Export in the window lists **Web page (.html)** after PDF, and the pictures before it. Once the name is chosen (in the browser, the
   name card's kind), the **Save as Web Page** card asks for **Pages to publish**: All, Current page, or From and To by the
   numbers the tabs show, background pages apart.
   - It also asks for the **Page title** (the drawing's name), **Include shape data** (ticked), **Text** (As text, As outlines)
@@ -2387,6 +3695,94 @@ diagram text with the same reader, and Copy as draw.io Diagram writes one for th
     has no place for.
   - **The window** lists **Presentation (.pptx)** after the web page, shows no card, and exports every page off its thread. Its
     notice names at most two of the hidden pages.
+
+## Saving and exporting a BPMN process model
+
+- Save As and Export in the window list **BPMN process model (.bpmn)** after the draw.io types, where the engine
+  writes it for the drawing (never for a stencil). A drawing opened from a `.bpmn` file is offered that type first, under the
+  file's name and in its folder (the browser has no folder to start in). A save of a drawing with a macro project is asked
+  about as for `.vsdx`, with `.vsdm` as the way to keep the macros.
+- Once the name of an export is chosen, the **Export Process Model** card asks for **Pages to export**: All pages
+  with BPMN shapes, Current page, or From and To by the numbers the tabs show, background pages apart. It also asks for
+  **Include shape data** and **Simulation scenarios**, both ticked. The window sends `file.export {path, pages | page, details,
+  simulation?}`; it leaves `simulation` out while the tick is greyed.
+  - **Current page** is greyed, with "This page holds no BPMN shape.", when `bpmn.graph` finds no element on the page on view.
+    **Simulation scenarios** is greyed, with "This drawing has no simulation scenario.", when `simulation.scenarios` lists
+    none, or the program has no such command.
+  - Tab goes through the controls in reading order, Escape is Cancel, Enter is OK while no box has the keyboard, and each
+    control says its label to a screen reader. A From after To is said in words and the card stays. A range with no BPMN page
+    is refused in the engine's words.
+  - The choices are kept for the session. The export runs off the window's thread, as every export does.
+- After a save or an export the card of notes shows the engine's sentences for `written`, the first one always.
+  A drawing whose file lacks something drawn stays unsaved, and closing it says "Some of this drawing is not in its file."
+- **Replace the Model?** lists what a save or an export would take from a BPMN file that DiaCraft did not open,
+  with **Save Under Another Name...** (what Enter does), **Replace** (which runs it again with `drop_unread`) and **Cancel**
+  (Escape). It comes up when `file.save_as` or `file.export` refuses for it, as "Saving and exporting a model" says above.
+
+## Export as Mermaid
+
+`file.export` writes one page as a Mermaid flowchart. The text holds the shapes, the connectors and the containers of the
+page. It holds no places. `diacraft-cli export` and `convert` write the same text. The window's Export lists it as
+**Mermaid flowchart (.mmd)** after the Excalidraw types and writes the page on view; a card shows the sentences of what
+was left out. In the browser the text is a download. Save and Save As do not list it.
+
+- `file.export {path, page?}` with a name that ends in `.mmd` or `.mermaid`, in any case, writes the
+  page `page` names, or the first page that is not a background. It is a copy: no undo step, nothing marked saved, no file
+  given to the drawing, and never over the drawing's own file. A stencil is refused. `dpi`, `text`, `transparent` and
+  `compressed` are refused. `file.save_as` with such a name is refused: "a Mermaid text holds too little of a drawing to be
+  its file: export it instead".
+- The answer is `{format: "mermaid", variant: "mermaid", page: {id, name}, nodes, links, subgraphs,
+  bytes, written, skipped: []}`. `written` is `{name, pages, notes: [{class, count, cases}], mermaid: true}`.
+- What the text holds:
+  - **Nodes.** A shape of a master that Mermaid has a form for, such as Process or Decision, is a node in that form
+    (`A["text"]`, `B{"text"}`). A shape from an opened Mermaid file keeps the form it had until its master is changed.
+    Any other shape with a text or a connector is written as a box. A group from a master is one node. Another group gives
+    its members.
+  - **Links.** A connector with both ends glued is a link, with its text, its dotted, thick or invisible line and its end
+    marks. A link with a mark at its begin alone is written from its end to its begin.
+  - **Containers** are subgraphs with their headings as titles. A cross-functional flowchart is a subgraph that holds one
+    subgraph for each lane, in the order of the lanes.
+  - **Texts** keep their lines (`<br>`). A character that would change the meaning of the text is written as a code.
+  - **The direction** is the way most links go. With no link it follows how the shapes are spread.
+  - **Ids.** A shape that was given a name of letters, digits and `_` keeps it as its id. Any other shape is `n` and its
+    number.
+  - **Alt text** of the page is `accTitle` and `accDescr`.
+- What is left out is counted by class in `written`, and `diacraft-cli` says each class in a sentence
+  on standard error. A shape written as a box is counted too. These are left out:
+  - pictures, and texts with no fill and no line;
+  - shapes with no text and no connector;
+  - lines that do not join two shapes, a line between a container and a shape in it among them;
+  - shapes and connectors on hidden layers;
+  - phases;
+  - the text of an invisible connector;
+  - a mark at the begin of a connector that differs from the one at its end;
+  - the format of single words;
+  - the end of a text over 8,192 characters.
+- Not counted, and not in the text: places, sizes, routes and layers; Shape Data, links and comments;
+  colors and fonts; guides; other pages and background pages.
+- A page with no shape that a flowchart can show is refused, and nothing is written. A page over
+  10,000 nodes, 10,000 links, 32 levels of subgraphs or 1 MiB of text is refused with the limit in the words. A text over
+  50,000 characters or 500 links is written, and `mermaid_write_past_usual_limits` says that many pages refuse it.
+- The text is read back with DiaCraft's own reader before it is written. A text that would not open
+  as it is meant is not written.
+
+## Closing a drawing
+
+File > Close closes the drawing on view with all its windows, after the question about what is not saved, and leaves the program
+open. It is the window's command `window.closeDrawing`. [Closing a drawing](window.md#closing-a-drawing) has the order of the
+questions, the close of the program over several drawings, and what a program is answered.
+
+## Closing while a file is being written
+
+An export or a shape report's CSV file is written beside the window's thread (in the browser: on the page's thread, and then handed to the browser). A close meanwhile does not drop the file. This covers the title bar's button, Alt+F4, Cmd+Q and Quit on macOS, the system's own close, **Close Window** and Ctrl+W in the browser, and `app.quit`. File > Close closes the drawing and leaves the file to be written.
+
+- The window stays, the status bar says "Waiting for <name> to be written before closing...", and the window closes by itself when the file is written.
+- A second close asks "<name> is still being written. Close without it?" with **Wait** (the default: Enter and Escape are Wait) and **Close**. Close ends the job: nothing is written, no temporary file is left and a file of that name stays whole. A write that has already begun is not cut off; the window closes when it has ended.
+- When the file cannot be written while the close waits, or a report matches nothing, the window stays open and shows the words as it does without a close. That is also so while the close asks about the drawing: the answer then does not close the window.
+- A drawing with unsaved changes is asked about first, as for any close, and the wait comes after. Edits made to any open drawing while the window waits are asked about again before it closes.
+- `app.quit` asks nothing: it waits for the file and then closes, also when a person's close is waiting already. When the file cannot be written the window stays open, `app.quit` can be sent again, and a later close asks about unsaved changes as always.
+- A close waits for a save of any open drawing in the same way, in the desktop app. A second close asks nothing, because a save is never cut short. When the save fails, the window stays open and says why. When the file had changed on the disk, or the type holds no macros, the answer to that question decides: a save that then works closes the window, and Cancel keeps it.
+- In the browser, the page asks before it is left (`beforeunload`) while a file is being written or handed over.
 
 ## Printing
 
@@ -2423,10 +3819,14 @@ neither changes the drawing.
   - The preview draws the sheet again in greys the moment the choice changes. The PDF a printer is given, and the one Save as
     PDF writes, have the same greys. A job to a printer also asks the spooler for monochrome. In the PDF, a blur and a masked
     layer are made of the greys.
+  - Only the colours change. The links of the shapes, their alternative texts and the words a reader can search are those of the
+    print in colour.
 - **Headers and footers.** File, Print, **Edit Header & Footer** works on the drawing as a whole. OK sends one edit, and Cancel
   sends none. Headers and footers do not show in the drawing itself.
   - The preview and the PDF for a printer paint the header and footer over the drawing, in physical sheet inches, at their own
     distances from the paper's edges, on tiled sheets and when printing a selection too.
+  - With a time field the preview is drawn again at each minute, and with a date field alone when the day turns. A print has the
+    moment it is made at, so the seconds `&t` prints there are not the preview's.
   - They move neither the print margins nor the page. Text taller than its box, which is that distance and a line and a half of
     its font, is clipped.
   - `file.set_print_header_footer` takes texts of at most 128 characters each, margins of 0 to 10 inches, and `font_points` of 1
@@ -2445,7 +3845,7 @@ neither changes the drawing.
     space before AM and PM is written as a plain space.
   - `&&` prints an ampersand. An ampersand with a character no code names prints nothing, and so does an ampersand at the end
     of a text.
-- **How a header is saved.** The document's kept `HeaderFooter` is the source for VSDX, `.diacraft` and a packaged `.odg`. Only
+- **How a header is saved.** The document's kept `HeaderFooter` is the source for VSDX, `.diacraft`, `.odg` and `.fodg`. Only
   the settings an edit changed are written; other attributes and children stay as the reader held them.
   - DiaCraft writes the signed logical font height at 72 points per inch. A drawing holds no `HeaderFooter` until a setting is
     changed: a drawing made by `file.new` saves none, and an OK with nothing changed writes none. Such a drawing shows margins
@@ -2454,8 +3854,7 @@ neither changes the drawing.
     holds both margins in inches, each with the drawing's measurement unit as `Unit`: the first foreground page's, `MM` on a
     millimetre page, the inch for a unit of time.
   - In one read from a file, a margin set is written in inches and keeps the file's `Unit` (the drawing's unit when it gave
-    none). A margin not changed is written back as read, or stays absent. A flat `.fodg` has no place for an edited header or
-    footer.
+    none). A margin not changed is written back as read, or stays absent.
 
 ## Templates
 
@@ -2466,14 +3865,16 @@ drawing on view and its open stencils in place.
 - **The template search**, above Featured and Templates, looks through the whole built-in catalogue as words are typed. The box
   holds "Search templates" until something is typed, and a magnifier button ("Start searching") follows it.
   - Every typed word must start a word of the template's name, category, ID, description or keywords, without regard to case or
-    accents, folded as the help's search folds them.
+    accents, folded as the help's search folds them. In the window a word finds a template by its English name, category or
+    description and by the one shown.
   - The magnifier, or Down in the box, goes to the first result, and Enter then opens that template's details. The magnifier
     with no words puts the keyboard in the box, and Escape clears a search.
 - **The pictures of the templates.** Each template's tile and detail show a small drawing of the template's kind, made of its
   own masters and drawn with **no words**, in the window of the Quayside Folio frame.
   - They are pictures made once, not drawn by the window. Each template has a recipe in
     `crates/engine/src/template/previews.txt`: a few `drop`, `link`, `line`, `size`, `cell`, `name` and `run` steps, each an
-    engine command on a blank drawing of the template.
+    engine command on the drawing that the template starts with. The five finished BPMN processes have a
+    recipe with no step: their pictures are the drawings they start with.
   - The recipe's clock is pinned to 1 March 2027, so calendars, Gantt charts and timelines do not follow the day it runs.
   - `cargo xtask previews` draws every recipe with no text, fits it to 112 by 70 pixels and to 224 by 140, and lays it on the
     frame's paper. It writes one palette PNG of at most 64 colours per template into `crates/ui-egui/previews/`, with the table
@@ -2484,14 +3885,27 @@ drawing on view and its open stencils in place.
   - To change one, change the recipe, run `cargo xtask previews`, and commit the recipes, the pictures and the table together.
 - A tile opens its detail, with the template's name, description, preview, units and page size.
   `window.templateDetail` opens or closes it.
-  - Create carries the selected units through the question about unsaved changes. Cancel keeps the drawing on view. Close or
-    Escape returns to the gallery.
+  - Create makes the drawing in a tab of its own ([Opening a drawing](window.md#opening-a-drawing)), in the units selected. When it is
+    refused, the detail stays open with its choices. Close or Escape returns to the gallery.
   - A detail opens on the units of the last drawing made from any template in this run of the program, where the template
     offers them; `file.new`'s answer says them. Before the first, it opens on the system's units.
   - A choice of units that no drawing follows is not kept.
   - A template with `variant_choices` shows a tile for each under its picture, the first marked when the detail opens. A press
     marks one and its name heads the detail, and Create passes it to `file.new`.
-- The 93 descriptions are originals held in Rust. Each source-backed variant defines its pages, drawing
+- **`File > New` and the drawings made there take the window's language**. The names, texts and
+  categories of the tiles, details and kinds of a template are shown in the window's language where a catalog has a row, else
+  in English.
+  - `file.new {language}` takes a code the window offers (`en`, `de`, `pt-br` and so on) and refuses any other in words that
+    list them. Without it the drawing is in English, so a script gives the same drawing on every computer. The window sends the
+    language it shows.
+  - It is the language of the texts of a finished BPMN process (pools, lanes, tasks, events, gateways, flows), of its page's
+    name and alternative text, and of the lane and phase titles of a cross-functional variant. A text with no translation stays
+    English. The page takes a translated name only where it is a page name (at most 31 characters), and its alternative text
+    has it anyway.
+  - The alternative texts of the shapes ("User task"), the steps of a cross-functional variant and the sample drawings stay
+    English. A drawing that exists never changes with the window's language: its texts are the person's from the start.
+  - `template.list` and `document.inspect` answer in English and add `shown` beside `name` when `language` is given.
+- The 100 descriptions are originals held in Rust. Each source-backed variant defines its pages, drawing
   extents and scale, routing, margins, grid, layers, theme, and ordered stencil list.
   - Social Distancing has two pages. A built-in template is written as VSTX and read back through the same reader as a template
     file. The C4 drawing keeps its Letter setup.
@@ -2513,7 +3927,7 @@ drawing on view and its open stencils in place.
 - A drawing made by `file.new`, blank or from any template (built-in, `.diacraft-template`, `.vstx`,
   `.vstm` or `.otg`), holds the time it is made, in UTC by the session's clock, as its creation date. The template's own date
   is not carried over.
-  - It stays with the drawing, so `DOCCREATION()` shows it after any later refresh. Every file written from the drawing holds
+  - It stays with the drawing, so `DOCCREATION()` shows it, in the computer's time zone, after any later refresh. Every file written from the drawing holds
     it: `created` of `docProps/core.xml` in a VSDX type, `meta:creation-date` in an `.odg`, and the model's date in
     `.diacraft`.
   - The VSDX writer writes the creation date the drawing holds, and the time of the save only for a drawing with no file that
@@ -2578,22 +3992,42 @@ drawing on view and its open stencils in place.
     template never names a path.
   - A drawing made from a template keeps the list it came with in its own document, and is saved with it. Opening that drawing
     does not open the stencils; only a template does.
-- A template may put shapes on its page. Cross-Functional Flowchart makes its lanes and phases by the
+- A template may put shapes on its page. Cross-Functional Flowchart makes two lanes and one phase by the
   lanes' commands.
   - Organization Chart drops one Executive (`orgchart.executive`) in the middle of the page, an inch below its top edge, before
     the page is written. So the drawing has a chart, the Org Chart tab shows, and there is a manager to drop positions on.
   - The Executive is an instance of a master, so that template holds that one master. Basic Diagram, Basic Flowchart and
     Cross-Functional Flowchart hold none.
+  - BPMN Diagram makes one pool with one lane, as a drop of the Pool master does, with that master's texts, Pool
+    and Lane. It is 10.4 by 2 inches, from 0.3 inch right of the page's left edge and 5.6 inches above its bottom edge. On an A4
+    page it is 9 mm further right and 3 mm lower.
+  - The pool is at the top of the page because a lane added after the last one makes it grow downward.
+- **Five finished BPMN processes** stand after BPMN Diagram in Flowchart, each a template of its own:
+  `bpmn_purchase_request`, `bpmn_employee_onboarding`, `bpmn_help_desk_ticket`, `bpmn_leave_request` and
+  `bpmn_customer_complaint`.
+  - Each has BPMN Diagram's page, theme and stencil in metric and in US units, and one page with the template's name, in the
+    language asked for. None is Featured, and none has an import key.
+  - `file.new` draws the content on the empty page by commands, in a session of its own, and installs only a finished drawing.
+    The commands are `shape.drop`, `swimlane.insert`, `swimlane.resize`, `shape.size`, `shapedata.set`, `shape.set_text`,
+    `connector.reconnect`, `shape.alt_text`, `container.attach_edge` and `page.alt_text`.
+  - The drawing order is the pools from the top, then the elements, then the flows. A flow is the stencil's own flow glued to a
+    connection point at each end, and its path is the router's, so it is routed again when a shape moves.
+  - The drawing is clean, with nothing to undo. Its texts are in the language `file.new` was given, or English.
+    Every shape but the flows has a title, and so has the page, so `review.check_accessibility` finds
+    nothing.
+  - The timer on the edge of a task in Help Desk Ticket is attached to the task (`container.attach_edge`), so it goes with it.
+  - A process that cannot be made changes nothing and is refused with "the template `bpmn_leave_request` was not made: " and the
+    reason. `variant`, `wizard` and `sample` are refused beside one, as beside any template that has none.
 - A template file from another application opens as a template does, and its stencils are those a fresh
   session has. A save that leaves its stencils as they opened gives it no list.
-- DiaCraft's own. **Basic Diagram opens Basic Shapes and Arrow Shapes**, as Basic Shapes holds no
-  arrows. `template.list`, `file.new {template}`, a template saved from such a drawing, and the model a Basic Diagram starts
-  with say so.
-  - Decorative Shapes, Basic Flowchart and Gane-Sarson are one choice away in More Shapes.
+- DiaCraft's own. **Basic Diagram opens Arrow Shapes beside Basic Shapes**, as Basic Shapes holds no
+  arrows. Decorative Shapes and Graph and Math Shapes open too. `template.list`, `file.new {template}`, a template saved from
+  such a drawing, and the model a Basic Diagram starts with say so.
   - The Basic Flowchart template's stencil holds Start/End, Process, Decision, Subprocess, Document, Data, On-Page Reference
     and Off-Page Reference ([Basic Shapes and Basic Flowchart](stencils.md#basic-shapes-and-basic-flowchart)).
-- **No theme is applied to a template that has none.** Basic Diagram is the plain start, and a shape dropped on its page
-  follows no style until a theme is applied (`theme.apply`). A shape dropped on Basic Flowchart follows Fernwood.
+- **No theme is applied to a template that has none.** The engineering, map and floor plan templates have none, and a
+  shape dropped on their page follows no style until a theme is applied (`theme.apply`). A shape dropped on Basic Flowchart
+  follows Fernwood.
 - **In the browser**, `File > New` from a built-in template whose stencil files have not all come waits for them
   first. The window asks for each file the template and its seed's masters need (one that failed, once more).
   - It shows a card, "Loading 3 stencils for Office Layout…", with Cancel (Escape), and runs `file.new` once every one is ready
@@ -2602,7 +4036,9 @@ drawing on view and its open stencils in place.
     way for the template's whole list and runs once more.
   - A failed stencil does not stop the drawing: it opens, and shows its failure in the Shapes window. A seed master from it is
     left out, and the warnings say so ("the shape `Executive` was not placed: Organization Chart Shapes could not be loaded:
-    …", shown in the status bar).
+    …", shown in the status bar). BPMN Diagram opens without its pool in the same way.
+  - A finished BPMN process is the exception: with its stencil failed it is refused, and never opened with
+    shapes missing.
   - A bundled stencil that failed is "the stencil `Vegetables` was not opened: …", and is not asked for again. The desktop, the
     command line and MCP read the files inside `file.new` and never wait.
 - **Opening a drawing in the browser** reads no stencil file: its shapes draw from its own masters. The window then
@@ -2613,6 +4049,9 @@ drawing on view and its open stencils in place.
     changes nothing. The file, read once from the page's memory, is put back, and the window waits with the same card
     ("Loading 1 stencil for notes.drawio…", Cancel) and opens it again. A stencil that failed leaves those shapes as
     stand-ins.
+  - In the first moments of a visit any file, a recovery copy too, waits for the list of the stencils' shapes
+    and answers `not_loaded` until it is here. The card says "Loading the list of shapes for
+    notes.vsdx…". If the list cannot be had, the file is not opened and the status bar says why; opening it again asks once more.
 
 - **A sample** is `file.new {sample: id}`. `sample.list`, a query that needs no drawing, answers five samples in this
   order: `order_process`, `organization_chart`, `system_overview`, `office_network` and `office_floor_plan`.
@@ -2648,9 +4087,9 @@ or write it as a CSV file; CSV is the one file type a report writes.
 | Valve list (`valve-list`) | `User.ShapeClass` Valve | Description, Line Size, Valve Class, Manufacturer, Model; Displayed Text is the shape's text, else its tag, and nothing for the tag `V-0` |
 | Instrument list (`instrument-list`) | `User.ShapeClass` Instrument | Description, Connection Size, Service, Manufacturer, Model, empty until a person adds rows of those names; Displayed Text is the shape's text, else its tag |
 
-- Our rule, provisional. The ten definitions above are data in one table, Inventory first. Inventory's columns
-  are the reference's, and its counting rules are provisional until the reference's own report is observed. The other five
-  class reports' columns are provisional too; the four process lists' columns are the reference's.
+- Our rule in part. The ten definitions above are data in one table, Inventory first. Inventory's columns and
+  what it counts are the reference's, and so are the columns of the four process lists. The columns of the other five are ours
+  and provisional.
   - A class value is compared without the blanks at its ends, in any letter case.
   - The columns are the shape's text (its own or its master's, with the fields' results in place), then the shown Shape Data
     rows of the class, matched by row name in any letter case.
@@ -2676,9 +4115,14 @@ or write it as a CSV file; CSV is the one file type a report writes.
   - The column is always there, also when no valve has text. There is no Tag column (the tag stays on the valve) and
     no Valve type column. An empty field stays empty, with no dash, and a placed table leaves it blank.
 - **Inventory** counts the shapes of a page that come from a master, and DiaCraft's own connectors, by
-  the name of the master.
-  - **A kind is the name of the shape's master**: the master's `Name`, else its `NameU`, as plain text. Masters of one name share
-    a row, and names that differ in letter case are two rows.
+  the name of the master. A pipe or a fitting of the Drain, Waste and Vent Fittings stencil counts by its part text.
+  - **A kind is the name of the shape's master**: the master's `Name`, else its `NameU`, as plain text. A built-in master whose
+    name took a number because another master held it (`Rectangle.1`, in [stencils.md](stencils.md)) counts under
+    its own name. Masters of one name share a row, and names that differ in letter case are two rows.
+  - **A drain part** counts under its part text, `Prop.Part`: a shape whose `User.DiaCraftPart` is `dwv-pipe` or `dwv-fitting`.
+    The text is made plain and cut as a master's name is, so "3 x 3 x 2 in Sanitary Tee, PVC" is a kind of its own, and two parts
+    of one text share a row, whatever their master. A part whose text is blank counts by its master's name. A pipe counts by
+    pieces; its length is in its Shape Data.
   - **What counts** is a shape the walk of a report reads, top-level or a member of a group, whose `Master` names a master
     of the drawing that has a name. Report tables and deleted-member markers are passed over, and layers are not looked at.
   - **A connector of the Connector tool** (`connector.add`, and the connectors the importers make) counts in the row **Dynamic
@@ -2700,8 +4144,8 @@ or write it as a CSV file; CSV is the one file type a report writes.
     the shapes that come from a master, and connectors." when the walk read at least one shape. The nine other reports keep
     their one sentence.
   - Inventory is not provisional in `report.list`. Its table is the with no title row, named `Inventory.<id>`, and
-    the window says "Placed the Inventory: <n> rows." for `<n>` kinds. No report master runs it, and a background page is read
-    only when named.
+    the window says "Placed the Inventory: <n> rows." for `<n>` kinds. No report master runs it. `report.run` reads a
+    background page only when it is named, and `scope: all` of `report.export` reads every background page.
 - Our rule. One walk of the page in document order, a group before its members, top-level shapes and members
   alike. It reads at most **20,000 shapes** and keeps at most **500 rows**: past either, the scan stops, keeps what it has, sets
   `cut`, and says so in `notes`.
@@ -2733,6 +4177,8 @@ or write it as a CSV file; CSV is the one file type a report writes.
   - The file is **UTF-8 with the byte order mark** `EF BB BF`. It has a heading record of the columns' labels (a **Page** column
     first for `scope: all`), then a record for each match in the order the scan meets them, **every record ended by CR LF**,
     the last too.
+  - **The pages of `scope: all`** are the foreground pages in the drawing's order, then the background pages in theirs. A
+    record of a background page names that page, and each of its shapes is read once, not once for each page it is behind.
   - A field is in double quotes when it holds the separator, a double quote, a CR or an LF, or begins or ends with a blank, and
     a quote inside is doubled. Any other field is bare, and an empty one is empty.
   - **A cell is the plain text the table's cell holds, not cut at 160 characters.** It is cut at **32,767 characters**, the most
@@ -2745,6 +4191,9 @@ or write it as a CSV file; CSV is the one file type a report writes.
     decimal point, an optional exponent) such as `-5` or `+3.25` is as it is. The guard's quote counts toward the 32,767.
   - The answer's `notes` says how many fields were so marked and how many were cut, and **a note is never written into the
     file**.
+  - **A value of Shape Data longer than 32,768 characters is cut as it is read**, before the writer sees it. No read of a
+    value keeps more. The notes say that too: "2 values were longer than 32,768 characters and were cut." Only values that the
+    file holds count.
   - **Limits:** at most **20,000 shapes read on a page and 200,000 in all**, **100,000 records**, **16 columns** (and Page) and
     **64 MiB**. Past one the scan stops, the file holds the records kept, `cut` is true, and `notes` names the cap.
   - Each record goes into the writer as it is made, so the rows are never held twice. The command refuses a path of another
@@ -2757,14 +4206,27 @@ or write it as a CSV file; CSV is the one file type a report writes.
     `place` on the page on view, so the table lands at the page's centre as one undo step, is selected, and a notice says what
     was placed.
   - **CSV file** has **Save report as** with **Browse**, a **Separator** of Comma, Semicolon or Tab, and **Pages** of This page
-    or All pages. OK calls `report.export`, and the notice says "Exported <name>: <n> rows.".
+    or All pages.
   - A name typed with no folder goes beside the drawing's file, or in the folder last written to. A name with no type gets
-    `.csv`, and another type is refused in words. A file that is there is replaced by a second OK. The system's Save dialog
-    asked already for a file Browse chose with its `.csv`, and for no other name.
-  - A report that matches nothing says so in the step, which stays open. The format, separator and pages are kept for the
-    session.
+    `.csv`, and another type is refused in words. The drawing's own file is never written.
+  - **A file that is there is asked about once**, on the card Export and Save use: "Replace <name>?", **Replace** or
+    **Cancel**, over the step, which stays as it was. The system's Save dialog asked already for a file Browse chose with its
+    `.csv`, and for no other name. The browser has no such card.
+  - **OK writes the file beside the window's thread**, on a copy of the drawing, as Export does. The dialog closes, the status
+    bar says "Exporting <name>...", and the window goes on. When the file is written it says "Exported <name>: <n> rows.",
+    followed by "The report stopped at a limit." when a cap stopped it, and by the note about values cut.
+  - A close of the window meanwhile waits for the file ([Closing while a file is being written](#closing-while-a-file-is-being-written)).
+  - **One export is under way at a time**, a picture or a report: a second OK says so in the step, and Export is dim meanwhile.
+  - A report that matches nothing, or a file that cannot be written, opens the step again with what was chosen and the words in
+    it.
+  - A drawing opened meanwhile changes nothing of the report, which is written of the drawing it was asked of. No step opens
+    over the drawing on view then: the status bar gives the words, and the banner a failure.
+  - The format, separator and pages are kept for the session.
   - Cancel leaves the step. Escape leaves the step, then the dialog. Enter is Run, and OK in the step. In the browser the file
-    is made in the engine's memory and handed over as an export is. `window.shapeReports {run: true}` opens the step.
+    is made in the engine's memory, after the notice is drawn, and handed over as an export is. There the box holds a file
+    name alone. The file may not have that name as typed: a folder is taken off, a long name is cut, and a character that a file
+    name cannot hold is replaced. The step then shows the name it will have, and why. `window.shapeReports {run: true}` opens
+    the step.
 
 ## Recent drawings
 
@@ -2817,8 +4279,9 @@ browser version keeps none and says so on Home, so it has no menu and no bin.
     it says, and nothing is written to `recent.toml` for it.
   - An empty Recent says `No recent drawings yet.`, and an empty Favorites `No favourites yet. Right-click a recent drawing to
     add it.`.
-- **Using a row.** A click or Enter opens the drawing, through the question about unsaved changes, on the window's thread for
-  opening. The row of the drawing on view only closes the File view. A drawing open in another DiaCraft process is opened here.
+- **Using a row.** A click or Enter opens the drawing in a tab of its own, on the window's thread for opening. The row of the drawing
+  on view only closes the File view, and the row of a drawing in another tab goes to that tab. A drawing open in another DiaCraft
+  process is opened here.
   - A missing file fails as an open does, with the words `{name} could not be opened: it is no longer in {folder}. It may
     have been moved, renamed or deleted.` and a **Remove from list** button (`window.recent remove`). The row stays until
     then. Another failure gives the reader's words and keeps the row.
@@ -2830,25 +4293,25 @@ browser version keeps none and says so on Home, so it has no menu and no bin.
     Delete on a row open or act on the row's menu. In the browser version, Ctrl+O is the page's chooser.
 - **A row's menu** opens on a right click on a recent row, or Shift+F10 or the Menu key on the row that has the keyboard. It
   holds **Open**, **Open a copy**, a divider, **Copy path to clipboard** and a divider. Then come **Add to Favorites** (**Remove
-  from Favorites** on a favourite), **Remove from list**, **Clear non-favorite items**, a divider, and **Delete file**. There is
+  from Favorites** on a favorite), **Remove from list**, **Clear non-favorite items**, a divider, and **Delete file**. There is
   no Share.
   - An entry that cannot run is quiet, and its tip says why. Open and Open a copy are quiet while a file is being opened, Clear
-    when every drawing on the list is a favourite, and Delete file in a window that has no bin.
-- **Favorites.** A favourite stays on the recent list while it is recent, and is listed under Favorites, by file name with case
+    when every drawing on the list is a favorite, and Delete file in a window that has no bin.
+- **Favorites.** A favorite stays on the recent list while it is recent, and is listed under Favorites, by file name with case
   ignored, until it is removed there. That is on Home's Favorites tab, and on the Open page under a Favorites heading above
   the recent rows.
-  - The number of recent drawings never caps the favourites. At most 100 favourites: the 101st is refused in words, and nothing
+  - The number of recent drawings never caps the favorites. At most 100 favorites: the 101st is refused in words, and nothing
     is added.
 - **Remove from list** takes the row off Recent and Favorites, and the list is written at once. The file is not touched.
-- **Clear non-favorite items** asks first: "Clear the recent drawings that are not favourites?", with **Clear** and **Cancel**.
+- **Clear non-favorite items** asks first: "Clear the recent drawings that are not favorites?", with **Clear** and **Cancel**.
   Cancel has the keyboard, so Enter keeps the list, and Escape is Cancel.
-  - Clear takes every row that is not a favourite off the list, keeps the favourites, writes the list at once, and cannot be
+  - Clear takes every row that is not a favorite off the list, keeps the favorites, writes the list at once, and cannot be
     undone. No file is touched.
 - **Open a copy** is `file.open {path, as_copy: true}`. It reads the file into a drawing that has no file, clean and with
   nothing to undo, which Save As gives a file to; the file is only read.
-  - The window names it **Copy of plan.vsdx** until another drawing replaces it or it is saved. It asks about unsaved changes
-    first, and refuses in words while the window holds that very file with unsaved changes. Over the control channel the
-    window's `file.open` takes `as_copy` too.
+  - The window names it **Copy of plan.vsdx** until it is saved, and opens it in a tab of its own. It refuses in words while the
+    window holds that very file, in any tab, with unsaved changes. Over the control channel the window's `file.open` takes
+    `as_copy` too.
 - **Copy path to clipboard** puts the path on the clipboard as text, through the window's clipboard for text.
 - **The number of recent drawings** is a box on the Advanced page of File, Options, under Display: **Show this number of Recent
   Documents**, with Less and More beside it, 50 at first.
@@ -2875,9 +4338,9 @@ browser version keeps none and says so on Home, so it has no menu and no bin.
   - It also refuses when the file is the drawing open in the window (ours), with a master window or a stencil in front too. So
     it does when another file is on its way to the bin, and when the window has no bin. A program's yes is refused for a file
     outside the [write roots](../control-protocol.md#keeping-files-to-folders).
-  - **A bin that cannot take the file warns and asks again**, where the host can tell before it moves anything (on Windows):
-    "plan.vsdx cannot be moved to the Recycle Bin. Delete it permanently?", "It is in {folder}.", "It cannot be moved because
-    {why}.", "It cannot be got back.", with **Delete permanently** and **Cancel**, Cancel by default.
+  - **A bin that cannot take the file warns and asks again**, where the host can tell before it moves anything (on Windows and
+    macOS): "plan.vsdx cannot be moved to the Recycle Bin. Delete it permanently?" (the Trash on macOS), "It is in {folder}.",
+    "It cannot be moved because {why}.", "It cannot be got back.", with **Delete permanently** and **Cancel**, Cancel by default.
   - Only that yes deletes the file, with the standard library's `remove_file` (a link, not what it leads to; never a folder),
     after the checks are made again. Then the row goes from Recent and Favorites, and the status bar says "plan.vsdx in
     {folder} was permanently deleted."
@@ -2960,24 +4423,45 @@ browser version keeps none and says so on Home, so it has no menu and no bin.
      the copy only when a file there holds the copy's bytes. Otherwise the Recycle Bin's list decides, as in steps 6 and 7.
   10. At start, one line of the status bar says how many copies are left and where. **Nothing deletes a copy without the
       person's yes**: no limit of age or number.
+- **On macOS the adapter asks the system first** for the Trash of the file. The file's folder is made whole and the file's name
+  is kept, so a link is judged by the folder it is in.
+
+  | The file | What the window does | Why, in its words |
+  |---|---|---|
+  | on a disk or share for which the system names a Trash | the move: Finder is asked to delete it | |
+  | on a disk of this machine that has no Trash folder | the move: Finder is asked to delete it | |
+  | on a share, or another disk not of this machine, for which the system names no Trash | the second question | no Trash was found for the disk it is on |
+  | in a folder that cannot be made whole | a refusal, with no second question | its folder could not be reached |
+
+  - The question is `NSFileManager`'s `URLForDirectory:inDomain:appropriateForURL:create:error:` for the Trash directory of the
+    user's domain, with `create` false: nothing is made. An error goes to the log, cut short, and its words are not shown.
+  - A disk of this machine is one whose `NSURLVolumeIsLocalKey` is true. What cannot be read is not shown to be one.
+  - Measured on macOS 26.7.3, on disk images in APFS and FAT that had no Trash folder: the question answers "the feature is not
+    supported" with `create` false and with `create` true, and makes nothing. After `NSFileManager` moved a file to the Trash of
+    that disk, the question answered. Both images were local.
+  - Observed on macOS 26.7.3: on a FAT disk image with no `.Trashes` folder, Delete file had Finder make the folder and put the
+    file there.
+  - Not measured: what Finder does with a file on a share, on a USB stick, in iCloud Drive or on a disk that cannot have a Trash.
 - **A move that does not answer is told**, on every system. Once a move has gone a second of the window's time with no answer,
-  the status bar and the page of the list show a message. It says `The Recycle Bin has not answered about plan.vsdx yet.
-  Windows may be asking whether to delete it permanently, in a question that may be behind this window. A safety copy is kept
-  in {place}, whatever the answer.`
-  - `Windows` is `macOS` on a Mac and `The system` elsewhere, and the last sentence is left out when no copy was made.
+  the status bar and the page of the list show a message. It says `The Recycle Bin has not answered about plan.vsdx yet. A
+  safety copy is kept in {place}.`
+  - The words are the same on every system, with the bin's own name. The second sentence is left out when no copy was made.
   - The move goes on, and Delete file refuses another file until it ends. Nothing answers or cancels a question of the system. The
     answer to the move, when it comes, ends it as above, in words on the next frame, with no input from the person.
-- **No safety copy on macOS or Linux.** Linux's crate takes a file from its folder only once it is in a trash, and the crate
-  cannot list the Mac's Trash. On a FAT disk image with no `.Trashes` folder, macOS 26.7.3 made the folder and put the file there.
-  What Finder does with a file on a share is not known, and there is no check there.
+- **No safety copy on macOS or Linux.** Linux's crate takes a file from its folder only once it is in a trash. The crate cannot
+  list the Mac's Trash, so the check decides before the move, and nothing is looked for in the Trash after it.
+  - After a move with no copy that says all is well, a file still at its path is told: "plan.vsdx was not deleted: the Trash did
+    not take it: it is still in its folder." A file another program made there again at once is told the same way.
+  - A link is moved with no copy on every system, Windows among them, and the same look follows.
 - **No test reaches the person's bin.** The window has a bin only when the app gives it one, and the tests give a folder of
   their own. Windows' check and the safety copy are tested on every platform with Windows-like path strings, temporary folders,
   and a bin and a list of the test's.
 
 ## Desktop recovery
 
-The desktop program keeps recovery copies of a drawing with unsaved changes, so work is not lost when the program ends without
-saving. The browser has no store: its Options dialog has no Save page, and the two window commands do nothing there.
+The desktop program keeps a recovery copy of each open drawing with unsaved changes, and of each stencil open for editing with
+some, so work is not lost when the program ends without saving. The window works the same way over the store of a page:
+[Recovery in the browser](#recovery-in-the-browser) says what differs.
 
 - **The interval** is `window.recoveryInterval {minutes}`, a whole number from 0 to 120; 0 writes none, and it is 10 at first.
   It is one of the person's settings (`[interface] recovery_minutes`), set on the Save page of File, Options: its check box
@@ -2986,42 +4470,109 @@ saving. The browser has no store: its Options dialog has no Save page, and the t
     settings keeps the number for its run.
 - **`window.recover`** opens the Recover drawings card with the copies no running window owns. It is refused in words when there
   are none, as the File view greys its Recover entry.
-- **A checkpoint is not a save.** Every interval, by the window's clock, a drawing that has unsaved changes and has changed after
-  the last checkpoint is written as a native `.diacraft` copy on a worker thread.
+- **A checkpoint is not a save.** A drawing that has unsaved changes and has changed after its last checkpoint is written as a
+  native `.diacraft` copy on a worker thread, an interval after that checkpoint, by the window's clock. A drawing that changes
+  when its last checkpoint is older than that is written at once.
+  - **Every open drawing has a copy and a deadline, and so has every stencil open for editing in one.** One worker writes them
+    in turn: the drawing in front first, then the others in the order of the row, then the stencils. A drawing that goes to the
+    back with changes its copy lacks is written at once, and its stencils with it. It is written again only when a program
+    changes it.
   - The copy never goes to the drawing's own file. The drawing is not bound to a file, is not marked saved, and gets no undo
     step. A drawing that was not changed is never copied, and an interval of 0 writes none and removes the copy there is.
-  - **The copy is the drawing's, whichever document is active.** A master window's changes are the window's own until Update.
-    So a master window with changes leaves a drawing with none without a copy, and one with none leaves the drawing's copy
-    where it is.
+  - **A master window's changes are in the copy of what its master belongs to**, the drawing or a stencil, whichever document is
+    active. They are the window's own until Update. So the copy holds them in one more master at the end, "Box (recovered)", with
+    an `ID` and a `UniqueID` of its own. The master and the shapes that use it are as they were, and the open drawing is not
+    changed. A drawing or a stencil with no changes of its own has a copy while one of its master windows has some. A window that
+    cannot be written, as it has no shape, is left out, and the log says so.
   - The next attempt is asked for when an attempt starts. So one that fails (no slot could be made, or no worker could start)
     is tried again at the next interval, though the window is idle. A worker that could not start leaves the slot, and the
     copy in it, with the window.
+  - A failure is said in the status bar with the name of the drawing or the stencil, once until a write of it works or fails for
+    another reason. The others are written all the same.
 - **Where the copies live.** In a `Recovery` folder beside the program's copies folder, in the program's own state folder, never
-  the drawing's. One numbered folder for each window holds the copy and its details (the name, the file the drawing came from
-  and the time), and a lock file marks the folder live while its window runs.
+  the drawing's. One numbered folder for each drawing or stencil holds the copy and its details, and a lock file marks the folder
+  live while its window runs. The details are the name, the file it came from, the time, what it is (`kind`: `drawing` or
+  `stencil`) and the names of the masters that hold the changes of master windows. Details with no `kind` are a drawing's.
   - The limits are 32 folders, 256 entries in the folder, 64 MB for a drawing, 160 MB in all and 16 KB of details. Only folders
     the store itself lists under its root are ever deleted.
-  - A copy that would not fit beside the copies of running windows takes no stale copy away for room it would not get. A folder
-    that cannot be read (its marker or its files give an error that is not "not there") is left as it is, and a later scan
-    offers it.
+  - A copy that would not fit beside the copies of the open drawings, in this window and others, takes no stale copy away for room
+    it would not get. The status bar says "The copies of the drawings that are open need more room than the recovery store gives.
+    Save plan.vsdx to keep its changes."
+  - **A drawing goes before a stencil.** When the copy of a drawing does not fit, this window lets the copy of a stencil go, the
+    last one first, and writes the drawing's 2 seconds later. The same words name the stencil, once.
+  - A folder that cannot be read (its marker or its files give an error that is not "not there") is left as it is, and a later
+    scan offers it.
   - A scan, a read, a write and a removal wait for the store's lock for 30 seconds at most. A scan that fails is tried again 30
     seconds later, three scans in all, and the failure of the last is said.
 - **Opening one.** At start, and with File, Recover Drawings, the card lists the copies no running window owns, newest first.
   Each shows the drawing's name, its file or Never saved, and when the copy was written, told as the recent list tells a time.
+  A stencil's row shows its title and the word Stencil before the time, and its tip is the file it had.
   - **Open** reads the copy as an unsaved drawing that the window names `<name> (Recovered)` until it has a file. Its own title,
     the file's Title property, stays as the copy holds it. It has no file, no undo step, and unsaved changes.
-  - It opens in the place of a drawing that was not changed, so a start that brings back drawings shows those and no blank
-    drawing beside them. Open is greyed while the drawing on view has unsaved changes, and the copy it opens leaves the list.
+  - It opens in a separate tab, and the drawings that are open stay as they are. The blank drawing of the start gives way to it
+    while nobody has touched it, so a start that brings back drawings shows no blank drawing beside them.
+  - When the copy holds changes of master windows, the status bar says so and names the masters: "Recovered drawing. The changes
+    of 1 master window are in the Document Stencil, as Box (recovered)."
+  - **Open on a stencil's row** lists the stencil in the drawing in front, open for editing, with its title, no file and unsaved
+    changes. Nothing is asked about the drawing, which stays as it is, and so do the stencils that are open. With no drawing
+    open, a blank one is made first. The Save dialog of the stencil starts at the file it had, and nothing is written over
+    that file before the person says so.
+  - A copy whose `kind` this version does not know is listed. Open says "This copy was made by a newer DiaCraft. Open it there.",
+    and Discard deletes it.
+  - The copy it opens leaves the list, and the card stays open while other copies are left. With 20 drawings open, the card says so
+    and the copy stays in the list.
+  - The copy stays in the store, locked by the window, until the drawing is saved or closed on purpose. When the drawing changes,
+    another copy is written at the next deadline, and then the one it came from is taken away.
   - **Discard** deletes the copy. **Later** closes the card and the copies stay, and a Discard that ends after Later does not
     open it again.
   - A copy that cannot be read is listed as unreadable, and can still be discarded. A copy another window took away while its
     row was shown loses the row when Open or Discard is pressed, and the card closes when it was the last.
 - **When a copy is retired.** Save and Save As, a deliberate close of the drawing, another drawing made or opened in its place,
-  and closing the window retire the drawing's copy. **The window keeps the copy of a drawing with unsaved changes when no
-  question was answered**, as after `app.quit`, and the next start offers it.
-  - A marker in its folder retires it at once; the folder is synced before the retirement counts. The files are taken away on a
-    thread of their own while the window goes on.
-  - **Closing the window takes the copy away before the window's end returns**, because the process may end as soon as the
-    window does. The window waits for the store's lock, and for any removal it began, for 2 seconds at most in all.
-  - If the store is still locked then, the window ends all the same, the copy stays marked retired, and the next start removes
-    it without offering it. A copy left by an unexpected end stays until it is opened or discarded.
+  and closing the window retire the drawing's copy, unless one of its master windows still has changes. A stencil's copy is
+  retired when the stencil is saved, is closed or stops being open for editing, and when its drawing is closed. Each copy goes by
+  itself, and the others stay. A drawing closed without saving keeps its last version for seven days
+  ([`window.recover`](window.md)), with the changes of its master windows in it. No version is kept of a stencil that is closed
+  without saving. **The window keeps the copy of what has unsaved changes when no question about it was answered**,
+  as after `app.quit`, and the next start offers it.
+  - The window counts the copy as gone at once. A thread of its own writes a marker in the copy's folder, syncs the folder, and
+    then takes the files away, so no frame waits for the disk. A copy that cannot be marked is said, and tried again 30 seconds
+    later.
+  - **Closing the window takes the copies away before the window's end returns**, because the process may end as soon as the
+    window does. Every copy is marked first, and then they are taken away. The window waits for the disk, for the store's lock
+    and for any removal it began, for 2 seconds at most in all.
+  - If the store is still locked then, the window ends all the same, the copies stay marked retired, and the next start removes
+    them without offering them. A copy left by an unexpected end stays until it is opened or discarded.
+
+### Recovery in the browser
+
+The page keeps the copies in the browser's own storage ([where, and for how long](../web-app.md#recovery-copies)). The card, the row
+of the Save page and the two window commands are the desktop's. These points differ:
+
+- **The interval** is a setting of its own (`[interface] browser_recovery_minutes`), 2 at first. A page ends more easily than a
+  program.
+- **When a copy is written.** The page has one thread, which makes the copy between two frames.
+  - A copy that is due waits for a drag, a text box or a dialog to end, one minute at most.
+  - Making copies takes a hundredth of the time at most: after one that took 400 ms the next follows 40 s later at the earliest.
+  - A page that is hidden or left writes at once every version that no copy holds, and each version once.
+- **A copy goes** when the drawing is saved **and** the browser has taken the file. A hand-over that failed keeps it. Don't Save,
+  Discard and another drawing in its place take it away. A page left through the browser's own question keeps its copies, as the
+  browser does not say what was meant.
+- **A drawing open in another tab** is not in the list. When it was opened there after the list was made, Open and Discard say "This
+  drawing is open in another tab."
+- **A program that stopped** says on its card when its newest copy was written: "DiaCraft kept a recovery copy at 10:42. Reload to
+  open it. Changes after that are lost."
+- **What is said**, each once for a drawing, and the third row once in a visit:
+
+  | When | Words |
+  |---|---|
+  | The storage is full, and taking away the oldest copy that no page holds did not help | This browser has no room for a recovery copy of plan.vsdx. Save it to keep your changes. |
+  | The copy would be too large | plan.vsdx is too large for a recovery copy in the browser. Save it to keep your changes. |
+  | The browser allows no storage | This browser keeps no recovery copies here. Save often. |
+  | The write failed for another reason | The recovery copy of plan.vsdx could not be written, with the browser's reason |
+
+- **The card at a start** comes when the page has listed its copies. A drawing that a link brings is opened first, and the card
+  stands over it. A file's row has its name with no folder. A copy opened from the card is the drawing's own copy from then on.
+- **Clearing the box** takes the copies of the open drawings away at once, and asks about the copies in the list: Remove the
+  recovery copies this browser keeps too?
+- There are no versions of drawings closed without saving, and a stencil open for editing has no copy. The changes of the
+  drawing's own master windows are in its copy.

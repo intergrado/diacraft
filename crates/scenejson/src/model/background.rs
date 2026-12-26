@@ -27,7 +27,7 @@ pub(super) fn apply(doc: &mut Document, colour: &Setting, b: &mut Budget<'_>) ->
     back.sheet = Arc::clone(&foreground.sheet);
     // A numeric universal name is resolved without the mutable display-name aliases.
     foreground.name_u = Some(Arc::from("1"));
-    let prefix = "Pages[1]!";
+    let prefix = "Pages[1]!ThePage!";
     for (key, value) in [("PageWidth", w), ("PageHeight", h)] {
         formula(&mut Arc::make_mut(&mut back.sheet).cells, key, &format!("{prefix}{key}"), value, b)?;
     }

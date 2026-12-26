@@ -8,10 +8,26 @@
 //! outline with that width, in inches, with round joins, as well as filling it; a run with `slant` above 0 shears each glyph about its
 //! origin so a point `y` above the baseline moves right by `slant * y`.
 
+use std::sync::Arc;
+
 use diacraft_fonts::Face;
 use kurbo::{Rect, Size};
 
 use crate::model::Rgba;
+
+/// Which letters a glyph draws, after `Case` and small capitals, so that a writer of text can name them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Drawn {
+    /// One letter, which no other glyph has a part in.
+    Letter(char),
+    /// The first glyph of a cluster, with all the letters that it and the [`Drawn::Rest`] after it draw together: a ligature, a letter with marks, a
+    /// letter that the face builds from its base and its marks.
+    Cluster(Arc<str>),
+    /// A further glyph of the cluster that the glyphs before it begin.
+    Rest,
+    /// No letter of the text: a bullet.
+    Nothing,
+}
 
 /// A glyph with its pen position.
 #[derive(Clone, Debug, PartialEq)]
@@ -23,13 +39,12 @@ pub struct PlacedGlyph {
     /// How far the pen moved for it.
     pub advance: f64,
     /// The characters of the source text (counted as the `Run`s' characters in order, line feeds included) it draws. Glyphs of
-    /// one cluster share a range.
+    /// one cluster share a range, and a ligature has the characters of all its letters.
     pub chars: std::ops::Range<usize>,
-    /// The one letter the glyph draws, after `Case` and small capitals, when its cluster is one character and
-    /// this is that cluster's only glyph: `Some` exactly when the glyphs pair one for one with the drawn letters, so a writer of
-    /// text can name them. `None` for a cluster of several characters drawn by one glyph (a ligature) or several glyphs for one
-    /// character, where the drawn letters do not pair with the glyphs and a text writer falls back to outlines.
-    pub drawn: Option<char>,
+    /// The letters it draws.
+    pub drawn: Drawn,
+    /// Does its letter read right to left? The glyphs of such letters stand in the reverse of the text's order.
+    pub rtl: bool,
 }
 
 /// Glyphs in one face, size and colour, in visual order, left to right.
@@ -52,6 +67,9 @@ pub struct GlyphRun {
     /// that is not East Asian lies on its side there, its top to the right and its advance running down the block. A renderer applies
     /// the turn to the glyph's outline (after the slant, before the move to the glyph's point) and writes no text for such a run.
     pub turned: bool,
+    /// Is this the handwriting face, in a handwritten block ([`BlockFormat::handwritten`](crate::BlockFormat::handwritten))? A file that names its faces and
+    /// does not carry them holds such letters as outlines, so that it looks the same on every machine (`hand-drawn.md`).
+    pub by_hand: bool,
     pub glyphs: Vec<PlacedGlyph>,
 }
 
@@ -111,6 +129,8 @@ pub struct Line {
     pub width: f64,
     /// Is the line's paragraph right to left?
     pub rtl: bool,
+    /// Was the line cut at a soft hyphen that draws its mark? The mark's glyph is then the last the line's text has, and `width` counts it.
+    pub hyphenated: bool,
     /// Is this a column of vertical text (`TextDirection` 1)? Then `baseline` is the `x` of its baseline, `top` and `bottom` its right and
     /// left edges, `height` its width, `x` how far down from the block's top edge its text starts, and `width` how far down it runs.
     pub vertical: bool,
@@ -174,6 +194,9 @@ pub struct Laid {
     /// Does the stack run past the block's margins, up or down, or does a line run wider than its measure? Nothing is clipped
     /// either way.
     pub overflow: bool,
+    /// How much more room than the block gives them the widest of its words asks for, in a block whose words stay whole: its lines wrap in that wider
+    /// room. 0 where every word has room, and in any other block.
+    pub lack: f64,
     pub background: Option<Background>,
     pub notes: Vec<Note>,
 }

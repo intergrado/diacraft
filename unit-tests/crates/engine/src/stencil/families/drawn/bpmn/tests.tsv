@@ -1,19 +1,22 @@
 case	master	ordinal	query	row	begin	end	solid	dashed	loop_type	compensation	direction
-resized	bpmn.sequence-flow	55									
-resized	bpmn.message-flow	56									
-resized	bpmn.association	57									
-resized	bpmn.message	58									
-resized	bpmn.data-association	59									
-resized	bpmn.pool	42									
-resized	bpmn.task	46									
-resized	bpmn.sub-process	47									
-resized	bpmn.call-activity	48									
-resized	bpmn.expanded-sub-process	49									
-resized	bpmn.gateway	50									
-resized	bpmn.start-event	51									
-resized	bpmn.end-event	52									
-resized	bpmn.intermediate-event	53									
-resized	bpmn.text-annotation	54									
+resized	bpmn.sequence-flow	68									
+resized	bpmn.message-flow	69									
+resized	bpmn.association	70									
+resized	bpmn.message	77									
+resized	bpmn.data-association	71									
+resized	bpmn.pool	72									
+resized	bpmn.lane	73									
+resized	bpmn.task	60									
+resized	bpmn.sub-process	65									
+resized	bpmn.call-activity	67									
+resized	bpmn.expanded-sub-process	66									
+resized	bpmn.gateway	61									
+resized	bpmn.start-event	62									
+resized	bpmn.end-event	63									
+resized	bpmn.intermediate-event	64									
+resized	bpmn.text-annotation	74									
+resized	bpmn.data-store	76									
+resized	bpmn.data-object	75									
 search	bpmn.sub-process		Collapsed Sub-Process								
 search	bpmn.pool		Pool / Lane								
 search	bpmn.lane		Pool / Lane								

@@ -1,5 +1,7 @@
 //! The tabs of the pane.
 
+use diacraft_i18n::{n_, nc_};
+
 /// The tabs of the pane.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum FormatTab {
@@ -11,12 +13,12 @@ pub(crate) enum FormatTab {
 }
 
 impl FormatTab {
-    /// The tab's name, as the pane shows it and as `format.options` takes it.
+    /// The tab's name in English, as `format.options` takes it: the pane looks it up where it draws it.
     pub const fn name(self) -> &'static str {
         match self {
-            FormatTab::FillLine => "Fill & Line",
-            FormatTab::Effects => "Effects",
-            FormatTab::AltText => "Alt Text",
+            FormatTab::FillLine => n_!("Fill & Line"),
+            FormatTab::Effects => nc_!("ribbon", "Effects"),
+            FormatTab::AltText => n_!("Alt Text"),
         }
     }
 

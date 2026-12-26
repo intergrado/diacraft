@@ -16,6 +16,7 @@ mod backstage;
 mod canvas;
 mod commands;
 mod dialogs;
+mod drawings;
 mod edit;
 /// The metafiles, composed in code by the metafile crate's own tests.
 #[expect(dead_code, reason = "this crate's tests use a few of the builders")]

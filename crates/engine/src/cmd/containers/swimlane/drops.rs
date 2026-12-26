@@ -2,15 +2,16 @@
 
 use serde_json::{Value, json};
 
-use super::{second_half, settle_new, within};
+use super::settle_new;
 use crate::Session;
 use crate::cmd::params::page_scale;
 use crate::draw;
 use crate::draw::container::Dir;
-use crate::draw::container::swimlane::{self, Create, POOL_LANE_LABEL, Place, PoolCreate};
+use crate::draw::container::swimlane::{self, Create, POOL_LANE_LABEL, Place, lane_slot, structure_of_drop, within};
+use crate::draw::container::swimlane_pool::{POOL_LABEL, create_as_dropped};
 use crate::error::{Result, bad, failed};
 use crate::stencil::swimlane::{LANE_LABEL, PHASE_LABEL};
-use crate::stencil::{MasterSpec, xfunc};
+use crate::stencil::{MasterSpec, Units, xfunc};
 use crate::undo_label;
 
 /// A drop of a Swimlane or a Separator (horizontal or vertical) of the Cross-Functional Flowchart stencil at the paper-inch point (`x`, `y`) of page `page` (`shape.drop`): on a
@@ -24,9 +25,7 @@ pub(in crate::cmd) fn drop_part(s: &mut Session, spec: &MasterSpec, page: u32, x
         swimlane::describe(doc, page).map_err(|e| e.into_engine(ID))?
     };
     let lane = matches!(spec.id, xfunc::SWIMLANE | xfunc::SWIMLANE_VERTICAL);
-    // The structure the point is over, else the page's first.
-    let at = found.iter().position(|st| within(&st.rect, x, y)).unwrap_or(0);
-    let Some(here) = found.get(at) else {
+    let Some(here) = structure_of_drop(&found, (x, y), false) else {
         if lane {
             return create_by_drop(s, spec, page, (x, y));
         }
@@ -35,18 +34,11 @@ pub(in crate::cmd) fn drop_part(s: &mut Session, spec: &MasterSpec, page: u32, x
     let k = page_scale(s, page);
     let above = s.id_floor(page);
     if lane {
-        let under = here.lanes.iter().find(|l| within(&l.rect, x, y));
-        let (target, place) = match under {
-            Some(lane) => {
-                let [x0, y0, x1, y1] = lane.rect.unwrap_or([0.0; 4]);
-                (Some(lane.id), if second_half(here, (x, y), [x0, y0, x1, y1]) { Place::After } else { Place::Before })
-            }
-            None => (Some(here.lane_list), Place::After),
-        };
+        let slot = lane_slot(here, (x, y));
         // The tile dropped on a lane, or on the structure past its lanes, inserts a lane, as Insert, Swimlane does; the drop that makes a flowchart keeps its own name.
         let follow = s.apply_theme_to_new_shapes();
         let done = s.edit(undo_label::INSERT_SWIMLANE, |doc| {
-            let done = swimlane::insert_lane(doc, page, target, place, LANE_LABEL, above).map_err(|e| e.into_engine(ID))?;
+            let done = swimlane::insert_lane(doc, page, Some(slot.target), slot.place, LANE_LABEL, above).map_err(|e| e.into_engine(ID))?;
             settle_new(doc, page, &[done.id], follow).map_err(|e| e.into_engine(ID))?;
             Ok(done.id)
         })?;
@@ -65,7 +57,7 @@ pub(in crate::cmd) fn drop_part(s: &mut Session, spec: &MasterSpec, page: u32, x
     };
     let follow = s.apply_theme_to_new_shapes();
     let done = s.edit("Drop separator", |doc| {
-        let done = swimlane::insert_phase(doc, page, target, Place::After, split, PHASE_LABEL, above).map_err(|e| e.into_engine(ID))?;
+        let done = swimlane::insert_phase(doc, page, target, Place::Before, split, PHASE_LABEL, above).map_err(|e| e.into_engine(ID))?;
         let mut all = vec![done.id];
         if let Some(made) = &done.made {
             all.extend(made.phase_list);
@@ -84,7 +76,9 @@ fn create_by_drop(s: &mut Session, spec: &MasterSpec, page: u32, (x, y): (f64, f
     const ID: &str = "shape.drop";
     let dir = if spec.id == xfunc::SWIMLANE_VERTICAL { Dir::Across } else { Dir::Down };
     let k = page_scale(s, page);
-    let ((width, height), inch) = draw::drop_scale::built_in_fit(spec.width, spec.height, k);
+    let doc = s.document_or(ID)?;
+    let (width, height) = spec.size_in(Units::of_page(doc, page));
+    let ((width, height), inch) = draw::drop_scale::built_in_fit(width, height, draw::drop_scale::drop_units(doc, page));
     let (length, thickness) = match dir {
         Dir::Down => (width, height),
         Dir::Across => (height, width),
@@ -131,21 +125,8 @@ pub(in crate::cmd) fn drop_pool(s: &mut Session, page: u32, (x, y): (f64, f64), 
     let above = s.id_floor(page);
     let follow = s.apply_theme_to_new_shapes();
     let made = s.edit(undo_label::DROP_ON_PAGE, |doc| {
-        let made = swimlane::create_pool(
-            doc,
-            page,
-            PoolCreate {
-                left: x * k - width / 2.0,
-                top: y * k + height / 2.0,
-                width,
-                height,
-                inch,
-                name: "Pool",
-                lane_label: POOL_LANE_LABEL,
-                above,
-            },
-        )
-        .map_err(|e| e.into_engine(ID))?;
+        let corner = (x * k - width / 2.0, y * k + height / 2.0);
+        let made = create_as_dropped(doc, page, corner, (width, height), inch, above).map_err(|e| e.into_engine(ID))?;
         let mut all = vec![made.frame, made.lane_list];
         all.extend(&made.lanes);
         settle_new(doc, page, &all, follow).map_err(|e| e.into_engine(ID))?;
@@ -153,7 +134,7 @@ pub(in crate::cmd) fn drop_pool(s: &mut Session, page: u32, (x, y): (f64, f64), 
     })?;
     let highest = made.lanes.iter().copied().chain([made.frame, made.lane_list]).max().unwrap_or(0);
     s.note_id(page, highest);
-    Ok(json!({ "id": made.frame, "master": Value::Null, "name": "Pool", "page": page, "width": width / k, "height": height / k }))
+    Ok(json!({ "id": made.frame, "master": Value::Null, "name": POOL_LABEL, "page": page, "width": width / k, "height": height / k }))
 }
 
 /// A drop of BPMN's Lane at the paper-inch point (`x`, `y`): **put into the pool under the point**, as puts a Swimlane into a structure: before the lane it is dropped on when the
@@ -165,19 +146,12 @@ pub(in crate::cmd) fn drop_lane(s: &mut Session, page: u32, x: f64, y: f64) -> R
         let doc = s.document_or(ID)?;
         swimlane::describe(doc, page).map_err(|e| e.into_engine(ID))?
     };
-    let Some(here) = found.iter().find(|st| st.pool && within(&st.rect, x, y)) else { return Ok(None) };
+    let Some(here) = structure_of_drop(&found, (x, y), true) else { return Ok(None) };
     let above = s.id_floor(page);
-    let under = here.lanes.iter().find(|l| within(&l.rect, x, y));
-    let (target, place) = match under {
-        Some(lane) => {
-            let [x0, y0, x1, y1] = lane.rect.unwrap_or([0.0; 4]);
-            (Some(lane.id), if second_half(here, (x, y), [x0, y0, x1, y1]) { Place::After } else { Place::Before })
-        }
-        None => (Some(here.lane_list), Place::After),
-    };
+    let slot = lane_slot(here, (x, y));
     let follow = s.apply_theme_to_new_shapes();
     let done = s.edit("Drop lane", |doc| {
-        let done = swimlane::insert_lane(doc, page, target, place, POOL_LANE_LABEL, above).map_err(|e| e.into_engine(ID))?;
+        let done = swimlane::insert_lane(doc, page, Some(slot.target), slot.place, POOL_LANE_LABEL, above).map_err(|e| e.into_engine(ID))?;
         settle_new(doc, page, &[done.id], follow).map_err(|e| e.into_engine(ID))?;
         Ok(done.id)
     })?;

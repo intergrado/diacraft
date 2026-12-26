@@ -11,6 +11,11 @@ impl DiacraftApp {
     /// strip adds that another shape stands in the same page or group as one selected.
     pub(crate) fn mini_order_verdict(&self) -> Result<(), String> {
         self.command_enabled("arrange.order")?;
+        self.room_to_order()
+    }
+
+    /// Whether another shape stands in the same page or group as one selected, to be put before or behind, and if not why.
+    pub(crate) fn room_to_order(&self) -> Result<(), String> {
         let (Some(page), Some(doc)) = (self.ui.edit.selection_page(), self.session().document()) else {
             return Err("nothing is selected".to_owned());
         };

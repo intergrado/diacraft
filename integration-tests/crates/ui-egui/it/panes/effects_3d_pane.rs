@@ -206,6 +206,11 @@ fn the_3d_rotation_section_holds_the_specs_controls_in_order() {
 
 // ---- the nudge buttons -------------------------------------------------------------------------------------------------------
 
+/// The type of the rotation of shape `id`, 0 while it holds none.
+fn rotation_type(w: &mut Window, id: u32) -> f64 {
+    cell(w, id, "RotationType")["value"].as_f64().unwrap_or(0.0)
+}
+
 /// Until the reference's step is read, a nudge button steps 10 degrees: Left once from 0 gives X Rotation 10 degrees.
 #[test]
 fn left_once_from_0_gives_x_rotation_10_degrees() {
@@ -216,8 +221,27 @@ fn left_once_from_0_gives_x_rotation_10_degrees() {
     assert_degrees(&mut w, id, "RotationXAngle", 10.0);
     assert_eq!(shown_in(&w, "pane.format.rotation.x"), "10 deg");
     assert_eq!(steps(&w), before + 1, "one undo step");
-    // The button writes its own cell: no rotation type is given to the shape by it.
-    assert_eq!(cell(&mut w, id, "RotationType")["value"].as_f64().unwrap_or(0.0), 0.0);
+    // A flat shape turns at once: the press gives it the parallel view with the angle.
+    assert_near(rotation_type(&mut w, id), 1.0, "the parallel view");
+    assert_eq!(shown_in(&w, "pane.format.rotation.presets"), "Custom");
+}
+
+#[test]
+fn forty_typed_in_x_rotation_turns_a_flat_shape_in_one_step_and_the_presets_button_says_custom() {
+    let (mut w, id) = window_in(ROTATION_3D);
+    assert_eq!(shown_in(&w, "pane.format.rotation.presets"), "No Rotation");
+    let before = steps(&w);
+    type_in(&mut w, "pane.format.rotation.x", "40");
+    assert_degrees(&mut w, id, "RotationXAngle", 40.0);
+    assert_near(rotation_type(&mut w, id), 1.0, "the parallel view");
+    assert_eq!(steps(&w), before + 1, "one undo step");
+    assert_eq!(shown_in(&w, "pane.format.rotation.x"), "40 deg");
+    assert_eq!(shown_in(&w, "pane.format.rotation.presets"), "Custom");
+    assert_eq!(look(&mut w, id)["rotation_3d"]["type"], json!(1), "the shape is drawn turned");
+    run_command(&mut w, "edit.undo", json!({}));
+    assert_near(rotation_type(&mut w, id), 0.0, "undone");
+    assert_eq!(shown_in(&w, "pane.format.rotation.presets"), "No Rotation");
+    assert_eq!(w.state().ui_panics(), 0);
 }
 
 /// An angle goes round the circle: a step back from 0 is 350, and a step on from 350 is 0.
@@ -446,8 +470,8 @@ fn the_lighting_gallery_shows_its_four_groups_and_writes_the_number() {
 fn the_depth_and_contour_colours_are_picked_from_the_palette_and_the_colors_dialog() {
     let (mut w, id) = window_in(FORMAT_3D);
     for (key, name, cell_name, spoken) in [
-        ("depth_colour", "pane.format.bevel.depth.colour", "BevelDepthColor", "Color of the depth"),
-        ("contour_colour", "pane.format.bevel.contour.colour", "BevelContourColor", "Color of the contour"),
+        ("depth_colour", "pane.format.bevel.depth.colour", "BevelDepthColor", "Depth color"),
+        ("contour_colour", "pane.format.bevel.contour.colour", "BevelContourColor", "Contour color"),
     ] {
         w.get_by_label(spoken);
         let before = steps(&w);
@@ -505,7 +529,7 @@ fn typed_rotation_numbers_write_their_own_cell_and_are_held_to_their_ranges() {
         assert_near(number(&mut w, id, cell_name), value, cell_name);
         assert_eq!(shown_in(&w, field), shown, "{field} `{typed}`");
     }
-    assert_eq!(cell(&mut w, id, "RotationType")["value"].as_f64().unwrap_or(0.0), 0.0, "an angle or a distance gives no type");
+    assert_near(rotation_type(&mut w, id), 1.0, "the first angle gave the parallel view");
 }
 
 #[test]

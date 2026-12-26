@@ -6,7 +6,7 @@ use crate::app::DiacraftApp;
 use crate::window::theme::Tokens;
 
 impl DiacraftApp {
-    /// Draws the header/footer, page setup, view, proof, export, reports and compare dialogs, in that order.
+    /// Draws the header/footer, page setup, view, proof, export (web page, process model), reports and compare dialogs, in that order.
     pub(super) fn print_and_page_dialogs(&mut self, ctx: &Context, t: Tokens) {
         // Edit Header & Footer of the Print view draws nothing while it is closed.
         self.print_header_footer_dialog(ctx, t);
@@ -28,14 +28,49 @@ impl DiacraftApp {
         if self.ui.proof.language_dialog.is_some() {
             self.language_dialog(ctx, t);
         }
-        if self.web_page_card_open() {
-            self.web_page_card(ctx, t);
+        self.export_cards(ctx, t);
+        if self.process_document_card_open() {
+            self.process_document_card(ctx, t);
+        }
+        if self.ui.process_card.is_some() {
+            self.process_properties_card(ctx, t);
+        }
+        if self.ui.resources_card.is_some() {
+            self.resources_dialogs(ctx, t);
+        }
+        if self.ui.simulation.has_points_card() {
+            self.points_dialog(ctx, t);
+        }
+        if self.ui.documentation_card.is_some() {
+            self.documentation_dialog(ctx, t);
+        }
+        if self.ui.scenario_card.is_some() {
+            self.scenario_settings_card(ctx, t);
+        }
+        if self.ui.scenario_deletion.is_some() {
+            self.scenario_delete_card(ctx, t);
         }
         if self.ui.reports_dialog.is_some() {
             self.reports_dialog(ctx, t);
         }
         if self.ui.compare.dialog.is_some() {
             self.compare_dialog(ctx, t);
+        }
+    }
+
+    /// Draws the cards of Export: the web page, the process model, the PDF and the output options of a picture.
+    fn export_cards(&mut self, ctx: &Context, t: Tokens) {
+        if self.web_page_card_open() {
+            self.web_page_card(ctx, t);
+        }
+        if self.bpmn_card_open() {
+            self.bpmn_card(ctx, t);
+        }
+        if self.publish_card_open() {
+            self.publish_card(ctx, t);
+        }
+        if self.picture_card_open() {
+            self.picture_options_card(ctx, t);
         }
     }
 
@@ -101,7 +136,7 @@ impl DiacraftApp {
 
     /// Draws the Spelling, Options, Custom Dictionaries, Select by Type and Protection dialogs.
     pub(super) fn proof_and_options_dialogs(&mut self, ctx: &Context, t: Tokens) {
-        // Under Options and the dictionaries, which open over it and take the keys first.
+        // Under Options, the dictionaries and AutoCorrect, which open over it and take the keys first.
         if self.ui.proof.spelling.is_some() {
             self.spelling_dialog(ctx, t);
         }
@@ -111,6 +146,9 @@ impl DiacraftApp {
         if self.ui.proof.dictionaries.is_some() {
             self.custom_dictionaries_dialog(ctx, t);
         }
+        if self.ui.proof.auto_correct.is_some() {
+            self.auto_correct_dialog(ctx, t);
+        }
         if self.ui.select_by_type.is_some() {
             self.select_by_type_dialog(ctx, t);
         }
@@ -119,10 +157,11 @@ impl DiacraftApp {
         }
     }
 
-    /// Draws the Behavior, Callout Fields, Schedule, Repeat Plants, Org Arrange and Insert dialogs.
+    /// Draws the Behavior, Off-Page Reference, Callout Fields, Schedule, Repeat Plants, Org Arrange and Insert dialogs.
     pub(super) fn insert_and_shape_dialogs(&mut self, ctx: &Context, t: Tokens) {
-        // Draws nothing while it is closed.
+        // Each draws nothing while it is closed.
         self.behavior_dialog(ctx, t);
+        self.off_page_dialog(ctx, t);
         if self.ui.callout_fields.is_some() {
             self.callout_fields_dialog(ctx, t);
         }

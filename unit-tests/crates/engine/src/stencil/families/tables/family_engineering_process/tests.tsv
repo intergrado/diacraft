@@ -17,8 +17,8 @@ stencils	pe-valves-fittings	Valves and Fittings
 stencils	pe-annotations	Process Annotations					
 us_sizes			me-fasteners-1.hex-head	0.75	0.25		
 us_sizes			me-springs-bearings.helical-spring	1.0	1.5		
-us_sizes			me-welding-symbols.fillet	1.0	1.0		
-us_sizes			me-gdt.1-datum-frame	6.0	1.0		
+us_sizes			me-welding-symbols.fillet	0.25	0.25		
+us_sizes			me-gdt.1-datum-frame	1.5	0.25		
 us_sizes			pe-equipment-general.mixer	0.5	0.75		
 us_sizes			pe-heat-exchangers.heat-exchanger-1	0.5	0.5		
 us_sizes			pe-heat-exchangers.kettle-reboiler	1.25	0.5		

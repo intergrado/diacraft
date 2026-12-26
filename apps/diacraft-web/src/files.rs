@@ -22,8 +22,9 @@ use diacraft_ui_egui::{Want, refusal_text};
 /// between two pieces.
 pub const CHUNK_BYTES: u64 = 8 << 20;
 
-/// The most handles to chosen files the page keeps for writing in place: a handle is small, and each is of a file the person chose.
-pub const MAX_HANDLES: usize = 16;
+/// The most handles to chosen files the page keeps for writing in place: a handle is small, and each is of a file the person chose. It is more than the twenty drawings that can be open at
+/// once, so that no open drawing loses its handle to the others.
+pub const MAX_HANDLES: usize = 32;
 
 /// The longest extension (with its dot) a browser's file chooser accepts in its list of types: a longer one makes the whole request fail.
 const MAX_ACCEPT_EXTENSION: usize = 16;

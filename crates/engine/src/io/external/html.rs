@@ -94,7 +94,7 @@ fn body(html: &str) -> Result<Read, String> {
     // A picture inside that holds nothing to paste leaves the text; one that cannot be pasted passes the HTML over.
     let held = match scan.picture {
         Some(address) => match embedded(address)? {
-            read @ (Read::Content(_) | Read::Skipped(_)) => return Ok(read),
+            read @ (Read::Content(_) | Read::Skipped(_) | Read::Waits(_)) => return Ok(read),
             Read::Nothing(why) => why,
         },
         None => None,

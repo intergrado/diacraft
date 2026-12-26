@@ -20,7 +20,7 @@ fn page_id(w: &Window) -> u32 {
     w.state().session().document().unwrap().pages.get(0).unwrap().id
 }
 
-fn undo_steps(w: &Window) -> usize {
+pub(crate) fn undo_steps(w: &Window) -> usize {
     w.state().session().history().map_or(0, |h| h.undo_len())
 }
 
@@ -29,7 +29,7 @@ fn number(d: &Document, page: u32, id: u32, name: &str) -> f64 {
     Resolver::new(d).resolve(&sheet, &diacraft_doc::CellAddr::direct(name)).and_then(|f| f.value.cell?.value.as_ref()?.number()).unwrap_or(0.0)
 }
 
-fn ends(w: &Window, id: u32) -> (P, P) {
+pub(crate) fn ends(w: &Window, id: u32) -> (P, P) {
     let (d, page) = (w.state().session().document().unwrap(), page_id(w));
     ((number(d, page, id, "BeginX"), number(d, page, id, "BeginY")), (number(d, page, id, "EndX"), number(d, page, id, "EndY")))
 }
@@ -38,7 +38,7 @@ fn angle(w: &Window, id: u32) -> f64 {
     number(w.state().session().document().unwrap(), page_id(w), id, "Angle")
 }
 
-fn near(a: P, b: P) -> bool {
+pub(crate) fn near(a: P, b: P) -> bool {
     (a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() < 1e-6
 }
 
@@ -51,7 +51,7 @@ fn glue(w: &Window, id: u32) -> (Option<u32>, Option<u32>) {
 
 /// Two rectangles A (2, 3) and B (6, 5) joined by a connector from A's right point to B's left point (a Z), and a third rectangle on its own, at (4, 8). → the window,
 /// A, B, the connector and the lone rectangle. Nothing is selected.
-fn window_with_a_connector() -> (Window, u32, u32, u32, u32) {
+pub(crate) fn window_with_a_connector() -> (Window, u32, u32, u32, u32) {
     let mut w = edit_window([1280.0, 900.0]);
     let page = page_id(&w);
     let drop = |w: &mut Window, x: f64, y: f64| -> u32 { legacy_drop(w, "rectangle", x, y) };
@@ -62,7 +62,7 @@ fn window_with_a_connector() -> (Window, u32, u32, u32, u32) {
     (w, a, b, c, lone)
 }
 
-fn select(w: &mut Window, ids: &[u32]) {
+pub(crate) fn select(w: &mut Window, ids: &[u32]) {
     w.state_mut().select(ids);
     w.rest();
 }

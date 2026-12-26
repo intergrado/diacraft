@@ -14,7 +14,7 @@ From the left:
 - **The page number**, such as *Page 2 of 3*: the page on view and how many pages the drawing has.
 - **Snap on** or **Snap off**, with a magnet: whether shapes snap as you drag them. Click it to turn snapping on or off for the drawing, as the Snap box of the View tab does. See [Set what shapes snap and glue to](topic:snap-and-glue).
 - **The notes mark**, a small mark with a number. It shows only when DiaCraft could not show part of the drawing exactly as its file says. Click it for the list of notes. See [Troubleshooting](topic:troubleshooting#looks).
-- **The size** of the one shape selected: its width, its height and its angle. They change as you drag a handle. For a line or a connector, the bar shows its **length**, from one end to the other, and its angle.
+- **The size** of the one shape selected: its width, its height and its angle. They change as you drag a handle. For a line or a connector, the bar shows its **length**, from one end to the other, and its angle. Both change as you drag one of its ends.
 
 ## Messages {#messages}
 
@@ -22,7 +22,7 @@ DiaCraft writes short messages in the middle of the bar: why a command was refus
 
 When DiaCraft could not start your browser to open a link, the message names the address. Click it to copy the address, then paste it into your browser.
 
-While no message is shown, the bar shows the [language](#language) and the macro recorder's button. The macro recorder's button is greyed: DiaCraft does not record macros.
+While no message is shown, the bar shows the [language](#language) and the macro recorder's button. The macro recorder's button is grayed: DiaCraft does not record macros.
 
 ## The language {#language}
 
@@ -38,14 +38,14 @@ Text that is set to no language reads as the drawing's own language. Click the l
 
 - **Zoom to Fit**: fits the whole page in the window.
 - **Pan & Zoom Window**, shown only once you tick it in the menu: opens and closes the [Pan & Zoom](topic:zoom-and-pan#pan-zoom) pane.
-- **Switch Windows**: lists the windows of the drawing, with the one in front marked, and **Close Window**. Choose a name to show that window. See [Open a drawing in several windows](topic:windows-of-a-drawing).
+- **Switch Windows**: lists the windows of every open drawing, with the one in front marked, and **Close Window**. Choose a name to show that window. See [Open a drawing in several windows](topic:windows-of-a-drawing).
 - **Presentation Mode**: shows the drawing full screen, a page at a time, as [F5](key:F5) does. See [Present a drawing full screen](topic:present-a-drawing).
 - **Zoom Out** and **Zoom In**, the minus and the plus, and the **zoom slider** between them: they zoom from 10% to 400%.
 - **The zoom percentage**: click it to open the Zoom dialog. See [Zoom and move around the page](topic:zoom-and-pan#dialog).
 
 A narrow window leaves out the view buttons first, then the zoom slider, whatever the menu says. Zoom to Fit stays. They come back when the window is wide enough.
 
-The bar shows no tips for the controls you point at: a tip shows under the pointer.
+The tip of a control you point at shows under the pointer, not in the bar.
 
 ## Choose the parts {#customize}
 
@@ -66,7 +66,7 @@ The menu stays open, so you can change several items one after another. Press [E
 | Upload Status | Nothing on the bar. DiaCraft uploads nothing |
 | Zoom to Fit | The button that fits the whole page in the window |
 | Pan & Zoom Window | The button of the Pan & Zoom pane. It is not shown until you tick it |
-| Switch Windows | The button that lists the windows of the drawing |
+| Switch Windows | The button that lists the windows of the open drawings |
 | View Shortcuts | The Presentation Mode button |
 | Zoom Slider | The zoom slider with its minus and plus buttons |
 | Zoom | The zoom percentage |

@@ -27,8 +27,7 @@ use crate::write::elements::frame::Editor;
 use crate::write::markup::emit::Pfx;
 use crate::write::markup::scan::{Fam, ScanShape, StyleDef};
 use crate::write::splice::attrs::TagEdit;
-use crate::write::{WriteError, WriteWork};
-use crate::write::{elements, splice, splice::Splicer};
+use crate::write::{WriteError, WriteWork, elements, splice, splice::Splicer};
 pub(crate) use ctx::Ctx;
 pub(in crate::write) use in_part::InPart;
 pub(crate) use kept_attr::KeptAttr;
@@ -174,17 +173,18 @@ impl Editor<'_, '_> {
         held: Option<usize>,
         t: &elements::own::Tier2Edit,
         page_at: usize,
-        shadow: Option<&diacraft_doc::Sheet>,
+        markup: merged::Markup<'_>,
     ) -> Result<Option<MergedDia>, WriteError> {
-        let Some(was) = merged::before(self, held, t, shadow)? else { return Ok(None) };
+        let Some(was) = merged::before(self, held, t, markup.shadow)? else { return Ok(None) };
         let mut t1 = was.tier2.clone();
         merged::stale(self, &mut t1, t)?;
-        merged::follow(self, &mut t1, t, (was.pairs.is_empty(), page_at))?;
-        merged::shadow_cells(self, &mut t1, t, shadow)?;
+        let frame = merged::frame_opened(self, &mut t1, t)?;
+        merged::follow(self, &mut t1, t, was.pairs.is_empty(), page_at)?;
+        merged::shadow_cells(self, &mut t1, t, markup.shadow)?;
         merged::glue(self, &mut t1, t)?;
-        let restated = merged::extrude_and_restamp(self, &mut t1, t, &was, shadow)?;
-        merged::fingerprints(self, &mut t1, t, &restated, (page_at, shadow))?;
-        merged::encoded(self, t1, t, &was)
+        let restated = merged::extrude_and_restamp(self, &mut t1, t, &was, markup)?;
+        merged::fingerprints(self, &mut t1, t, &restated, (page_at, held, markup.shadow))?;
+        merged::encoded(self, t1, t, (&was, &frame))
     }
 
     /// What the save does to the native outline the fingerprints of the outline stand for: nothing, the path of a custom shape (as the plan wrote it), or something whose

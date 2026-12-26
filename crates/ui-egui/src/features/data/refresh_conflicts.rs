@@ -19,13 +19,14 @@ use listed::Listed;
 use std::collections::BTreeMap;
 
 use diacraft_engine::{Result, shown};
+use diacraft_i18n::{filled, n_, text, tl, tn};
 use egui::{Context, Id, Key, Modifiers, RichText, Sense, Ui, pos2, vec2};
 use serde_json::{Map, Value, json};
 
 use crate::answer::id_of;
 use crate::app::DiacraftApp;
+use crate::commands::refusal::refusal_words;
 use crate::commands::{bad, flag, optional_whole};
-use crate::dialogs::shape_data::words;
 use crate::features::data::file::Seen;
 use crate::window::theme::{self, Tokens, size};
 use crate::window::widgets::{self, label_colour, paint_button_bg};
@@ -38,8 +39,8 @@ const ROW_CHARS: usize = 60;
 const MOST_ROWS: usize = 64;
 
 /// What the pane says over a list, and when there is none.
-const INTRO: &str = "These shapes were linked to rows the file no longer has, or to rows that can no longer be told apart.";
-const NONE: &str = "No shape is in conflict.";
+const INTRO: &str = n_!("These shapes were linked to rows the file no longer has, or to rows that can no longer be told apart.");
+const NONE: &str = n_!("No shape is in conflict.");
 
 /// The box of Select Matching Row, while it is open.
 #[derive(Clone, Debug)]
@@ -165,10 +166,12 @@ impl DiacraftApp {
             .or_else(|| self.ui.refresh.conflicts.listed.iter().find(|l| l.repeated && !named))
             .cloned()
             .ok_or_else(|| bad(ID, "no shape is in conflict for a row that cannot be told from another"))?;
+        // The candidates are asked for by their ids: they may be anywhere in the table.
+        let ids: Vec<u32> = found.rows.iter().take(MOST_ROWS).copied().collect();
         let mut rows = Vec::new();
-        if let Ok(answer) = self.session.execute("data.rows", &json!({"set": found.set})) {
+        if let Ok(answer) = self.session.execute("data.rows", &json!({"set": found.set, "ids": ids})) {
             let listed = answer.get("rows").and_then(Value::as_array).cloned().unwrap_or_default();
-            for id in found.rows.iter().take(MOST_ROWS) {
+            for id in &ids {
                 let values = listed
                     .iter()
                     .find(|r| id_of(r, "id") == Some(*id))
@@ -204,7 +207,7 @@ impl DiacraftApp {
         let listed = self.ui.refresh.conflicts.listed.clone();
         let line = self.ui.refresh.conflicts.line.clone();
         let selected = self.ui.refresh.conflicts.selected;
-        say(ui, t, if listed.is_empty() { NONE } else { INTRO });
+        say(ui, t, text(if listed.is_empty() { NONE } else { INTRO }));
         if let Some(line) = line {
             say_label(ui, t, &line);
         }
@@ -248,13 +251,13 @@ impl DiacraftApp {
         let (deleted, repeated) = (listed.iter().any(|l| !l.repeated), listed.iter().any(|l| l.repeated));
         let linking = self.command_enabled("window.linkData").is_ok();
         let buttons = [
-            ("Delete Shape", "delete", one.as_ref().is_some_and(|l| !l.repeated), Act::Delete),
-            ("Delete All Listed Shapes", "delete_all", deleted, Act::DeleteAll),
-            ("Keep Shape", "keep", one.as_ref().is_some_and(|l| !l.repeated), Act::Keep),
-            ("Keep All Listed Shapes", "keep_all", deleted, Act::KeepAll),
-            ("Automatically Link...", "autolink", one.is_some() && linking, Act::Link),
-            ("Select Matching Row...", "match", one.as_ref().is_some_and(|l| l.repeated), Act::Match),
-            ("Ignore All Conflicts", "ignore", repeated, Act::Ignore),
+            (tl!("Delete Shape"), "delete", one.as_ref().is_some_and(|l| !l.repeated), Act::Delete),
+            (tl!("Delete All Listed Shapes"), "delete_all", deleted, Act::DeleteAll),
+            (tl!("Keep Shape"), "keep", one.as_ref().is_some_and(|l| !l.repeated), Act::Keep),
+            (tl!("Keep All Listed Shapes"), "keep_all", deleted, Act::KeepAll),
+            (tl!("Automatically Link..."), "autolink", one.is_some() && linking, Act::Link),
+            (tl!("Select Matching Row..."), "match", one.as_ref().is_some_and(|l| l.repeated), Act::Match),
+            (tl!("Ignore All Conflicts"), "ignore", repeated, Act::Ignore),
         ];
         let mut act = None;
         for (label, name, enabled, action) in buttons {
@@ -289,14 +292,14 @@ impl DiacraftApp {
                 if let Some(l) = one
                     && let Err(e) = self.execute("window.linkData", &json!({"set": l.set}))
                 {
-                    self.ui.refresh.conflicts.said = Some(words(&e));
+                    self.ui.refresh.conflicts.said = Some(refusal_words(&e));
                 }
             }
             Act::Match => {
                 if let Some(l) = one
                     && let Err(e) = self.execute("window.selectMatchingRow", &json!({"set": l.set, "page": l.page, "shape": l.shape}))
                 {
-                    self.ui.refresh.conflicts.said = Some(words(&e));
+                    self.ui.refresh.conflicts.said = Some(refusal_words(&e));
                 }
             }
         }
@@ -326,20 +329,14 @@ impl DiacraftApp {
             match self.execute("data.resolve", &call) {
                 Ok(answer) => settled += answer.get("resolved").and_then(Value::as_array).map_or(0, Vec::len),
                 Err(e) => {
-                    self.ui.refresh.conflicts.said = Some(words(&e));
+                    self.ui.refresh.conflicts.said = Some(refusal_words(&e));
                     break;
                 }
             }
         }
         self.ui.refresh.conflicts.selected = None;
         if settled > 0 {
-            let shapes = if settled == 1 { "1 shape".to_owned() } else { format!("{settled} shapes") };
-            let did = match action {
-                "delete" => "Deleted",
-                "keep" => "Kept",
-                _ => "Unlinked",
-            };
-            self.set_drawing_notice(&format!("{did} {shapes}."));
+            self.set_drawing_notice(&settled_words(action, settled));
         }
     }
 
@@ -348,21 +345,21 @@ impl DiacraftApp {
     /// The Select Matching Row box.
     pub(crate) fn matching_row_dialog(&mut self, ctx: &Context, t: Tokens) {
         let Some(mut m) = self.ui.refresh.conflicts.matching.take() else { return };
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 60.0).clamp(300.0, 460.0);
         let mut ok = false;
         let mut cancel = false;
         let mut seen = Seen::new();
-        let modal = egui::Modal::new(Id::unique("select_matching_row_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("select_matching_row_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
-            ui.add(egui::Label::new(RichText::new("Select Matching Row").font(theme::font(size::TAB + 1.0)).color(t.text)).wrap());
+            ui.add(egui::Label::new(RichText::new(tl!("Select Matching Row")).font(theme::font(size::TAB + 1.0)).color(t.text)).wrap());
             ui.add_space(6.0);
-            let words = format!("Choose the row that {} belongs to.", shown(&m.name, NAME_CHARS));
+            let words = tl!("Choose the row that {name} belongs to.").replace("{name}", &shown(&m.name, NAME_CHARS));
             ui.add(egui::Label::new(RichText::new(words).font(theme::font(size::LABEL)).color(t.text)).wrap());
             ui.add_space(4.0);
-            egui::ScrollArea::vertical().id_salt("select_matching_row").max_height((screen.height() - 300.0).clamp(80.0, 240.0)).show(ui, |ui| {
+            crate::card_scroll((screen.height() - 300.0).clamp(80.0, 240.0)).id_salt("select_matching_row").show(ui, |ui| {
                 for (n, (id, values)) in m.rows.iter().enumerate() {
-                    let line = if values.is_empty() { format!("Row {id}") } else { format!("Row {id}: {values}") };
+                    let line = row_words(*id, values);
                     let entry = ui.selectable_label(m.chosen == Some(n), RichText::new(line).font(theme::font(size::LABEL)));
                     seen.push((format!("selectrow.row.{n}"), entry.rect, true));
                     if entry.clicked() {
@@ -384,10 +381,10 @@ impl DiacraftApp {
             ui.horizontal(|ui| {
                 widgets::dialog_help(ui, "select_matching_row", None);
                 let chosen = m.chosen.is_some();
-                let b = ui.add_enabled(chosen, egui::Button::new(RichText::new("OK").font(theme::font(size::LABEL))).min_size(vec2(76.0, 26.0)));
+                let b = ui.add_enabled(chosen, egui::Button::new(RichText::new(tl!("OK")).font(theme::font(size::LABEL))).min_size(vec2(76.0, 26.0)));
                 seen.push(("selectrow.ok".to_owned(), b.rect, chosen));
                 ok = b.clicked();
-                let b = ui.add(egui::Button::new(RichText::new("Cancel").font(theme::font(size::LABEL))).min_size(vec2(76.0, 26.0)));
+                let b = ui.add(egui::Button::new(RichText::new(tl!("Cancel")).font(theme::font(size::LABEL))).min_size(vec2(76.0, 26.0)));
                 seen.push(("selectrow.cancel".to_owned(), b.rect, true));
                 cancel = b.clicked();
             });
@@ -414,10 +411,11 @@ impl DiacraftApp {
             match self.execute("data.resolve", &params) {
                 Ok(_) => {
                     self.ui.refresh.conflicts.selected = None;
-                    self.set_drawing_notice(&format!("Linked {} to row {row}.", shown(&m.name, NAME_CHARS)));
+                    let said = [("name", &*shown(&m.name, NAME_CHARS)), ("row", &row.to_string())];
+                    self.set_drawing_notice(&filled(tl!("Linked {name} to row {row}."), &said));
                     return;
                 }
-                Err(e) => m.error = Some(words(&e)),
+                Err(e) => m.error = Some(refusal_words(&e)),
             }
         }
         self.ui.refresh.conflicts.matching = Some(m);
@@ -431,7 +429,24 @@ fn count_of(value: Option<&Value>) -> usize {
 
 /// The line under Select Matching Row's list when the shape could have more rows than the list shows.
 fn rows_line(listed: usize, could: usize) -> Option<String> {
-    (could > listed).then(|| format!("Listed: {listed} of {could} rows."))
+    let all = u64::try_from(could).unwrap_or(u64::MAX);
+    (could > listed).then(|| tn!(all, "Listed: {listed} of {n} row.", "Listed: {listed} of {n} rows.").replace("{listed}", &listed.to_string()))
+}
+
+/// A row of Select Matching Row's list: its id and its values.
+fn row_words(id: u32, values: &str) -> String {
+    let id = id.to_string();
+    if values.is_empty() { tl!("Row {id}").replace("{id}", &id) } else { filled(tl!("Row {id}: {values}"), &[("id", &id), ("values", values)]) }
+}
+
+/// What the status bar says after the pane settled `settled` shapes with `action`.
+fn settled_words(action: &str, settled: usize) -> String {
+    let n = u64::try_from(settled).unwrap_or(u64::MAX);
+    match action {
+        "delete" => tn!(n, "Deleted {n} shape.", "Deleted {n} shapes."),
+        "keep" => tn!(n, "Kept {n} shape.", "Kept {n} shapes."),
+        _ => tn!(n, "Unlinked {n} shape.", "Unlinked {n} shapes."),
+    }
 }
 
 /// A line of words over the list.

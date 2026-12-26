@@ -113,6 +113,14 @@ impl Fingers {
         }
     }
 
+    /// How long the finger at rest has before its lift is a hold and no tap; `None` when it is one already, or no finger rests.
+    pub(crate) fn tap_left(&self, now: Duration) -> Option<Duration> {
+        match self.state {
+            State::One { finger, dragging: false, .. } | State::Resting { finger, .. } => finger.tap_left(now),
+            _ => None,
+        }
+    }
+
     /// The finger the gesture is made of has been used by a second finger's tap: lifting it adds nothing.
     pub(crate) fn use_resting(&mut self) {
         match &mut self.state {

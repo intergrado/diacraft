@@ -1,12 +1,12 @@
 //! Draw.io's cloud icon libraries drawn as DiaCraft's generic cloud masters (
 //! and the vectors with the older palette's `dynamo_db` and `android`). A cell opens as the master its row names with the file's fill, line and text, an icon found by
-//! the lookup order wins over the shape, a cell with members stays a group, and a save and a reopen keep each. The names in these tests are the keys of the file, as data.
+//! the lookup order wins over the shape, a cell with members stays a group, and a save and a reopen keep each (the Kubernetes icons with and without words too). The names in these tests are the keys of the file, as data.
 //!
 //! The last section holds the icons of the Kubernetes palette and the other cloud libraries to the same four rules.
 
 use std::sync::Arc;
 
-use diacraft_doc::{CellAddr, Document, Owner, Resolver, Shape, ShapeType, SheetRef, TextPart, Value};
+use diacraft_doc::{CellAddr, Document, Owner, Resolver, RowKey, Shape, ShapeType, SheetRef, TextPart, Value};
 use diacraft_engine::Session;
 use diacraft_engine::draw::{DrawioOptions, save_drawio_within};
 use diacraft_mxfile::library;
@@ -21,7 +21,7 @@ use crate::{check_session, run};
 const TABLE: &str = include_str!("drawio_library_cloud.tsv");
 
 /// The marks the reader puts on a shape for the engine's step: none is left in a drawing.
-const MARKS: [&str; 3] = ["library_master", "library_master_points", "library_master_text"];
+const MARKS: [&str; 4] = ["library_master", "library_master_points", "library_master_text", "library_master_unlabelled"];
 
 /// The style, with a font colour as the palette's cells have one.
 const LAMBDA: &str = "shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.lambda;fillColor=#ED7100;strokeColor=#ffffff;fontColor=#232F3E;verticalLabelPosition=bottom;verticalAlign=top;aspect=fixed;html=1;";
@@ -299,6 +299,63 @@ fn dlib_r8_an_icon_found_by_the_lookup_order_wins_over_the_shape() {
             assert_eq!(key_of(&xml, &id, key).as_deref(), Some(value), "{style}: {}", style_of(&xml, &id));
         }
     }
+}
+
+/// The number the `User.Unlabelled` of shape `id` holds: the form of the Kubernetes master, 1 for no words.
+fn unlabelled(doc: &Document, id: u32) -> f64 {
+    let page = doc.first_foreground_page().unwrap().id;
+    let sheet = SheetRef::Shape(doc.find_shape(Owner::Page(page), id).unwrap());
+    let addr = CellAddr::in_row("User", None, RowKey::name("Unlabelled"), "Value");
+    let found = Resolver::new(doc).resolve(&sheet, &addr).expect("the row");
+    found.value.cell.and_then(|c| c.value.as_ref()).and_then(Value::number).expect("a number")
+}
+
+/// An `icon2` that draws no words opens unlabelled and one that does opens labelled, and a save writes each file's own form again; the older `icon` opens labelled.
+#[test]
+fn dlib_v38_a_kubernetes_icon_without_words_opens_without_them() {
+    let styles = [
+        ("shape=mxgraph.kubernetes.icon2;prIcon=pod;", 1.0, None),
+        ("shape=mxgraph.kubernetes.icon2;kubernetesLabel=1;prIcon=pod;", 0.0, Some("1")),
+        ("shape=mxgraph.kubernetes.icon2;kubernetesLabel=0;prIcon=pod;", 1.0, None),
+        ("shape=mxgraph.kubernetes.icon;prIcon=pod;", 0.0, None),
+    ];
+    let places = [("a", 0.0), ("b", 100.0), ("c", 200.0), ("d", 300.0)];
+    let cells: String = styles.iter().zip(places).map(|((style, ..), (id, x))| lab(id, style, "", x, 0.0, 50.0, 48.0)).collect();
+    let (s, _dir, _) = opened("k.drawio", &file_of(&cells));
+    let doc = s.document().unwrap();
+    let all = named(doc);
+    assert_eq!(all.len(), styles.len());
+    for (shape, (style, form, _)) in all.iter().zip(&styles) {
+        assert_master_instance(doc, shape, "kubernetes.pod", style);
+        close(unlabelled(doc, shape.id), *form, style);
+    }
+    let xml = saved(doc);
+    for (shape, (style, _, key)) in all.iter().zip(&styles) {
+        assert_eq!(
+            key_of(&xml, &format!("s{}", shape.id), "kubernetesLabel").as_deref(),
+            *key,
+            "{style}: {}",
+            style_of(&xml, &format!("s{}", shape.id))
+        );
+    }
+    let back = reopen(&xml);
+    for (shape, (style, form, _)) in named(&back).iter().zip(&styles) {
+        close(unlabelled(&back, shape.id), *form, style);
+    }
+}
+
+/// With the words switched on in DiaCraft, an icon that had none is saved with them.
+#[test]
+fn dlib_v38_the_words_switched_on_are_saved() {
+    let (s, _dir, _) = opened("k.drawio", &file_of(&lab("a", "shape=mxgraph.kubernetes.icon2;prIcon=pod;", "", 0.0, 0.0, 50.0, 48.0)));
+    let mut doc = s.document().unwrap().clone();
+    let off = diacraft_doc::Cell::constant(Value::from_number(0.0).unwrap()).with_unit("BOOL");
+    let page = Arc::make_mut(doc.pages.get_mut(0).expect("a page"));
+    let shape = Arc::make_mut(page.shapes.get_mut(0).expect("the icon"));
+    let id = shape.id;
+    Arc::make_mut(&mut shape.sheet).set_cell(&CellAddr::in_row("User", None, RowKey::name("Unlabelled"), "Value"), off).expect("the cell is set");
+    let xml = saved(&doc);
+    assert_eq!(key_of(&xml, &format!("s{id}"), "kubernetesLabel").as_deref(), Some("1"), "{xml}");
 }
 
 /// A group cell with members stays a group of its members with the stand-in frame, counted as approximated, and a save and a reopen keep it; the same cell with no member is the

@@ -12,6 +12,11 @@ pub(crate) fn refuse_next_formats() -> bool {
     false
 }
 
+/// Whether the words of a drawing written from the model alone are left to a second pass, whatever the first could stamp.
+pub(crate) fn words_have_a_pass() -> bool {
+    false
+}
+
 /// Whether the next edit admission is refused.
 pub(crate) fn refuse_next_edit() -> bool {
     false

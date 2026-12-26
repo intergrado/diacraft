@@ -20,7 +20,7 @@ use crate::maths;
 pub(crate) static DEFS: &[FnDef] = &[eager("_ELLIPSE_ECC", 7, 7, ecc_function), eager("_ELLIPSE_THETA", 6, 6, theta_function)];
 
 /// The six numbers of a resize: `c`, `d`, `w0`, `h0`, `w1`, `h1`.
-pub(crate) type Resize = [f64; 6];
+pub type Resize = [f64; 6];
 
 /// Whether the arguments name a resize: every one finite, the ratio and the old sizes above 0, the new sizes not below 0 and not both 0.
 fn valid(r: &Resize) -> bool {
@@ -50,7 +50,7 @@ fn images(r: &Resize) -> Option<((f64, f64), (f64, f64))> {
 /// `_ELLIPSE_THETA(c, d, w0, h0, w1, h1)`: the direction of the resized ellipse's longer axis, from -pi to 0 (step 3). A collapsed size (step 1)
 /// and a ratio of exactly 1 (step 2) give 0 before anything is divided, and an exact 0 from the axis step stays 0. Arguments that name no
 /// resize, a scale that is not finite and a sum of squares of the axes that overflows are `#NUM!`: a finite wrong angle must not come out of an infinity.
-pub(crate) fn theta(r: &Resize) -> Result<f64, CellError> {
+pub fn theta(r: &Resize) -> Result<f64, CellError> {
     if !valid(r) {
         return Err(CellError::Num);
     }
@@ -78,7 +78,7 @@ pub(crate) fn theta(r: &Resize) -> Result<f64, CellError> {
 
 /// `_ELLIPSE_ECC(c, d, w0, h0, w1, h1, a)`: the ratio of the resized ellipse measured along `a` and across it, 1 for a collapsed size when `a` is
 /// 0. A collapsed size with another `a`, and an `across` of 0 otherwise, are `#NUM!`; an `a` that is no axis is measured as written.
-pub(crate) fn ecc(r: &Resize, a: f64) -> Result<f64, CellError> {
+pub fn ecc(r: &Resize, a: f64) -> Result<f64, CellError> {
     if !valid(r) || !a.is_finite() {
         return Err(CellError::Num);
     }

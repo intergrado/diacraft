@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use crate::parts::document::Document;
-use crate::parts::package::Format;
+use crate::parts::package::{Format, Part, PartRole};
 use crate::parts::part::Style;
 use crate::sheet::cell::Cell;
 use crate::sheet::name::CellName;
@@ -182,9 +182,11 @@ pub fn odf_row_value(cell: &RootCell) -> &'static str {
 }
 
 /// Whether `doc` came from a VSDX package, or holds a part of one: the model writer's own definition of a drawing that has a VSDX file behind it, apart from the one that is only a drawing with
-/// unknown elements of its own. A drawing whose window settings were set and that holds nothing else of a package ([`crate::VsdxHeld::holds_windows_alone`]) came from no file.
+/// unknown elements of its own. A drawing whose window settings were set, or whose shapes were given embedded objects by a paste, and that holds nothing else of a package
+/// ([`crate::VsdxHeld::is_of_no_package`]) came from no file.
 pub fn came_from_a_vsdx_package(doc: &Document) -> bool {
-    doc.vsdx.as_deref().is_some_and(|held| !held.holds_windows_alone()) || doc.parts.iter().any(|part| part.format == Format::Vsdx)
+    let is_of_a_package = |part: &Part| part.format == Format::Vsdx && part.role != PartRole::Embedding;
+    doc.vsdx.as_deref().is_some_and(|held| !held.is_of_no_package()) || doc.parts.iter().any(|part| is_of_a_package(part))
 }
 
 /// Whether the text rows past the first of `doc` are **DiaCraft's to state**: a drawing that came from no VSDX package (a new one, one read from an `.odg`, one

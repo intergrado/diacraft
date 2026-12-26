@@ -1,6 +1,7 @@
 //! The fingerprints of the outputs the file's markup has now, made once for a shape.
 
 use super::super::fingerprint::{Fp, OutlineFp};
+use super::MarkupCell;
 
 use std::collections::HashMap;
 
@@ -15,13 +16,15 @@ pub(crate) struct Natives {
     /// The picture the markup shows (`fingerprint::picture_fp`): `Some` whenever it was asked for.
     pub foreign: Option<Fp>,
     pub name: Option<Fp>,
-    pub cells: HashMap<String, Fp>,
+    pub cells: HashMap<String, MarkupCell<Fp>>,
+    /// The element is a `draw:connector`, and DiaCraft's data says that the shape holds no `ShapeRouteStyle`, by which a connector is told: a line that is glued and has no route.
+    pub connector: bool,
 }
 
 impl Natives {
     /// Whether these are no more than the fingerprint of `draw:name`.
     pub(crate) fn is_name_only(&self) -> bool {
-        self.outline.is_none() && self.text.is_none() && self.format.is_none() && self.foreign.is_none() && self.cells.is_empty()
+        self.outline.is_none() && self.text.is_none() && self.format.is_none() && self.foreign.is_none() && self.cells.is_empty() && !self.connector
     }
 }
 

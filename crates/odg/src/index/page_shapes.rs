@@ -1,11 +1,18 @@
 //! The shapes of one page.
 
+mod kept_routes;
+mod markup_words;
+mod skipped;
+mod unrouted;
+mod weight;
+
 use crate::PageSource;
 
-use crate::given::GivenName;
+use crate::members::from_master::LeftToMaster;
+use crate::members::given::GivenName;
 use crate::write::elements::groups::GroupGlue;
 
-use crate::index::SavedPage;
+use crate::index::{HeldPage, PageRead};
 
 use diacraft_doc::Page;
 
@@ -27,6 +34,12 @@ pub struct PageShapes {
     /// The elements that are a group's own figure (a custom shape of a group whose own style carries `diacraft:face`), in document order: each as its ordinal
     /// and the ordinal of the group it stands in. Numbered as every shape element is, folded into the group, and no shape of the model. A save writes each again, or takes it out, with its group.
     faces: Vec<(u32, u32)>,
+    /// The `ID`s of the shapes whose element is a `draw:g`: a group that lost its members is one still, and the model alone does not say it.
+    groups: std::collections::HashSet<u32>,
+    /// The `ID`s of the groups that lost their members and whose element is the plain shape that the group draws then: an undo, or a shape put into it, may make the shape a `draw:g`.
+    once_groups: std::collections::HashSet<u32>,
+    /// The shapes of the page that stand for members a group leaves to its master (item 5): each has an element and an ordinal as a member has, and is no shape of the drawing.
+    left_to_master: Vec<LeftToMaster>,
     /// Drawing shape elements numbered on the page.
     elements: u32,
     /// The largest `ID` the page holds or reserved.
@@ -53,20 +66,24 @@ pub struct PageShapes {
     /// The native outputs of the markup that the tier-2 items of a shape rest on, by the shape's `ID`, as the file had them when it was read: what a save that
     /// writes the shape's extension stamps the fingerprints it lacks from.
     natives: std::collections::HashMap<u32, crate::ext::tier3::Natives>,
-    /// The fingerprint of the formatting of the words of each group, as the markup of its face says it, by the group's `ID`: for the groups whose data of their words rides on the face.
-    face_formats: HashMap<u32, crate::ext::fingerprint::Fp>,
+    /// The fingerprints of the words of each group and of their formatting, as the markup of its face says them, by the group's `ID`: for the groups whose data of their words rides on the face.
+    face_words: HashMap<u32, crate::ext::fingerprint::WordsFps>,
     /// The fingerprint of `draw:name` of the shapes whose natives are no more than that (every other shape): a map of its own, so that a drawing of many plain shapes
     /// holds eight bytes for each and not a whole set of natives.
     names: std::collections::HashMap<u32, crate::ext::fingerprint::Fp>,
-    /// The page as the model had it when a save made or changed it: what the next save compares the model with, in place of what the file
-    /// reads as. A save writes less of a new shape than a read gives it back (a read adds sections, formulas and attributes of its own), so the file
-    /// read again is not the model saved; the model saved is.
-    pub(super) saved: Option<SavedPage>,
-    /// The route the file holds of each connector whose route a save **kept** (a hop in the model, which the `.odg` has no place for; the route rows),
-    /// by the connector's `ID`: its corners on the page, in inches, y up, hops and points on a leg taken out, as bits (`write::route::corners`). The model as saved
-    /// (`saved`) holds the route the model has; the file holds this one. The next save compares the model's route with this one, and not with the baseline's, so a route that
+    /// What the markup says of the words of each shape that keeps them on one line or places them across, by the shape's `ID`.
+    words: HashMap<u32, crate::read::styling::words::MarkupWords>,
+    /// The `ID`s of the shapes whose words stand at the top by the reader's default, since their styles name no height.
+    top_words: std::collections::HashSet<u32>,
+    /// The page that the index holds beside the drawing, and which of the two it is. **As saved**, the page as the model had it when a save made or changed it: what the next save compares the
+    /// model with, in place of what the file reads as. A save writes less of a new shape than a read gives it back (a read adds sections, formulas and attributes of its own), so the file
+    /// read again is not the model saved; the model saved is. **As read**, the page of the drawing that the reader gave with this index, which no save has changed since.
+    pub(super) held_page: Option<HeldPage>,
+    /// The route the file holds of each connector whose route a save **kept**, in this session or before the file was read (a hop in the model, which a path has no place for; the route rows),
+    /// by the connector's `ID`: its corners and its line jumps ([`FileRoute`](crate::index::FileRoute)). The model as saved
+    /// ([`saved`](Self::saved)) holds the route the model has; the file holds this one. The next save compares the model's route with this one, and not with the baseline's, so a route that
     /// lost its hop is written when it is not the file's. A route a save writes has no entry: the file holds the model's.
-    kept_routes: Arc<HashMap<u32, Vec<(u64, u64)>>>,
+    kept_routes: Arc<HashMap<u32, kept_routes::KeptRoute>>,
     /// The `ID` the model's page had when this index was made: a save finds the entry of a page of the model by it, since the pages of a model are
     /// added, taken away and put in another order by their `ID`s. `None` for an entry made without one, which is no page's by `ID` (every `u32` is an `ID` a page may
     /// have: a file's document file can give a page `4294967295`, so no value of the number stands for "none").
@@ -84,15 +101,22 @@ pub struct PageShapes {
     group_glue: HashMap<u32, GroupGlue>,
     /// The groups of the page that the file holds under another name than the one they were given, by the group's `ID`: the names of [`GivenName`].
     given: HashMap<u32, GivenName>,
+    /// The connectors whose element holds no path, each with the skew the element says. Taken out by the read itself ([`ShapeIndex::take_unrouted`](crate::ShapeIndex)), so an index a read or a save
+    /// gives holds none.
+    unrouted: Vec<unrouted::NoPath>,
+    /// What the read that gave this entry said of the page beside its shapes.
+    pub(super) read: PageRead,
 }
 
-/// A shape with a link to a master whose carried `User` section was given rows for the title and the description of its element: a text may be the master's.
+/// A shape with a link to a master whose texts may be the master's: the title and the description of its element, for which its carried `User` section was given rows, and its words.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct GivenAlt {
     pub id: u32,
     pub link: MasterLink,
     /// The names of the rows it was given.
     pub rows: Vec<&'static str>,
+    /// DiaCraft's data says that its words are the master's.
+    pub words: bool,
 }
 
 /// The `Master` and `MasterShape` of a shape's link to a master.
@@ -109,6 +133,9 @@ impl PageShapes {
             ordinals: HashMap::new(),
             kept: Vec::new(),
             faces: Vec::new(),
+            groups: Default::default(),
+            once_groups: Default::default(),
+            left_to_master: Vec::new(),
             elements: 0,
             high_water: 0,
             copies: Vec::new(),
@@ -119,9 +146,11 @@ impl PageShapes {
             stale_links: Vec::new(),
             given_alt: Vec::new(),
             natives: Default::default(),
-            face_formats: HashMap::new(),
+            face_words: HashMap::new(),
             names: Default::default(),
-            saved: None,
+            words: HashMap::new(),
+            top_words: Default::default(),
+            held_page: None,
             kept_routes: Arc::default(),
             page_id: None,
             own_layers: false,
@@ -129,7 +158,19 @@ impl PageShapes {
             comment_total: 0,
             group_glue: HashMap::new(),
             given: HashMap::new(),
+            unrouted: Vec::new(),
+            read: PageRead::default(),
         }
+    }
+
+    /// What the read that gave this entry said of the page beside its shapes.
+    pub(crate) fn read(&self) -> &PageRead {
+        &self.read
+    }
+
+    /// What the read that gives this entry says of the page beside its shapes, for it to say more.
+    pub(crate) fn read_mut(&mut self) -> &mut PageRead {
+        &mut self.read
     }
 
     /// The places, among the page's annotation children, of those the reader took as comments, and how many annotation children the page has.
@@ -164,14 +205,19 @@ impl PageShapes {
         self
     }
 
-    /// The page as the model had it when a save made or changed the page, if one did: the baseline of the next save.
+    /// The page that the index holds beside the drawing: as the reader gave it, or as the last save that made or changed it had it. `None` for an entry made without one.
+    pub fn held_page(&self) -> Option<&HeldPage> {
+        self.held_page.as_ref()
+    }
+
+    /// The page as the model had it when a save made or changed the page, if one did: the baseline of the next save. A page as read is none.
     pub(crate) fn saved(&self) -> Option<&Arc<Page>> {
-        self.saved.as_ref().map(|s| &s.0)
+        self.held_page.as_ref()?.as_saved()
     }
 
     /// These shapes, with `page` as the model's baseline for them.
     pub(crate) fn with_saved(mut self, page: Arc<Page>) -> PageShapes {
-        self.saved = Some(SavedPage(page));
+        self.held_page = Some(HeldPage::AsSaved(page));
         self
     }
 
@@ -194,23 +240,6 @@ impl PageShapes {
     /// These shapes, with `given` as the groups the file holds under another name.
     pub(crate) fn with_given(mut self, given: HashMap<u32, GivenName>) -> PageShapes {
         self.given = given;
-        self
-    }
-
-    /// The corners of the route the file holds of the connector `id`, where a save kept it (the field's note): `None` when no save did.
-    pub(crate) fn kept_route(&self, id: u32) -> Option<Vec<(f64, f64)>> {
-        self.kept_routes.get(&id).map(|corners| corners.iter().map(|(x, y)| (f64::from_bits(*x), f64::from_bits(*y))).collect())
-    }
-
-    /// The `ID`s of the connectors whose route a save kept, in no order.
-    pub fn kept_route_ids(&self) -> impl Iterator<Item = u32> + '_ {
-        self.kept_routes.keys().copied()
-    }
-
-    /// These shapes, with `routes` as the corners of the routes the file holds of the connectors a save kept.
-    pub(crate) fn with_kept_routes(mut self, routes: HashMap<u32, Vec<(f64, f64)>>) -> PageShapes {
-        let bits = |corners: Vec<(f64, f64)>| corners.into_iter().map(|(x, y)| (x.to_bits(), y.to_bits())).collect::<Vec<_>>();
-        self.kept_routes = Arc::new(routes.into_iter().map(|(id, corners)| (id, bits(corners))).collect());
         self
     }
 
@@ -241,6 +270,11 @@ impl PageShapes {
     /// Notes that the carried `User` section of a shape was given rows for the title and the description of its element.
     pub(crate) fn note_given_alt(&mut self, given: GivenAlt) {
         self.given_alt.push(given);
+    }
+
+    /// What [`note_given_alt`](Self::note_given_alt) noted so far, in document order.
+    pub(crate) fn given_alt(&self) -> &[GivenAlt] {
+        &self.given_alt
     }
 
     /// Takes out what [`note_given_alt`](Self::note_given_alt) noted, in document order.
@@ -276,19 +310,30 @@ impl PageShapes {
     /// the one that constant makes. A caller that would replace a formula of the model with the constant it works out to (the engine's flattening of a colour a
     /// person chose) asks this first: when the file already says that value, the formula is the file's own, and replacing it would lose it.
     pub fn native_cell_is(&self, id: u32, name: &str, cell: &diacraft_doc::Cell) -> bool {
-        self.natives.get(&id).and_then(|n| n.cells.get(name)).is_some_and(|fp| *fp == crate::ext::fingerprint::cell_fp(name, Some(cell)))
+        self.natives.get(&id).and_then(|n| n.cells.get(name)).is_some_and(|said| said.own == crate::ext::fingerprint::cell_fp(name, Some(cell)))
     }
 
     /// The fingerprint of the formatting of the text of each shape of the page whose natives hold one, and of the words of each group whose face has one, by the `ID`: the shapes and groups whose
     /// carried text a save stamps with it.
     pub(crate) fn formats(&self) -> Vec<(u32, crate::ext::fingerprint::Fp)> {
         let shapes = self.natives.iter().filter_map(|(id, n)| n.format.map(|f| (*id, f)));
-        shapes.chain(self.face_formats.iter().map(|(id, f)| (*id, *f))).collect()
+        shapes.chain(self.face_words.iter().filter_map(|(id, (_, format))| format.map(|f| (*id, f)))).collect()
     }
 
-    /// Notes the fingerprint of the formatting of the words of the group `id`, whose face's natives hold it.
-    pub(crate) fn note_face_format(&mut self, id: u32, format: crate::ext::fingerprint::Fp) {
-        self.face_formats.entry(id).or_insert(format);
+    /// The fingerprint of the formatting of the words of the shape `id`, as [`PageShapes::formats`] has it.
+    pub(crate) fn format(&self, id: u32) -> Option<crate::ext::fingerprint::Fp> {
+        let of_the_face = self.face_words.get(&id).and_then(|(_, format)| *format);
+        of_the_face.or_else(|| self.natives.get(&id).and_then(|natives| natives.format))
+    }
+
+    /// Notes the fingerprints of the words of the group `id`, whose face's natives hold them.
+    pub(crate) fn note_face_words(&mut self, id: u32, words: crate::ext::fingerprint::WordsFps) {
+        self.face_words.entry(id).or_insert(words);
+    }
+
+    /// The fingerprints of the words of the group `id` as its face's markup says them, when DiaCraft's data of the words is on the face.
+    pub(crate) fn face_words(&self, id: u32) -> Option<crate::ext::fingerprint::WordsFps> {
+        self.face_words.get(&id).copied()
     }
 
     /// The keys of the items of the shape `id` that tier 3 found stale when the file was read.
@@ -413,6 +458,74 @@ impl PageShapes {
     pub(crate) fn note_face(&mut self, ordinal: u32, group: u32) {
         self.elements = self.elements.max(ordinal);
         self.faces.push((ordinal, group));
+    }
+
+    /// Notes the shape numbered `ordinal`, or one inside it, that stands for a member a group leaves to its master: its `ID` is none of the drawing's, so it is no part of the high-water mark.
+    pub(crate) fn note_of_master(&mut self, ordinal: u32, id: u32) {
+        self.elements = self.elements.max(ordinal);
+        self.ordinals.entry(id).or_insert(ordinal);
+    }
+
+    /// Notes that the shape `id` stands for a member the group `group` leaves to its master.
+    pub(crate) fn leave_to_master(&mut self, group: u32, id: u32) {
+        self.left_to_master.push(LeftToMaster { group, id, shape: None });
+    }
+
+    /// The shapes that stand for members the groups of the page leave to their masters.
+    pub(crate) fn left_to_master(&self) -> &[LeftToMaster] {
+        &self.left_to_master
+    }
+
+    /// Keeps the shapes taken out of the drawing for the members left to a master, by their `ID`.
+    pub(crate) fn hold_left_to_master(&mut self, taken: &mut HashMap<u32, Option<Arc<diacraft_doc::Shape>>>) {
+        for left in &mut self.left_to_master {
+            left.shape = taken.remove(&left.id).flatten();
+        }
+    }
+
+    /// Whether the file has an element for the member of the group `group` that stands for the shape `of` of its master.
+    pub fn has_the_member_of_master(&self, group: u32, of: u32) -> bool {
+        self.left_to_master.iter().any(|left| left.group == group && left.shape.as_ref().is_some_and(|shape| shape.master_shape == Some(of)))
+    }
+
+    /// These shapes, with `left` as those that stand for members left to a master.
+    pub(crate) fn with_left_to_master(mut self, left: Vec<LeftToMaster>) -> PageShapes {
+        if left.iter().any(|left| left.id == self.high_water) {
+            let of_master: std::collections::HashSet<u32> = left.iter().map(|left| left.id).collect();
+            self.high_water = self.ordinals.keys().copied().filter(|id| !of_master.contains(id)).max().unwrap_or(0);
+        }
+        self.left_to_master = left;
+        self
+    }
+
+    /// Notes that the element of the shape `id` is a `draw:g`.
+    pub(crate) fn note_group(&mut self, id: u32) {
+        self.groups.insert(id);
+    }
+
+    /// Whether the element of the shape `id` is a `draw:g`.
+    pub fn is_group(&self, id: u32) -> bool {
+        self.groups.contains(&id)
+    }
+
+    /// Whether the shape `id` is a group that lost its members and has the plain shape it draws for its element: a save writes it anew, as a `draw:g`, when it holds shapes again.
+    pub fn was_a_group(&self, id: u32) -> bool {
+        self.once_groups.contains(&id)
+    }
+
+    /// Notes that the shape `id` is a group without its members, when the page has an element for it that is no `draw:g`.
+    pub(crate) fn note_once_group(&mut self, id: u32) {
+        if self.ordinals.contains_key(&id) && !self.groups.contains(&id) {
+            self.once_groups.insert(id);
+        }
+    }
+
+    /// These shapes, with `groups` as the shapes whose element is a `draw:g`; `before` is the page as the save found it.
+    pub(crate) fn with_groups(mut self, groups: std::collections::HashSet<u32>, before: &PageShapes) -> PageShapes {
+        let once = before.groups.union(&before.once_groups).copied();
+        self.once_groups = once.filter(|id| !groups.contains(id) && self.ordinals.contains_key(id)).collect();
+        self.groups = groups;
+        self
     }
 
     /// These shapes, with `faces` as the elements that are a group's own figure (each its ordinal and its group's), sorted into document order.

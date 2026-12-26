@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellAddr, Document, Links, RowKey, Sheet, Style};
 
-use super::props::{self, Base, Out, Serves, View};
+use super::props::{self, Base, Out, SaidCells, Serves, View};
 use super::styles::{Family, Kind, P, Resolved, Resolver, StyleSet, Tab};
 use super::texts::StyleTexts;
 use crate::error::{LimitKind, OdgError};
@@ -31,6 +31,8 @@ pub(crate) struct Sheets {
     pub base: Option<Base>,
     /// The default styles as the last layers of every view: the paragraph default, then the graphic default.
     pub defaults: Vec<(Rc<Resolved>, Serves)>,
+    /// The margins of the root that a new drawing of DiaCraft's own has, before the default styles.
+    pub blank_margins: Vec<(&'static str, Cell)>,
 }
 
 impl Sheets {
@@ -64,7 +66,7 @@ impl Sheets {
 
     /// The root's values.
     pub(crate) fn base(&self) -> Base {
-        self.base.unwrap_or(Base { size: 0.0, weight: 0.0, cap: 0, style_bits: 0 })
+        self.base.unwrap_or(Base { size: 0.0, weight: 0.0, style_bits: 0 })
     }
 }
 
@@ -148,15 +150,18 @@ pub(crate) fn view_size(r: &mut Reader, set: &StyleSet, res: &mut Resolver, view
 }
 
 /// Builds the root and the style sheets (step 3 of the read).
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "the cap is clamped to 0 to 2 and the style bits to 0 to 255")]
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "the style bits are clamped to 0 to 255")]
 pub(crate) fn build(r: &mut Reader, set: &mut StyleSet, res: &mut Resolver) -> Result<Sheets, OdgError> {
     res.prepare(r, set);
     let blank = Document::new_blank();
     let mut root: Style = blank.styles.get(0).map(|s| Style::clone(s)).unwrap_or_default();
+    let blank_margins = ["TopMargin", "BottomMargin", "LeftMargin", "RightMargin"]
+        .into_iter()
+        .filter_map(|name| Some((name, root.sheet.cell(name)?.clone())))
+        .collect();
     let mut base = Base {
         size: root_number(&root, Some("Character"), "Size").unwrap_or(0.0),
         weight: root_number(&root, None, "LineWeight").unwrap_or(0.0),
-        cap: root_number(&root, None, "LineCap").map_or(0, |c| c.clamp(0.0, 2.0) as u8),
         style_bits: root_number(&root, Some("Character"), "Style").map_or(0, |s| s.clamp(0.0, 255.0) as u32),
     };
     let mut defaults = Vec::new();
@@ -175,7 +180,7 @@ pub(crate) fn build(r: &mut Reader, set: &mut StyleSet, res: &mut Resolver) -> R
     let mut styles = Vec::with_capacity(1 + built.len());
     styles.push(root);
     styles.extend(built);
-    Ok(Sheets { styles, base: Some(base), defaults })
+    Ok(Sheets { styles, base: Some(base), defaults, blank_margins })
 }
 
 /// The root: every property the default styles set.
@@ -192,7 +197,8 @@ fn root_sheet(
     let own = |kind: Kind, p: P| defaults.iter().any(|(d, _)| d.get(kind, p).is_some());
     let size = view_size(r, set, res, &view, base.size);
     let mut out = convert(r, &mut texts, &view, &own, size, base, false)?;
-    left_unless_stated(&mut out.paragraph);
+    unstated_defaults(&mut out.paragraph);
+    colour_of_root(&mut out.character);
     // Nothing is under the root to delete rows of.
     out.stops_through = 0;
     if view.tabs().is_some() {
@@ -207,14 +213,25 @@ fn root_sheet(
     Ok(())
 }
 
-/// **A paragraph that says no alignment is left-aligned, as the program that wrote the file draws it**: the root starts from DiaCraft's own, which centres it, and a
-/// file whose default styles say none is not DiaCraft's root. A file DiaCraft wrote says its root's alignment on the default graphic style, so it reads back as written. Whether the cell was put.
-pub(crate) fn left_unless_stated(paragraph: &mut Vec<(&'static str, Cell)>) -> bool {
-    let unstated = !paragraph.iter().any(|(name, _)| *name == "HorzAlign");
-    if unstated {
-        paragraph.push(("HorzAlign", values::cells::plain(0.0)));
+/// Makes the `Color` among the cells that the default styles give the root's letters what the root holds. Letters that nothing in the file gives a colour are automatic. Black ones are
+/// the root's own: its cell says black already, in the form that a new drawing's root has, and stays.
+fn colour_of_root(character: &mut Vec<(&'static str, Cell)>) {
+    if character.iter().any(|(name, _)| *name == "Color") {
+        character.retain(|(name, cell)| *name != "Color" || cell.value.as_ref().is_none_or(|value| value.text() != "#000000"));
+    } else {
+        character.push(("Color", Cell::automatic_colour()));
     }
-    unstated
+}
+
+/// **A paragraph that says no alignment is left-aligned, and one that says no line height stands at a single line, as the program that wrote the file draws it**: the root
+/// starts from DiaCraft's own, which centres a paragraph and spaces its lines 1.2 to the line, and a file whose default styles say neither is not DiaCraft's root. A file DiaCraft wrote says its root's
+/// two on the default graphic style, so it reads back as written. A line height of `normal` sets no cell, so it reads as the single line too. → how many cells were put.
+pub(crate) fn unstated_defaults(paragraph: &mut Vec<(&'static str, Cell)>) -> usize {
+    let mut unstated = vec![("HorzAlign", 0.0), ("SpLine", -1.0)];
+    unstated.retain(|(name, _)| !paragraph.iter().any(|(held, _)| held == name));
+    let put = unstated.len();
+    paragraph.extend(unstated.into_iter().map(|(name, value)| (name, values::cells::plain(value))));
+    put
 }
 
 /// The style sheets' `ID`s from 1, in document order, refusing more than the limit.
@@ -318,7 +335,7 @@ pub(crate) fn differing(r: &mut Reader, out: Out, against: &Out) -> Out {
         _ => out.stops,
     };
     let tabs = if same_tabs(out.tabs.as_ref(), against.tabs.as_ref()) { None } else { out.tabs };
-    Out { direct, paragraph, character, stops, stops_through: out.stops_through, tabs, other_ends: Vec::new(), said: Vec::new() }
+    Out { direct, paragraph, character, stops, stops_through: out.stops_through, tabs, other_ends: Vec::new(), said: SaidCells::default() }
 }
 
 #[cfg(test)]

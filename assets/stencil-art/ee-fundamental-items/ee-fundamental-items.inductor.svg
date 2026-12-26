@@ -1,0 +1,4 @@
+<svg data-goes="family" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 51.18 51.18">
+  <path class="line" d="M 0 51.18 V 27.637 H 4.094 C 4.094 15.354 14.842 15.354 14.842 27.637 C 14.842 15.354 25.59 15.354 25.59 27.637 C 25.59 15.354 36.338 15.354 36.338 27.637 C 36.338 15.354 47.086 15.354 47.086 27.637 H 51.18 V 51.18" fill="none" stroke="black" stroke-width="1.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="25.59" y="41.968" font-size="9.212" font-family="sans-serif" text-anchor="middle" fill="black">L1</text>
+</svg>

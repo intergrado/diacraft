@@ -26,8 +26,12 @@ pub(super) const ATTRIBUTES: &[&str] = &[
     "fo:text-transform",
     "style:text-position",
     "fo:color",
+    // Letters black or white by what they stand on: the mark of an automatic `Color`.
+    "style:use-window-font-color",
     "fo:letter-spacing",
     "style:text-scale",
+    // LibreOffice's extension (`loext`): the see-through of letters, `ColorTrans`.
+    "loext:opacity",
     "style:font-name",
     "fo:font-family",
     "style:font-name-asian",

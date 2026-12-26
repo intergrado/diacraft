@@ -17,7 +17,7 @@ const TYPED_SECTIONS: [&str; 2] = ["Property", "User"];
 /// The values of `Prop.*.Type` that hold words: a string, and a choice from a fixed or an open list (`sections-shape-data.md`). The others hold a number, a truth, a date or money.
 const WORD_TYPES: [&str; 3] = ["0", "1", "4"];
 
-impl Compare<'_> {
+impl Compare<'_, '_> {
     /// [`Compare::persons_text`] for a cell the file holds and the drawing takes from the sheets above.
     pub(super) fn persons_text_added(&mut self, verdict: Same, place: &Place<'_>, read: &Cell) -> Result<Same, Stop> {
         if verdict != Same::InAnotherForm {

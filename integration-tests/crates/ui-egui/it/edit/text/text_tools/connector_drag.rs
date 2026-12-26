@@ -1,4 +1,5 @@
-//! Real Text Block pointer gestures on fresh native connector labels.
+//! Real pointer gestures on connectors: a fresh label dragged with the Text Block tool, and what the status bar says of a flow that the Connector tool or an AutoConnect arrow draws on a BPMN
+//! page.
 
 use std::time::Duration;
 
@@ -6,10 +7,11 @@ use diacraft_engine::Session;
 use diacraft_engine::draw::connector_path;
 use diacraft_ui_egui::DiacraftApp;
 use diacraft_ui_egui::render_worker::bundled_drawer;
-use egui::{CursorIcon, Pos2, pos2, vec2};
-use serde_json::json;
+use egui::{CursorIcon, Modifiers, Pos2, pos2, vec2};
+use serde_json::{Value, json};
 
-use crate::edit::text::editing::{at, click_at};
+use crate::edit::autoconnect::autoconnect::{arrow, glide, rest_at, show_arrows};
+use crate::edit::text::editing::{at, click_at, drag_with, edit_window, shape_ids};
 use crate::stencils::stencils::{Textures, paint, save_png};
 use crate::support::{Rest, TempDir, Window, button, fast_window_with, move_to, run_command};
 
@@ -196,4 +198,63 @@ fn the_rotation_handle_of_a_collapsed_connector_block_still_turns_the_label() {
     assert_eq!(undo_count(&w), steps + 1);
     super::undo(&mut w);
     assert_eq!(w.state().text_block_shown().unwrap(), before);
+}
+
+fn run(w: &mut Window, command: &str, params: &Value) -> Value {
+    let answer = w.state_mut().execute(command, params).unwrap_or_else(|e| panic!("{command} {params}: {e}"));
+    w.rest();
+    answer
+}
+
+fn drop_at(w: &mut Window, master: &str, (x, y): (f64, f64)) -> u32 {
+    let made = run(w, "shape.drop", &json!({"master": master, "page": 1, "x": x, "y": y}));
+    u32::try_from(made["id"].as_u64().unwrap()).unwrap()
+}
+
+/// The kind of the flow that was drawn last, as its Shape Data says it.
+fn kind_of_the_last(w: &mut Window) -> Value {
+    let id = shape_ids(w).last().copied();
+    run(w, "sheet.cell", &json!({"page": 1, "id": id, "cell": "Prop.BpmnConnectingObjectType"}))["value"].clone()
+}
+
+/// A flow drawn from one pool to another is a message flow, and the status bar says why. A sequence flow is what a person expects: nothing is said of it.
+#[test]
+fn a_flow_drawn_from_one_pool_to_another_is_a_message_flow_and_the_status_bar_says_so() {
+    let mut w = edit_window([1280.0, 900.0]);
+    let frames = [(5.0, 6.0), (5.0, 2.5)].map(|place| drop_at(&mut w, "bpmn.pool", place));
+    let told = run(&mut w, "swimlane.info", &json!({"page": 1}));
+    for (frame, places) in frames.into_iter().zip([&[(3.5, 6.0), (6.5, 6.0)][..], &[(3.5, 2.5)][..]]) {
+        let structure = told["structures"].as_array().unwrap().iter().find(|structure| structure["frame"] == frame).unwrap();
+        for place in places {
+            let task = drop_at(&mut w, "bpmn.task", *place);
+            run(&mut w, "container.add_member", &json!({"ids": [task], "container": structure["lanes"][0]["id"]}));
+        }
+    }
+    run_command(&mut w, "view.fitPage", json!({}));
+    run_command(&mut w, "tool.connector", json!({}));
+    w.rest();
+    drag_with(&mut w, (3.6, 6.1), (3.6, 2.6), Modifiers::NONE);
+    assert_eq!(w.state().notice(), Some("Drawn as a message flow, since the two shapes are in different pools."));
+    assert_eq!(kind_of_the_last(&mut w), json!("Message Flow"));
+    drag_with(&mut w, (3.6, 6.1), (6.6, 6.1), Modifiers::NONE);
+    assert_eq!(kind_of_the_last(&mut w), json!("Sequence Flow"));
+    assert_eq!(w.state().notice(), None, "a sequence flow is not worth a word");
+}
+
+/// The same words follow a drag from an AutoConnect arrow.
+#[test]
+fn an_autoconnect_arrow_dragged_from_a_data_object_to_a_task_draws_an_association_and_the_status_bar_says_so() {
+    let mut w = edit_window([1280.0, 900.0]);
+    drop_at(&mut w, "bpmn.data-object", (2.0, 6.0));
+    drop_at(&mut w, "bpmn.task", (6.0, 6.0));
+    let on = at(&w, 2.0, 6.0);
+    show_arrows(&mut w, on);
+    let (from, onto) = (arrow(&w, "right"), at(&w, 6.1, 6.1));
+    rest_at(&mut w, from);
+    button(&mut w, from, true);
+    glide(&mut w, from, onto);
+    button(&mut w, onto, false);
+    w.rest();
+    assert_eq!(w.state().notice(), Some("Drawn as an association."));
+    assert_eq!(kind_of_the_last(&mut w), json!("Association"));
 }

@@ -1,5 +1,8 @@
 //! The integration tests of `write::plan`.
 
+pub(crate) mod copied_objects;
+pub(crate) mod deleted_entries;
+pub(crate) mod undone_objects;
 pub(crate) mod write_carried;
 pub(crate) mod write_core;
 pub(crate) mod write_cost;
@@ -15,4 +18,5 @@ pub(crate) mod write_repeat;
 pub(crate) mod write_splice_flip;
 pub(crate) mod write_splice_flip2;
 pub(crate) mod write_splice_flip3;
+pub(crate) mod write_turned_glue;
 pub(crate) mod write_xml_chars;

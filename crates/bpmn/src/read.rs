@@ -2,75 +2,67 @@
 //!
 //! Nothing is followed while reading: a reference is kept as the id it names, with whether it names this file, and looked up once everything is read.
 
+mod colours;
+mod details;
 mod diagram;
 mod documentation;
 mod flows;
 mod nodes;
+mod own;
 mod process;
+mod resources;
 mod roots;
+mod settings;
 
-use std::collections::BTreeSet;
 use std::collections::hash_map::Entry;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use diacraft_container::xml::El;
 
 use crate::error::Error;
+use crate::kept::Kept;
+use crate::model::Of;
 use crate::names::{Names, Space};
 use crate::notes::class;
 use crate::raw::{Owner, Raw, Ref};
+use crate::schema::{Is, element};
 use crate::text::Gathered;
 
 pub(crate) use documentation::Documentation;
 
-/// The elements that draw nothing and hold nothing a person misses.
-const PLUMBING: [&str; 27] = [
-    "itemDefinition",
-    "interface",
-    "operation",
-    "endPoint",
-    "resource",
-    "partnerEntity",
-    "partnerRole",
-    "correlationProperty",
-    "relationship",
-    "extension",
-    "property",
-    "ioBinding",
-    "inputSet",
-    "outputSet",
-    "resourceRole",
-    "performer",
-    "humanPerformer",
-    "potentialOwner",
-    "auditing",
-    "monitoring",
-    "correlationKey",
-    "correlationSubscription",
-    "participantAssociation",
-    "messageFlowAssociation",
-    "conversationAssociation",
-    "incoming",
-    "outgoing",
-];
+use details::Ids;
 
 pub(crate) struct Reader<'a> {
     names: Names<'a>,
     /// The namespace the file's own elements are named in.
     target: Option<&'a str>,
+    /// What the references of the technical details lead to.
+    ids: Ids<'a>,
     raw: Raw<'a>,
     /// The ids more than one element holds.
     repeated: BTreeSet<&'a str>,
     waypoints: usize,
+    /// The size of the font of each label style of the diagram that is being read, by the id of the style. `None` for a style without a usable one.
+    text_sizes: HashMap<&'a str, Option<f64>>,
+    /// How many rows of DiaCraft's own Shape Data were taken.
+    rows: usize,
 }
 
 impl<'a> Reader<'a> {
-    /// Reads the tree under `root`, whose prefixes are all known to stand for something.
-    pub(crate) fn read(root: &'a El) -> Result<Raw<'a>, Error> {
-        let mut reader =
-            Reader { names: Names::default(), target: root.attr("targetNamespace"), raw: Raw::default(), repeated: BTreeSet::new(), waypoints: 0 };
+    /// Reads the tree under `root`, whose prefixes are all known to stand for something. The settings of other programs and the technical details go into `kept`.
+    pub(crate) fn read(root: &'a El, kept: Kept<'a>) -> Result<Raw<'a>, Error> {
+        let target = root.attr("targetNamespace");
+        let raw = Raw { kept, ..Raw::default() };
+        let ids = Ids::new(root);
+        let (names, repeated, text_sizes) = (Names::default(), BTreeSet::new(), HashMap::new());
+        let mut reader = Reader { names, target, ids, raw, repeated, waypoints: 0, text_sizes, rows: 0 };
         reader.names.enter(root);
-        reader.own(root, Owner::Other);
+        reader.raw.id = reader.own(root, Owner::Other);
+        reader.root_elements(root)?;
+        let settings = reader.kept(root, Of::Element, "")?;
+        reader.raw.settings.extend(settings);
+        reader.raw.namespace = target.unwrap_or_default();
         reader.definitions(root)?;
         Ok(reader.raw)
     }
@@ -114,18 +106,11 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// The reference `value`, which the attribute or element `attribute` holds: an id, or a name with a prefix, which names this file's element only when the prefix stands for the file's own
-    /// namespace.
+    /// The reference `value`, which the attribute or element `attribute` holds: an id, or a name with a prefix, which names this file's element only when the prefix stands for the file's
+    /// own namespace.
     fn reference(&mut self, value: Option<&'a str>, attribute: &'static str) -> Ref<'a> {
-        let value = value.map(str::trim).filter(|value| !value.is_empty());
-        let id = match value.and_then(|value| value.split_once(':')) {
-            Some((prefix, local)) => {
-                let space = self.names.binding(prefix);
-                (space.is_some() && space == self.target).then_some(local)
-            }
-            None => value,
-        };
-        Ref { id, attribute }
+        let id = value.and_then(|value| self.names.reference(value, self.target));
+        Ref { id, found: None, attribute }
     }
 
     /// The reference the attribute `attribute` of `el` holds, when it is there.
@@ -153,32 +138,36 @@ impl<'a> Reader<'a> {
 
     /// The attribute `name` of `el` as a text of the element called `id`.
     fn words(&mut self, el: &'a El, name: &str, id: &str) -> Arc<str> {
+        self.text(el.attr(name).unwrap_or_default(), id)
+    }
+
+    /// `written` as a text of the element called `id`.
+    fn text(&mut self, written: &str, id: &str) -> Arc<str> {
         let mut gathered = Gathered::new();
-        gathered.push(el.attr(name).unwrap_or_default());
+        gathered.push(written);
         self.finish(gathered, id)
     }
 
-    /// Reads an element that any other may hold. One that no row of the specification reads is counted.
-    fn other(&mut self, child: &'a El, documentation: &mut Documentation) {
+    /// Reads `child`, an element that the one called `holder` may hold and that no rule reads. One that is a technical detail, or that a file made of the drawing has again, is not told
+    /// of. Any other is counted.
+    fn other(&mut self, holder: &str, child: &'a El, documentation: &mut Documentation) {
         let mut owner = Owner::Other;
+        let has_place = || element(holder).and_then(|holder| holder.child(child.local())).is_some_and(|(_, place)| place.is != Is::Left);
         match child.local() {
-            "documentation" => documentation.add(child),
-            "extensionElements" => {}
+            "documentation" => documentation.add(child, &mut self.names),
+            // The element that holds it has met what is in it (`Reader::foreign`), and the flows say again what comes in and goes out.
+            "extensionElements" | "incoming" | "outgoing" => {}
             "categoryValueRef" => self.raw.notes.add(class::NOT_CARRIED, "categoryValueRef"),
-            local if PLUMBING.contains(&local) => {}
+            "conversationAssociation" => self.raw.passed_over = self.raw.passed_over.saturating_add(1),
+            // Data associations end there, though nothing of it is drawn.
+            "property" => owner = Owner::Data,
+            _ if has_place() => {}
             local => {
                 self.raw.notes.add(class::ELEMENT_UNSUPPORTED, local);
                 owner = Owner::Dropped;
             }
         }
         self.own(child, owner);
-    }
-
-    /// Counts an expression of the element called `id` that the drawing has no place for, when it says something.
-    fn expression(&mut self, el: &El, id: &str, word: &str) {
-        if crate::text::says_something(el) {
-            self.raw.notes.add(class::EXPRESSION_NOT_KEPT, &if word.is_empty() { id.to_owned() } else { crate::notes::case(id, word) });
-        }
     }
 }
 

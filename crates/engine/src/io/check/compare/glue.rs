@@ -32,7 +32,7 @@ impl GluedEnd {
     }
 }
 
-impl Compare<'_> {
+impl Compare<'_, '_> {
     /// The glued ends of the shapes of a page: in an `.odg` by what its elements glue an end to, else from the page's connections.
     pub(super) fn glued_ends_of_page(&mut self, page: &diacraft_doc::Page) -> Result<(), Stop> {
         if !self.reads_odg() {

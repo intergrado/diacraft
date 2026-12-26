@@ -3,10 +3,11 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use diacraft_doc::Document;
+use diacraft_doc::{Document, Page, Shape};
 
-use crate::given::{Given, GivenName};
-use crate::index::{Fingerprint, PageShapes, PageSource, ReadCost, ShapeIndex};
+use crate::index::{Fingerprint, HeldPage, PageShapes, PageSource, ReadCost, ShapeIndex};
+use crate::members::from_master::FromMaster;
+use crate::members::given::{Given, GivenName};
 use crate::write::changes::compare::Diff;
 use crate::write::elements::groups::GroupGlue;
 use crate::write::markup::scan::PartKind;
@@ -28,7 +29,7 @@ pub(in crate::write) fn new_index(
     outs: &[(PartKind, PartOut)],
     cost: ReadCost,
     (doc, diff): (&Document, &Diff),
-    (fingerprint, group_glue, given): (Fingerprint, &GroupGlues, &Given),
+    (fingerprint, group_glue, given, from_master): (Fingerprint, &GroupGlues, &Given, &FromMaster),
 ) -> ShapeIndex {
     let mut given_of: HashMap<u32, HashMap<u32, GivenName>> = HashMap::new();
     for ((page, group), names) in given {
@@ -54,6 +55,8 @@ pub(in crate::write) fn new_index(
     for (place, name) in diff.pages_plan.order.iter().enumerate() {
         places.entry(name.as_str()).or_insert(place);
     }
+    // The shapes of a page that this save left alone may be read otherwise now, by a style or a layer it changed: the next save has the file say what it says of them.
+    let beside_changed = diff.beside_the_shapes();
     // A page of the file that stays is put at the place its element has after the save, and each carries the `ID` of the page of the model it is.
     let mut foreground = 0usize;
     let pages = doc
@@ -65,10 +68,20 @@ pub(in crate::write) fn new_index(
             let page = match (changed.get(&at), entry) {
                 // A page this save changed (every page it applied is one that has a change) or added is read back as more than the model had of it (what its new shapes were
                 // written with, the markup of its element): the next save compares the model with the model as it was saved.
-                (Some(shapes), _) => (*shapes).clone().with_saved(Arc::clone(model)),
+                (Some(shapes), _) => {
+                    (*shapes).clone().with_saved(Arc::clone(model)).with_left_to_master(crate::members::from_master::of_page(model, from_master))
+                }
                 // A page that names another master page now is the model as saved too: the file read again says the page's own markup, which names it.
                 (None, Some(h)) if diff.pages_plan.back.repointed.contains(&at) => held.page(h).cloned()?.with_saved(Arc::clone(model)),
-                (None, Some(h)) => held.page(h).cloned()?,
+                // What the document file holds of the groups and the connections of a page is on no element of it: the page is the model as saved all the same once that was written.
+                (None, Some(h)) if diff.docfile.is_some() && held.page(h).is_some_and(|page| differs_from_the_read(page, model)) => {
+                    held.page(h).cloned()?.with_saved(Arc::clone(model)).with_left_to_master(crate::members::from_master::of_page(model, from_master))
+                }
+                (None, Some(h)) => {
+                    let mut page = held.page(h).cloned()?;
+                    page.read_mut().beside_changed |= beside_changed;
+                    page
+                }
                 (None, None) => return None,
             };
             let mut page = shifted(page, &inserted, &removed)
@@ -88,6 +101,13 @@ pub(in crate::write) fn new_index(
         })
         .collect();
     ShapeIndex::from_pages(pages, cost).with_fingerprint(fingerprint)
+}
+
+/// Whether `model` has other shapes or connections than the page that `held` holds as it was read: the shapes at its top level are those of the read, shared, until something changes one.
+fn differs_from_the_read(held: &PageShapes, model: &Page) -> bool {
+    let Some(HeldPage::AsRead(read)) = held.held_page() else { return false };
+    let shares = |(one, other): (&Arc<Shape>, &Arc<Shape>)| Arc::ptr_eq(one, other);
+    model.shapes.len() != read.shapes.len() || !model.shapes.iter().zip(read.shapes.iter()).all(shares) || model.connects != read.connects
 }
 
 /// The page with its master page's place moved on by the master pages copied before it and back by those taken out before it: `inserted` are the

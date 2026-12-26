@@ -30,7 +30,7 @@ impl Target for Count {
     fn fill_with_paint_transform(&mut self, p: &BezPath, paint: &Paint, e: bool, _: Affine) {
         self.fill(p, paint, e);
     }
-    fn stroke(&mut self, _: &BezPath, _: &Stroke, _: &Paint) {}
+    fn stroke_with_paint_transform(&mut self, _: &BezPath, _: &Stroke, _: &Paint, _: Affine) {}
     fn blurred<F: FnOnce(&mut Self)>(&mut self, _: f64, draw: F) {
         self.blurs += 1;
         self.in_blur += 1;

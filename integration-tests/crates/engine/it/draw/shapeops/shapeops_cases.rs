@@ -502,7 +502,7 @@ fn a_guide_a_picture_a_connector_a_container_a_text_only_shape_and_a_locked_laye
     let connector = id_of(&run(&mut s, "connector.add", json!({"from": {"id": far}, "to": {"id": b, "point": 0}})));
     // A connector of ours with both ends free is still one: the route it keeps says so.
     let free = id_of(&run(&mut s, "connector.add", json!({"from": {"x": 9, "y": 6}, "to": {"x": 10, "y": 7}})));
-    // A shape that holds members and is not typed a group, and a group with none, are groups for this.
+    // A shape that holds members and is not typed a group is a group for this. A group with none is the shape it draws (of `docs/commands/shapes.md`).
     let mut holds = rect(95, (0.0, 0.0, 1.0, 1.0)).build();
     holds.children = diacraft_doc::ShapeList::from_vec(vec![Arc::new(rect(96, (0.0, 0.0, 1.0, 1.0)).build())]);
     let mut empty_group = rect(97, (0.0, 0.0, 1.0, 1.0)).build();
@@ -531,16 +531,16 @@ fn a_guide_a_picture_a_connector_a_container_a_text_only_shape_and_a_locked_laye
         (92, "is a container or a list"),
         (93, "no geometry"),
         (95, "is a group"),
-        (97, "is a group"),
         (98, "no geometry"),
     ] {
         let error = error_of(&mut s, "shape.union", &json!({"ids": [a, id]}));
         assert!(error.to_string().contains(why), "shape {id}: {error}");
         assert_unchanged(&s, &before, "refused");
     }
-    // A plain unglued line is accepted by Combine: Join's and Offset's pages are about drawn lines.
+    // A plain unglued line is accepted by Combine: Join's and Offset's pages are about drawn lines. The group with no members is accepted too.
     put(&mut s, vec![line(94, (0.0, 0.0), (1.0, 1.0)).build()]);
     run(&mut s, "shape.combine", json!({"ids": [a, 94]}));
+    run(&mut s, "shape.union", json!({"ids": [b, 97]}));
 }
 
 #[test]
@@ -1020,8 +1020,8 @@ fn subtract_on_an_instance_that_inherits_sections_it_keeps_replaces_only_the_one
     let effective = Resolver::new(d).effective_sections(&SheetRef::Shape(at(d, a)), "Geometry").unwrap();
     assert_eq!(effective.iter().map(|k| k.ix).collect::<Vec<_>>(), [Some(1), Some(2)], "the master's lines and the new box");
     // The frame is kept, so that the lines are where they were, and the box is its left half.
-    // 25 by 15 mm, the size the master drops at.
-    let (w, h) = (25.0 / 25.4, 15.0 / 25.4);
+    // 1 by 0.75 in, the size the master drops at on a US page.
+    let (w, h) = (1.0, 0.75);
     assert_near("the width", num(d, a, "Width"), w);
     assert_near("the height", num(d, a, "Height"), h);
     assert_near("the fill", area(d, a), w / 2.0 * h);
@@ -1031,8 +1031,8 @@ fn subtract_on_an_instance_that_inherits_sections_it_keeps_replaces_only_the_one
 
 #[test]
 fn a_first_shape_that_keeps_its_size_and_has_no_width_to_write_the_geometry_in_is_refused() {
-    // The rows are plain lengths, so a shape of no width draws a square; with `LockCalcWH` the geometry would have to be written as shares of that width.
-    let a = Build::new(1, 0.0, 2.0)
+    // The rows are plain lengths, so a shape of no width and no height draws a square; with `LockCalcWH` there is no frame to keep it in.
+    let a = Build::new(1, 0.0, 0.0)
         .pin(2.0, 1.0)
         .cell("LockCalcWH", Cell::constant(Value::from_text("1")))
         .section(&[(0.0, 0.0), (4.0, 0.0), (4.0, 2.0), (0.0, 2.0)], true, false)

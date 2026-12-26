@@ -34,8 +34,9 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
              the style's code with straight legs); direction: text, optional. For an org_chart, a flowchart, a tree or a simple style it is \
              top_to_bottom (the default), left_to_right, bottom_to_top or right_to_left, and for a simple style level_first or upright_first \
              too. The other styles take none and refuse it; ids: array of whole numbers, optional, the connectors to give the style and route \
-             again (a path edited by hand is undone). When it is left out the style is the page's default for connectors drawn after it, and \
-             nothing is routed again; page: whole number, optional, the id of the page (default: the first page holding all the connectors)",
+             again (a path edited by hand is undone). When it is left out the style is the page's: right_angle, straight and curved reach at once \
+             the connectors there with no style of their own (not one held by its reroute setting, a hand edit or a locked layer), the other \
+             styles only connectors drawn after; page: whole number, optional, the id of the page (default: the first page holding all of them)",
             has_document,
             style
         ),
@@ -139,17 +140,28 @@ fn asked(p: &Value, cmd: &str) -> Result<Asked> {
     RouteStyle::choose(Some(text), direction, RouteStyle::RightAngle).map(Asked::Route).map_err(|words| bad(cmd, words))
 }
 
+/// What a step of `connector.style` is called: by the menu's choice, and as one name for the styles the menu does not have.
+fn style_step(asked: Asked) -> &'static str {
+    match asked {
+        Asked::Menu(StyleChoice::RightAngle, _) => undo_label::RIGHT_ANGLE_CONNECTOR,
+        Asked::Menu(StyleChoice::Straight, _) => undo_label::STRAIGHT_CONNECTOR,
+        Asked::Menu(StyleChoice::Curved, _) => undo_label::CURVED_CONNECTOR,
+        Asked::Route(_) => undo_label::CONNECTOR_STYLE,
+    }
+}
+
 /// Sets the path style → `{page, style, styled, default_changed}`, and `direction` for a style that has one: how many connectors changed, and whether the page's default did.
 fn style(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "connector.style";
     let asked = asked(p, ID)?;
     let ids = optional_ids(p, ID)?;
     let page = target_page(s, p, ids.as_deref().unwrap_or(&[]), ID)?;
-    s.edit_if("Connector style", |doc| {
+    s.edit_if(style_step(asked), |doc| {
+        draw::ask_route_growth(page);
         let (styled, default_changed) = match (&ids, asked) {
             (Some(ids), Asked::Menu(choice, _)) => (draw::set_connector_style(doc, page, ids, choice).map_err(|e| e.into_engine(ID))?, false),
             (Some(ids), Asked::Route(style)) => (draw::set_connector_route_style(doc, page, ids, style).map_err(|e| e.into_engine(ID))?, false),
-            (None, Asked::Menu(choice, _)) => (0, draw::set_page_style(doc, page, choice).map_err(|e| e.into_engine(ID))?),
+            (None, Asked::Menu(choice, _)) => draw::set_page_style(doc, page, choice).map_err(|e| e.into_engine(ID))?,
             (None, Asked::Route(style)) => (0, draw::set_page_route_style(doc, page, style).map_err(|e| e.into_engine(ID))?),
         };
         let mut said = json!({ "page": page, "styled": styled, "default_changed": default_changed });
@@ -204,7 +216,7 @@ fn path(s: &mut Session, p: &Value) -> Result<Value> {
         "page": page,
         "id": id,
         "points": points,
-        "style": draws_word(facts.draws),
+        "style": draws_word(found.as_ref().map_or(facts.draws, |f| f.style)),
         "route_style": { "style": facts.route.family(), "direction": facts.route.direction(), "code": facts.route.code(), "own": facts.own },
         "reroute": reroute.word(),
         "hand_edited": found.as_ref().map_or(reroute == Reroute::OnCrossover, |f| f.hand_edited),
@@ -226,6 +238,7 @@ fn edit_path(s: &mut Session, p: &Value) -> Result<Value> {
     let snapped = ask.and_then(|ask| snapped_leg(s, page, id, leg, (asked, k), ask));
     let to = snapped.as_ref().map_or(asked, |(to, _)| *to);
     let mut out = s.edit_if(undo_label::MANUAL_EDIT, |doc| {
+        draw::ask_route_growth(page);
         let changed = draw::edit_leg(doc, page, id, leg, to * k).map_err(|e| e.into_engine(ID))?;
         Ok((json!({ "page": page, "id": id, "changed": changed }), changed))
     })?;
@@ -269,7 +282,8 @@ fn reset(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "connector.reset";
     let ids = required_ids(p, "ids", ID)?;
     let page = target_page(s, p, &ids, ID)?;
-    s.edit_if(undo_label::RESET_CONNECTOR, |doc| {
+    s.edit_if(undo_label::REROUTE_CONNECTOR, |doc| {
+        draw::ask_route_growth(page);
         let reset = draw::reset_connectors(doc, page, &ids).map_err(|e| e.into_engine(ID))?;
         Ok((json!({ "page": page, "reset": reset }), reset > 0))
     })
@@ -294,6 +308,7 @@ fn line_jumps(s: &mut Session, p: &Value) -> Result<Value> {
     let ids = optional_ids(p, ID)?;
     let page = target_page(s, p, ids.as_deref().unwrap_or(&[]), ID)?;
     s.edit_if("Line jumps", |doc| {
+        draw::ask_route_growth(page);
         let changed = draw::set_line_jumps(doc, page, ids.as_deref(), &change).map_err(|e| e.into_engine(ID))?;
         Ok((json!({ "page": page, "changed": changed }), changed))
     })

@@ -6,23 +6,27 @@
 //! group that is taken apart or loses its last member (`group::release_groups`). A callout whose target goes is tied to nothing, the end of its leader where
 //! it stands. A formula that is no plain list of ties is left as it is.
 
-use std::collections::{BTreeSet, HashSet};
+mod among_copies;
+
+pub(crate) use among_copies::among_copies;
+
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use diacraft_doc::{Cell, CellAddr, Document, FormulaSlot, MAX_SHAPE_DEPTH, Owner, Shape, ShapeList, ShapeRef, SheetRef, Value};
 
 use super::cycles;
-use super::page::Work;
-use crate::draw::callouts::{holds_tip, tip_addr};
+use super::membership::Graph;
+use super::page::{Page, Work};
+use crate::draw::callouts::{free_cells, holds_tip, tip_addr};
 use crate::draw::remap::sheet_refs;
 use crate::draw::ties::{MEMBERS, TARGET, Ties};
 use crate::draw::{Problem, Reader, shape_mut};
-use crate::stencil::free_tip_cells;
 
-/// A shape whose ties change: where it is, the ties it is left with, and where the end of its leader stands when its callout lost what it points at.
+/// A shape whose ties change: where it is, the ties it is left with, and the cells of the end of its leader when its callout lost what it points at.
 pub(super) struct Hit {
     path: Vec<u32>,
     ties: Ties,
-    tip: Option<(f64, f64)>,
+    tip: Option<[(&'static str, Cell); 5]>,
 }
 
 impl Hit {
@@ -34,8 +38,9 @@ impl Hit {
                 if !holds_tip(doc, &at, shape) {
                     return None;
                 }
-                let (reader, sheet) = (Reader::new(doc), SheetRef::Shape(at));
-                Some((reader.addr_number(&sheet, &tip_addr("X")), reader.addr_number(&sheet, &tip_addr("Y"))))
+                let (reader, sheet) = (Reader::new(doc), SheetRef::Shape(at.clone()));
+                let end = (reader.addr_number(&sheet, &tip_addr("X")), reader.addr_number(&sheet, &tip_addr("Y")));
+                Some(free_cells(&reader, &at, end))
             })
             .flatten();
         Hit { path: path.to_vec(), ties, tip }
@@ -88,7 +93,7 @@ pub(super) fn write_back(doc: &mut Document, page: u32, hits: Vec<Hit>) -> Resul
             cell.unit = old.and_then(|c| c.unit);
             counted.set_cell(&addr, cell).map_err(|e| Problem::failed(e.to_string()))?;
         }
-        for (name, cell) in tip.map(free_tip_cells).into_iter().flatten() {
+        for (name, cell) in tip.into_iter().flatten() {
             counted.set_cell(&tip_addr(name), cell).map_err(|e| Problem::failed(e.to_string()))?;
         }
     }
@@ -116,6 +121,27 @@ pub(crate) fn release(doc: &mut Document, page: u32, gone: &BTreeSet<u32>) -> Re
         Ok(())
     })?;
     write_back(doc, page, hits)
+}
+
+/// Takes members out of containers, on both sides, and does **nothing else**: each of `ties` is a container and a member of it. No container is fitted and nothing is laid out.
+pub(crate) fn untie_members(doc: &mut Document, page: u32, ties: &[(u32, u32)]) -> Result<(), Problem> {
+    if ties.is_empty() {
+        return Ok(());
+    }
+    let graph = {
+        let p = Page::read(doc, page)?;
+        let mut graph = Graph::new();
+        let mut members: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+        for (container, member) in ties {
+            members.entry(*container).or_default().push(*member);
+        }
+        for (container, members) in members {
+            graph.leave_many(&p, container, &members)?;
+        }
+        graph
+    };
+    graph.write(doc, page)?;
+    Ok(())
 }
 
 /// After a paste: the ties of the copies name only copies. A copy's ties were renumbered where they named a shape that was copied too (`remap`); a tie to a shape that was not

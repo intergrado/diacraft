@@ -50,14 +50,19 @@ impl Style {
             "stroke" => self.stroke = Some(paint(value)?),
             "color" => self.colour = Some(colour(value)?),
             "stroke-width" => self.stroke_width = Some(points(value).filter(|width| *width <= MAX_LINE_POINTS)?),
-            "stroke-dasharray" => self.is_dashed = Some(!matches!(filled(value)?, "0" | "none")),
+            "stroke-dasharray" => {
+                let value = filled(value)?;
+                self.is_dashed = Some(value != "0" && !value.eq_ignore_ascii_case("none"));
+            }
             "font-size" => self.letters = Some(points(value).filter(|size| LETTER_POINTS.contains(size))?),
             "font-weight" => self.is_bold = Some(is_bold(value)?),
             "font-style" => {
-                self.is_italic = Some(match value {
-                    "italic" | "oblique" => true,
-                    "normal" => false,
-                    _ => return None,
+                self.is_italic = Some(if value.eq_ignore_ascii_case("italic") || value.eq_ignore_ascii_case("oblique") {
+                    true
+                } else if value.eq_ignore_ascii_case("normal") {
+                    false
+                } else {
+                    return None;
                 });
             }
             _ => return None,
@@ -115,10 +120,12 @@ fn paint(value: &str) -> Option<Paint> {
 }
 
 fn is_bold(value: &str) -> Option<bool> {
-    match value {
-        "bold" => Some(true),
-        "normal" => Some(false),
-        _ => value.parse::<u16>().ok().filter(|weight| (1..=1_000).contains(weight)).map(|weight| weight >= 600),
+    if value.eq_ignore_ascii_case("bold") {
+        Some(true)
+    } else if value.eq_ignore_ascii_case("normal") {
+        Some(false)
+    } else {
+        value.parse::<u16>().ok().filter(|weight| (1..=1_000).contains(weight)).map(|weight| weight >= 600)
     }
 }
 
@@ -129,9 +136,9 @@ fn pixels_to_points(pixels: f64) -> f64 {
 
 /// A length in points: a number of pixels, with `px` or nothing after it, or of points with `pt`. `None` for another unit and for a number below 0 or past any.
 fn points(value: &str) -> Option<f64> {
-    let (number, in_points) = match value.strip_suffix("pt") {
+    let (number, in_points) = match without_suffix(value, "pt") {
         Some(number) => (number, true),
-        None => (value.strip_suffix("px").unwrap_or(value), false),
+        None => (without_suffix(value, "px").unwrap_or(value), false),
     };
     let number = number.trim_end();
     if !number.starts_with(|c: char| c.is_ascii_digit() || c == '.') {
@@ -139,6 +146,12 @@ fn points(value: &str) -> Option<f64> {
     }
     let number = number.parse::<f64>().ok().filter(|number| number.is_finite())?;
     Some(if in_points { number } else { pixels_to_points(number) })
+}
+
+/// `value` without its last `suffix`, when it ends with `suffix` in any ASCII letter case.
+fn without_suffix<'a>(value: &'a str, suffix: &str) -> Option<&'a str> {
+    let at = value.len().checked_sub(suffix.len())?;
+    if value.get(at..).is_some_and(|end| end.eq_ignore_ascii_case(suffix)) { Some(&value[..at]) } else { None }
 }
 
 #[cfg(test)]

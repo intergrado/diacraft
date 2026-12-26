@@ -3,6 +3,11 @@
 <!-- generated: commands text -->
 | Id | Label | Menu | Shortcut | Parameters | Kind |
 | --- | --- | --- | --- | --- | --- |
+| `autocorrect.entries` | Show AutoCorrect Entries | Review > Proofing |  | language: text, optional, the language whose list is shown, as a tag such as en-US (default: the drawing's language) | query |
+| `autocorrect.exceptions` | AutoCorrect Exceptions | Review > Proofing |  | list: initial_caps or first_letter, the list to change; add: text, optional, a word to add, of at most 64 characters with no space; remove: text, optional, a word of your own to take out | edit |
+| `autocorrect.options` | AutoCorrect Options | Review > Proofing |  | two_initial_capitals: boolean, optional, correct two initial capitals; sentence_capitals: boolean, optional, capitalize the first letter of a sentence; day_names: boolean, optional, capitalize the names of days; caps_lock: boolean, optional, correct accidental use of the Caps Lock key; replace_text: boolean, optional, replace text as you type; smart_quotes: boolean, optional, straight quotation marks become curly ones; fractions: boolean, optional, one character for 1/4, 1/2 and 3/4; ordinals: boolean, optional, raise the letters of ordinals such as 1st; dashes: boolean, optional, a dash for two hyphens between spaces; arrows_and_faces: boolean, optional, symbols for arrows and faces | edit |
+| `autocorrect.remove_entry` | Delete AutoCorrect Entry | Review > Proofing |  | language: text, the language of the list, as a tag such as en-US; typed: text, the typed text of the entry to delete | edit |
+| `autocorrect.set_entry` | Add AutoCorrect Entry | Review > Proofing |  | language: text, the language of the list, as a tag such as en-US; typed: text, what is typed, at most 64 characters; replacement: text, what it becomes, at most 1,024 characters | edit |
 | `dictionary.add_word` | Add to Dictionary | Review > Proofing |  | word: text, one word of at most 64 characters; dictionary: text, optional, the name or file of the dictionary (default the default one, made as Custom.dic when there is none) | edit |
 | `dictionary.attach` | Attach Custom Dictionary | Review > Proofing |  | file: text, the path of a word list to copy in, one word a line in UTF-8 or UTF-16; language: text, optional, all or a language tag (default all) | edit |
 | `dictionary.clear` | Clear Custom Dictionary | Review > Proofing |  | dictionary: text, the name or file of the dictionary whose every word is removed | edit |
@@ -14,38 +19,44 @@
 | `dictionary.set_language` | Set Dictionary Language | Review > Proofing |  | dictionary: text, the name or file of the dictionary; language: text, all or a language tag | edit |
 | `dictionary.words` | Show Dictionary Words | Review > Proofing |  | dictionary: text, optional, the name or file of the dictionary (default the default one) | query |
 | `document.language` | Set Document Language | Review > Language |  | language: text, the drawing's language as a language tag such as en-US or fr-FR, never no language. It is written to DocLangID and to the language of the core properties together, in the tag's canonical case, and no run of text is rewritten | edit |
-| `edit.find` | Find | Home > Editing |  | what: text, what to find, up to 1,024 characters. The special characters are ^t a tab, ^l a manual line break, ^- an optional hyphen, ^? any one character and ^^ a caret; scope: selection, page or all, default page. With selection it looks in `ids` and the shapes inside them, and with all in every page in the order they are numbered: the foreground pages, then the background pages; page: whole number, optional. The id of the page for the scope selection or page (default: the first page holding all of `ids`, else the first page that is not a background); ids: array of whole numbers. The shapes selected, for the scope selection; in: array of text, shape_data, shape_name or user_cell, where to look. The default is ["text"]; match_case: true or false, default false; whole_words: true or false, default false (a word is letters, digits and `_`, so `for` is not in `forest`); after: {page, id, place, row, offset}, optional, a match's place. The list starts at the first match after the characters before `offset` there, and goes round to the start of the scope when it reaches the end (see wrap); wrap: true or false, optional. The default is true, see after; limit: whole number from 1 to 10,000, default 100. The answer is {matches: [{page, id, place (text, shape_data, shape_name or user_cell), row, start, end (in characters of the text the place shows), shape_name, context}], truncated, wrapped, shapes, unread}. Its unread is the sections of shape data or user-defined cells with more than 20,000 rows in a shape, which are not read | query |
-| `edit.replace` | Replace | Home > Editing |  | what: text, what to find, as in edit.find; with: text, what takes its place, at most 100,000 characters (empty takes the matches out). A replacement may write at most 64 MiB of text in all; scope: selection, page or all, as in edit.find; page: whole number, optional, as in edit.find; ids: array of whole numbers. The shapes selected, as in edit.find; in: array of text, shape_data, shape_name or user_cell, where to look. The default is ["text"], as in edit.find; match_case: true or false, default false; whole_words: true or false, default false; at: {page, id, place, row, start, end}, optional, one match as edit.find lists it, so that only that one is replaced. It is an error if that match is gone, and without it every match in the scope is replaced, as one undo step. The answer is {replaced, shapes, pages, skipped: [{page, id, place, row, start, end, why}], skipped_total, locked, unread, next: {page, id, place, row, offset}}. A match is left when it is in a field's result or in a cell a formula works out. It is also left when the result would not be allowed there (a name that is empty, text of a shape that is too long, a number in a cell of text). Every match of a shape on a locked layer is left, a member of a group by its own layers, and counted in locked as well as in skipped_total. A call that replaces nothing because every match left is on a locked layer fails | edit |
+| `edit.find` | Find | Home > Editing |  | what: text, what to find, up to 1,024 characters. The special characters are ^t a tab, ^l a manual line break, ^- an optional hyphen, ^? any one character and ^^ a caret; scope: selection, page or all, default page. With selection it looks in `ids` and the shapes inside them, and with all in every page in the order they are numbered: the foreground pages, then the background pages; page: whole number, optional. The id of the page for the scope selection or page (default: the first page holding all of `ids`, else the first page that is not a background); ids: array of whole numbers. The shapes selected, for the scope selection; in: array of text, shape_data, shape_name or user_cell, where to look. The default is ["text"]; match_case: true or false, default false; match_width: true or false, default false: full-width and half-width forms of a character are the same; match_kana: true or false, default false: Hiragana and Katakana are the same; whole_words: true or false, default false (a word is letters, digits and `_`, so `for` is not in `forest`); after: {page, id, place, row, offset}, optional, a match's place. The list starts at the first match after the characters before `offset` there, and goes round to the start of the scope when it reaches the end (see wrap); wrap: true or false, optional. The default is true, see after; limit: whole number from 1 to 10,000, default 100. The answer is {matches: [{page, id, place (text, shape_data, shape_name or user_cell), row, start, end (in characters of the text the place shows), shape_name, context}], truncated, wrapped, shapes, unread}. Its unread is the sections of shape data or user-defined cells with more than 20,000 rows in a shape, which are not read | query |
+| `edit.replace` | Replace | Home > Editing |  | what: text, what to find, as in edit.find; with: text, what takes its place, at most 100,000 characters (empty takes the matches out). A replacement may write at most 64 MiB of text in all; scope: selection, page or all, as in edit.find; page: whole number, optional, as in edit.find; ids: array of whole numbers. The shapes selected, as in edit.find; in: array of text, shape_data, shape_name or user_cell, where to look. The default is ["text"], as in edit.find; match_case: true or false, default false; match_width: true or false, default false: full-width and half-width forms of a character are the same; match_kana: true or false, default false: Hiragana and Katakana are the same; whole_words: true or false, default false; at: {page, id, place, row, start, end}, optional, one match as edit.find lists it, so that only that one is replaced. It is an error if that match is gone, and without it every match in the scope is replaced, as one undo step. The answer is {replaced, shapes, pages, skipped: [{page, id, place, row, start, end, why}], skipped_total, locked, text_locked, unread, next: {page, id, place, row, offset}}. A match is left when it is in a field's result or in a cell a formula works out. It is also left when the result would not be allowed there (a name that is empty, text of a shape that is too long, a number in a cell of text). Every match of a shape on a locked layer is left, a member of a group by its own layers, and counted in locked as well as in skipped_total. A match in the text of a shape whose LockTextEdit is on is left too, and counted in text_locked and skipped_total: the shape's name, Shape Data and user cells are replaced, and with at such a match is refused in the lock's words. A call that replaces nothing because every match left is on a locked layer or in a locked text fails | edit |
 | `language.add_dictionary` | Add Proofing Dictionary | Review > Language |  | aff: text, optional, the path of a Hunspell .aff file, with dic; dic: text, optional, the path of its .dic file; file: text, optional. The path of a zip archive or LibreOffice extension (.oxt) holding pairs, instead of aff and dic; language: text, optional, the language a single pair is for, when its name says none or another | edit |
 | `language.at` | Show Language | Review > Language |  | ids: array of whole numbers, optional, the shapes whose text to read (a group is read through the shapes inside it, and its own words with them when it shows any), none for the drawing's language; page: whole number, optional. The id of the page (default: the first page holding all the shapes); start: whole number, optional, and with end. It reads only the characters from start up to end of the one shape named, counted in characters from 0 and not counting its fields, as text.format counts them. A point (start equal to end) reads the run before it, the one text typed there joins; end: whole number, optional, see start | query |
 | `language.dictionaries` | Show Proofing Dictionaries | Review > Language |  | none | query |
 | `language.editing` | Editing Languages | File > Options > Language |  | languages: array of text, optional, the person's editing languages as language tags such as en-US, the first the preferred one, replacing the list: at least one and at most 32, none twice and never x-none. Left out, the list is told and not changed. It is the person's setting and not the drawing's, with no undo step, and a program that keeps settings keeps it | query |
 | `language.kinds` | Show Kinds of Text | Review > Language |  | none | query |
-| `language.list` | List Languages | Review > Language |  | filter: text, optional, words that the tag or the English name of a language must hold, in any case, at most 256 characters, none keeps every language; in_document: boolean, optional, true to list only the languages the open drawing holds | query |
+| `language.list` | List Languages | Review > Language |  | filter: text, optional, words each of which the tag or the English name of a language must hold, in any order and case, at most 256 characters, none keeps every language; in_document: boolean, optional, true to list only the languages the open drawing holds | query |
 | `language.remove_dictionary` | Remove Proofing Dictionary | Review > Language |  | language: text, the language whose added dictionary is removed, never a system or shipped one | edit |
 | `proofing.options` | Proofing Options | Review > Proofing |  | check_as_you_type: boolean, optional, marks while text is edited; hide_errors: boolean, optional, hide the marks; ignore_uppercase: boolean, optional, words in capitals are right; ignore_numbers: boolean, optional. Words with numbers are right; ignore_internet: boolean, optional, web, mail and file addresses are not read; flag_repeated: boolean, optional, flag a word written twice in a row; main_dictionary_only: boolean, optional, custom dictionaries are not used | edit |
-| `spelling.change` | Change Spelling | Review > Proofing |  | page: whole number, optional. The id of the shape's page (default: the first page holding the shape); id: whole number, the shape; start: whole number. The first character of the word, counted as shape.set_text counts; end: whole number, the character after it; word: text, the word expected there. It is refused when the text changed under it; to: text, what takes its place | edit |
+| `spelling.change` | Change Spelling | Review > Proofing |  | page: whole number, optional. The id of the shape's page (default: the first page holding the shape); id: whole number, the shape; nth: whole number, optional. Which of the shapes of that id on the page, counted from 0 (default 0); start: whole number. The first character of the word, counted as shape.set_text counts; end: whole number, the character after it; word: text, the word expected there. It is refused when the text changed under it; to: text, what takes its place | edit |
 | `spelling.change_all` | Change All Spellings | Review > Proofing |  | word: text, the word to change wherever it is a whole word, in any case; to: text, what takes its place, in the case of what it replaces; language: text, optional. Only words in runs of this language; resume: object, optional. A position of spelling.next to go on from, which the answer gives moved to where the text has it after the change; until: object, optional, where the walk ends, moved the same way | edit |
-| `spelling.check` | Check Spelling | Review > Proofing |  | ids: array of whole numbers, optional, the shapes to check, a group with its members, none for the whole page or drawing; page: whole number, optional. The id of the one page to check, or of the page holding ids; max: whole number, optional, the most findings, at most 10000 (the default); budget: whole number, optional. Bytes of text read in this call, held from 65536 to 16777216 (default 1048576); from: object, optional, the resume of an earlier answer, to go on from there; suggestions: whole number, optional, from 0 to 20. It is how many suggestions each finding carries (default 5) | query |
+| `spelling.check` | Check Spelling | Review > Proofing |  | ids: array of whole numbers, optional, the shapes to check, a group with its members, none for the whole page or drawing; page: whole number, optional. The id of the one page to check, or of the page holding ids; max: whole number, optional, the most findings, from 1 to 10000 (the default); budget: whole number, optional. Bytes of text read in this call, held from 65536 to 16777216 (default 1048576); from: object, optional, the resume of an earlier answer, to go on from there; suggestions: whole number, optional, from 0 to 20. It is how many suggestions each finding carries (default 5) | query |
 | `spelling.check_text` | Check Text Spelling | Review > Proofing |  | text: text, the text to check, at most 1000000 characters; language: text, optional, the language of all of the text, a tag such as en-US (default the drawing's language); spans: array of objects {start, end, language}, optional. Stretches of characters and their languages, ascending and apart, at most 256, not with language; suggestions: whole number, optional, from 0 to 20, how many suggestions each finding carries (default 5) | query |
-| `spelling.delete` | Delete Repeated Word | Review > Proofing |  | page: whole number, optional. The id of the shape's page (default: the first page holding the shape); id: whole number, the shape; start: whole number. The first character of the repeated word; end: whole number, the character after it; word: text, the word expected there | edit |
+| `spelling.delete` | Delete Repeated Word | Review > Proofing |  | page: whole number, optional. The id of the shape's page (default: the first page holding the shape); id: whole number, the shape; nth: whole number, optional. Which of the shapes of that id on the page, counted from 0 (default 0); start: whole number. The first character of the repeated word; end: whole number, the character after it; word: text, the word expected there | edit |
 | `spelling.delete_all` | Delete All Repeated Words | Review > Proofing |  | word: text, the word whose every repeat is deleted; resume: object, optional. A position of spelling.next to go on from, which the answer gives moved to where the text has it after the change; until: object, optional, where the walk ends, moved the same way | edit |
 | `spelling.ignore` | Ignore | Review > Proofing |  | page: whole number, optional. The id of the shape's page (default: the first page holding the shape); id: whole number, the shape; nth: whole number, optional. Which of the shapes of that id on the page, counted from 0 (default 0); start: whole number. The first character of the word, counted as shape.set_text counts; end: whole number, the character after it; word: text, the word expected there, refused when it is no misspelled or repeated word. The check does not stop at that place again, and an open editor does not mark it, until the drawing is closed or another is opened. A change of the word or of the text just round it makes it a finding again. Nothing is saved and it is no undo step | edit |
 | `spelling.ignore_all` | Ignore All | Review > Proofing |  | word: text, the word left alone until another drawing is made or opened | edit |
 | `spelling.ignored` | Show Ignored Words | Review > Proofing |  | none | query |
 | `spelling.next` | Find Next Spelling | Review > Proofing |  | from: object, optional, where to go on from, as an earlier answer's resume: {page, id, at, nth, page_index, wrapped}. In it page and id are whole numbers and at counts characters of the shape's text, and none starts at the first shape of the first page; until: object, optional. Where the walk ends, as an earlier answer gave it in until, none being from; budget: whole number, optional. Bytes of text read in this call, held from 65536 to 16777216 (default 1048576); suggestions: whole number, optional, from 0 to 20, how many suggestions the finding carries (default 5) | query |
 | `spelling.suggest` | Suggest Spellings | Review > Proofing |  | word: text, the word; language: text, optional, its language (default the drawing's language); max: whole number, optional, from 0 to 20, how many suggestions (default 5) | query |
+| `text.autocorrect` | AutoCorrect | Insert > Text |  | id: whole number, the shape; changes: array. Entries of {start, end, text}, at most 256, counted in the characters of the text before the change, in order and apart (two may touch); superscript: array, optional. Entries [start, end] of the characters to raise, counted in the text as it is after the changes; page: whole number, optional, the id of the page (default: the first page with the shape) | edit |
 | `text.block` | Show Text Block | Home > Tools |  | id: whole number, the shape; page: whole number, optional, the id of the page (default: the first page with the shape) | query |
 | `text.block_move` | Move Text Block | Home > Tools |  | id: whole number, the shape; dx: number, inches to the right on the page; dy: number, inches up on the page; page: whole number, optional, the id of the page (default: the first page with the shape) | edit |
 | `text.block_resize` | Resize Text Block | Home > Tools |  | id: whole number, the shape; x: number, inches from the page's left edge to the corner of the block that is at (0, 0) of the block's own frame. The corners are listed in that order by text.block, the first being it; y: number, inches from the page's bottom edge to that same corner; width: number, more than 0. The block's size along its own x axis in inches; height: number, more than 0, along its own y axis; page: whole number, optional, the id of the page (default: the first page with the shape) | edit |
 | `text.block_rotate` | Rotate Text Block | Home > Tools |  | id: whole number, the shape; angle: number, optional, degrees counterclockwise, the angle TxtAngle is set to (give angle or by, not both); by: number, optional, degrees counterclockwise on the page that the block turns about its pin. A shape that is mirrored on the page changes TxtAngle the other way, so the text turns as asked; page: whole number, optional, the id of the page (default: the first page with the shape) | edit |
-| `text.box` | Text Box | Insert > Text |  | page: whole number, the id of the page; x: number. Where the box's centre goes, in inches from the page's left edge; y: number, where the box's centre goes, in inches from the page's bottom edge; width: number, optional, more than 0. The box's width in inches (default 1, or 0.3194 for a vertical box); height: number, optional, more than 0, the box's height in inches (default 0.25, or 2.1111 for a vertical box); text: text, optional. What the box says (default nothing); vertical: boolean, optional, true for a vertical text box, whose words run down it (`TextDirection` 1, default false) | edit |
+| `text.box` | Text Box | Insert > Text |  | page: whole number, the id of the page; x: number. Where the box's centre goes, in inches from the page's left edge; y: number, where the box's centre goes, in inches from the page's bottom edge; width: number, optional, more than 0. The box's width in inches (default 1, or 0.3194 for a vertical box); height: number, optional, more than 0, the box's height in inches (default 0.25, or 2.1111 for a vertical box); text: text, optional. What the box says (default nothing); vertical: boolean, optional, true for a vertical text box, whose words run down it (`TextDirection` 1, default false); formats: array, optional. Entries of {start, end} and the letter keys of text.format, as shape.set_text takes them, at most 256, each formatting the characters from start up to end of the text; box_formats: array, optional. Entries of the keys of text.format but ids, page, start, end and label, at most 256, each given to all the text of the box, one after the other, before formats | edit |
 <!-- end generated -->
 
 ## Results
 
 | Id | Answer and effect |
 |---|---|
+| `autocorrect.entries` | `{language, entries: [{typed, replacement, own}], count, languages: [{tag, name}], list_error?}`: the replacement list of the primary language (`en` for `en-US`), sorted by the typed text. `languages` are those with a list (English, and each with a file) and the drawing's, by primary subtag, with English names. `own` is true for a row that differs from DiaCraft's list. With no file it is DiaCraft's list, and so it is with a file that cannot be read, which `list_error` explains ([AutoCorrect](#autocorrect)) |
+| `autocorrect.exceptions` | `{initial_caps, first_letter, own: {initial_caps, first_letter}, changed, saved, save_error?}`: both exception lists as AutoCorrect reads them, and the person's own entries. `add` and `remove` change the list named. An entry DiaCraft carries cannot be removed ([AutoCorrect](#autocorrect)) |
+| `autocorrect.options` | The ten switches, `changed` (the names of those the call changed), `saved` and `save_error?` ([AutoCorrect](#autocorrect)) |
+| `autocorrect.remove_entry` | `{language, typed, changed, saved, save_error?}`: deletes the row with this typed text ([AutoCorrect](#autocorrect)) |
+| `autocorrect.set_entry` | `{language, typed, replacement, changed, saved, save_error?}`: adds a row, or changes what its typed text becomes ([AutoCorrect](#autocorrect)) |
 | `dictionary.add_word` | `{dictionary, word, changed, saved, save_error?}`: adds the word to the dictionary named, or to the default one. The first Add makes `Custom.dic`. A person's setting, never written into a drawing ([Spelling](#spelling)) |
 | `dictionary.attach` | `{dictionary, changed, dictionaries, saved, save_error?}`: copies a word list in as a dictionary of the person's ([Spelling](#spelling)) |
 | `dictionary.clear` | `{dictionary, changed, dictionaries, saved, save_error?}`: removes every word of the dictionary ([Spelling](#spelling)) |
@@ -58,7 +69,7 @@
 | `dictionary.words` | `{dictionary, words, skipped}`: the words of the dictionary ([Spelling](#spelling)) |
 | `document.language` | `{language, name, core}`: sets the drawing's language, `DocLangID` and the core properties' language together ([Language of text](#language-of-text)) |
 | `edit.find` | `{matches: [{page, id, place, row?, start, end, shape_name?, context}], truncated, wrapped, shapes, unread}`: Find, in document order, from the place `after` names and going round to the start of the scope. `unread` counts the sections of rows too long to search, here and in `edit.replace`. A query: not journaled, no undo step ([Find and Replace](#find-and-replace)) |
-| `edit.replace` | `{replaced, shapes, pages, skipped: [{page, id, place, row?, start, end, why}], skipped_total, locked, unread, next?}`: Replace All as one undo step, or `Replace` for one match, with `next` to go on from. A match the command may not replace is left and listed, and so is every match of a shape on a locked layer, counted in `locked` too. When every match left is on a locked layer and none is replaced, the command fails ([Find and Replace](#find-and-replace)) |
+| `edit.replace` | `{replaced, shapes, pages, skipped: [{page, id, place, row?, start, end, why}], skipped_total, locked, text_locked, unread, next?}`: Replace All as one undo step, or `Replace` for one match, with `next` to go on from. A match the command may not replace is left and listed. So is every match on a locked layer or in a locked text, counted in `locked` or `text_locked`. It fails when locks keep every match and none is replaced ([Find and Replace](#find-and-replace)) |
 | `language.add_dictionary` | `{added: [{name, language}], folder, kept}`: copies a Hunspell pair into the person's folder, or keeps it for the visit in the browser ([Spelling](#spelling)) |
 | `language.at` | `{scope, language, name, mixed?, first, no_proofing, document}`: the language at the caret, of a range, of shapes or of the drawing ([Language of text](#language-of-text)) |
 | `language.dictionaries` | `{folders: {person, shipped}, dictionaries, loaded, memory, checked: {shapes, bytes, cache_hits}}`: the folders, the dictionaries found and those loaded ([Spelling](#spelling)) |
@@ -78,6 +89,7 @@
 | `spelling.ignored` | `{words, places}`: the words and the places ignored ([Spelling](#spelling)) |
 | `spelling.next` | `{found, more, done, resume, until, unchecked, cut}`, where `found` is `{page, id, start, end, word, language, kind, nth, suggestions, locked}`: the next finding, and `done` at the end ([Spelling](#spelling)) |
 | `spelling.suggest` | `{suggestions, language, ready}`: the suggestions for a word ([Spelling](#spelling)) |
+| `text.autocorrect` | `{page, id}`: applies the changes and raises the letters as one step named AutoCorrect ([AutoCorrect](#autocorrect)) |
 | `text.block` | `{page, id, corners, pin, width, height, angle, direction}`: where the shape's text block is on the page, in inches. Its `corners` are in the block's own order, (0, 0) first. Its `angle` is `TxtAngle`, and its `direction` the way the text runs, both in degrees ([Text boxes and the text block](#text-boxes-and-the-text-block)) |
 | `text.block_move` | `{page, id, changed}`: moves the text block by a distance on the page |
 | `text.block_resize` | `{page, id, changed}`: puts the block's corner at (0, 0) of its own frame at `x`, `y`, and sizes it along its own axes |
@@ -115,6 +127,26 @@ marker or a field**, whatever the range covers.
   own.
 * A text with no characters takes them after its leading markers, and ahead of any field. A shape with no text gets one run, as the
   whole-text form makes.
+* **No edit of a text takes a line break off the page that it leaves in the text.** Blanks and a line break alone between two
+  markers are the indentation of a formatted `.vsdx` file, and draw nothing. Where a change of the words, a format of a range, a
+  replacement or a field leaves a blank and a line break so, the `cp` in force is written again between them, and both are drawn.
+  The indentation that a file has in its text stays as it is.
+
+**Several places at once.** `shape.set_text {id, edits, formats?, page?}` replaces several ranges in one call, and can give letters their
+format in the same step, "Set Text".
+
+* `edits` is at most 256 entries `{start, end, text}`, not with `text`, `start` or `end`. Each range counts the characters of the text
+  **before the call**, and each follows.
+* The ranges stand in order and do not overlap. Two may touch, a point and a range too, but two points at one place are refused.
+* `formats` is at most 256 entries `{start, end, ...}` with the letter keys of `text.format`: `font`, `size`, `bold`, `italic`,
+  `underline`, `double_underline`, `strike`, `double_strike`, `color`, `case`, `position`, `transparency`, `scale` and
+  `spacing`. A key of a paragraph or the block, and `language`, are refused: "`formats` takes the formats of letters, not `align`".
+* Each range of `formats` counts the characters of the text **as it is after the change**, and is formatted as `text.format` formats a
+  range. Entries that touch and say the same make one run.
+* `formats` also goes beside `text`, with or without `start` and `end`, and gives the letters their format after the text is written.
+* A shape with `LockFormat` takes no `formats`: the call is refused in the words of `text.format`.
+* Whatever is refused, nothing changes, and there is no undo step. A call that changes nothing is none either. The answer is
+  `{page, id}`.
 
 **Without `start` and `end`** the command is the whole-text form: `text` is the shape's text, as one run, and the markers and fields go
 with the old text.
@@ -136,6 +168,21 @@ a label. A shape whose own `Text` is empty shows no text, and the master's plays
 * Edit > Replace with nothing does the same for a text it takes every character out of.
 * The window's text box opens on the characters the shape shows, the master's placeholder among them. So a person
   selects it and deletes it there, and the shape is left that empty `Text`.
+
+**A locked text is kept from a program as from a person.** A text is locked when the shape's `LockTextEdit` is on. The
+cell may be the shape's own, its master's or its style's, and a formula that works out to 1 locks too. What a program's command does
+with it is DiaCraft's own.
+
+* `shape.set_text` with `text` or `edits` is refused, also for the text the shape already has: `the text of shape 4 is locked (its
+  LockTextEdit cell is on)`. Nothing changes, and there is no undo step.
+* A call of `formats` alone is done. The formats of letters are `LockFormat`'s to bar.
+* `edit.replace` leaves the matches in a locked text, and `edit.find` lists them as any other ([Find and Replace](#find-and-replace)).
+* A member of a group is judged by its own cell.
+* **What writes a text as part of other work does not ask the lock**: a template, an import, an org chart made from a file and a
+  stencil's own rules.
+* `text.insert`, `text.insert_field` and `callout.fields` are refused as `shape.set_text` is, when characters are only put in
+  too, and so is `page.design_title` for a title whose text is locked. The window greys Field and Symbol for such a shape, and
+  their tips say why.
 
 **A shape edits the text it shows.** No specification says what an editor opens on for a shape that shows its master's
 text, or what typing there does, so this is DiaCraft's own.
@@ -171,6 +218,14 @@ text, or what typing there does, so this is DiaCraft's own.
 **`text` is checked as XML must have it.** The controls other than a line break and a tab, and U+FFFE and U+FFFF, are `BadParams`.
 Otherwise a save would fail naming only the page.
 
+**An optional hyphen (U+00AD)** is a place in a word where a line may end.
+
+* A line that ends there shows a hyphen, which counts to its width and must fit in the block. Anywhere else nothing is drawn.
+* With no room for the hyphen, the line ends at an earlier place to break. A word wider than the block has none, and breaks after
+  the last letter that fits, with no hyphen even where that is the letter before the U+00AD.
+* A character that shows nothing, such as U+200B or a direction mark, takes no line of its own. A space before it at the end of a
+  line counts no more than any other space there.
+
 **After the edit** the cells that read the text (`SHAPETEXT(TheText)`, `TEXTWIDTH(TheText)`, `Sheet.4!TheText`) and what reads those
 are worked out again, and no other cell.
 
@@ -186,17 +241,26 @@ The window's editor holds the characters of the text the shape shows: its own, o
 
 * It draws each field where it stands in the text, and names it under the block as a chip that takes no key and no pointer. The chip
   is the field's result, with "Fields:" before them, and a hover text saying it is not typed over.
-* When the edit ends it sends the change from the text the shape holds at that moment.
+* When the edit ends it sends the places that changed, in one command and one undo step. A word corrected as it was typed adds steps.
 * The window adds the rules below,
   and two of the File page: [the question about a changed file](file.md) and [the wait while a file is read](file.md).
 
 **How an edit is sent.** The editor shows the characters, and shows the fields as something that cannot be edited.
 
-* To commit, it takes the box's text `new` and the shape's characters `old`. It finds the longest common prefix, of `p` characters,
-  and then the longest common suffix of what is left, of `q` characters. `p + q` is at most the shorter of the two lengths.
-* It sends `shape.set_text {id, text: new[p .. len(new) - q], start: p, end: len(old) - q}`. When nothing differs it sends nothing.
-* The paragraphs of the text as it will be are read for each paragraph of the text with that edit made: its direction (`Flags`),
-  alignment (`HorzAlign`), and left and right indents in inches, as the renderer reads them. The read changes nothing.
+* **Each place that changed is a range of its own.** So the runs and the fields between two places stay as they are.
+* The editor follows each change as it is made. The letters behind the cursor are the ones that stayed, so a letter typed among letters
+  like it joins the run at the cursor.
+* Where the cursor does not tell the place, the change is what stands between the longest common prefix of the two texts and the longest
+  common suffix of the rest.
+* One place sends `shape.set_text {id, text, start, end}`, and several send `shape.set_text {id, edits}` (holds for each).
+  When nothing differs it sends nothing.
+* More than 256 places are sent as one range, from the first change to the last.
+* When a program has changed the shape's characters while the box was open, one range is sent: what differs between the shape's
+  characters and the box's text.
+* Ctrl+Z and Ctrl+Y in the box bring an older text back with its places.
+* The picture while typing, a copy and the paragraphs are all read from one copy of the drawing, which holds the text as it will be. Of
+  each paragraph the editor reads its direction (`Flags`), alignment (`HorzAlign`), and left and right indents in inches, as the renderer
+  reads them.
 
 The text box holds the characters only, **the ones the shape shows**: its master's when it holds no text of its own.
 
@@ -207,9 +271,29 @@ The text box holds the characters only, **the ones the shape shows**: its master
 * The box takes at most 100,000 characters.
 * A box that is open on another shape when one more opens is sent first.
 
+**What a person types in a shape's text is put right as it is typed**, by the rules of [AutoCorrect](#autocorrect).
+
+* The box asks for a correction after each character typed at the caret, after Enter, and after each word an input method commits. A paste,
+  a cut, an Undo, a Redo and a composition that has not ended correct nothing.
+* **Ctrl+Z right after a correction takes back the correction alone.** It gives back what was typed, with the last character, and the box stays
+  open. The word is then left as it is until a letter of it changes.
+* The raised letters of an ordinal such as `1st` show at once. A shape with `LockFormat` keeps them on the line.
+* **When the edit ends, each correction is an undo step of its own**, AutoCorrect, above a Set Text of what was typed up to it. So `teh adn `
+  typed in an empty shape gives `The and `, and four Undos leave `The adn `, `The `, `teh ` and no text. What was typed after the last
+  correction is a Set Text too.
+* An added text box is made with the text as it was typed, and the correction is the step above.
+* A correction counts while the letters it made stand as it made them. A letter typed or taken out among them makes the word the person's own,
+  and the correction then has no step. A letter typed right behind the word leaves it.
+* **The edit is one Set Text** when no correction counts, when a program changed the text while the box was open, and when the steps would
+  leave a letter in another format than the box shows. Where a step is refused, what is left goes as one Set Text.
+* The last 100 corrections of an edit have steps. What an older one made is sent as typed.
+* Only a shape's text is corrected: a dialog, a value of Shape Data, the ShapeSheet, a search box and the name of a page take what is typed.
+
 **Text is edited where the shape shows it**, and DiaCraft keeps its own colours.
 
 * F2 or a double click selects the whole shown label in pale blue. The caret appears after an editing key or a click in the text.
+* A line that stands out of the block at a side is part of the text: a click on its letters puts the caret there, and a click beside
+  them ends the edit.
 * Typing a letter on a selected shape replaces the label with that letter. The caret blinks right after it, where the next letter goes.
 * Releasing a drag with the Text tool opens an empty box, with the caret blinking on its first line.
 * The caret is teal, and the block has a dotted teal outline.
@@ -247,12 +331,22 @@ The shape's right-click menu has **Edit Text** between Add Comment and Data. Whi
 **A text that is locked opens by no way in.** F2, a double click, typing on the shape selected, the Text tool's click on it and Edit
 Text all come to one place. It opens no box, and puts the reason in the status bar.
 
+**F2 and a character typed with several shapes selected** open the text of the first shape selected.
+
+* The others keep their text and leave the selection, as after a double click.
+* When the first may not be edited, the status bar says why. Nothing opens, the selection stays, and the second is not tried.
+* `window.editText` with no `id` refuses several.
+
+**Escape closes what is open over the text first.** While a menu, a gallery, a list, the card of a folded ribbon group or the mini
+toolbar is open, Escape closes that and leaves the box, its words and its caret as they were. The next Escape ends the edit.
+
 The specifications say where a connector's text is (`TxtPinX` and `TxtPinY`), and not where its editor goes, so this
 is DiaCraft's own.
 
 * **The box of a one-dimensional shape (a connector or a line) opens centred on its text block**: the box round the block's four
   corners on the page.
-* Its middle is the text's place, which a connector DiaCraft routes keeps on the middle of its middle leg.
+* Its middle is the text's place, which on a connector DiaCraft made starts halfway along the route, or on a curve at the middle of
+  the middle leg.
 * So it sits on the line where the text is drawn, and not at the middle of the box round a route that turns a corner, which is off the
   line.
 * It is as wide as the block, held between 96 and 420 points as every box is. So a connector with no text (or a short one, or an
@@ -282,7 +376,9 @@ is DiaCraft's own.
 * So behind the proportional faces one face is added for each script, from the machine's database. It is the face the drawing falls
   back on when it may be taken, else the first of a short list of open families that may be taken, by the checks the interface faces
   pass.
-* None is added when the machine has none. Then the box shows a box for each letter, the missing-letter box, and does not crash.
+* Where neither gives a face, the script takes the DejaVu Sans every build carries. A browser has no face of the machine.
+* These faces serve the window's boxes, such as a page's name, a comment or a search. A shape's open text box draws its letters as the
+  drawing does.
 
 **Typing, F2, the Text tool's click and a double click on a group send the text where the group's `IsTextEditTarget`
 says.** The double click's part is DiaCraft's own.
@@ -328,10 +424,12 @@ area.
 * That is every engine command that is not a query, and the window's `page.select`, `edit.select`, `edit.selectAll`,
   `window.backstage` and `window.tab`.
 * It is sent before Save, Save As, `New`, Open, Export, and the close check ask.
-* So Undo with a box open takes back the label (one undo step) and not the step before it. A page change sends the label to the page
-  it was typed on, and a close finds the drawing changed.
+* So Undo with a box open takes back the label (one undo step, or its last one where a word was corrected) and not the step before it. A
+  page change sends the label to the page it was typed on, and a close finds the drawing changed.
 * A query (`document.inspect`) and a view command (zoom, panels, theme, tool) leave the box open.
-* Ctrl+N, Ctrl+O, Ctrl+S and Ctrl+Shift+S work from the box. The other shortcuts are the box's: Ctrl+Z in it undoes typing.
+* Ctrl+N, Ctrl+O, Ctrl+S and Ctrl+Shift+S work from the box. The other shortcuts are the box's: Ctrl+Z in it undoes typing. **In an
+  open box where nothing has been typed, Ctrl+Z takes back the drawing's last step.** The box stays open with the text as that step
+  left it, or closes when the shape went or its text is locked. A box opens with an undo history of its own.
 * The title carries the star while a label has been typed and not sent.
 
 ## Text boxes and the text block
@@ -339,12 +437,16 @@ area.
 These are the commands the window's Text tool and Text Block tool are made from. The reference application was never taken apart:
 every rule here that a specification does not give is DiaCraft's own.
 
-**`text.box {page, x, y, width?, height?, text?, vertical?}` adds a text box centred at (`x`, `y`)**, in paper inches, as `shape.drop`
-places a shape.
+**`text.box {page, x, y, width?, height?, text?, vertical?, formats?, box_formats?}` adds a text box centred at (`x`, `y`)**, in paper inches, as
+`shape.drop` places a shape.
 
 * Without a size it is **1 inch by 0.25 inch**, the size of the text boxes in files. A drag gives a centre and a size.
 * `text` is what `shape.set_text` accepts: the controls other than a line break and a tab, and U+FFFE and U+FFFF, are `BadParams`, and
   it holds at most 100,000 characters.
+* `formats` gives characters of `text` their format, as `shape.set_text` takes it. The box and its formats are one undo step.
+* `box_formats` gives **all the text of the box** formats: each entry is the keys of `text.format`, the letter formats and the paragraph, block and
+  tab ones, and is applied in turn, so two `indent` entries step twice. It goes before `formats`, so a range wins over it. `ids`, `page`, `start`,
+  `end` and `label` are refused, and so are an empty entry and more than 256 entries.
 * The box goes on top, in one undo step, "Set Text". Its `ID` is above every `ID` the page has held.
 * With Auto Size on, a box put past the page's edge grows the page by whole sheets in the same undo step, as `shape.drop` does.
 * The block commands do not grow the page. Auto Size is specified for a shape put or moved past the edge, no specification says a text
@@ -377,9 +479,21 @@ its own cells.
   makes the pattern solid.
 * It has the Rectangle master's four connection points, so a connector can be glued to it.
 * It has no name: `NAME()` answers `Sheet.<id>`.
-* It does not grow with its text, as no cell of it reads `TEXTHEIGHT` or `TEXTWIDTH`. So text longer than the box wraps to the box's
-  width, and spills out of it, centred and not clipped, until a person sizes the box: `shape.resize`, or the Text Block tool's
-  handles.
+* It does not grow with its text, on purpose: the reference app's text box keeps its size too. No cell of it reads
+  `TEXTHEIGHT` or `TEXTWIDTH`. So text longer than the box wraps to the box's width, and spills out of it, centred and not clipped,
+  until a person sizes the box: `shape.resize`, or the Text Block tool's handles.
+
+**A word longer than its text block is cut at the last letter that fits**, unless the shape's words stay whole. They
+stay whole in a shape that has the row `User.DiaCraftWrap` with the value 1, its own or its master's.
+
+* The draw.io reader writes the row ([Opening a draw.io file](file.md#opening-a-drawio-file)), and nothing else does. A shape drawn
+  in such a drawing has none. No dialog has a switch for it: the ShapeSheet window shows the row, and a value of 1 can be set there.
+* With the row, the lines wrap at the width of the block, or at the longest word of the whole text when that is wider. The long word
+  stands out of the block: at the right of a paragraph set left, at the left of one set right, and at both sides of a centred one.
+* A line then breaks at a space, after a hyphen, at a soft hyphen, and between Chinese or Japanese characters. A slash, a dot, a
+  question mark and an underscore are no places to break, so a web address breaks only after its hyphens.
+* Thai, Lao, Khmer and Burmese break at any letter, with the row or without, because DiaCraft has no dictionary for them.
+* `TEXTWIDTH` and `TEXTHEIGHT` count the lines that are drawn. Any other value of the row, a text and an error are as no row.
 
 **`text.block {id, page?}`** (a query) says where the text block of any shape is.
 
@@ -439,9 +553,9 @@ own frame at a point of the page, like [a shape's resize](shapes.md).
 
 * They are worked out again with what reads them, and nothing else is done to the route or glue during the gesture.
 * When a native straight or right-angle connector reroutes, a pin that was not moved, or only turned, follows half the total path
-  length.
-* A dragged pin follows its fraction of the total length, and its signed distance across the leg that carries it. As the leg changes
-  direction, its left side turns with it.
+  length. On a curved connector it follows the middle of the middle leg.
+* A dragged or resized pin follows its fraction of the total length, and its signed distance across the leg that carries it. As the
+  leg changes direction, its left side turns with it. A curve is measured along the route it is drawn through.
 * A handle turn (`by`) keeps the directed heading through a move of the target. An explicit local `angle` stays relative to the
   connector's frame.
 * These choices survive a native save and reopen.
@@ -500,7 +614,8 @@ No specification says whether the tool stays on.
 * The Text tool is used up by the box it opens: the Pointer Tool is back while the person types.
 * The box is sent when the edit ends with characters in it (Esc, Ctrl+Enter or a click away), so a box left empty is never made.
 * A click or a drag places the box on the grid, and Alt turns the grid off.
-* While a box the tool opened is open, there is no shape for the formatting controls to act on.
+* While a box the tool opened is open, there is no shape for a command to act on, so the box keeps its formats itself and nothing is sent.
+  They go with `text.box` as `box_formats` and `formats`.
 
 The tool "moves, resizes and rotates the text area apart from the shape".
 
@@ -559,7 +674,8 @@ for a program with no profile. The renderer, the formula measure and the queries
 * `proofing` is `ready`, `loading`, `missing` or `unreadable`. The `source` of a ready one is `built-in`, `shipped`, `system` or
   `added`.
 * The dictionaries of the editing languages and of the drawing are read, and the others are not. No language has neither.
-* `filter` keeps the entries whose tag or name holds the words, and `in_document` keeps the drawing's own.
+* `filter` keeps the entries whose tag or name holds each of its words, in any order and case (`french canada`, `CA fr`). The
+  window's Find a language boxes do the same. `in_document` keeps the drawing's own.
 
 **`language.at`** answers for the caret (`start` equal to `end`: the run before it), a range, the shapes named, or, with no `ids`, the
 drawing.
@@ -598,6 +714,14 @@ before its members.
 * A paragraph over 64 KiB is checked in pieces.
 * A field splits the word it stands in.
 
+**Which dictionary checks a run.** The dictionary of its language.
+
+* A Spanish or German region with a dictionary of its own installed is checked by it: `es-AR` by Argentina's list, `es-PH` by the
+  Philippines', `de-AT` by Austria's. The downloads carry one for every Spanish country, and for German in Austria and Switzerland.
+* A Spanish region without one reads a Latin American list in the Americas and Spain's elsewhere, and a German one reads Germany's.
+* A region's own dictionary that cannot be read is said to be `unreadable`. No other region's list stands in for it.
+* Adding a word, Ignore and Ignore All work the same for every region, and a dictionary tied to `es` serves `es-AR`.
+
 **Languages with no dictionary.** Their runs are never flagged. The answer names them in `unchecked`. `x-none` runs are not
 named.
 
@@ -609,12 +733,16 @@ named.
 * A shape gone from under a position resumes at the start of its page.
 * The end answers `done: true`.
 
-**`spelling.check {ids?, page?, max?, budget?, from?, suggestions?}`** lists findings: at most 10,000, and 1,000 a shape.
+**`spelling.check {ids?, page?, max?, budget?, from?, suggestions?}`** lists findings: at most 10,000, and 1,000 a shape. `max` is 1 to
+10,000, so a program that goes on from `resume` while `more` is true comes to an end.
 **`spelling.check_text {text, language? or spans?, suggestions?}`** proofs a program's text before it writes it, at most 1,000,000
 characters. **`spelling.suggest {word, language?, max?}`** suggests.
 
 **Change and Delete** name the word they expect at `start` to `end`. So a text that changed under it is refused, and nothing is
 written.
+
+* Where a page holds two shapes of one `ID`, `nth` says which, as the findings give it: 0 (the default) is the first, 1 the next. A
+  `nth` past the last is refused. The locks asked are those of that shape.
 
 * Change is one undo step, and so is Delete, which takes a repeated word with the white space before it.
 * A shape with `LockTextEdit`, or on a locked layer, refuses both.
@@ -650,6 +778,8 @@ kept with the 24 characters of its paragraph before and after it.
 * `proofing.options` turns `check_as_you_type`, `hide_errors`, `ignore_uppercase`, `ignore_numbers`, `ignore_internet`,
   `flag_repeated` and `main_dictionary_only`. Grammar is not offered.
 * Each answer names what changed, and says `saved: false` with `save_error` when it could not be kept.
+* A listed dictionary whose file cannot be read, such as a link to a drive that is not there, counts no words. `dictionary.words`,
+  `dictionary.remove_word` and `dictionary.clear` refuse it and say why.
 * Nothing of them goes into a drawing. A batch refuses each command that changes them.
 
 **Dictionaries.**
@@ -658,6 +788,8 @@ kept with the 24 characters of its paragraph before and after it.
 * `language.add_dictionary {aff, dic}` or `{file}` (a `.zip` or `.oxt`) copies a Hunspell pair into the person's folder.
   `language.remove_dictionary {language}` removes one the person added.
 * The answer of an add names `added`, the `folder`, and where the dictionary is `kept` (`folder`).
+* A program's call reads the files and adds them before it answers. The window reads them beside its thread: the status bar says
+  "Adding the dictionary...", and a second one is refused in words until it is in.
 * The browser keeps no folder. There the pair is given to the check as bytes, used at once, and kept until the page is closed: `kept`
   is `visit`, and `folder` is null. `language.remove_dictionary` takes out one added in the same visit.
 * A run with no settings and no browser has no folder.
@@ -681,8 +813,60 @@ the session holds.
 section.
 
 * The shape of a word is open for reading only, with the word selected.
+* Change, Delete and Ignore name the shape by `id` and `nth`. A later shape of an `ID` that two shapes of a page hold is shown by its
+  page and the word in its line, with no view of it.
 * Options opens `window.proofingOptions`, and its Custom Dictionaries button opens `window.customDictionaries`. Both change the person's
   settings only.
+
+## AutoCorrect
+
+AutoCorrect puts right what a person has just typed. The `autocorrect.*` commands keep its settings, a text editor asks the engine for the correction of the character
+just typed, and `text.autocorrect` writes a correction as a step. The window does this for a shape's text. No command corrects a text by itself: a
+command that sets text keeps it as given.
+
+**The rules**, in the order they act. Each has a switch in `autocorrect.options`, and all are on at first.
+
+| Rule | Switch | What it does |
+|---|---|---|
+| | `replace_text` | A row of the replacement list of the run's language replaces the text typed |
+| | `caps_lock` | `hELLO` becomes `Hello` |
+| | `two_initial_capitals` | `TWo` becomes `Two`. The words of the INitial CAps list stay |
+| | `day_names` | An English name of a day takes a capital |
+| | `sentence_capitals` | The first word of a sentence takes a capital. No sentence ends at an abbreviation of the First Letter list |
+| | `smart_quotes` | Straight quotation marks become those of the language, with rules for feet and inches, contractions, abbreviated years and the thousands separator |
+| | `fractions` | In American English, `1/4`, `1/2` and `3/4` become one character each |
+| | `ordinals` | In English, the letters of an ordinal such as `1st` are raised |
+| | `dashes` | Two hyphens between spaces become an en dash |
+| | `arrows_and_faces` | `-->`, `:)` and the like become arrows and faces |
+
+**Where nothing is corrected.**
+
+* With every switch off.
+* In a shape with `NoProofing`.
+* In a run of no language (`x-none`).
+* Inside a hyperlink.
+* In a text a program gives, such as `shape.set_text`.
+
+**The lists and files.**
+
+* One replacement list for each primary language: `proofing/autocorrect/<language>.tsv` in the settings folder, or the browser's storage. A row is `typed<TAB>replacement`,
+  with `\t`, `\n` and `\\` as escapes.
+* With no file, English has DiaCraft's list and every other language an empty one. The first change writes the whole list, so a row deleted stays deleted.
+* A list holds at most 10,000 rows. Typed text is at most 64 characters, a replacement at most 1,024, a file at most 1 MiB, and there are at most 64 lists.
+* A change is made to the file as it is then, under its lock, so the changes of two programs are both kept.
+* A file that cannot be read is told in the answer and in the log. DiaCraft's list is used, and the file is not written over.
+* The switches and the person's exceptions are in `config.toml` (`[autocorrect]`). The exceptions are added to DiaCraft's, at most 1,000 in each list, and each has no space.
+
+**Settings.** The `autocorrect.*` commands are the person's settings: they write nothing into a drawing and make no undo step. A change answers `saved`, and `save_error`
+when it could not be saved, as in a run that keeps no settings (`DIACRAFT_NO_PREFS`). Each command that changes them is refused inside a batch. In the window, AutoCorrect
+Options (`window.autoCorrectOptions`, [Language and proofing](window.md#language-and-proofing)) changes them.
+
+**A correction as a step.** `text.autocorrect` takes `id`, `changes` and, when letters are raised, `superscript` and `page`.
+
+* `changes` is a list of `{start, end, text}` that stand in order and apart, counted in the characters of the text before the change.
+* `superscript` is a list of `[start, end]`, counted in the text as it is after the changes.
+* The whole is one undo step named **AutoCorrect**. Undo gives back every character and format.
+* A shape with `LockTextEdit` takes no change, and one with `LockFormat` no raised letters.
 
 ## Find and Replace
 
@@ -696,13 +880,26 @@ names.
 * `^-` is an optional hyphen (U+00AD), and `^?` any one character.
 * `^^` is a caret. A caret before any other character is a caret.
 * **The spelling of the four is DiaCraft's own**: the specification names the characters, and not what is typed for them.
-* A match is a run of characters that the pattern's equal one for one, so its length is the pattern's. Matches never overlap.
+* A match is a run of characters of the text that equals the pattern one for one, after the folding below. Matches never overlap.
 * **Match case** compares the characters as stored, whatever caps formatting shows. Without it a character equals its lower case,
   when that is a single character.
-* **Whole words** needs a match not to touch a word character (a letter, a digit or `_`) on either side. So `for` is in `for`, and
-  not in `forest`.
-* Match character width and Match Kana type, listed for Japanese text, are **not built**. The window has no Regional option for Kana,
-  which shows them.
+* **Match character width**, when clear, makes a full-width and a half-width form of a character the same: the pairs of U+FF00 to
+  U+FFEF that the Unicode Character Database marks `<wide>` or `<narrow>`. The ideographic space (U+3000) is the space.
+* With it clear, a half-width Katakana letter and the half-width sound mark after it (`ﾞ` or `ﾟ`) are **one character**: `ｶﾞ` is `ガ`,
+  and `ﾊﾟ` is `パ`. So `カ` finds neither `ガ` nor `ｶﾞ`, `^?` stands for the two, and no match begins or ends between them.
+* The voiced mark goes with `ｶ` to `ﾄ`, `ﾊ` to `ﾎ`, `ｳ`, `ﾜ` and `ｦ`, and the semi-voiced mark with `ﾊ` to `ﾎ`. A mark after any
+  other character is `゛` or `゜`.
+* **Match Kana type**, when clear, makes Hiragana and Katakana the same: U+3041 to U+3096 and the iteration marks `ゝ` and `ゞ` are the
+  Katakana 0x60 further on. Small letters stay apart from large ones.
+* The width is folded first, then the Kana, then the case, each only when its box is clear. So with the case matched and the width
+  not, `Ａ` is `A` and not `a`.
+* **A search that names neither box takes the two widths, and Hiragana and Katakana, as the same.**
+* `start` and `end` count the characters of the text as it is kept, so a match can be longer or shorter than what was typed. Replace
+  writes the replacement as typed, in its own width and Kana.
+* A search that goes on from a place between a letter and its mark goes on after the mark.
+* The special characters are typed with the ASCII caret.
+* **Whole words** needs a match not to touch a word character (a letter, a digit or `_`) on either side, as the text keeps them. So
+  `for` is in `for`, and not in `forest`.
 
 **Where it looks.** `in` is any of `text`, `shape_data`, `shape_name` and `user_cell`: Shape text, Shape data, Shape name and
 User-defined cell. It is **`["text"]` by default**, which is DiaCraft's own.
@@ -778,6 +975,11 @@ What reads a changed text or cell (`SHAPETEXT(TheText)`, a reference to a user c
 * That holds whatever the scope: a page, the drawing, or a selection that holds a group, whose members go each by its own list.
 * One match given by `at` on such a shape is refused in words. `edit.find` still finds them.
 * The Replace dialog's line tells them apart: `Replaced 1 match. 2 matches on locked layers left.`
+* **The matches in a locked text are left too**, and counted in `text_locked` as well as in
+  `skipped_total`. The lock is of the text alone: the shape's name, Shape Data and User cells are replaced.
+* The dialog's line says `1 match in locked text left.` One match given by `at` in a locked text is refused in the lock's words. The
+  dialog stays at that match, so Find Next goes on to the next.
+* When locks keep every match left and none is replaced, the command fails.
 
 **The work.** Every search and every replacement is charged to one budget of **2^29 steps** before it is done. Past it, it is
 refused in words, with the way out:
@@ -786,7 +988,8 @@ refused in words, with the way out:
 the search is too large to finish
 ```
 
-* A step is charged for each character passed or compared. A text that is plain and matches case is charged a step for each byte.
+* A step is charged for each character passed or compared, two for a letter with its mark. A plain text that matches case, width and
+  Kana is charged a step for each byte.
 * 8 steps are charged for each shape passed, and 400 for each row of shape data, counted over the shape, its master and the styles
   before any is merged.
 * One step is charged for each part of a master's text, markers included, for each shape that shows it. One reader of the document
@@ -818,22 +1021,21 @@ the search is too large to finish
   close button, Escape in its box, and `window.find {close: true}` to close it.
 * Find what keeps the earlier searches (the button beside it), and Special inserts the four characters.
 * The scope is Selection (enabled when shapes are selected), Current page (the default) or All pages.
-* The Find dialog has the four places, and the options Match case and Find whole words only.
+* The Find dialog has the four places. Both dialogs have, under Options, **Match case**, **Match character width**, **Find whole words
+  only** and **Match Kana type**, all clear when the dialog opens. A change of a box forgets the match the dialog is at.
 * A **Found in** line says where the match is (the text block, the shape name, the data row or the user-defined cell, with the shape
   and its page), and what a button did or why it could not.
 * **Find Next** runs `edit.find` from the match the dialog is at. Then it shows its page (`page.select`), selects its shape
   (`edit.select`), and moves the view to it when it is out of sight.
 * **Replace** replaces the match the dialog is at, and goes on to the next. With no match to be at, it finds one first.
 * **Replace All** is one `edit.replace`. Enter in Find what is Find Next.
-* `window.find` (`mode`, `what`, `with`, `scope`, `in`, `match_case`, `whole_words`, `action`, `close`) opens it, sets its boxes, and
-  does what a button does, for a program. Its state is `find` in the window state.
+* `window.find` (`mode`, `what`, `with`, `scope`, `in`, `match_case`, `match_width`, `match_kana`, `whole_words`, `action`, `close`)
+  opens it, sets its boxes, and does what a button does, for a program. Its state is `find` in the window state.
 
 **Not built.**
 
-* Match character width and Match Kana type.
 * Replacing in names, shape data and user-defined cells is the command's, and not the Replace dialog's.
 * The data rows' labels and prompts are not searched. There are no regular expressions: the specification lists none.
 * There is no Find in text being edited: a text box that is open is searched as the drawing holds it.
 * The master's text of a member that an instance does not list is not searched, as such a member has no `ID` on the page. That is a
   drop of a master of more than 5,000 descendants.
-* Replace does not read `LockTextEdit`.

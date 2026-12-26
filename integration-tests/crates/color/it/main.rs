@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 mod exhaustive;
+mod gradient;
 mod palette;
 mod rgba;
 mod scheme;

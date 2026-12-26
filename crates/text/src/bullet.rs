@@ -12,6 +12,7 @@ use diacraft_fonts::{Face, ShapeParams};
 use crate::formats::{Sanitizer, no_name, short};
 use crate::limits::MAX_BULLET_CHARS;
 use crate::model::{ParaFormat, Rgba};
+use crate::prepare::Cell;
 use crate::shape::{FaceEntry, Shaping};
 
 const TABLE: [TableMark; 7] = [
@@ -45,12 +46,14 @@ pub(crate) struct BulletMark {
 }
 
 /// What a paragraph's first cluster gives its bullet.
-pub(crate) struct FirstText {
+pub(crate) struct FirstText<'p> {
     /// The run of the paragraph's first character.
     pub run: u32,
     /// The size of its character, and the face entry that draws it.
     pub size: f64,
     pub face: usize,
+    /// The cells of its character; none for an empty paragraph.
+    pub cells: &'p [Cell],
 }
 
 /// The character a table code is in a face: where a symbol font keeps it (its private-use area), else the code itself, if the face has
@@ -68,7 +71,7 @@ fn mark_glyphs(entry: &FaceEntry, text: &str, size: f64) -> (Vec<(u32, f64)>, bo
 }
 
 /// The bullet of a paragraph, or `None` if it has none. `fmt` is the paragraph's format.
-pub(crate) fn resolve<'r>(sh: &mut Shaping<'_, 'r>, fmt: &'r ParaFormat, first: &FirstText, san: &mut Sanitizer) -> Option<BulletMark> {
+pub(crate) fn resolve<'r>(sh: &mut Shaping<'_, 'r>, fmt: &'r ParaFormat, first: &FirstText<'_>, san: &mut Sanitizer) -> Option<BulletMark> {
     // `Bullet` 0 is no bullet, whatever the string says. Above 7 the table has nothing, and a string is drawn if there is one.
     if fmt.bullet == 0 {
         return None;
@@ -93,7 +96,8 @@ pub(crate) fn resolve<'r>(sh: &mut Shaping<'_, 'r>, fmt: &'r ParaFormat, first: 
     let named = short(&fmt.bullet_font);
     let (face, text) = if !string.is_empty() {
         // A string replaces the mark, in the named face or the first character's.
-        (if no_name(named) { first.face } else { sh.entry_for(named) }, string)
+        let face = if no_name(named) { first.face } else { sh.entry_for(named) };
+        (string_face(sh, &string, face, first), string)
     } else {
         table_mark(sh, table?, named, first)
     };
@@ -113,7 +117,7 @@ pub(crate) fn resolve<'r>(sh: &mut Shaping<'_, 'r>, fmt: &'r ParaFormat, first: 
 
 /// The face and text of a table mark. The named face if the machine has one, and its code in it; otherwise the last column's
 /// character, in the paragraph's first face if that has it, else any face that does.
-fn table_mark<'r>(sh: &mut Shaping<'_, 'r>, mark: &TableMark, named: &'r str, first: &FirstText) -> (usize, String) {
+fn table_mark<'r>(sh: &mut Shaping<'_, 'r>, mark: &TableMark, named: &'r str, first: &FirstText<'_>) -> (usize, String) {
     let wanted = if no_name(named) { mark.face } else { named };
     if sh.db.has_family(wanted) {
         let face = sh.entry_for(wanted);
@@ -127,10 +131,31 @@ fn table_mark<'r>(sh: &mut Shaping<'_, 'r>, mark: &TableMark, named: &'r str, fi
     }
     // The paragraph's face if it draws the mark ([`Face::draws`](diacraft_fonts::Face::draws): not a picture with no ink), as the search does.
     // Otherwise the search the letters of the block take: it counts as one of the block's searches.
-    let face = if sh.entries.get(first.face).is_some_and(|e| e.face.draws(mark.stand_in)) {
-        first.face
+    // The handwriting face is no face of the paragraph's: a table mark is the same on a handwritten page (`hand-drawn.md`).
+    let own = own_face(sh, first);
+    let face = if sh.entries.get(own).is_some_and(|e| e.face.draws(mark.stand_in)) {
+        own
     } else {
-        sh.covering_face(&[mark.stand_in], false, false).unwrap_or(first.face)
+        sh.covering_face(&[mark.stand_in], false, false).unwrap_or(own)
     };
     (face, mark.stand_in.to_string())
+}
+
+/// The face of a bullet string: `face` if it draws every character, else the paragraph's first face (`own_face`) if it draws them all,
+/// else any face that does, and `face` if none does (its missing-glyph box).
+fn string_face(sh: &mut Shaping<'_, '_>, string: &str, face: usize, first: &FirstText<'_>) -> usize {
+    let chars: Vec<char> = string.chars().collect();
+    if sh.draws(face, &chars) {
+        return face;
+    }
+    let own = own_face(sh, first);
+    if sh.draws(own, &chars) {
+        return own;
+    }
+    sh.covering_face(&chars, false, false).unwrap_or(face)
+}
+
+/// The face of the paragraph's first character where the page is not handwritten.
+fn own_face(sh: &mut Shaping<'_, '_>, first: &FirstText<'_>) -> usize {
+    if sh.writes_by_hand(first.face) { sh.own_face(first.run, first.cells) } else { first.face }
 }

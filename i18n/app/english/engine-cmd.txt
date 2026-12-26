@@ -1,0 +1,219 @@
+# Texts of the engine's commands, its session and its stencils that only programs meet: they stay English and are no rows of the list.
+# One text on each line, as `i18n/app/source.tsv` writes a text (the two texts of a count joined by `|`), with the reason in a comment above. The names of the places
+# do not count. A text that no source holds is an error.
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+missing `{key}`
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{key}` {words}
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{key}`: {e}
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{key}` needs `{name}`
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{unit_key}` goes with `{key}`
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{word}` takes {most}
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+item {n}: {msg}
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+write {n}: {words}
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{key}` must be from {from} to {to}{unit}
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{key}` must be {list}; not `{word}`
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{key}` must be {takes}, not `{word}`
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{key}` must be the id of a {what} that shape.line_styles lists; not `{id}`
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{key}` must be the id or the name of a {kind} pattern master (see stencil.list)
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{key}`: `{text}` is no {kind} pattern master (see stencil.list, whose pattern masters say so)
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{key}` holds at most {MAX_WORDS} {what}, and this has {len}
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{key}` must be an array of {what}
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+no master `{key}` in {what} (see stencil.list)
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{KEY}`: {why}
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{key}` must be text
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{key}` must be true or false
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{key}` must be an object
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{key}` must be a whole number
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{key}` must be a number
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{key}` must be an array
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{key}` is listed twice
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{key}` has no description
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{key}` must be an array of shape ids
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{key}` must be an array of names
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{form}` must be an object of roles
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{key}` must hold names, each a text
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{key}` must hold two numbers
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{key}` must be an array of two numbers
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{key}` must be an array of the parameters of its command
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{key}` entry {at} must be an object
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+each entry of `{key}` must be an object
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+commands[{index}] must be an object {{command, params}}
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+commands[{index}] has an unknown key `{unknown}`; did you mean `{near}`?
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+{key} is not a parameter name (lowercase letters, digits and `_`, starting with a letter)
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{key}.wrapped` must be true or false
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{key}.{axis}` must be a number
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{key}` has an unknown key `{unknown}`: it takes x and y
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{key}` takes page, id, at, nth, page_index and wrapped, not `{other}`
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+field {n} must be an object
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+field {n}: `{key}` must be text
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+field {n}: `{key}` must be true or false
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+link {n} must be an object
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+link {n}: `{key}` must be text
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+link {n}: `{key}` must be true or false
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+value {n} must be an object {{row, value}}
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+write {n} must be an object
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`options.{key}` must be a word
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`options.{key}` must be true or false
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`options.{name}` needs a number `{key}`
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`options.{key}` is not a choice of a {format} picture
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{key}` is no lock; the locks are {every_word}
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{cmd}` cannot run inside a batch or other undo group
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{cmd}` cannot switch documents inside a batch or other undo group
+# A wrong or missing parameter of the control channel: the window sends its own parameters.
+`{command}` opens, closes, saves or switches documents, so it cannot run inside a document.run call.
+# A shape of an object a program gives: the window builds its own.
+{what} must be an object
+# A shape of an object a program gives: the window builds its own.
+{what} has no `{unknown}`; it takes {join}
+# A shape of an object a program gives: the window builds its own.
+{what} must be text, a number or true or false
+# A shape of an object a program gives: the window builds its own.
+{what} has an unknown key `{unknown}`; {takes}
+# A wrong master of a command of the control channel: the strip of AutoConnect offers no part of a structure.
+master `{name}` is a part of a structure ({what}), and AutoConnect joins no part: drop it with shape.drop
+# A name and a colon before a reason of a reader or of a file, which is looked up apart: there are no words of its own to translate.
+{shown}: {words}
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+a `{kind}` line with no master before it
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+a backslash with no letter it escapes: {text}
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+a coordinate holds more than six numbers: {text}
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+a number is not finite: {n}
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+a value holds a tab or the end of a line: {text}
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+an alias holds `{JOIN}`: {key}
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+no cell of the shape: {text}
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+no connection point: {point}
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+no line ends: {text}
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+no truth value: {on}
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+unknown dialog `{kind}`
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+unknown effect `{kind}`
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+unknown field `{word}`
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+unknown or repeated field `{key}`
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+unknown record `{kind}`
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+`{what}` is given twice
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+`{what}` is no identity: {text}
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+`{what}` is not a finite number: {text}
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+`{what}` is not a number: {text}
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+`{what}` is no size: {text}
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+no `{key}`
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+no SHA-256: {sha256}
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+no picture: {text}
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+line {at}: past {MAX_LINE_BYTES} bytes
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+line {at}: no stencil id: {line}
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+{id}: the file holds the stencil `{id2}`
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+no stencil `{id}`
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+no number at word {i}
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+the word {other}
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+no master {item}
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+the alias `{key}` means `{master}`, which no stencil defines: the index cannot hold it
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+the file has a part for one page's units alone of `{master}`
+# A fault of the stencil index or of a bundled file of the program: only a broken build meets it.
+the title `{title}` names the stencil `{of}`, which is not shipped: the index cannot hold it
+# A fault of a sample script of the program: only a broken build meets it.
+the header has an unknown key `{key}`
+# A fault of a sample script of the program: only a broken build meets it.
+the header is not JSON: {e}
+# A fault of a sample script of the program: only a broken build meets it.
+the header names no stencil `{id}`
+# A fault of a sample script of the program: only a broken build meets it.
+the header's `{key}` must be 1 to {most} characters of text with no control character
+# A fault of a sample script of the program: only a broken build meets it.
+the header's `{key}` must be text
+# A fault of a sample script of the program: only a broken build meets it.
+the script is more than {max_bytes} MiB
+# A fault of a sample script of the program: only a broken build meets it.
+line {number}: the line is longer than {max_line_bytes} MiB
+# A fault of a sample script of the program: only a broken build meets it.
+step {index} (`{command}`) failed: {reason}
+# The label of an undo step comes from a program's batch call: the window's labels pass the check.
+the undo step name {problem}
+# A key that a method does not take: the window's calls send their own params.
+unknown key `{most_key}`; `{method}` {takes_none}
+# Draw Line, Arc and the like take two ends or a box: only a program sends both.
+{TWO_ENDS}, and what this call draws has a box

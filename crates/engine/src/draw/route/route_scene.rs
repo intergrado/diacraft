@@ -17,6 +17,8 @@ mod price;
 mod put;
 mod scene;
 
+pub use cut::PAGE_CUT_START;
+
 use std::sync::{Arc, Weak};
 
 use diacraft_route::{Obstacle, Point, Rect, Wire};
@@ -32,8 +34,9 @@ pub(crate) use kept::{InUse, KeptScenes, with_scene};
 pub(crate) use scene::{Changed, ChangedObstacle, ConnectorFacts, LegsState, Pending, Reads, Scene, clamp_spacing};
 
 /// The most two-dimensional top-level shapes and group members the scene reads as obstacle candidates, in page order (the snap index's `MAX_INDEXED`). A shape past it is no
-/// obstacle; the cut is kept in `Cut` and shown to nobody yet.
+/// obstacle; the cut is kept in `Cut` and said once in the answer of an edit that meets it.
 pub(crate) const MAX_SCENE_SHAPES: usize = 10_000;
+
 /// The identity of a shared allocation as the scene read it: a weak pointer, which keeps the allocation's address from being given to another and holds none of its contents.
 /// A value behind an `Arc` that is written is another allocation (`Arc::make_mut` copies a shared one and moves one that has a weak pointer), so equal pointers are the same value.
 #[derive(Clone, Debug)]

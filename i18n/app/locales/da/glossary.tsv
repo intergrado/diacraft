@@ -173,3 +173,161 @@ save (a page of Options)	lagring	The page is named by a noun, as a name is: the 
 advanced (a page of Options)	avanceret	The settings few people change.
 Quick Access Toolbar (a page of Options)	Hurtig adgang	The toolbar's own name alone: "værktøjslinjen Hurtig adgang" is wider than the list of pages.
 Trust Center	tillidscenter	Word for word: the place ("center") where a person says what is trusted ("tillid").
+undo	fortryd	The everyday word for taking a step back.
+redo	udfør igen	Plain words: the step is done once more. "Gentag" is kept for repeating shapes and "gendan" for recovering a drawing.
+undo step	fortrydelsestrin	One step that Undo takes back: "fortrydelse" and "trin".
+open	åbn	The everyday word.
+save	gem	The everyday word. "Lagring" is the name of the page of Options.
+save as	gem som	Word for word.
+print (the command)	udskriv	The everyday word.
+print preview	forhåndsvisning af udskrift	Word for word: a view of the print before it is made.
+preview	forhåndsvisning	The everyday word for a view of a thing before it is final.
+File view	filvisningen	The view that opens from the tab File ("Fil"). A plain description.
+recover	gendan	To bring back a drawing that was not saved.
+recovery copy	gendannelseskopi	The copy a drawing is recovered from.
+safety copy	sikkerhedskopi	The everyday word for a copy kept in case of a loss.
+AutoRecover	automatisk gendannelse	Says what it does. No other program's name for it is taken.
+template	skabelon	The everyday word. "Stencil" is the sheet of figures.
+sample diagram	eksempeldiagram	A diagram that shows how a thing is done.
+Shapes window	vinduet Figurer	The window ("vindue") that is named after what it holds.
+Quick Shapes	Hurtige figurer	Word for word, as "Hurtige stile".
+My Shapes	Mine figurer	Word for word.
+More Shapes	Flere figurer	Word for word.
+drag	træk	The everyday word for moving a thing with the pointer held down.
+drop (on the page)	slip	The everyday word for letting go of what is dragged.
+pointer	markør	The mark on the screen that the mouse moves.
+text cursor	skrivemærke	The mark ("mærke") where the next letter is written ("skrive"). It is told apart from the pointer.
+click	klik på	The everyday word.
+tick	sæt flueben	A box is ticked with a "flueben", the check mark of the ribbon's rows.
+check box	afkrydsningsfelt	A box to put a mark in. Where the place says it, "felt" is enough.
+dialog	dialogboks	The everyday word for a small window that asks.
+status bar	statuslinje	The bar at the bottom of the window that tells the state.
+search box	søgefelt	The field a person searches from.
+KeyTip	genvejsbogstav	A letter ("bogstav") over the ribbon that is a short way ("genvej") to a command. A plain description of the part.
+shortcut key	genvejstast	The everyday word.
+key (of the keyboard)	tast	The everyday word.
+key (of data)	nøgle	What tells one row of data from another.
+gallery	galleri	The everyday word for a set of pictures to choose from.
+greyed out	nedtonet	A control whose colours are toned down since it cannot be used.
+dock	forankr	To fix a pane to the side of the window, as a ship to its anchor. "Fastgør" is kept for snapping.
+float	gør flydende	A pane that floats lies free over the window.
+handle	håndtag	The point of a figure a person takes hold of.
+vertex	hjørnepunkt	The point where two pieces of an outline meet.
+segment	segment	A piece of a line between two points.
+outline	omrids	The line around a figure.
+contour	kontur	The outline of a figure drawn in three dimensions. It is told apart from "omrids".
+path (of a drawing)	linjeforløb	The way a line runs.
+path (of a file)	sti	The everyday word for where a file lies.
+folder	mappe	The everyday word.
+file extension	filendelse	The end of a file's name.
+begin point	startpunkt	Where a line begins, as "startpil".
+end point	slutpunkt	Where a line ends, as "slutpil".
+pin (of a shape)	fikspunkt	The fixed point that a figure's place is measured from and that it turns about.
+1-D shape	1D-figur	A figure with a begin and an end, written as "3D-rotation".
+2-D shape	2D-figur	A figure with a width and a height.
+drawing order	stablingsrækkefølge	The order in which figures lie on each other.
+line jump	linjespring	Where a line jumps over another.
+routing	ruteføring	How the way of a connection is found.
+drawing scale	tegningens målestok	"Målestok" is the scale of a map or a plan.
+scale (of a print)	skalering	How much the print is made larger or smaller.
+subdivision	underinddeling	The small marks between the numbers of a ruler.
+measurement unit	måleenhed	The everyday word.
+header	sidehoved	The word of printing for the text at the top of each page.
+footer	sidefod	The word of printing for the text at the foot of each page.
+collated	sætvis	Each copy comes out as a whole set ("sæt").
+hand-drawn	håndtegnet	The everyday word for a thing drawn by hand.
+sketch	skitse	A drawing made quickly by hand.
+handwriting	håndskrift	The everyday word.
+blur	sløring	How soft an edge is.
+lighting	belysning	The light on a figure in three dimensions.
+material	materiale	What a figure in three dimensions looks made of.
+depth	dybde	The everyday word.
+swatch	farvefelt	A small field that shows a colour.
+hue	farvetone	The word of painting for a colour in itself.
+saturation	mætning	How strong a colour is.
+luminosity	lysstyrke	How light a colour is.
+typeface	skriftsnit	The shape of the letters. "Skrifttype" is the font a person chooses.
+superscript	hævet skrift	Letters set higher than the line.
+subscript	sænket skrift	Letters set lower than the line.
+tab stop	tabulatorstop	The place a tab goes to. "Fane" is a tab of the window.
+page number	sidetal	The everyday word.
+alt text	alternativ tekst	A text that stands in for a picture. The contributed rows use it.
+screen reader	skærmlæser	A program that reads the screen aloud.
+finding	fund	What the accessibility check finds. An issue of a diagram check is a "problem".
+hidden	skjult	The everyday word.
+instance (of a master)	eksemplar	One copy of the original on a page.
+file format	filformat	The everyday word.
+cell (of the ShapeSheet)	celle	The everyday word for a box of a table.
+section (of the ShapeSheet)	sektion	A part of the sheet. The ribbon's rows use it.
+row	række	The everyday word.
+column	kolonne	The everyday word.
+formula	formel	The everyday word.
+formula bar	formellinje	The bar a formula is written in.
+guarded formula	beskyttet formel	A formula that GUARD protects from being overwritten.
+data set	datasæt	Rows of data that belong together.
+shape data set	figurdatasæt	A set of figure data kept under a name.
+data source	datakilde	Where data comes from.
+workbook	regnearksfil	A file with spreadsheets. A plain description, not the word of one program.
+worksheet	ark	One sheet of a spreadsheet file.
+query	forespørgsel	A question to a database.
+conflict	konflikt	Rows of data that no longer fit their figures.
+unique identifier	entydigt id	What tells a row from every other row.
+report	rapport	The everyday word.
+position (in an organization)	stilling	A job in an organisation chart.
+manager	leder	The person others report to.
+employee	medarbejder	The everyday word.
+assistant	assistent	The everyday word.
+photo	foto	The everyday word.
+card (of an org chart)	kort	The box of a person in an organisation chart.
+process	proces	The everyday word.
+activity (BPMN)	aktivitet	A task or a sub-process.
+task	opgave	The everyday word.
+gateway (BPMN)	gateway	The word of the BPMN standard, in use in Danish.
+event (BPMN)	hændelse	The same word as for an event of the ShapeSheet: a thing that happens.
+boundary event (BPMN)	kanthændelse	An event that sits on the edge ("kant") of an activity.
+pool (BPMN)	pool	The word of the BPMN standard for a participant with its lanes, in use in Danish.
+sequence flow (BPMN)	sekvensflow	The order of the steps. Formed as "meddelelsesflow".
+message flow (BPMN)	meddelelsesflow	What one participant sends to another.
+association (BPMN)	association	The word of the standard, in use in Danish.
+data object (BPMN)	dataobjekt	A piece of information a task uses or makes.
+data store (BPMN)	datalager	A place where data is kept.
+collapsed (a sub-process)	sammenfoldet	Shown as one box, with its page folded away.
+documentation (BPMN)	dokumentation	The text that describes an element.
+resource	ressource	A person or a tool that a task needs.
+responsible (RACI)	udførende	The one who does the work.
+accountable (RACI)	ansvarlig	The one who answers for the result.
+consulted (RACI)	konsulteret	The one who is asked first.
+informed (RACI)	informeret	The one who is told.
+simulation	simulering	The Danish form of the word.
+simulate	simulér	The verb of "simulering".
+token (of a simulation)	token	The word of the BPMN standard for one case that goes through a process, in use in Danish.
+scenario	scenarie	The everyday word for one set of assumptions.
+run (of a simulation)	kørsel	One time a simulation is run.
+duration	varighed	How long a thing takes.
+arrival	ankomst	A case that comes into the process.
+distribution (of statistics)	fordeling	The word of statistics.
+mean	middelværdi	The word of statistics.
+standard deviation	standardafvigelse	The word of statistics.
+seed	startværdi	The number that random numbers start from.
+milestone	milepæl	The word of planning.
+timeline	tidslinje	The everyday word.
+timescale	tidsskala	The marks of time above a plan.
+Gantt chart	Gantt-diagram	The word in use in Danish for this chart.
+calendar	kalender	The everyday word.
+build	udgave	The program as it was made for one place, such as the web.
+extension (BPMN)	udvidelse	What a program adds to a standard file.
+licence	licens	The everyday word.
+build (of a chart)	opbygning	The work of making the parts of a chart on the page. "Udgave" is only the program as it was made.
+grayscale	gråtoner	The everyday word for a picture in shades of gray.
+interlaced	sammenflettet	A picture whose rows are stored in turns, woven together.
+breaker (of a panel)	automatsikring	The everyday word for the switch that cuts a circuit by itself.
+filler (of a panel)	blindplade	The plate that closes an empty space of a panel.
+space (of a panel)	plads	The everyday word for one of the numbered places of a panel.
+publish	udgiv	The everyday word for making a file for readers. The act is "udgivelse".
+page range	sideområde	A run of pages, named by its first and last page.
+floating pt (a number format)	decimaltal	The everyday word for a number with decimals. A person does not say how a computer stores it.
+whole number	heltal	The word of school mathematics.
+fraction	brøk	The word of school mathematics.
+mile	engelsk mil	A Danish "mil" is another length, so the word says which one is meant.
+month names	januar, februar …	Danish writes months in lower case, alone and in a date ("30. december").
+automation	automatisering	Work that a program does through DiaCraft in place of a person.

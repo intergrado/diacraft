@@ -24,12 +24,12 @@ pub use outline::{Counts, Options, Outline, SectionInfo, Slot, ViewError, line_a
 pub use target::{Place, Target};
 pub use text::CellValue;
 
-pub(crate) use cell::{Ctx, class_word, read_eval_ctx, respell, view};
+pub(crate) use cell::{Ctx, Reading, class_word, respell, view};
 pub(crate) use eval::cut_text;
 pub(crate) use eval::fault_of;
 pub(crate) use lines::row_key_json;
 pub(crate) use outline::{label_of, name_of};
-pub(crate) use text::{default_at, is_sketch_percent, kind_word};
+pub(crate) use text::{default_at, is_sketch_percent, kind_word, tidy};
 
 /// The most lines one read gives: `count` is from 1 to this.
 pub const MAX_LINES_PER_READ: usize = 2_000;

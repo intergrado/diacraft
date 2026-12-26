@@ -48,7 +48,7 @@ pub(crate) const TEMPLATE_MEDIA_TYPE: &str = "application/vnd.oasis.opendocument
 pub(crate) const TREE_PARTS: [&str; 2] = ["content.xml", "styles.xml"];
 
 /// The files a drawing's reader reads whatever the drawing holds.
-const ALWAYS_READ: [&str; 5] = ["content.xml", "styles.xml", "meta.xml", "settings.xml", crate::ext::docfile::PATH];
+pub(crate) const ALWAYS_READ: [&str; 5] = ["content.xml", "styles.xml", "meta.xml", "settings.xml", crate::ext::docfile::PATH];
 
 /// The namespace of the Basic libraries' declarations (`ooo:libraries`, `ooo:library-embedded`).
 const OOO: &str = "http://openoffice.org/2004/office";

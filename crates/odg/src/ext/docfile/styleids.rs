@@ -143,6 +143,11 @@ fn map_links(links: Links, ids: &[u32]) -> Links {
     Links { line: map(links.line), fill: map(links.fill), text: map(links.text) }
 }
 
+/// Puts the links of `shapes`, a part of the shapes of a page that names each style sheet by its place, through `ids`.
+pub(crate) fn put_on(r: &mut Reader<'_>, shapes: &mut ShapeList, ids: &[u32]) -> Result<(), OdgError> {
+    remap_shapes(r, shapes, ids, 1)
+}
+
 /// Puts the links of the shapes of `list`, and of their members, through `ids`: one visit for each shape, charged, down to the depth a model keeps. A shape is unshared only when its links
 /// change or it holds members to visit.
 fn remap_shapes(r: &mut Reader<'_>, list: &mut ShapeList, ids: &[u32], depth: usize) -> Result<(), OdgError> {

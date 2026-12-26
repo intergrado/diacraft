@@ -4,18 +4,26 @@
 //! drawing area, the page tab last scrolled to, what the last frame drew, the picture and the editing state). Every other view is parked in a `ParkedView`, and making a view
 //! active swaps the two, so that nothing that reads the active view has to know there is more than one (`switch.rs`). The tool, the Format Painter and what the pages are read
 //! with belong to the window and move to the view that comes to the front ([`crate::edit::EditState::hand_over`]). The drawing, its undo steps and the View tab's boxes are
-//! every view's.
+//! every view's. The other drawings of the window have views of their own (`state/drawings.rs`), whose ids come from the same count.
 
+mod all_tabs;
 mod menu;
 mod names;
 mod parked_view;
 mod switch;
+mod tab_drag;
+mod tab_keys;
+mod tab_menu;
 mod tabs;
 
+pub(crate) use names::fit as cut_name;
 pub(crate) use parked_view::ParkedView;
+pub(crate) use switch::ring_step;
+pub(crate) use tab_drag::TabDrag;
 
 use std::sync::Arc;
 
+use diacraft_i18n::filled;
 use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
@@ -28,8 +36,8 @@ pub(crate) const MOST_VIEWS: usize = 8;
 /// The most pixels the images of the views that are not shown hold together: 24 million, 96 MB. The view hidden longest loses its image first.
 const HIDDEN_PIXELS: u64 = 24_000_000;
 
-/// What a close of the drawing's only view says.
-pub(crate) const ONLY_VIEW: &str = "This is the drawing's only window, and it stays open.";
+/// What a program's close of the drawing's only view says. A person's closes the drawing with it (`close_window_of_person`).
+pub(crate) const ONLY_VIEW: &str = "This is the drawing's only window, and it stays open. window.closeDrawing closes the drawing with it.";
 
 /// A view in the set.
 struct Entry {
@@ -38,7 +46,7 @@ struct Entry {
     number: u32,
     /// Its state while it is not in front; `None` for the view in front, whose state is the window's.
     parked: Option<Box<ParkedView>>,
-    /// When it went to the back, by the count of [`DrawingViews::stamp`]: the one hidden longest loses its image first.
+    /// When it went to the back, by the window's count (`Drawings::next_stamp`): the one hidden longest loses its image first.
     hidden_at: u64,
 }
 
@@ -48,28 +56,27 @@ pub(crate) struct DrawingViews {
     entries: Vec<Entry>,
     /// The ids from the back to the front: the last is the view in front.
     stack: Vec<ViewId>,
-    next_id: ViewId,
-    stamp: u64,
     /// Where the drawers of every view's pictures come from.
     source: Arc<PictureSource>,
-    /// The tab last brought into view in the row of view tabs (`tabs.rs`).
-    scrolled_to: Option<ViewId>,
 }
 
-/// Which view: counted from 1 in the run, and never given to a second view.
+/// Which view: counted from 1 in the run over all drawings of the window, and never given to a second view.
 pub(crate) type ViewId = u32;
 
 impl DrawingViews {
-    /// One view, in front, with pictures drawn on worker threads in the machine's faces until the window is given another source.
+    /// One view, the window's first, in front, with pictures drawn on worker threads in the machine's faces until the window is given another source.
     pub(crate) fn new() -> DrawingViews {
-        DrawingViews {
-            entries: vec![Entry { id: 1, number: 1, parked: None, hidden_at: 0 }],
-            stack: vec![1],
-            next_id: 2,
-            stamp: 0,
-            source: Arc::new(PictureSource::system()),
-            scrolled_to: None,
-        }
+        DrawingViews::with_first(1, Arc::new(PictureSource::system()))
+    }
+
+    /// One view, in front, with the id `id`, whose pictures' drawers come from `source`.
+    pub(crate) fn with_first(id: ViewId, source: Arc<PictureSource>) -> DrawingViews {
+        DrawingViews { entries: vec![Entry { id, number: 1, parked: None, hidden_at: 0 }], stack: vec![id], source }
+    }
+
+    /// Where the drawers of every view's pictures come from.
+    pub(crate) fn source(&self) -> Arc<PictureSource> {
+        Arc::clone(&self.source)
     }
 
     /// Gives the views the source their pictures' drawers come from.
@@ -107,15 +114,19 @@ impl DrawingViews {
         self.entries.iter().find(|e| e.id == id).map(|e| e.number)
     }
 
-    /// Adds a view whose state is `parked`, at the back, with the lowest number free. → its id, or `None` when the drawing has the most views.
-    fn add(&mut self, parked: ParkedView) -> Option<ViewId> {
+    /// What follows the name of the view with the number `number`: the colon and the number, or nothing while the drawing has one view.
+    pub(crate) fn suffix(&self, number: u32) -> String {
+        names::suffix(number, self.several())
+    }
+
+    /// Adds a view whose state is `parked`, at the back, with the lowest number free and the id that `next_id` gives. → its id, or `None` when the drawing has the most views.
+    fn add(&mut self, parked: ParkedView, next_id: impl FnOnce() -> Option<ViewId>) -> Option<ViewId> {
         if self.entries.len() >= MOST_VIEWS {
             return None;
         }
         let taken: Vec<u32> = self.entries.iter().map(|e| e.number).collect();
         let number = names::lowest_free_number(&taken)?;
-        let id = self.next_id;
-        self.next_id = self.next_id.checked_add(1)?;
+        let id = next_id()?;
         self.entries.push(Entry { id, number, parked: Some(Box::new(parked)), hidden_at: 0 });
         self.stack.insert(0, id);
         Some(id)
@@ -128,42 +139,18 @@ impl DrawingViews {
         Some(self.entries.remove(at))
     }
 
-    /// The view to show after `id` going the way `forward` says, in the order the views were opened, wrapping round.
-    fn ring(&self, id: ViewId, forward: bool) -> Option<ViewId> {
-        let at = self.entries.iter().position(|e| e.id == id)?;
-        let to = switch::ring_step(self.entries.len(), at, forward);
-        self.entries.get(to).map(|e| e.id)
-    }
-
     /// The view that was in front before the one in front, if there is one: the view that comes to the front when the active one closes.
     fn behind(&self) -> Option<ViewId> {
         let last = self.stack.len().checked_sub(2)?;
         self.stack.get(last).copied()
     }
 
-    /// Lets go of the images of the views that are not shown until together they hold at most [`HIDDEN_PIXELS`] pixels: the view hidden longest loses its image first.
-    fn trim_hidden_images(&mut self) {
-        let hidden: Vec<(usize, u64, u64)> = self
-            .entries
-            .iter()
-            .enumerate()
-            .filter_map(|(at, e)| e.parked.as_ref().map(|parked| (at, e.hidden_at, parked.pictures.image_pixels())))
-            .collect();
-        let held: Vec<(u64, u64)> = hidden.iter().map(|(_, at, pixels)| (*at, *pixels)).collect();
-        for place in images_to_drop(&held, HIDDEN_PIXELS) {
-            let parked = hidden.get(place).and_then(|(at, ..)| self.entries.get_mut(*at)).and_then(|e| e.parked.as_mut());
-            if let Some(parked) = parked {
-                parked.pictures.drop_image();
-            }
-        }
+    /// The pictures of the views that are not in front, each with when it went to the back.
+    pub(crate) fn hidden_pictures(&mut self) -> impl Iterator<Item = (u64, &mut Pictures)> {
+        self.entries.iter_mut().filter_map(|e| e.parked.as_mut().map(|parked| (e.hidden_at, &mut parked.pictures)))
     }
 
-    /// Whether a view that is not in front has a view of its own of `page`: one that does not follow Fit, and so shows the page the way it was when the page grew.
-    pub(crate) fn holds_view_of(&self, page: u32) -> bool {
-        self.entries.iter().filter_map(|e| e.parked.as_ref()).any(|parked| parked.views.get(&page).is_some_and(|view| !view.fitted))
-    }
-
-    /// Moves the middle of the views that are not in front by `(dx, dy)` paper inches on `page`, which grew on its left or bottom and carried the drawing with it.
+    /// Moves the middle of the views that are not in front by `(dx, dy)` paper inches on `page`, whose drawing Auto Size carried as sheets came or went at its left or its bottom.
     pub(crate) fn carry_views_of(&mut self, page: u32, (dx, dy): (f64, f64)) {
         for parked in self.entries.iter_mut().filter_map(|e| e.parked.as_mut()) {
             if let Some(view) = parked.views.get_mut(&page) {
@@ -185,29 +172,22 @@ impl DrawingViews {
         if let Some(entry) = self.entries.first_mut() {
             entry.number = 1;
         }
-        self.scrolled_to = None;
     }
 }
 
 impl DiacraftApp {
-    /// The name the view `id` shows: the drawing's name, and with several views a colon and the view's number, with the star of a drawing that has changes that are not
-    /// saved (`plan.vsdx:2`). `None` for a view that is not there.
+    /// The name the window `id` shows, of whichever drawing: the drawing's name, the folder that tells it apart from another of its name, and with several views a colon
+    /// and the view's number, with the star of a drawing that has changes that are not saved (`plan.vsdx:2`). `None` for a view that is not there.
     pub(crate) fn view_title(&self, id: ViewId) -> Option<String> {
         self.view_title_parts(id).map(|(name, suffix)| format!("{name}{suffix}"))
     }
 
-    /// The name of the view `id` in two parts: the drawing's name with the star of a drawing that has changes that are not saved, and the colon and number after it (nothing
-    /// while the drawing has one view). A name that is too long for its room is cut in the first part and never through the second.
+    /// The name of the window `id` in two parts: the drawing's name with the star of a drawing that has changes that are not saved, and the folder and number after it
+    /// (nothing for a name that needs neither). A name that is too long for its room is cut in the first part and never through the second.
     pub(crate) fn view_title_parts(&self, id: ViewId) -> Option<(String, String)> {
-        let number = self.ui.drawing_views.number(id)?;
-        let star = if self.is_dirty() || self.has_unsent_text() { "*" } else { "" };
-        Some((format!("{star}{}", self.display_name()), names::suffix(number, self.ui.drawing_views.several())))
-    }
-
-    /// The name of the view `id` in a menu: the title without the star, which the tabs and the program window's title carry.
-    pub(crate) fn view_name(&self, id: ViewId) -> Option<String> {
-        let number = self.ui.drawing_views.number(id)?;
-        Some(format!("{}{}", self.display_name(), names::suffix(number, self.ui.drawing_views.several())))
+        let window = self.window_names().into_iter().find(|window| window.tab.view == id)?;
+        let star = if window.unsaved { "*" } else { "" };
+        Some((format!("{star}{}", window.name), window.suffix))
     }
 
     /// The view of `page` that the window `id` keeps, in front or not, to be changed in place.
@@ -224,6 +204,7 @@ impl DiacraftApp {
     pub(crate) fn views_state(&self) -> Value {
         let views = &self.ui.drawing_views;
         let active = views.active();
+        let drawing = self.drawings.held_number();
         let list: Vec<Value> = views
             .entries
             .iter()
@@ -235,6 +216,7 @@ impl DiacraftApp {
                 };
                 json!({
                     "view": entry.id,
+                    "drawing": drawing,
                     "title": self.view_title(entry.id),
                     "number": entry.number,
                     "document": "drawing",
@@ -268,7 +250,8 @@ impl DiacraftApp {
         let count = self.ui.drawing_views.count();
         match id {
             "window.newView" if count >= MOST_VIEWS => Err(too_many()),
-            "window.nextView" | "window.previousView" if count < 2 => Err("the drawing has one window".to_owned()),
+            // These go over the windows of every drawing.
+            "window.nextView" | "window.previousView" if count < 2 && self.all_tabs().len() < 2 => Err("the drawing has one window".to_owned()),
             "window.closeView" if count < 2 => Err(ONLY_VIEW.to_owned()),
             _ => Ok(()),
         }
@@ -279,6 +262,18 @@ impl DiacraftApp {
         let source = Arc::new(source);
         self.ui.pictures = Pictures::from_source(Arc::clone(&source));
         self.ui.drawing_views.set_source(source);
+    }
+
+    /// Lets go of the images of the views that are not shown, of every drawing of the window, until together they hold at most [`HIDDEN_PIXELS`] pixels: the view hidden longest loses
+    /// its image first.
+    pub(crate) fn trim_hidden_images(&mut self) {
+        let mut hidden: Vec<(u64, &mut Pictures)> = self.ui.drawing_views.hidden_pictures().chain(self.drawings.hidden_pictures()).collect();
+        let held: Vec<(u64, u64)> = hidden.iter().map(|(at, pictures)| (*at, pictures.image_pixels())).collect();
+        for place in images_to_drop(&held, HIDDEN_PIXELS) {
+            if let Some((_, pictures)) = hidden.get_mut(place) {
+                pictures.drop_image();
+            }
+        }
     }
 
     /// Another drawing replaced the one the window showed: every view but the one in front is closed.
@@ -297,7 +292,7 @@ impl Default for DrawingViews {
 /// (a count that grows) and the pixels its image holds. The image of the view hidden longest goes first, and then the next, until the rest fit. → the places in `hidden` of the images
 /// to let go, oldest first.
 fn images_to_drop(hidden: &[(u64, u64)], budget: u64) -> Vec<usize> {
-    // 128 bits hold the sum of any number of 64-bit counts the window can have (at most `MOST_VIEWS` views), so the sum never wraps and never saturates.
+    // 128 bits hold the sum of any number of 64-bit counts the window can have (at most `MOST_VIEWS` views of each drawing), so the sum never wraps and never saturates.
     let mut total = hidden.iter().fold(0_u128, |sum, (_, pixels)| sum.saturating_add(u128::from(*pixels)));
     let mut oldest_first: Vec<usize> = (0..hidden.len()).collect();
     oldest_first.sort_by_key(|place| hidden.get(*place).map_or(0, |(at, _)| *at));
@@ -314,7 +309,8 @@ fn images_to_drop(hidden: &[(u64, u64)], budget: u64) -> Vec<usize> {
 
 /// What the commands say when they refuse.
 pub(crate) fn too_many() -> String {
-    format!("{MOST_VIEWS} windows of this drawing are open, and that is the most: close one first.")
+    let words = diacraft_engine::said!("{most} windows of this drawing are open, and that is the most: close one first.");
+    filled(words, &[("most", &MOST_VIEWS.to_string())])
 }
 
 /// What `window.showView` and `window.closeView` say of a view that is not there.

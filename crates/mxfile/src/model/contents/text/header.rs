@@ -120,6 +120,6 @@ pub(super) fn block(
         forms.length("TxtWidth*0.5", block * 0.5)?
     };
     cells.put("TxtLocPinX", pinned);
-    cells.put("TxtLocPinY", forms.length("TxtHeight*0.5", thick * 0.5)?);
+    cells.put("TxtLocPinY", forms.length("TxtHeight*0.5", across.strip() * 0.5)?);
     Ok(())
 }

@@ -10,12 +10,14 @@
 
 mod link_data_state;
 mod pair;
+mod said;
 mod step;
 mod target;
 
 pub(crate) use link_data_state::LinkDataState;
 
 use pair::Pair;
+use said::{linked_words, question_words};
 use step::Step;
 use target::Target;
 
@@ -25,13 +27,14 @@ use diacraft_engine::doc::Document;
 use diacraft_engine::doc::data_sets::{DataSet, LinkReplace, LinkTarget, MAX_LINK_RULES, MAX_SHAPES_PER_DATA_COMMAND};
 use diacraft_engine::draw::shapedata;
 use diacraft_engine::{Result, shown};
+use diacraft_i18n::{tc, tl};
 use egui::{Align, Context, Id, Key, Layout, Modifiers, Rect, RichText, Ui, vec2};
 use serde_json::{Map, Value, json};
 
 use crate::app::DiacraftApp;
+use crate::commands::refusal::refusal_words;
 use crate::commands::{bad, flag, optional_whole};
 use crate::dialogs::ask::Card;
-use crate::dialogs::shape_data::words;
 use crate::insert::links::heading;
 use crate::window::theme::{self, Tokens, size};
 
@@ -216,7 +219,7 @@ impl DiacraftApp {
             }
             Err(e) => {
                 if let Some(open) = self.ui.link_data.wizard.as_mut() {
-                    open.error = Some(words(&e));
+                    open.error = Some(refusal_words(&e));
                 }
             }
         }
@@ -302,15 +305,15 @@ impl DiacraftApp {
 
     fn link_data_dialog(&mut self, ctx: &Context, t: Tokens) {
         let Some(mut w) = self.ui.link_data.wizard.take() else { return };
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 60.0).clamp(340.0, 540.0);
         // A list that is open closes on Escape in the frame it is pressed, before the dialog could see it: whether one is open is asked before the dialog is drawn.
         let list_open = egui::Popup::is_any_open(ctx);
         let mut press = enter_press(ctx, &w, list_open);
         let mut seen = Drawn::new();
-        let modal = egui::Modal::new(Id::unique("link_data_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("link_data_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
-            let title = format!("Automatic Link - {}", shown(&w.name, NAME_CHARS));
+            let title = tl!("Automatic Link - {name}").replace("{name}", &shown(&w.name, NAME_CHARS));
             ui.add(egui::Label::new(RichText::new(title).font(theme::font(size::TAB + 1.0)).color(t.text)).wrap());
             ui.add_space(8.0);
             match w.step() {
@@ -368,7 +371,7 @@ impl DiacraftApp {
             heading: &asked,
             detail,
             // Yes and then No, as the reference shows them; the question's words are ours.
-            buttons: &[("Yes", "link_replace.replace", true), ("No", "link_replace.cancel", true)],
+            buttons: &[(tl!("Yes"), "link_replace.replace", true), (tl!("No"), "link_replace.cancel", true)],
             cancel: 1,
         };
         match self.show_card(ctx, t, &card) {
@@ -376,7 +379,7 @@ impl DiacraftApp {
                 self.ui.link_data.question = None;
                 let params = json!({"set": q.set, "row": q.row, "shapes": q.shapes, "page": q.page, "replace": true});
                 if let Err(e) = self.execute("data.link", &params) {
-                    self.set_notice(&words(&e));
+                    self.say_failure(&e);
                 }
             }
             Some(_) => self.ui.link_data.question = None,
@@ -451,35 +454,6 @@ fn starting_pairs(data: &DataSet, columns: &[(String, String)]) -> Vec<Pair> {
     }
 }
 
-/// What the status bar says after a run: how many shapes were linked, and how many matched a row and kept the one they had, or were passed over on a locked layer.
-fn linked_words(answer: &Value, set: &str) -> String {
-    let listed = |key: &str| answer.get(key).and_then(Value::as_array).map_or(0, Vec::len);
-    let (linked, kept) = (listed("linked"), listed("kept"));
-    let locked = answer.get("locked").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok()).unwrap_or(0);
-    let shapes = |n: usize| if n == 1 { "1 shape".to_owned() } else { format!("{n} shapes") };
-    let mut said =
-        if linked == 0 && kept == 0 { format!("No shape matched a row of {set}.") } else { format!("Linked {} to rows of {set}.", shapes(linked)) };
-    if kept > 0 {
-        let what = if kept == 1 { "the link it had" } else { "the links they had" };
-        said = format!("{said} {} kept {what}.", shapes(kept));
-    }
-    if locked > 0 {
-        let (layer, was) = if locked == 1 { ("a locked layer", "was") } else { ("locked layers", "were") };
-        said = format!("{said} {} on {layer} {was} passed over.", shapes(locked));
-    }
-    said
-}
-
-/// The words of the question, a heading and the line under it: the data set's name, how many shapes are to be linked and how many of them hold another row of the set. Ours
-/// provisionally: what the reference shows there is not read, so a reading changes this function.
-fn question_words(set: &str, shapes: usize, taken: usize) -> (String, &'static str) {
-    match (shapes, taken) {
-        (1, _) => (format!("This shape is already linked to a row of {set}."), "Replace the link?"),
-        (_, 1) => (format!("One of these shapes is already linked to a row of {set}."), "Replace the link?"),
-        (_, n) => (format!("{n} of these shapes are already linked to rows of {set}."), "Replace the links?"),
-    }
-}
-
 /// Enter is Next, and Finish on the last page, while no list is open and no box or button has the keyboard.
 fn enter_press(ctx: &Context, w: &Wizard, list_open: bool) -> Option<Press> {
     let free = !list_open && ctx.memory(|m| m.focused().is_none());
@@ -493,10 +467,10 @@ fn wizard_buttons(ui: &mut Ui, w: &Wizard, seen: &mut Drawn) -> Option<Press> {
         crate::window::widgets::dialog_help(ui, "link_data", None);
         let (first, last) = (w.at == 0, w.is_last());
         for (label, name, enabled, action) in [
-            ("Cancel", "linkdata.cancel", true, Press::Cancel),
-            ("Back", "linkdata.back", !first, Press::Back),
-            ("Next", "linkdata.next", !last, Press::Next),
-            ("Finish", "linkdata.finish", last, Press::Finish),
+            (tl!("Cancel"), "linkdata.cancel", true, Press::Cancel),
+            (tl!("Back"), "linkdata.back", !first, Press::Back),
+            (tl!("Next"), "linkdata.next", !last, Press::Next),
+            (tl!("Finish"), "linkdata.finish", last, Press::Finish),
         ] {
             let button = egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(68.0, 26.0));
             let b = ui.add_enabled(enabled, button);
@@ -511,15 +485,16 @@ fn wizard_buttons(ui: &mut Ui, w: &Wizard, seen: &mut Drawn) -> Option<Press> {
 
 /// The first page: which shapes to look at.
 fn shapes_page(ui: &mut Ui, t: &Tokens, w: &mut Wizard, seen: &mut Drawn) {
-    ui.label(RichText::new("Which shapes do you want to link?").font(theme::font(size::LABEL)).color(t.text));
+    ui.label(RichText::new(tl!("Which shapes do you want to link?")).font(theme::font(size::LABEL)).color(t.text));
     ui.add_space(6.0);
-    let all = ui.radio(!w.selection_only, RichText::new("All shapes on this page").font(theme::font(size::LABEL)).color(t.text));
+    let all = ui.radio(!w.selection_only, RichText::new(tl!("All shapes on this page")).font(theme::font(size::LABEL)).color(t.text));
     seen.push(("linkdata.scope.all".to_owned(), all.rect, true));
     if all.clicked() {
         w.selection_only = false;
     }
     let some = !w.selected.is_empty();
-    let label = if some { format!("Selected shapes ({})", w.selected.len()) } else { "Selected shapes".to_owned() };
+    let counted = || tl!("Selected shapes ({count})").replace("{count}", &w.selected.len().to_string());
+    let label = if some { counted() } else { tl!("Selected shapes").to_owned() };
     let words = RichText::new(label).font(theme::font(size::LABEL)).color(crate::window::widgets::label_colour(t, some));
     let only = ui.add_enabled(some, egui::RadioButton::new(w.selection_only, words));
     seen.push(("linkdata.scope.selected".to_owned(), only.rect, some));
@@ -538,15 +513,15 @@ fn part(ui: &mut Ui, width: f32, add: impl FnOnce(&mut Ui)) {
 
 /// The second page: the pairs, **and**, and **Replace existing links**.
 fn pairs_page(ui: &mut Ui, t: &Tokens, w: &mut Wizard, screen_height: f32, seen: &mut Drawn) {
-    ui.label(RichText::new("Automatically link row to shape if:").font(theme::font(size::LABEL)).color(t.text));
+    ui.label(RichText::new(tl!("Automatically link row to shape if:")).font(theme::font(size::LABEL)).color(t.text));
     ui.add_space(6.0);
     let gap = ui.spacing().item_spacing;
     // The two lists share what the word between them, Delete and the scroll bar leave.
     let list_width = ((ui.available_width() - EQUALS_W - DELETE_W - 3.0 * gap.x - 16.0) / 2.0).max(70.0);
     ui.horizontal(|ui| {
-        part(ui, list_width, |ui| heading(ui, t, "Data Column"));
+        part(ui, list_width, |ui| heading(ui, t, tl!("Data Column")));
         part(ui, EQUALS_W, |_| {});
-        part(ui, list_width, |ui| heading(ui, t, "Shape Field"));
+        part(ui, list_width, |ui| heading(ui, t, tl!("Shape Field")));
     });
     // Eight pairs may be taller than the window leaves room for: only they scroll.
     let rows = w.pairs.len() as f32;
@@ -559,10 +534,10 @@ fn pairs_page(ui: &mut Ui, t: &Tokens, w: &mut Wizard, screen_height: f32, seen:
             ui.horizontal(|ui| {
                 part(ui, list_width, |ui| column_list(ui, at, pair, columns, list_width, seen));
                 part(ui, EQUALS_W, |ui| {
-                    ui.label(RichText::new("equals").font(theme::font(size::LABEL)).color(t.text));
+                    ui.label(RichText::new(tl!("equals")).font(theme::font(size::LABEL)).color(t.text));
                 });
                 part(ui, list_width, |ui| field_list(ui, at, pair, fields, list_width, seen));
-                let button = egui::Button::new(RichText::new("Delete").font(theme::font(size::LABEL))).min_size(vec2(DELETE_W, ROW_H));
+                let button = egui::Button::new(RichText::new(tl!("Delete")).font(theme::font(size::LABEL))).min_size(vec2(DELETE_W, ROW_H));
                 let b = ui.add_enabled(several, button);
                 seen.push((format!("linkdata.delete.{at}"), b.rect, several));
                 if b.clicked() {
@@ -578,7 +553,7 @@ fn pairs_page(ui: &mut Ui, t: &Tokens, w: &mut Wizard, screen_height: f32, seen:
         w.error = None;
     }
     let more = w.pairs.len() < MAX_LINK_RULES;
-    let and = ui.add_enabled(more, egui::Button::new(RichText::new("and").font(theme::font(size::LABEL))).min_size(vec2(60.0, ROW_H)));
+    let and = ui.add_enabled(more, egui::Button::new(RichText::new(tc!("rules", "and")).font(theme::font(size::LABEL))).min_size(vec2(60.0, ROW_H)));
     seen.push(("linkdata.and".to_owned(), and.rect, more));
     if and.clicked()
         && let Some(pair) = w.another_pair()
@@ -587,7 +562,7 @@ fn pairs_page(ui: &mut Ui, t: &Tokens, w: &mut Wizard, screen_height: f32, seen:
         w.error = None;
     }
     ui.add_space(6.0);
-    let replace = ui.checkbox(&mut w.replace, RichText::new("Replace existing links").font(theme::font(size::LABEL)).color(t.text));
+    let replace = ui.checkbox(&mut w.replace, RichText::new(tl!("Replace existing links")).font(theme::font(size::LABEL)).color(t.text));
     seen.push(("linkdata.replace".to_owned(), replace.rect, true));
 }
 
@@ -607,7 +582,7 @@ fn column_list(ui: &mut Ui, at: usize, pair: &mut Pair, columns: &[(String, Stri
             }
         }
     });
-    out.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Data Column"));
+    out.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!("Data Column")));
     seen.push((format!("linkdata.column.{at}"), out.response.rect, true));
 }
 
@@ -627,6 +602,6 @@ fn field_list(ui: &mut Ui, at: usize, pair: &mut Pair, fields: &[String], width:
             }
         }
     });
-    out.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Shape Field"));
+    out.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!("Shape Field")));
     seen.push((format!("linkdata.field.{at}"), out.response.rect, true));
 }

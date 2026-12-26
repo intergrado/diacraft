@@ -13,31 +13,32 @@ mod parser;
 
 pub use dim::Dim;
 
+use diacraft_i18n::nc_;
 use diacraft_units::{Measure, Unit, parse_unit};
 use parser::Parser;
 
 /// The Measurement units list, in its order.
 pub const MEASURE_UNITS: [MeasureUnit; 20] = [
-    entry("Inches", Unit::InchFine),
-    entry("Feet and Inches", Unit::FeetInches),
-    entry("Yards", Unit::Yard),
-    entry("Miles", Unit::MileFine),
-    entry("Inches (decimal)", Unit::Inch),
-    entry("Feet (decimal)", Unit::Foot),
-    entry("Miles (decimal)", Unit::Mile),
-    entry("Millimeters", Unit::Millimetre),
-    entry("Centimeters", Unit::Centimetre),
-    entry("Meters", Unit::Metre),
-    entry("Kilometers", Unit::Kilometre),
-    entry("Picas", Unit::Pica),
-    entry("Points", Unit::Point),
-    entry("Ciceros", Unit::Cicero),
-    entry("Didots", Unit::Didot),
-    entry("Weeks", Unit::ElapsedWeek),
-    entry("Days", Unit::ElapsedDay),
-    entry("Hours", Unit::ElapsedHour),
-    entry("Minutes", Unit::ElapsedMinute),
-    entry("Seconds", Unit::ElapsedSecond),
+    entry(nc_!("unit", "Inches"), Unit::InchFine),
+    entry(nc_!("unit", "Feet and Inches"), Unit::FeetInches),
+    entry(nc_!("unit", "Yards"), Unit::Yard),
+    entry(nc_!("unit", "Miles"), Unit::MileFine),
+    entry(nc_!("unit", "Inches (decimal)"), Unit::Inch),
+    entry(nc_!("unit", "Feet (decimal)"), Unit::Foot),
+    entry(nc_!("unit", "Miles (decimal)"), Unit::Mile),
+    entry(nc_!("unit", "Millimeters"), Unit::Millimetre),
+    entry(nc_!("unit", "Centimeters"), Unit::Centimetre),
+    entry(nc_!("unit", "Meters"), Unit::Metre),
+    entry(nc_!("unit", "Kilometers"), Unit::Kilometre),
+    entry(nc_!("unit", "Picas"), Unit::Pica),
+    entry(nc_!("unit", "Points"), Unit::Point),
+    entry(nc_!("unit", "Ciceros"), Unit::Cicero),
+    entry(nc_!("unit", "Didots"), Unit::Didot),
+    entry(nc_!("unit", "Weeks"), Unit::ElapsedWeek),
+    entry(nc_!("unit", "Days"), Unit::ElapsedDay),
+    entry(nc_!("unit", "Hours"), Unit::ElapsedHour),
+    entry(nc_!("unit", "Minutes"), Unit::ElapsedMinute),
+    entry(nc_!("unit", "Seconds"), Unit::ElapsedSecond),
 ];
 
 /// The longest text a field is worked out from, in characters.

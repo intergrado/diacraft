@@ -15,6 +15,10 @@ workspace = true
 # Counts of the work the writer does (`work`), for the tests that hold a cost to a count and not to a time. Never part of the app.
 test-support = []
 
+# Kani stubbing (`#[kani::stub]`): the proofs of the walk for a free relationship id stand in for `std::fmt::format` and the answers of a set.
+[package.metadata.kani.flags]
+unstable = ["stubbing"]
+
 [dependencies]
 base64 = { workspace = true }
 diacraft-sort = { workspace = true }

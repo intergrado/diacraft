@@ -187,7 +187,7 @@ fn copy_and_paste_from_the_ribbon_select_the_copy_and_undo_takes_it_back() {
     assert_eq!(shape_ids(&w).len(), 4);
     undo(&mut w);
     assert_eq!(shape_ids(&w), ids, "both pastes are undone");
-    assert!(w.state().selection().is_empty(), "and what was selected is gone");
+    assert_eq!(w.state().selection(), &ids[..1], "and what was selected before the first is selected again");
     assert!(w.state().session().clipboard().is_some(), "an undo leaves the clipboard");
 }
 

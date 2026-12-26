@@ -9,6 +9,7 @@ use serde_json::json;
 use crate::draw::connect::connectors::connect_style::{cell, z_pair};
 use crate::draw::shapes::edit::{doc, drop_shape, geometry, id_of, num, route};
 use crate::draw::shapes::edit_foreign::{Dir, opened};
+use crate::support::stencil_box::stencil_box;
 use crate::{Snapshot, check_session, run, snapshot};
 
 type P = (f64, f64);
@@ -296,9 +297,10 @@ fn a_connector_of_ours_with_free_ends_that_a_command_moves_is_carried_by_its_two
     assert_eq!(check_session(&s), Ok(()));
 }
 
-/// A rectangle 1 by 0.6 drawn with its middle at `(x, y)`: its four connection points are the middles of its sides.
+/// The stencil's Rectangle 1 by 0.6 with its middle at `(x, y)`: its connection points are the middles of its sides (0 bottom, 1 right, 2 top, 3 left) and
+/// its centre (4).
 fn box_at(s: &mut Session, x: f64, y: f64) -> u32 {
-    id_of(&run(s, "shape.draw", json!({"page": 1, "tool": "rectangle", "points": [[x - 0.5, y - 0.3], [x + 0.5, y + 0.3]]})))
+    stencil_box(s, [[x - 0.5, y - 0.3], [x + 0.5, y + 0.3]])
 }
 
 /// Box A with its middle at `(x, 3)` and box B at `(x, 7)`, joined right side to right side, with the upright leg of the path moved by hand to `x + 1.25`.
@@ -306,7 +308,7 @@ fn bracket(x: f64) -> (Session, u32, u32, u32) {
     let mut s = crate::blank_session();
     let a = box_at(&mut s, x, 3.0);
     let b = box_at(&mut s, x, 7.0);
-    let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 3}})));
+    let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 1}, "to": {"id": b, "point": 1}})));
     run(&mut s, "connector.edit_path", json!({"id": c, "leg": 1, "to": x + 1.25}));
     assert_route(&route(doc(&s), c), &[(x + 0.5, 3.0), (x + 1.25, 3.0), (x + 1.25, 7.0), (x + 0.5, 7.0)]);
     assert_eq!(cell(doc(&s), c, "ConFixedCode"), Some(3.0));
@@ -396,7 +398,7 @@ fn a_path_edited_by_hand_follows_its_ends_square_when_its_own_command_turns_it()
 fn a_connector_with_one_glued_end_and_one_free_end_edited_by_hand_is_carried_with_its_box() {
     let mut s = crate::blank_session();
     let a = box_at(&mut s, 2.0, 3.0);
-    let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"x": 6.0, "y": 6.0}})));
+    let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 1}, "to": {"x": 6.0, "y": 6.0}})));
     let routed = route(doc(&s), c);
     run(&mut s, "connector.edit_path", json!({"id": c, "leg": 1, "to": routed[1].0 + 0.75}));
     let was = route(doc(&s), c);
@@ -415,7 +417,7 @@ fn a_path_edited_by_hand_is_carried_on_a_page_with_a_drawing_scale() {
     run(&mut s, "file.new", json!({"template": "floor_plan", "units": "us"}));
     let a = box_at(&mut s, 2.0, 2.0);
     let b = box_at(&mut s, 2.0, 5.0);
-    let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 3}, "to": {"id": b, "point": 3}})));
+    let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": a, "point": 1}, "to": {"id": b, "point": 1}})));
     let corners = |s: &mut Session| run(s, "connector.path", json!({"id": c}))["points"].clone();
     run(&mut s, "connector.edit_path", json!({"id": c, "leg": 1, "to": 4.0}));
     let was: Vec<[f64; 2]> = serde_json::from_value(corners(&mut s)).unwrap();

@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use diacraft_opc::{Limits, Package};
 use diacraft_testkit::package::{MasterSpec, PageSpec, Pkg, VsdxBuilder, ZipItem, cell, esc, shape, zip};
+use diacraft_testkit_base::parts::Part;
 use diacraft_vsdx::part_label;
 use proptest::prelude::*;
 use serde_json::{Value, json};
@@ -560,18 +561,12 @@ fn family() -> impl Strategy<Value = Vec<String>> {
     })
 }
 
-proptest! {
-    #![proptest_config(ProptestConfig { cases: 64, max_shrink_iters: 32, failure_persistence: None, ..ProptestConfig::default() })]
-
-    /// No piece of three characters or more that only the part names have is in the line, whatever the names hold of one another, of marks and of
-    /// letters, whichever of them names the properties part (holding XML or not) and whether the parts have a type.
-    #[test]
-    fn no_piece_of_a_part_name_is_in_any_line_of_the_report(
-        names in family(),
-        typed in any::<bool>(),
-        app in proptest::option::of((0usize..3, any::<bool>())),
-        shift in any::<bool>(),
-    ) {
+/// No piece of three characters or more that only the part names have is in the line, whatever the names hold of one another, of marks and of
+/// letters, whichever of them names the properties part (holding XML or not) and whether the parts have a type. The parts together make 64 cases.
+fn no_piece_of_a_part_name_is_in_any_line_of_the_report(share: Part) {
+    let cases = u32::try_from(share.of(0..64).count()).unwrap();
+    let config = ProptestConfig { cases, max_shrink_iters: 32, failure_persistence: None, ..ProptestConfig::default() };
+    proptest!(config, |(names in family(), typed in any::<bool>(), app in proptest::option::of((0usize..3, any::<bool>())), shift in any::<bool>())| {
         for name in &names {
             let label = part_label("", name);
             prop_assert_ne!(&*label, name.as_str());
@@ -587,8 +582,9 @@ proptest! {
         let control = report_of(&named(&[], typed, None), "vsdx", "vsdx", shift);
         let found = leaked(&names, &subject, &control);
         prop_assert!(found.is_empty(), "pieces of part names are in the report: {:?}\n{}", found, subject);
-    }
+    });
 }
+diacraft_testkit_base::in_parts!(no_piece_of_a_part_name_is_in_any_line_of_the_report: part_1, part_2, part_3, part_4);
 
 #[test]
 #[cfg_attr(

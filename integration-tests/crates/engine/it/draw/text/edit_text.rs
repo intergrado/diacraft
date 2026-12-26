@@ -78,6 +78,7 @@ fn words(doc: &Document) -> Vec<String> {
             TextPart::Tp(ix) => format!("tp{ix}"),
             TextPart::Fld { ix, text } => format!("fld{ix}={text}"),
             TextPart::Raw(_) | TextPart::OdfRaw(_) | TextPart::NativeRaw(_) => "raw".to_owned(),
+            TextPart::Hidden(_) => "hidden".to_owned(),
         })
         .collect()
 }

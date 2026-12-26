@@ -7,6 +7,9 @@ use kurbo::{Point, Size, Vec2};
 use crate::draw::pen::edit::end_of;
 use crate::draw::shapeops::CRow;
 
+/// How near the middle of a straight segment a place is to be that middle, as a share of its length: the noise of carrying a place to the shape's frame and back.
+const SAME_PLACE: f64 = 1.0e-9;
+
 /// How far a place is from a segment: its distance, and how far along the segment the nearest point is (0 at the start, 1 at the end).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Nearest {
@@ -190,7 +193,7 @@ pub(super) fn split(prev: Point, row: &CRow, u: f64, size: Size) -> Option<(CRow
             }
             None => {
                 let at = prev + (*to - prev) * u;
-                Some((CRow::Line(at), CRow::Line(*to), at))
+                Some((CRow::Arc { to: at, bow: 0.0 }, CRow::Arc { to: *to, bow: 0.0 }, at))
             }
         },
         CRow::EllipticalArc { to, mid, angle, ratio } => match ellipse_of(prev, *to, *mid, *angle, *ratio) {
@@ -204,18 +207,24 @@ pub(super) fn split(prev: Point, row: &CRow, u: f64, size: Size) -> Option<(CRow
                 ))
             }
             None => {
+                // A flat arc is two flat arcs, each with its control point half-way along its own part of the chord.
                 let at = prev + (*to - prev) * u;
-                Some((CRow::Line(at), CRow::Line(*to), at))
+                let (first, second) = (prev.midpoint(at), at.midpoint(*to));
+                Some((
+                    CRow::EllipticalArc { to: at, mid: first, angle: *angle, ratio: *ratio },
+                    CRow::EllipticalArc { to: *to, mid: second, angle: *angle, ratio: *ratio },
+                    at,
+                ))
             }
         },
         _ => None,
     }
 }
 
-/// How the segment `row` (drawn from `prev`) passes through the place `p`: a place within `reach` of the chord makes it a line; a line becomes an elliptical arc
-/// through `p` (`D` 1, `C` the chord's angle); an elliptical arc keeps `C` and `D` and takes `p` for its control point; a circular arc takes the bow of `p`'s distance from the chord
-/// (the point always comes back to the chord's bisector). `Err` says in words why the segment cannot bend.
-pub(super) fn bend(prev: Point, row: &CRow, p: Point, reach: f64) -> Result<CRow, &'static str> {
+/// How the segment `row` (drawn from `prev`) passes through the place `p`: no place makes it straight. A line becomes an elliptical arc through `p` (`D` 1 and `C` 0, the axes of
+/// the shape), and stays as it is at its own middle; an elliptical arc keeps `C` and `D` and takes `p` for its control point; a circular arc takes the bow of `p`'s distance from the
+/// chord, 0 on the chord (the point always comes back to the chord's bisector). `Err` says in words why the segment cannot bend.
+pub(super) fn bend(prev: Point, row: &CRow, p: Point) -> Result<CRow, &'static str> {
     let to = end_of(row).ok_or("the row has no end")?;
     let chord = to - prev;
     let length = chord.hypot();
@@ -224,12 +233,11 @@ pub(super) fn bend(prev: Point, row: &CRow, p: Point, reach: f64) -> Result<CRow
     }
     // The unit normal to the right of travel, as an `ArcTo`'s bow is read, and how far `p` is from the chord's line.
     let normal = Vec2::new(chord.y / length, -chord.x / length);
-    let offset = (p - prev.midpoint(to)).dot(normal);
-    if offset.abs() <= reach {
-        return Ok(CRow::Line(to));
-    }
+    let middle = prev.midpoint(to);
+    let offset = (p - middle).dot(normal);
     Ok(match row {
-        CRow::Line(_) => CRow::EllipticalArc { to, mid: p, angle: chord.atan2(), ratio: 1.0 },
+        CRow::Line(_) if (p - middle).hypot() <= SAME_PLACE * length => CRow::Line(to),
+        CRow::Line(_) => CRow::EllipticalArc { to, mid: p, angle: 0.0, ratio: 1.0 },
         CRow::EllipticalArc { angle, ratio, .. } => CRow::EllipticalArc { to, mid: p, angle: *angle, ratio: *ratio },
         CRow::Arc { .. } => CRow::Arc { to, bow: rules::effective_bow(offset) },
         _ => return Err("only a line or an arc segment bends"),

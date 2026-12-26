@@ -7,7 +7,9 @@
     reason = "a test colour is a byte of a channel rounded and clamped to 0 to 255"
 )]
 
-use diacraft_metafile::{Drawn, Item, Paint, Path, Picture, RadialPaint, Seg};
+use std::sync::Arc;
+
+use diacraft_metafile::{BoundaryPaint, Drawn, Item, Paint, Path, Picture, RadialPaint, Seg};
 
 pub const BLUE: [u8; 4] = [0, 0, 255, 255];
 pub const RED: [u8; 4] = [255, 0, 0, 255];
@@ -102,18 +104,34 @@ pub fn clip_bbox(pic: &Picture, clip: u32) -> Option<[f64; 4]> {
     }
 }
 
-/// The radial paints of the filled paths, in order.
-pub fn radials(pic: &Picture) -> Vec<&RadialPaint> {
-    pic.items
-        .iter()
-        .filter_map(|it| match &it.drawn {
-            Drawn::Path(p) => match &p.fill.as_ref()?.paint {
-                Paint::Radial(r) => Some(r.as_ref()),
-                _ => None,
-            },
+/// The radial paints of the filled paths, in order: for a gradient by its boundary, the ellipse nearest to it.
+pub fn radials(pic: &Picture) -> Vec<RadialPaint> {
+    fill_paints(pic)
+        .filter_map(|paint| match paint {
+            Paint::Radial(r) => Some(RadialPaint::clone(r)),
+            Paint::Boundary(b) => Some(b.nearest_radial()),
             _ => None,
         })
         .collect()
+}
+
+/// The gradients by a boundary of the filled paths, in order.
+pub fn boundaries(pic: &Picture) -> Vec<Arc<BoundaryPaint>> {
+    fill_paints(pic).filter_map(|paint| if let Paint::Boundary(b) = paint { Some(Arc::clone(b)) } else { None }).collect()
+}
+
+/// The one gradient by a boundary of a picture.
+pub fn boundary(pic: &Picture) -> Arc<BoundaryPaint> {
+    let found = boundaries(pic);
+    assert_eq!(found.len(), 1, "one gradient by its boundary: {:?} {:?}", pic.items, pic.report);
+    Arc::clone(&found[0])
+}
+
+fn fill_paints(pic: &Picture) -> impl Iterator<Item = &Paint> {
+    pic.items.iter().filter_map(|it| match &it.drawn {
+        Drawn::Path(p) => p.fill.as_ref().map(|f| &f.paint),
+        _ => None,
+    })
 }
 
 /// The colour a radial paint gives the frame point `at`: the distance from the centre in units of the ellipse of `basis`, along the stops.

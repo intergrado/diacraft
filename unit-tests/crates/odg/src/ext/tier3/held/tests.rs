@@ -14,7 +14,7 @@ fn an_item_whose_outputs_changed_is_stale_and_taken_out_and_no_other_is() {
             "name" => natives.name = Some(name_fp(Some("renamed"))),
             "outline" => natives.outline = Some(whole(2)),
             _ => {
-                natives.cells.insert("EndArrow".to_owned(), cell_fp("EndArrow", Some(&cell(5.0))));
+                natives.cells.insert("EndArrow".to_owned(), MarkupCell::alone(cell_fp("EndArrow", Some(&cell(5.0)))));
             }
         }
         let v = judge(&mut t, &natives, &Sheet::default());
@@ -50,7 +50,7 @@ fn a_new_shapes_items_are_given_the_fingerprints_of_the_outputs_as_written() {
     assert_eq!(t.fps.get("fp-master"), Some(&fp(1).text()));
     assert_eq!(t.fps.get("fp-s-Geometry-0"), Some(&fp(1).text()));
     assert_eq!(t.fps.get("fp-s-Geometry-3"), Some(&fp(1).text()), "the removal of a geometry section rests on the outline too");
-    assert_eq!(t.fps.get("fp-c-EndArrow"), natives.cells.get("EndArrow").map(|f| f.text()).as_ref(), "the custom end is number 4's marker");
+    assert_eq!(t.fps.get("fp-c-EndArrow"), natives.cells.get("EndArrow").map(|said| said.own.text()).as_ref(), "the custom end is number 4's marker");
     assert_eq!(t.fps.get("fp-c-LinePattern"), Some(&cell_fp("LinePattern", None).text()), "a carried cell is no attribute written");
     assert!(!t.fps.contains_key("fp-c-Comment") && !t.fps.contains_key("fp-s-User"), "{:?}", t.fps);
     assert_eq!(t.fps.len(), 8);

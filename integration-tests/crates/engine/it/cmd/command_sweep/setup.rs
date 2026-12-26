@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use super::{org_chart_setup, structure_setup, sweep_svg, third_shape_for};
 
-/// The commands that act on a rule set or one of its issues.
+/// The commands that act on a rule set or one of its issues, and those of a simulation.
 pub(super) fn diagram_check_setup(id: &str) -> Option<Vec<(&'static str, Value)>> {
     // A rule set to switch: the DiaCraft Rule Set, imported, is rule set 1.
     if id == "process.rule_set_enable" {
@@ -26,6 +26,21 @@ pub(super) fn diagram_check_setup(id: &str) -> Option<Vec<(&'static str, Value)>
             _ => {}
         }
         return Some(steps);
+    }
+    // A scenario to change or to delete: it is S1.
+    if matches!(id, "simulation.scenario_set" | "simulation.scenario_delete") {
+        return Some(vec![("simulation.scenario_add", json!({}))]);
+    }
+    // A process that runs: a start event (shape 1) with one arrival.
+    if id == "simulation.run" {
+        return Some(vec![
+            ("shape.drop", json!({"master": "bpmn.start-event", "page": 1, "x": 2, "y": 2})),
+            ("simulation.set", json!({"ids": [1], "arrivals": 1})),
+        ]);
+    }
+    // A task (shape 1) to give a value or rows to.
+    if matches!(id, "simulation.set" | "simulation.rows_add") {
+        return Some(vec![("shape.drop", json!({"master": "bpmn.task", "page": 1, "x": 2, "y": 2}))]);
     }
     None
 }
@@ -86,6 +101,15 @@ pub(super) fn garden_and_shape_data_setup(id: &str) -> Option<Vec<(&'static str,
             ("shapedata.set_add", json!({"name": "Sweep"})),
         ]);
     }
+    // A resource to change, and a task (shape 1) that says who does it.
+    if matches!(id, "bpmn.resource_set" | "bpmn.resource_delete" | "bpmn.raci_set") {
+        return Some(vec![
+            ("shape.drop", json!({"master": "bpmn.task", "stencil": "bpmn", "page": 1, "x": 3, "y": 4})),
+            ("bpmn.resource_add", json!({"name": "Clerk"})),
+            ("bpmn.resource_add", json!({"name": "Finance", "kind": "entity"})),
+            ("bpmn.raci_set", json!({"ids": [1], "responsible": ["Clerk"]})),
+        ]);
+    }
     // A value to enter: a shape with a field (shape 1).
     if id == "shapedata.set" {
         return Some(vec![
@@ -137,7 +161,10 @@ pub(super) fn shape_base_setup(id: &str) -> Option<Vec<(&'static str, Value)>> {
         || id.starts_with("hyperlink.")
         || id.starts_with("shapedata.")
         || id.starts_with("text.")
-        || matches!(id, "edit.cut" | "edit.paste" | "edit.replace"))
+        || matches!(
+            id,
+            "edit.cut" | "edit.paste" | "edit.replace" | "process.create_subprocess" | "process.link_subprocess" | "process.move_to_subprocess"
+        ))
     {
         return None;
     }
@@ -176,6 +203,10 @@ pub(super) fn extend_shape_setup(id: &str, setup: &mut Vec<(&'static str, Value)
         setup.push(("edit.copy", json!({"ids": [1, 2, 3]})));
     }
     setup.extend(third_shape_for(id));
+    // An off-page reference to link (shape 4).
+    if id == "shape.link_off_page" {
+        setup.push(("shape.drop", json!({"master": "off_page_reference", "page": 1, "x": 4, "y": 7})));
+    }
     if matches!(id, "shape.ungroup" | "shape.add_to_group" | "shape.remove_from_group") {
         setup.push(("shape.group", json!({"ids": [1, 2]})));
     }
@@ -224,7 +255,7 @@ pub(super) fn extend_text_and_connector_setup(id: &str, setup: &mut Vec<(&'stati
         setup.insert(0, ("theme.apply", json!({"theme": "tidepool"})));
     }
     // Something to replace: a word in the text of shape 1.
-    if id == "edit.replace" {
+    if matches!(id, "edit.replace" | "text.autocorrect") {
         setup.push(("shape.set_text", json!({"id": 1, "text": "Hello"})));
     }
     // Something to reset: a path moved by hand.

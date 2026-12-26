@@ -5,7 +5,7 @@ summary: The Snap & Glue dialog: turn snapping and gluing on or off, choose what
 keywords: snap, glue, snap & glue, snap and glue, snap to grid, guides, connection points, vertices, shape outlines, alignment box, extensions, extension lines, tangent, isometric angles, intersections, snap strength, pixels, alt+f9, dialog
 description: The Snap & Glue dialog of DiaCraft: turn snapping and gluing on or off, choose what a shape snaps to and a connector glues to, and set each pull's strength.
 ---
-As you drag a shape, it snaps: it jumps to a nearby line of the grid, a guide or a point of another shape, so that shapes line up. As you drag a connector's end onto a shape, it glues: the end stays on the shape when the shape moves. The Snap & Glue dialog says what does each.
+As you drag a shape, it snaps: it jumps to a nearby guide, a grid line, or a handle or outline of another shape, so that shapes line up. As you drag a connector's end onto a shape, it glues: the end stays on the shape when the shape moves. The Snap & Glue dialog says what does each.
 
 ## Open the dialog {#open}
 
@@ -22,6 +22,8 @@ Two columns, each headed by its switch:
 
 Tick the boxes you want and clear the others. Some boxes are saved and not acted on, and a line under the columns says which. An end pulled to a shape handle, a vertex or a shape's geometry is left there without glue. **Shape extensions** turns on the lines of the Advanced tab.
 
+**Vertices**, **Connection points** and **Intersections** pull the end of a line and the point of a drawing tool. A shape that you drag passes them.
+
 The **Snap** box of the Visual Aids group and the **Snap on** or **Snap off** mark of the status bar turn the same switch. See [Use the drawing grid and the rulers](topic:use-the-grid) for the grid itself.
 
 ## Advanced {#advanced}
@@ -32,11 +34,14 @@ The **Snap** box of the Visual Aids group and the **Snap on** or **Snap off** ma
 
 **Snap strength** has six rows: Rulers, Grid, Guides, Points, Geometry and Extensions. Each has a slider from **Weak** to **Strong** and a box of **Pixels**. They set how far, in pixels of the screen, that kind of target pulls a shape.
 
-A low number makes that kind pull only when the shape is close; a high number makes it pull from farther away. The slider and the box move together. The box takes a whole number from 0 to 999; past the slider's end, the slider stays at Strong.
+A low number makes that kind pull only when the shape is close; a high number makes it pull from farther away. The slider and the box move together. The box takes a whole number from 0 to 999, three digits at most; past the slider's end, the slider stays at Strong.
 
 Extensions also sets how far the alignment lines of the dynamic grid pull. A box that does not hold a whole number from 0 to 999 is marked, and **OK** says which row to correct.
 
-**Which kind wins.** When several kinds pull at once, the order is fixed. Connection points, vertices, handles, crossings and outlines come first, then guides, alignment lines, the grid and the rulers. A kind that reaches the shape wins over every kind after it, even a nearer one. A slider changes only how far its kind reaches.
+**Which kind wins.** When several kinds pull at once, the order is fixed. A kind that is in reach wins over every kind after it, even a nearer one. A slider changes only how far its kind reaches.
+
+- **A shape that you drag** goes to a guide first, then to the handles and outlines of other shapes, then to alignment lines, the grid and the rulers. Beside an upright guide, a handle in reach still sets how high the shape stands, and beside a level guide its place across.
+- **The end of a line and the point of a drawing tool** go to connection points, vertices, handles, crossings and outlines first. Guides, alignment lines, the grid and the rulers come after.
 
 ## Draw along an extension line {#extension-lines}
 

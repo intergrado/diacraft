@@ -14,7 +14,9 @@ use std::sync::Arc;
 use diacraft_doc::{CellAddr, Document, SheetRef};
 use diacraft_formula::{Formula, MAX_SOURCE_BYTES, ParseError, ParseErrorKind};
 
+use crate::eval::calls::registry::Spelling;
 use crate::eval::reading::cells::{clipping_path_result, is_action_cell};
+use crate::eval::reading::spelling::spelling_of_cell;
 use crate::eval::values::value::Value;
 use crate::eval::{Budget, CellAddress, Env, EvalCtx, EvalOptions, Evaluator, OperandMode};
 use crate::rules::{LOOP_ERROR, UNITS_PER_STEP};
@@ -113,9 +115,10 @@ fn run(doc: &Document, ctx: &mut EvalCtx, sheet: &SheetRef, at: Option<&CellAddr
         ev.ctx.in_progress.insert((sheet.clone(), at.clone()));
     }
     ev.work_named(&formula, &env);
+    ev.spelling = at.map_or(Spelling::Shown, spelling_of_cell);
     let raw = match at.and_then(|a| crate::functions::color::custom_scheme_value(a, expr)) {
         Some(custom) => custom,
-        None => ev.eval(expr, &env),
+        None => ev.eval_whole(expr, &env),
     };
     let value = match at.and_then(|a| ev.res.resolve(sheet, a).map(|res| (res, a))) {
         Some((res, a)) => clipping_path_result(ev.fit_to_cell(raw, &res, a), a),

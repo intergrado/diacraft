@@ -16,9 +16,12 @@ mod vsdx_held;
 
 pub use ext::{Ext, ExtData, ExtSide, VsdxRest};
 pub use judge::{VSDX_OBJECT_FOLDERS, is_macro_name, is_macro_part, is_object_part, odf_role_of};
-pub use named_leads::{Care, LEAD_KINDS, LeadNames, NamedLeads, around_shapes, each_named_id, is_lead};
+pub use named_leads::{
+    Care, EntryBytes, EntryNames, LEAD_KINDS, LeadNames, NamedLeads, OBJECT_ELEMENTS, ShapePlace, TakenOut, around_shapes, each_named_id,
+    entry_names_of, is_lead, is_object_frame, makes_the_package,
+};
 pub use part::{CustomProp, Format, KEPT_BLOB, Part, PartRole};
-pub use vsdx_held::{ContentTypeRow, DIACRAFT_APPLICATION, VsdxHeld};
+pub use vsdx_held::{ContentTypeRow, DIACRAFT_APPLICATION, VsdxHeld, package_names_diacraft};
 
 use std::sync::Arc;
 
@@ -44,7 +47,7 @@ pub struct Kept {
 pub struct Rel {
     /// The part the relationship comes from (the package itself is `/`).
     pub source: Arc<str>,
-    /// Its ID (`rId1`), compared ASCII case-insensitively as OPC compares them.
+    /// Its ID (`rId1`), as written: two IDs that differ only in case are two.
     pub id: Arc<str>,
     /// Its type (a URI), verbatim.
     pub kind: Arc<str>,

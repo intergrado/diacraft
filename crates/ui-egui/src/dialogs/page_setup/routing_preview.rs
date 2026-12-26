@@ -24,8 +24,8 @@ const BOXES: [[f64; 4]; 3] = [[0.0, -0.7, 1.0, 0.1], [2.0, -0.9, 3.0, 0.5], [4.8
 /// Where the connector leaves the first box and arrives at the last.
 const BEGIN: P = (1.0, -0.3);
 const END: P = (4.8, 0.3);
-/// Where the second line crosses the flow: clear of the legs a centred route stands on (half way between the first box and the third, 1.5, and half way between the third and the last,
-/// 3.9, whatever the clearance), with room for a chord of an inch on its leg to the right of it; and how far it reaches on each side of the route.
+/// Where the second line crosses the flow: clear of the legs of a route round the third box (the first turns up to half an inch before that box, from 1.5 to 2, the second up to half an
+/// inch before the last box, from 4.3 to 4.8, or at 3.9 with no clearance), with room for a chord of an inch on its leg to the right of it; and how far it reaches on each side of the route.
 const WIRE_AT: f64 = 3.3;
 const WIRE_REACH: f64 = 0.7;
 /// The most the picture's window shows at least, in the frame of the flow: `[u0, v0, u1, v1]`, so that it does not grow and shrink as the clearance is typed.
@@ -46,7 +46,7 @@ const LEAN: f64 = 0.5;
 pub(super) struct Inputs {
     pub style: RouteStyle,
     pub curved: bool,
-    /// Connector to shape beside upright legs and beside level legs: the least length of an end leg.
+    /// Connector to shape beside upright legs and beside level legs: the least length of the first leg.
     pub clearance: (f64, f64),
     /// The space between shapes, along x and along y: half of it is the distance the route keeps from a box.
     pub between: (f64, f64),

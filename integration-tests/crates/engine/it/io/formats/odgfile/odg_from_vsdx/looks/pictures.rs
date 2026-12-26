@@ -184,7 +184,7 @@ fn a_text_is_not_written_over_the_words_of_another_program() {
     run(&mut s, "shape.set_text", json!({ "id": id, "text": "mine" }));
     let before = dir.read("theirs.odg");
     let words = s.execute("file.save", &json!({})).unwrap_err().to_string();
-    assert!(words.contains("words another program wrote"), "{words}");
+    assert!(words.contains(diacraft_odg::Say::TextPlace.words()), "{words}");
     assert_eq!(dir.read("theirs.odg"), before);
     // The rest of the drawing is saved, their words with it.
     run(&mut s, "edit.undo", json!({}));

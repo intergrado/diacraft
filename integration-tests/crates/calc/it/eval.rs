@@ -14,6 +14,7 @@ pub(crate) mod recalc_rules;
 pub(crate) mod row_numbers;
 pub(crate) mod row_refs;
 pub(crate) mod row_refs_after_literals;
+pub(crate) mod row_refs_as_parsed;
 pub(crate) mod setf_effects;
 pub(crate) mod setf_target;
 pub(crate) mod unit_divide;

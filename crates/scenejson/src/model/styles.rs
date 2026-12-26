@@ -2,6 +2,7 @@
 use super::{
     cells::{put, text},
     price::{ROW, SECTION},
+    sketch,
 };
 use crate::{
     ImportError, paint,
@@ -49,6 +50,44 @@ pub(super) fn colour(v: &Setting, default: Rgba, b: &mut Budget<'_>) -> Result<R
         }
     }
 }
+/// The pattern a fill opens as: none for a clear colour, solid, or the hatch of the element's `fillStyle` over a clear ground. A frame's `fillStyle` is not
+/// read, as none of its other fields is.
+fn fill_pattern(sheet: &mut Sheet, e: &Element, fill: Rgba, b: &mut Budget<'_>) -> Result<(), ImportError> {
+    let style = if paint::is_frame(&e.kind) { "solid" } else { choice(&e.fill_style, "solid", &["solid", "hachure", "cross-hatch", "zigzag"], b)? };
+    // The marks of a hatch lie in the element's colour; the source editor shows what lies behind between them. There is nothing to hatch behind a clear colour,
+    // nor on a shape that is not filled.
+    let hatch = match style {
+        "hachure" | "zigzag" => Some(2.),
+        "cross-hatch" => Some(4.),
+        _ => None,
+    };
+    let hatch = hatch.filter(|_| may_fill(e) && paint::shows(fill));
+    put(&mut sheet.cells, "FillPattern", if paint::shows(fill) { hatch.unwrap_or(1.) } else { 0. }, None, b)?;
+    if hatch.is_some() {
+        text(&mut sheet.cells, "FillBkgnd", "#FFFFFF", b)?;
+        put(&mut sheet.cells, "FillBkgndTrans", 1., None, b)?;
+        if style == "zigzag" {
+            b.note("fill_approximated", &e.id)?;
+        }
+    }
+    Ok(())
+}
+
+/// Whether the source editor draws an element of `kind` in its hand-drawn look:
+/// it draws text and pictures as they are, and a freehand stroke as its own outline.
+fn by_hand(kind: &str) -> bool {
+    !matches!(kind, "text" | "image" | "freedraw")
+}
+
+/// Whether an element's background colour has something to fill: a text and a picture have no fill, and a line or a stroke only when it closes.
+fn may_fill(e: &Element) -> bool {
+    match e.kind.as_str() {
+        "text" | "image" | "arrow" => false,
+        "line" | "freedraw" => super::freehand::closed(e),
+        _ => true,
+    }
+}
+
 pub(super) fn apply(sheet: &mut Sheet, e: &Element, b: &mut Budget<'_>) -> Result<(), ImportError> {
     // A frame is drawn in the source editor's fixed style: none of its own stroke and fill fields is read.
     let frame = paint::is_frame(&e.kind);
@@ -56,7 +95,7 @@ pub(super) fn apply(sheet: &mut Sheet, e: &Element, b: &mut Budget<'_>) -> Resul
         if frame { (paint::FRAME, Rgba::TRANSPARENT) } else { (colour(&e.stroke, paint::STROKE, b)?, colour(&e.background, Rgba::TRANSPARENT, b)?) };
     text(&mut sheet.cells, "LineColor", &if paint::shows(stroke) { paint::cell_text(stroke) } else { "#000000".to_owned() }, b)?;
     text(&mut sheet.cells, "FillForegnd", &if paint::shows(fill) { paint::cell_text(fill) } else { "#FFFFFF".to_owned() }, b)?;
-    put(&mut sheet.cells, "FillPattern", if paint::shows(fill) { 1. } else { 0. }, None, b)?;
+    fill_pattern(sheet, e, fill, b)?;
     let pattern = if frame { 1. } else { Dash::called(choice(&e.stroke_style, "solid", &Dash::NAMES, b)?).pattern() };
     put(&mut sheet.cells, "LinePattern", if paint::shows(stroke) { pattern } else { 0. }, None, b)?;
     if !frame {
@@ -69,12 +108,14 @@ pub(super) fn apply(sheet: &mut Sheet, e: &Element, b: &mut Budget<'_>) -> Resul
     put(&mut sheet.cells, "LineColorTrans", if paint::shows(stroke) { 1. - opacity * paint::alpha(stroke) } else { 1. }, None, b)?;
     put(&mut sheet.cells, "FillForegndTrans", 1. - opacity * if paint::shows(fill) { paint::alpha(fill) } else { 1. }, None, b)?;
     if !frame {
-        // An element that leaves `roughness` out is drawn with the source editor's default, 1.
-        if number(&e.roughness, 1., 0., 10., b)? > 0. {
-            b.note("sketch_approximated", &e.id)?;
-        }
-        if choice(&e.fill_style, "solid", &["solid", "hachure", "cross-hatch", "zigzag"], b)? != "solid" {
-            b.note("fill_approximated", &e.id)?;
+        // An element that leaves `roughness` out is drawn with the source editor's default, 1. It is read, and counted when it is unreadable, for every element;
+        // the sketch it asks for is given only where the editor draws one.
+        let roughness = number(&e.roughness, 1., 0., 10., b)?;
+        if roughness > 0. && by_hand(&e.kind) {
+            // A sketch moves points of the painted paths alone: the outline, and the outline of the fill.
+            let painted = [paint::shows(stroke), may_fill(e) && paint::shows(fill)];
+            let paths = if opacity > 0. { painted.into_iter().map(u64::from).sum() } else { 0 };
+            sketch::apply(sheet, e, roughness, paths, b)?;
         }
     }
     if let Some(g) = sheet.sections.iter_mut().find(|s| s.name.as_str() == "Geometry") {

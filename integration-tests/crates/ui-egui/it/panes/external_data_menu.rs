@@ -464,7 +464,7 @@ fn linked_shapes_entry_goes_to_page_and_selects() {
     assert_eq!(w.state().window_state()["page"], page, "the page of the shape is showing");
     assert_eq!(w.state().window_state()["selection"], json!([shape]), "the shape alone is selected");
     assert!(menu_names(&w).is_empty(), "choosing closes the menu");
-    assert_eq!(undo_steps(&w), steps, "going to a shape is no step of Undo");
+    assert_eq!((undo_steps(&w), undo_label(&w).as_deref()), (steps + 1, Some("Go To Page")), "the change of page is the one step of Undo");
 }
 
 #[test]

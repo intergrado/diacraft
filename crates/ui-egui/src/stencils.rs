@@ -4,9 +4,10 @@
 //! master by its id with `shape.drop` (with `stencil` for a stencil opened from a file), so a stencil the engine gains appears with no
 //! change here. A hidden master is left out, and at most [`MAX_MASTERS`] of a stencil are
 //! shown. A tile's figure is the one drawn in code for a master of Basic Shapes (`icons`, by id), else the icon of a stencil file's
-//! master (`icon_image.rs`), else the master's own outline ([`figure_of`]: lines and no fills, a one-dimensional master with the ends and
-//! pattern of [`tile_ends`], a group as its members), else, for a master the engine cannot drop, a plain box of its default size. A
-//! master of a stencil file is drawn in a session of its own (`Scratch`), so the person's drawing is not touched.
+//! master (`icon_image.rs`), else the drawing of a file's master that shows a picture (`picture_tile.rs`), else the master's own outline
+//! ([`figure_of`]: lines and no fills, a one-dimensional master with the ends and pattern of [`tile_ends`], a group as its members), else,
+//! for a master the engine cannot drop, a plain box of its default size. A master of a stencil file is drawn in a session of its own
+//! (`Scratch`), so the person's drawing is not touched.
 
 pub mod cache;
 pub mod metrics;
@@ -17,30 +18,45 @@ pub mod tile_ends;
 pub mod tree;
 
 pub(crate) mod shapes_window;
+pub(crate) mod stencil_reads;
 pub(crate) mod stencil_wait;
+pub(crate) mod tile_reads;
 
+mod accents;
+mod drawing;
 mod figure;
 mod master_info;
+mod outside;
+mod page_paths;
 mod pattern_use;
+mod picture_tile;
+mod said;
 mod scratch;
+mod signal;
+mod small_boxes;
 mod stencil_info;
+mod tile_art;
 
+pub use accents::{Accents, Pen, Word};
 pub use figure::{Art, Figure};
 pub use master_info::MasterInfo;
 pub use pattern_use::PatternUse;
 pub use scratch::Scratch;
 pub use stencil_info::{OFFERED, StencilInfo};
 
+pub(crate) use accents::paint::{outline, paint_fills};
 use std::collections::{HashMap, HashSet};
 
 use diacraft_engine::Session;
 use diacraft_engine::stencil::Units;
 use diacraft_engine::stencil::quick::MAX_KEY_BYTES;
+use diacraft_i18n::n_;
 use serde_json::{Value, json};
 
 use crate::answer::id_of;
 use crate::edit::geom::{self, P};
-use crate::edit::scene::{Ink, Item, Kind as ItemKind, Scene};
+use crate::edit::scene::{Item, Scene};
+use crate::stencils::drawing::{Drawing, Slot};
 use crate::stencils::tile_ends::Ends;
 use crate::window::icons::Base;
 
@@ -52,8 +68,12 @@ const NAME_CHARS: usize = 64;
 /// The most characters of a master's prompt the window keeps.
 const PROMPT_CHARS: usize = 512;
 /// The most members of a group master, and the most points in all, that a tile is drawn from: a hostile group is drawn to these and no further.
-const MAX_TILE_MEMBERS: usize = 256;
+const MAX_TILE_MEMBERS: usize = 1_024;
 const MAX_TILE_POINTS: usize = 20_000;
+/// The most open lines of a figure that get the marks of their ends, and the least and the most a mark's unit is of the figure's longest side.
+const MAX_MARKED: usize = 64;
+const LEAST_UNIT: f64 = 0.05;
+const MOST_UNIT: f64 = 0.12;
 /// The most corners and vertices the cutting of one figure's areas into triangles looks at (`geom::triangulate_within`): the longest ring of the bundled crops takes some 4 million,
 /// and a hostile ring stops here, with the rest of its fill cut as a fan.
 const FILL_WORK: usize = 100_000_000;
@@ -108,6 +128,8 @@ pub struct Found {
     pub complete: bool,
     /// What the engine says of the search in words (a stop, more matches than were listed).
     pub notes: Vec<String>,
+    /// Whether only the stencils the program came with were searched, as the list of the others' shapes is not here (the browser). The gallery says so itself, and the search is made again.
+    pub lacks_rows: bool,
     /// How many times More results was pressed under each heading of the results, by the stencil's id. A new search starts with none.
     pub more: Presses,
 }
@@ -233,7 +255,8 @@ pub(crate) fn apply_quick(list: &mut [StencilInfo], answer: &Value) -> Option<St
     }
     Some(StencilInfo {
         id: QUICK_ID.to_owned(),
-        name: "Quick Shapes".to_owned(),
+        // i18n: the title of the stencil in the Shapes window that gathers every stencil's Quick Shapes.
+        name: n_!("Quick Shapes").to_owned(),
         builtin: true,
         category: None,
         folders: Vec::new(),
@@ -283,10 +306,19 @@ pub(crate) fn parse_search(answer: &Value) -> Option<Found> {
             MAX_MASTERS.saturating_sub(masters.len()),
         ));
     }
+    let lacks_rows = answer.get("not_loaded").and_then(Value::as_bool) == Some(true);
     let notes = answer
         .get("notes")
         .and_then(Value::as_array)
-        .map(|n| n.iter().filter_map(Value::as_str).take(4).map(|t| t.chars().filter(|c| !c.is_control()).take(400).collect()).collect())
+        // The first note is then that the search lacks them.
+        .map(|n| {
+            n.iter()
+                .skip(usize::from(lacks_rows))
+                .filter_map(Value::as_str)
+                .take(4)
+                .map(|t| t.chars().filter(|c| !c.is_control()).take(400).collect())
+                .collect()
+        })
         .unwrap_or_default();
     let stencil = StencilInfo {
         id: SEARCH_ID.to_owned(),
@@ -307,6 +339,7 @@ pub(crate) fn parse_search(answer: &Value) -> Option<Found> {
         matches: answer.get("matches").and_then(Value::as_u64).unwrap_or(0),
         complete: answer.get("complete").and_then(Value::as_bool).unwrap_or(true),
         notes,
+        lacks_rows,
         more: Presses::new(),
     })
 }
@@ -405,74 +438,64 @@ fn figure_in(session: &mut Session, stencil: Option<&str>, master: &MasterInfo) 
         session.execute("edit.undo", &json!({})).ok()?;
     }
     let item = scene.get(id)?;
-    let (frame, paths) = drawn(&scene, item);
-    let ends = master.directed_preview().then(|| master.ends.unwrap_or(Ends::PLAIN));
-    tile_figure(frame, &paths, ends, master.stencil.is_none() && master.id == "arrows.four-way")
+    // The ends and the pattern of a group's list are those of its own line, and its members are drawn with none.
+    let ends = (master.directed_preview() && !item.is_group).then(|| master.ends.unwrap_or(Ends::PLAIN));
+    figure_with_accents(&scene, &placed(&scene, item, master.part), ends, master.stencil.is_none() && master.id == "arrows.four-way")
+}
+
+/// The figure of the `shapes` a drop placed on `scene`'s page, with what tells it apart beyond its outlines (`accents`). `ends` are those of a one-dimensional master of the engine's own.
+fn figure_with_accents(scene: &Scene, shapes: &[&Item], ends: Option<Ends>, separate_strokes: bool) -> Option<Figure> {
+    let (frame, mut drawing) = Drawing::of(scene, shapes);
+    if let Some(figure) = shapes.first().filter(|_| ends.is_some()).and_then(|line| signal::drawn_with_marks(scene, line, frame)) {
+        return Some(figure);
+    }
+    // An end that is a master is drawn from what the page draws there.
+    let numbered = ends.map(Ends::without_art);
+    let Some(mut figure) = tile_figure(frame, &drawing.paths(), numbered, separate_strokes) else {
+        return accents::words_alone(&mut drawing);
+    };
+    match ends {
+        Some(ends) => tile_ends::decorate_with_art(&mut figure, &drawing, frame, (ends.begin, ends.end)),
+        None => mark_lines(&mut figure, &drawing),
+    }
+    small_boxes::draw_fields_as_boxes(&mut figure, &mut drawing);
+    if !figure.lines.iter().any(|line| accents::is_broken_on_tile(&figure, line, figure.pattern)) {
+        figure.pattern = 1;
+    }
+    figure.accents = Accents::of(&drawing, &figure);
+    Some(figure)
+}
+
+/// Puts the ends the page gives the open lines of `drawing` on those of `figure`, its tile: an arrow inside a symbol, a leader of a callout. A mark is as large as the page draws it, or a little
+/// larger where it would be too small to see.
+fn mark_lines(figure: &mut Figure, drawing: &Drawing<'_>) {
+    let marked = drawing.parts.iter().filter(|part| part.ink.line && part.item.dress.ends != (0, 0));
+    for (at, dress) in marked.filter_map(|part| if let Slot::Line(at) = part.slot { Some((at, part.item.dress)) } else { None }).take(MAX_MARKED) {
+        let unit = diacraft_render::line_end_reach(4, 2, dress.weight) / 2.0 / drawing.longest;
+        tile_ends::decorate_line(figure, at, dress.ends, unit.clamp(LEAST_UNIT, MOST_UNIT));
+    }
 }
 
 /// The figure of shape `id` on `page` of `doc`: its own outline in its box, read as a tile's figure is. `None` where it draws nothing.
 pub(crate) fn figure_of_shape(doc: &diacraft_engine::doc::Document, page: u32, id: u32) -> Option<Figure> {
-    let scene = Scene::build_all(doc, page, 0)?;
-    let (frame, paths) = drawn(&scene, scene.get(id)?);
+    let scene = Scene::begin_all(doc, page, 0)?;
+    let (frame, paths) = drawn(&scene, &[scene.get(id)?]);
     tile_figure(frame, &paths, None, false)
 }
 
-/// The union of two boxes, each as its lower left and upper right corners.
-fn union(a: (P, P), b: (P, P)) -> (P, P) {
-    ((a.0.0.min(b.0.0), a.0.1.min(b.0.1)), (a.1.0.max(b.1.0), a.1.1.max(b.1.1)))
-}
-
-/// What the tile of a dropped shape is drawn from: the box to fit, and the paths in it (page inches, as the scene reads them). **Only what the page paints is drawn** (`Item::painted_paths`: a section that
-/// is hidden, a shape with no line and no fill and a path with no stroke and no fill are left out, as the renderer leaves them), so the tile is the figure the shape draws and not the geometry it holds.
-/// **A shape** is its own outline in its own frame. **A one-dimensional shape** is its outline in the box of its frame and its geometry together (a loop may go out farther than the line is long).
-/// **A group** is the outlines of its members at every depth ([`members_of`]) with its own, in the box of them all: its frame is no outline, and a group master has nothing to draw there.
-/// Of the paths painted, **those that can be seen on white paper** are drawn ([`seen_on_paper`]).
-fn drawn(scene: &Scene, item: &Item) -> ((P, P), Vec<Vec<P>>) {
-    let mut paths: Vec<(&Vec<P>, Ink)> = item.inked_paths().collect();
-    let mut frame = item.frame;
-    match item.kind {
-        // A shape whose own box has no size, a figure that reaches out of an empty frame, is drawn in the box of what it paints.
-        ItemKind::Shape if (frame.1.0 - frame.0.0).abs() <= 1.0e-9 && (frame.1.1 - frame.0.1).abs() <= 1.0e-9 => {
-            frame = item.painted_bounds().unwrap_or(frame);
-        }
-        ItemKind::Shape => {}
-        ItemKind::Connector => frame = item.painted_bounds().map_or(frame, |painted| union(frame, painted)),
-        ItemKind::Group => {
-            frame = item.painted_bounds().map_or(frame, |painted| union(frame, painted));
-            for member in members_of(scene, item.id) {
-                paths.extend(member.inked_paths());
-                frame = member.painted_bounds().map_or(frame, |painted| union(frame, painted));
-            }
-        }
+/// The shapes the tile of a drop on an empty page is drawn from, `named` the one its answer names: every shape the drop placed, in the page's order (a list with the items it is filled with, a
+/// chart's frame with its rows). A master whose drop is put in a structure (`part`: a Swimlane, whose drop makes the flowchart round it) is drawn as its own shape alone.
+fn placed<'a>(scene: &'a Scene, named: &'a Item, part: bool) -> Vec<&'a Item> {
+    if part {
+        return vec![named];
     }
-    (frame, cut_to(seen_on_paper(paths), MAX_TILE_POINTS))
+    scene.items.iter().take(MAX_TILE_MEMBERS).collect()
 }
 
-/// Of `paths`, in the order the page draws them, those a tile draws. **A tile draws lines and no fills**, so a path that the page gives no line and fills with the paper's own white is no part
-/// of the figure: each valve of Pipes and Valves stands on such a box, which lets it cover the pipe under it, and the outline of that box is a closed box where the page shows an open bow tie.
-/// **Over a colour** such a fill shows (a white detail of an icon) and stays, and a fill of a colour is seen by its edge. Where nothing at all would be left (the white box of a label), every
-/// path stays, so that the tile still says where the shape is.
-fn seen_on_paper(paths: Vec<(&Vec<P>, Ink)>) -> Vec<Vec<P>> {
-    // The box round the colours painted so far.
-    let mut colours: Option<(P, P)> = None;
-    let seen: Vec<bool> = paths
-        .iter()
-        .map(|(path, ink)| {
-            let here = geom::bounds_of(path.iter());
-            let over_a_colour = here.zip(colours).is_some_and(|(a, b)| overlap(a, b));
-            if ink.colour {
-                colours = here.map(|here| colours.map_or(here, |before| union(before, here))).or(colours);
-            }
-            ink.line || ink.colour || over_a_colour
-        })
-        .collect();
-    let none = !seen.contains(&true);
-    paths.into_iter().zip(seen).filter(|(_, seen)| none || *seen).map(|((path, _), _)| path.clone()).collect()
-}
-
-/// Whether two boxes, each as its lower left and upper right corners, share some area.
-fn overlap(a: (P, P), b: (P, P)) -> bool {
-    a.0.0 < b.1.0 && b.0.0 < a.1.0 && a.0.1 < b.1.1 && b.0.1 < a.1.1
+/// What the tile of dropped `shapes` is drawn from: the box to fit, and the paths in it that can be seen on white paper (page inches, as the scene reads them).
+fn drawn(scene: &Scene, shapes: &[&Item]) -> ((P, P), Vec<Vec<P>>) {
+    let (frame, drawing) = Drawing::of(scene, shapes);
+    (frame, drawing.paths())
 }
 
 /// `paths` cut to `most` points in all: the paths in order, the one that crosses the limit shortened, and the rest left out.
@@ -491,7 +514,7 @@ fn cut_to(mut paths: Vec<Vec<P>>, most: usize) -> Vec<Vec<P>> {
 fn members_of(scene: &Scene, group: u32) -> Vec<&Item> {
     let mut reached: HashSet<u32> = HashSet::from([group]);
     let mut found: Vec<&Item> = Vec::new();
-    for member in &scene.members {
+    for member in scene.held_with(group) {
         if found.len() >= MAX_TILE_MEMBERS {
             break;
         }
@@ -517,7 +540,7 @@ pub(crate) fn tile_figure(frame: (P, P), paths: &[Vec<P>], ends: Option<Ends>, s
     let mut work = FILL_WORK;
     for path in paths {
         let points: Vec<P> = path.iter().map(fit).collect();
-        let closed = points.len() >= 4 && points.first().zip(points.last()).is_some_and(|(a, b)| geom::distance(*a, *b) < 1.0e-6);
+        let closed = closes(&points, 1.0);
         if closed {
             let triangles = geom::triangulate_within(&points, &mut work);
             areas.push((points, triangles));
@@ -531,7 +554,12 @@ pub(crate) fn tile_figure(frame: (P, P), paths: &[Vec<P>], ends: Option<Ends>, s
     });
     let pattern = ends.map_or(1, |ends| ends.pattern);
     let drawn = !areas.is_empty() || !lines.is_empty() || !fills.is_empty() || !marks.is_empty();
-    drawn.then_some(Figure { aspect: (w / longest, h / longest), areas, lines, separate_strokes, pattern, fills, marks })
+    drawn.then_some(Figure { aspect: (w / longest, h / longest), areas, lines, separate_strokes, pattern, fills, marks, accents: Accents::default() })
+}
+
+/// Whether a path of a drawing whose longer side is `longest` comes back to where it began, so that a tile takes it for an area.
+fn closes(points: &[P], longest: f64) -> bool {
+    points.len() >= 4 && points.first().zip(points.last()).is_some_and(|(a, b)| geom::distance(*a, *b) < 1.0e-6 * longest)
 }
 
 #[cfg(test)]

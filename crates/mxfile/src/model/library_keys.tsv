@@ -4,8 +4,8 @@ mxgraph.flowchart.annotation_2	bpmn.text-annotation	master	turns
 mxgraph.flowchart.process	process	master
 mxgraph.flowchart.decision	decision	master
 mxgraph.flowchart.terminator	terminator	master
-mxgraph.flowchart.start_1	ellipse	figure
-mxgraph.flowchart.start_2	ellipse	figure
+mxgraph.flowchart.start_1	ellipse	figure	any
+mxgraph.flowchart.start_2	ellipse	figure	any
 mxgraph.flowchart.data	data	master
 mxgraph.flowchart.database	flowchart-misc.database	master
 mxgraph.flowchart.document	document	master
@@ -74,16 +74,18 @@ mxgraph.arrows2.bendArrow	arrows.bent	master	direction=east
 mxgraph.arrows2.uTurnArrow	arrows.u-turn	master	direction=east
 mxgraph.arrows2.quadArrow	arrows.four-way	master	any
 mxgraph.arrows2.triadArrow	arrows.left-right-up	master	direction=east
-mxgraph.bpmn.event	bpmn.start-event	master	outline=standard;direction=east
-mxgraph.bpmn.event	bpmn.intermediate-event	master	outline=eventInt|eventNonint|catching|boundInt|boundNonint|throwing;direction=east
+mxgraph.bpmn.event	bpmn.start-event	master	outline=standard|eventInt|eventNonint;direction=east
+mxgraph.bpmn.event	bpmn.intermediate-event	master	outline=catching|boundInt|boundNonint|throwing;direction=east
 mxgraph.bpmn.event	bpmn.end-event	master	outline=end;direction=east
-mxgraph.bpmn.shape	bpmn.start-event	master	outline=standard;direction=east
-mxgraph.bpmn.shape	bpmn.intermediate-event	master	outline=eventInt|eventNonint|catching|boundInt|boundNonint|throwing;direction=east
+mxgraph.bpmn.shape	bpmn.start-event	master	outline=standard|eventInt|eventNonint;direction=east
+mxgraph.bpmn.shape	bpmn.intermediate-event	master	outline=catching|boundInt|boundNonint|throwing;direction=east
 mxgraph.bpmn.shape	bpmn.end-event	master	outline=end;direction=east
 mxgraph.bpmn.shape	bpmn.gateway	master	outline=none;symbol=*Gw;direction=east
 mxgraph.bpmn.gateway2	bpmn.gateway	master
 mxgraph.bpmn.task	bpmn.sub-process	master	bpmnShapeType=subprocess;direction=east
 mxgraph.bpmn.task2	bpmn.sub-process	master	bpmnShapeType=subprocess;direction=east
+mxgraph.bpmn.task	bpmn.sub-process	master	bpmnShapeType=transaction;isLoopSub=1;direction=east
+mxgraph.bpmn.task2	bpmn.sub-process	master	bpmnShapeType=transaction;isLoopSub=1;direction=east
 mxgraph.bpmn.task	bpmn.call-activity	master	bpmnShapeType=call;direction=east
 mxgraph.bpmn.task2	bpmn.call-activity	master	bpmnShapeType=call;direction=east
 mxgraph.bpmn.task	bpmn.task	master	bpmnShapeType absent;direction=east
@@ -752,3 +754,14 @@ mxgraph.gcp2.hexIcon|app_engine	cloud-compute.application-platform	master
 mxgraph.gcp2.search	cloud.search	master
 mxgraph.mscae.alerts	cloud-management.alerts	master
 mxgraph.mscae.solutions	cloud-management.solutions	master
+umlActor	uml-usecase.actor	master
+cloud	cloud	figure	any
+singleArrow	singleArrow	figure	any
+doubleArrow	doubleArrow	figure	any
+curlyBracket	curlyBracket	figure	any
+module	module	figure	any
+folder	folder	figure	any
+cube	cube	figure	any
+umlFrame	umlFrame	figure	any
+callout	callout	figure	any
+umlLifeline	umlLifeline	figure	any

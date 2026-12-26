@@ -9,11 +9,16 @@
 //!
 //! **Only what it knows.** An element, an entity or a shape of block it does not know is an error and nothing is written, so no part of a note is lost in silence.
 
+pub mod translated;
+
 use std::collections::BTreeSet;
 use std::io::Read;
 use std::path::Path;
 
 use crate::{release::brands, release::version};
+
+/// The id of the topic.
+pub const ID: &str = "whats-new";
 
 /// Where the topic is written, from the repository's root.
 pub const WHATS_NEW: &str = "help/topics/generated/whats-new.md";
@@ -173,8 +178,17 @@ pub fn write(root: &Path) -> Result<bool, String> {
 
 /// The topic of the repository at `root`.
 fn made_for(root: &Path) -> Result<String, String> {
+    topic(&read_changelog(root)?, &version_of(root)?)
+}
+
+/// The workspace's version.
+fn version_of(root: &Path) -> Result<String, String> {
     let manifest = std::fs::read_to_string(root.join("Cargo.toml")).map_err(|e| format!("help: cannot read Cargo.toml: {e}"))?;
-    let version = version::read(&manifest)?;
+    version::read(&manifest)
+}
+
+/// The changelog page.
+fn read_changelog(root: &Path) -> Result<String, String> {
     let mut text = String::new();
     std::fs::File::open(root.join(CHANGELOG))
         .and_then(|f| f.take(MAX_CHANGELOG_BYTES + 1).read_to_string(&mut text))
@@ -182,13 +196,18 @@ fn made_for(root: &Path) -> Result<String, String> {
     if u64::try_from(text.len()).unwrap_or(u64::MAX) > MAX_CHANGELOG_BYTES {
         return Err(format!("help: {CHANGELOG} is more than {MAX_CHANGELOG_BYTES} bytes"));
     }
-    topic(&text, &version)
+    Ok(text)
 }
 
 // ------------------------------------------------------------------------------------------------ the topic
 
 /// The topic of `version` from the text of the changelog page.
 pub fn topic(changelog: &str, version: &str) -> Result<String, String> {
+    checked(draft(changelog, version, true)?)
+}
+
+/// The topic before it is held to the rules: `rewrite` says the names of other products in neutral words, which only the English notes need.
+fn draft(changelog: &str, version: &str, rewrite: bool) -> Result<String, String> {
     let wanted = core_of(version).ok_or_else(|| format!("help: `{version}` is not a version"))?;
     let sections = sections(changelog)?;
     let at = sections
@@ -202,14 +221,15 @@ pub fn topic(changelog: &str, version: &str) -> Result<String, String> {
     for section in sections.iter().skip(at).take(RELEASES) {
         release(section, &mut body)?;
     }
-    for (from, to) in REWRITES.iter().map(|(from, to)| ((*from).to_owned(), *to)).chain(other_rewrites()) {
-        body = body.replace(&from, to);
+    if rewrite {
+        for (from, to) in REWRITES.iter().map(|(from, to)| ((*from).to_owned(), *to)).chain(other_rewrites()) {
+            body = body.replace(&from, to);
+        }
     }
-    let text = format!(
+    Ok(format!(
         "---\nid: whats-new\ntitle: What's New\nsummary: The release notes of DiaCraft {} and of the versions before it.\nkeywords: what's new, new, release, release notes, changes, changelog, version, update, updated\nunlisted: yes\nsite: no\n---\n{body}",
         dotted(wanted)
-    );
-    checked(text)
+    ))
 }
 
 /// Whether the window's bundled faces draw `c`: ASCII, Latin-1, the quotes, dashes and ellipsis of General Punctuation, and the arrows. Any other character is a box in the

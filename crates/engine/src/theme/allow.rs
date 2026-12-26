@@ -90,9 +90,9 @@ impl<'a> Reading<'a> {
         None
     }
 
-    /// Whether Allow Themes reads as cleared for the shape: one of the six locks, found along its masters and styles, is on.
+    /// Whether Allow Themes reads as cleared for the shape ([`cleared_on`]).
     pub(super) fn is_locked(&self, at: &ShapeRef) -> bool {
-        LOCKS.iter().any(|lock| locked(&self.resolver, &self.worked, at, lock))
+        cleared_on(&self.resolver, &self.worked, at)
     }
 
     /// Whether the shape shows a theme: one of its five scheme numbers reads other than 0.
@@ -119,6 +119,11 @@ impl<'a> Reading<'a> {
         }
         out
     }
+}
+
+/// Whether Allow Themes reads as cleared on the shape: one of the six locks, found along its masters and styles, is on.
+pub(super) fn cleared_on(resolver: &Resolver<'_>, worked: &Worked<'_>, at: &ShapeRef) -> bool {
+    LOCKS.iter().any(|lock| locked(resolver, worked, at, lock))
 }
 
 /// The shapes `ids` of page `page`, each once, with where it is, found in one walk of the page. A shape that is not on the page is an error.
@@ -149,10 +154,10 @@ fn is_cleared(doc: &Document, page: u32, ids: &[u32]) -> Result<Vec<(u32, bool)>
     Ok(locks.iter().map(|shape| (shape.id, LOCK_KINDS.iter().any(|lock| shape.is_on(*lock)))).collect())
 }
 
-/// Whether Allow Themes reads as ticked for the shapes `ids` of page `page`: none of them holds one of the six locks on (ours for a mixed selection: one shape with a lock
-/// clears it). Shapes the page does not hold and a page that is not there read as ticked.
-pub fn themes_allowed(doc: &Document, page: u32, ids: &[u32]) -> bool {
-    match is_cleared(doc, page, ids) {
+/// Whether Allow Themes reads as ticked for the shape `id` of page `page`: none of the six locks is on (a selection reads as its first shape). A shape the page does not
+/// hold and a page that is not there read as ticked.
+pub fn themes_allowed(doc: &Document, page: u32, id: u32) -> bool {
+    match is_cleared(doc, page, &[id]) {
         Ok(read) => read.iter().all(|(_, cleared)| !cleared),
         Err(_) => true,
     }

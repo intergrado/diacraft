@@ -3,7 +3,7 @@
 //! A Category list, the Field name list of the category chosen, a Custom formula box, a sample and a Data Format list. The lists are the
 //! engine's (`text.field_choices`), and the sample is its answer to `text.field_sample`, which changes nothing. OK sends one `text.insert_field`,
 //! one undo step, at the caret of an open text box, which ends its edit first and opens again after the field, or at the end of the text of the
-//! one shape selected; a refusal is said in the dialog, which stays open. More Fields... of a data graphic item's editor opens it with the
+//! one shape selected; a refusal is said in the dialog, which stays open. More Fields... of a data graphic item's editor, of its Data field or of a rule's value, opens it with the
 //! categories, a Custom formula box live for Custom Formula alone and no sample or Data Format list, and its OK gives the editor the
 //! field and sends nothing. `docs/commands/clipboard.md`, "Fields" and "The Insert tab in the window", gives the rules.
 
@@ -15,12 +15,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use diacraft_engine::Result;
 use diacraft_engine::doc::Document;
-use diacraft_engine::draw::shapedata;
+use diacraft_engine::draw::{shapedata, text_write_refusal};
+use diacraft_i18n::{n_, tl};
 use egui::{Context, Id, RichText};
 use serde_json::{Map, Value, json};
 
 use crate::app::DiacraftApp;
 use crate::commands::bad;
+use crate::commands::refusal::refusal_words;
 use crate::window::theme::{self, Tokens, size};
 
 /// Counts the openings, so that each has a card of its own: egui keeps the size and the scroll of a card by its id.
@@ -56,6 +58,15 @@ struct Format {
     label: String,
 }
 
+/// Where a data graphic item's editor puts the field chosen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ItemTarget {
+    /// The item's Data field.
+    DataField,
+    /// The value `which` (0 the first) of rule `rule` (from 0).
+    Operand { rule: usize, which: usize },
+}
+
 /// What the field chosen is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Purpose {
@@ -67,8 +78,8 @@ enum Purpose {
         /// A text box was open when the dialog was: it opens again after the field is in.
         was_editing: bool,
     },
-    /// More Fields... of a data graphic item: it goes into the item editor's Data field. `shape` is the shape selected, whose rows are listed.
-    Item { shape: Option<u32> },
+    /// More Fields... of a data graphic item's editor: it goes where `target` says. `shape` is the shape selected, whose rows are listed.
+    Item { shape: Option<u32>, target: ItemTarget },
 }
 
 /// The Field dialog while it is open.
@@ -176,7 +187,7 @@ impl DiacraftApp {
         let Some(d) = &self.ui.insert.field else { return Value::Null };
         let (purpose, id, at) = match d.purpose {
             Purpose::Text { id, at, .. } => ("text", Some(id), at),
-            Purpose::Item { shape } => ("dataGraphicItem", shape, None),
+            Purpose::Item { shape, .. } => ("dataGraphicItem", shape, None),
         };
         json!({
             "for": purpose,
@@ -197,11 +208,15 @@ impl DiacraftApp {
     /// Whether Field can run now, and if not why: a text box is open, or one shape is selected.
     pub(crate) fn field_enabled(&self) -> std::result::Result<(), String> {
         self.command_enabled("text.insert_field")?;
-        if self.ui.edit.editing_text() || self.one_shape_selected().is_some() {
-            Ok(())
-        } else {
-            Err("select one shape, or open its text, to put a field in it".to_owned())
+        // An open text box is of a text that is not locked.
+        if self.ui.edit.editing_text() {
+            return Ok(());
         }
+        let Some((page, id)) = self.one_shape_selected() else {
+            // i18n: A field is a value in a text that is worked out, such as a date or a page number.
+            return Err("select one shape, or open its text, to put a field in it".to_owned());
+        };
+        self.session.document().and_then(|doc| text_write_refusal(doc, page, id)).map_or(Ok(()), Err)
     }
 
     /// Opens the dialog. A text box that is open ends first and its caret is where the field goes; the engine is asked what the dialog lists (`text.field_choices`).
@@ -214,10 +229,12 @@ impl DiacraftApp {
         let caret = self.edited_text_selection().map(|(start, _)| start);
         // What was typed is kept: the field goes into the text the engine has.
         self.commit_pending_text();
+        // i18n: A field is a value in a text that is worked out, such as a date or a page number.
         let (page, id) = self.one_shape_selected().ok_or_else(|| bad(ID, "select one shape, or open its text, to put a field in it"))?;
         let answer = self.execute("text.field_choices", &json!({"id": id, "page": page}))?;
         let categories = categories_of(&answer);
         if categories.is_empty() {
+            // i18n: A field is a value in a text that is worked out, such as a date or a page number.
             return Err(bad(ID, "the engine lists no field categories"));
         }
         let formats = answer.get("formats");
@@ -242,9 +259,9 @@ impl DiacraftApp {
         Ok(())
     }
 
-    /// Opens the dialog for the Data field of a data graphic item of page `page` (More Fields...): no category is chosen yet. `shape` is the shape selected, whose Shape Data and
-    /// user-defined cells are listed; with none selected, Shape Data lists nothing.
-    pub(crate) fn open_item_field(&mut self, page: u32, shape: Option<u32>) -> Result<()> {
+    /// Opens the dialog for a data graphic item of page `page` (More Fields...): no category is chosen yet, and the choice goes where `target` says. `shape` is the shape selected, whose
+    /// Shape Data and user-defined cells are listed; with none selected, Shape Data lists nothing.
+    pub(crate) fn open_item_field(&mut self, page: u32, shape: Option<u32>, target: ItemTarget) -> Result<()> {
         const ID: &str = "window.dataGraphicItem";
         if self.ui.insert.field.is_some() {
             return Ok(());
@@ -258,19 +275,20 @@ impl DiacraftApp {
         let mut categories: Vec<Category> =
             ITEM_CATEGORIES.iter().filter_map(|id| listed.iter().position(|c| c.id == *id).map(|at| listed.remove(at))).collect();
         if categories.is_empty() {
+            // i18n: A field is a value in a text that is worked out, such as a date or a page number.
             return Err(bad(ID, "the engine lists no field categories"));
         }
         for category in &mut categories {
             match category.id.as_str() {
                 "shape_data" => list_item_shape_data(category, self.session.document(), page, shape),
-                "user_cell" if shape.is_none() => category.none = "Select a shape to list its cells.",
+                "user_cell" if shape.is_none() => category.none = n_!("Select a shape to list its cells."),
                 _ => {}
             }
         }
         self.ui.insert.field = Some(FieldDialog {
             opening: OPENINGS.fetch_add(1, Ordering::Relaxed),
             page,
-            purpose: Purpose::Item { shape },
+            purpose: Purpose::Item { shape, target },
             categories,
             dates: Vec::new(),
             numbers: Vec::new(),
@@ -301,6 +319,7 @@ impl DiacraftApp {
     fn refresh_field_sample(&mut self) {
         let Some(params) = self.ui.insert.field.as_ref().and_then(FieldDialog::params) else {
             if let Some(d) = self.ui.insert.field.as_mut() {
+                // i18n: A field is a value in a text that is worked out, such as a date or a page number.
                 d.sample = Err("this category has no fields on this shape".to_owned());
                 d.stale = false;
             }
@@ -312,7 +331,7 @@ impl DiacraftApp {
         } else {
             self.execute("text.field_sample", &params)
                 .map(|a| a.get("shown").and_then(Value::as_str).unwrap_or("").to_owned())
-                .map_err(|e| e.to_string())
+                .map_err(|e| refusal_words(&e))
         };
         if let Some(d) = self.ui.insert.field.as_mut() {
             d.sample = sample;
@@ -323,12 +342,18 @@ impl DiacraftApp {
     /// OK: one `text.insert_field`, and the dialog closes; a refusal is said in the dialog, which stays. For a data graphic item the choice goes to the item's dialog, and nothing is sent.
     fn apply_field(&mut self) {
         let Some(dialog) = self.ui.insert.field.clone() else { return };
-        let Purpose::Text { id, at, was_editing } = dialog.purpose else {
-            if let Some(field) = dialog.item_field() {
-                self.close_field();
-                self.set_data_graphic_item_field(field);
+        let (id, at, was_editing) = match dialog.purpose {
+            Purpose::Text { id, at, was_editing } => (id, at, was_editing),
+            Purpose::Item { target, .. } => {
+                if let Some(field) = dialog.item_field() {
+                    self.close_field();
+                    match target {
+                        ItemTarget::DataField => self.set_data_graphic_item_field(field),
+                        ItemTarget::Operand { rule, which } => self.set_data_graphic_item_operand(rule, which, field),
+                    }
+                }
+                return;
             }
-            return;
         };
         let Some(mut params) = dialog.params() else { return };
         if let (Some(at), Some(map)) = (at, params.as_object_mut()) {
@@ -345,7 +370,7 @@ impl DiacraftApp {
             }
             Err(e) => {
                 if let Some(open) = self.ui.insert.field.as_mut() {
-                    open.error = Some(e.to_string());
+                    open.error = Some(refusal_words(&e));
                 }
             }
         }
@@ -354,7 +379,7 @@ impl DiacraftApp {
     pub(crate) fn field_dialog(&mut self, ctx: &Context, t: Tokens) {
         self.field_prepare();
         let Some(mut dialog) = self.ui.insert.field.take() else { return };
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 60.0).clamp(320.0, 580.0);
         let mut pressed = Pressed::default();
         // A list that is open closes on Escape in the frame it is pressed, before the dialog could see it: whether one is open is asked before the dialog is drawn.
@@ -363,9 +388,9 @@ impl DiacraftApp {
         let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
         let mut changed = false;
         let modal =
-            egui::Modal::new(Id::unique(("field_dialog", dialog.opening))).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+            crate::modal(ctx, Id::unique(("field_dialog", dialog.opening))).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
                 ui.set_width(width);
-                ui.label(RichText::new("Field").font(theme::font(size::TAB + 1.0)).color(t.text));
+                ui.label(RichText::new(tl!("Field")).font(theme::font(size::TAB + 1.0)).color(t.text));
                 ui.add_space(8.0);
                 changed |= field_lists(ui, &t, width, &mut dialog, &mut seen);
                 changed |= field_custom_formula(ui, &t, &mut dialog, &mut seen);
@@ -404,7 +429,7 @@ fn categories_of(answer: &Value) -> Vec<Category> {
                                 })
                             })
                             .collect(),
-                        none: "This shape has none.",
+                        none: n_!("This shape has none."),
                     })
                 })
                 .collect()

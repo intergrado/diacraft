@@ -9,10 +9,13 @@
 //! is reported to the caller, which commits an open edit first. One line height, measured from the real font (an egui row is as tall
 //! as its galley, not the font's `row_height`), serves every line, so the first line on view is found by arithmetic.
 
+mod titles;
+
 use std::collections::{HashMap, HashSet};
 
 use diacraft_engine::doc::Document;
 use diacraft_engine::sheetview::{CellView, Line, LineKind, SectionInfo, Slot};
+use diacraft_i18n::{filled, tl, tn};
 use egui::{Align2, CursorIcon, Id, Pos2, Rect, Role, Sense, Stroke, Ui, WidgetInfo, pos2, vec2};
 
 use super::cell::{self, CELL_PAD, Ink, Look, Painted};
@@ -24,6 +27,7 @@ use super::{LIST_ID, SheetTab};
 use crate::help::ScreenTips as _;
 use crate::window::theme::{self, Tokens, size};
 use crate::window::widgets::{self, text_width};
+use titles::paint_titles;
 
 /// The width of a scroll bar and the height of the horizontal one, in points.
 pub const BAR: f32 = 12.0;
@@ -36,10 +40,6 @@ const ROW_COL_MAX: f32 = 200.0;
 /// The narrowest and widest a column can be dragged to (an edge can be dragged).
 pub(crate) const DRAG_MIN: f32 = 24.0;
 pub(crate) const DRAG_MAX: f32 = 2_000.0;
-
-/// How near a column's right edge a press takes its grip, on each side, in points.
-const GRIP_IN: f32 = 5.0;
-const GRIP_OUT: f32 = 3.0;
 
 /// The width of the column of names of the pairs, between these.
 const NAME_MIN: f32 = 80.0;
@@ -212,7 +212,8 @@ fn widths_of(ui: &Ui, lines: &[&Line], columns: usize, look: (bool, bool)) -> Wi
                 }
             }
             LineKind::Titles => {
-                row_content = row_content.max(pad(text_width(ui, "Row", &strong)));
+                // i18n: the title of the column of the rows' numbers and names in a table of the ShapeSheet.
+                row_content = row_content.max(pad(text_width(ui, tl!("Row"), &strong)));
             }
             _ => {}
         }
@@ -358,7 +359,8 @@ pub fn paint(ui: &mut Ui, list: Rect, tab: &mut SheetTab, input: GridIn<'_>) -> 
 
     // The grid is one control of its own, named for assistive technology, which takes the press that lands between boxes.
     let whole = ui.interact(body, id.with("grid"), Sense::click());
-    whole.widget_info(|| WidgetInfo::labeled(Role::Grid, true, "ShapeSheet"));
+    // i18n: the screen reader's name of the grid of the ShapeSheet window, whose name most languages keep.
+    whole.widget_info(|| WidgetInfo::labeled(Role::Grid, true, tl!("ShapeSheet")));
     out.pressed = ui.input(|i| i.pointer.any_pressed()) && ui.input(|i| i.pointer.interact_pos()).is_some_and(|p| body.contains(p));
     if whole.secondary_clicked()
         && let Some(at) = whole.interact_pointer_pos()
@@ -434,7 +436,8 @@ fn paint_editor(ui: &mut Ui, fr: &Frame<'_>, edit: Option<&mut EditState>, out: 
     let clip = fr.body;
     ui.scope(|ui| {
         ui.set_clip_rect(clip.intersect(ui.clip_rect()));
-        edit::show_editor(ui, rect, edit, fr.t, "Cell editor");
+        // i18n: the screen reader's name of the text box over a cell of the ShapeSheet while a formula is typed in it.
+        edit::show_editor(ui, rect, edit, fr.t, tl!("Cell editor"));
     });
     out.notes.push(Note { name: "sheet.edit".to_owned(), rect: rect.intersect(fr.body), enabled: true });
 }
@@ -452,7 +455,7 @@ fn paint_header(ui: &Ui, fr: &Frame<'_>, painter: &egui::Painter, at: &At<'_>, o
     chevron(painter, pos2(row.left() + 12.0, row.center().y), open, t.text);
     painter.text(pos2(row.left() + 24.0, row.center().y), Align2::LEFT_CENTER, &info.label, theme::font_strong(size::LABEL), t.text);
     if info.key.is_some() {
-        let count = format!("{} {}", info.rows_total, if info.rows_total == 1 { "row" } else { "rows" });
+        let count = tn!(info.rows_total as u64, "{n} row", "{n} rows");
         painter.text(pos2(row.right() - 8.0, row.center().y), Align2::RIGHT_CENTER, count, cell::font(), t.text_dim);
     }
     acts.out.notes.push(Note { name: format!("sheet.section.{}", info.name), rect: at.visible, enabled: true });
@@ -499,69 +502,6 @@ fn paint_pairs(ui: &Ui, fr: &Frame<'_>, painter: &egui::Painter, at: &At<'_>, vi
         let rect = Rect::from_min_max(pos2(names.right(), row.top()), pos2(right, row.bottom()));
         let sel = Some(Sel::Cell { section: at.info.name.clone(), row: None, cell: cell.name.clone() });
         cell_box(ui, fr, painter, at, (cell, rect, rect.intersect(fr.body)), &sel, acts);
-    }
-}
-
-/// The line of column titles of a table: "Row" at the left, held there, and the columns' names scrolling under it, each with its edge to drag.
-fn paint_titles(ui: &Ui, fr: &Frame<'_>, painter: &egui::Painter, at: &At<'_>, w: &Widths, acts: &mut Acts<'_>) {
-    let (t, row, body) = (fr.t, at.row, fr.body);
-    painter.rect_filled(row, 0.0, t.panel_header_fill);
-    let cols_left = body.left() + w.row;
-    painter.text(pos2(row.left() + CELL_PAD, row.center().y), Align2::LEFT_CENTER, "Row", theme::font_strong(size::LABEL), t.text_dim);
-    let name = format!("sheet.title.{}.Row", at.info.name);
-    acts.out.notes.push(Note { name, rect: Rect::from_min_size(row.min, vec2(w.row, fr.line_h)).intersect(body), enabled: false });
-    let columns = Rect::from_min_max(pos2(cols_left, row.top()), body.max);
-    let clip = painter.with_clip_rect(columns.intersect(body));
-    let mut x = cols_left - fr.hscroll;
-    for (i, (title, cw)) in at.info.columns.iter().zip(&w.cols).enumerate() {
-        if x + cw > cols_left && x < body.right() {
-            let cell_clip = Rect::from_min_size(pos2(x + CELL_PAD, row.top()), vec2((cw - CELL_PAD).max(1.0), fr.line_h));
-            let galley = cell::cut(ui, title, t.text_dim, cw - CELL_PAD);
-            clip.with_clip_rect(cell_clip.intersect(clip.clip_rect())).galley(
-                pos2(x + CELL_PAD, row.center().y - galley.size().y / 2.0),
-                galley,
-                t.text_dim,
-            );
-            let r = Rect::from_min_size(pos2(x, row.top()), vec2(*cw, fr.line_h)).intersect(columns);
-            acts.out.notes.push(Note { name: format!("sheet.title.{}.{title}", at.info.name), rect: r, enabled: false });
-            let grip =
-                Rect::from_min_max(pos2(x + cw - GRIP_IN, row.top()), pos2(x + cw + GRIP_OUT, row.bottom())).intersect(columns).intersect(body);
-            paint_grip(ui, fr, at, (i, title, *cw), grip, acts);
-        }
-        x += cw;
-    }
-}
-
-/// The grip at a column's right edge: a drag changes the width, a double click fits the column to its content again.
-fn paint_grip(ui: &Ui, fr: &Frame<'_>, at: &At<'_>, column: (usize, &String, f32), grip: Rect, acts: &mut Acts<'_>) {
-    let (i, title, width) = column;
-    if grip.width() <= 0.0 {
-        return;
-    }
-    let resp = ui.interact(grip, fr.id.with(("grip", at.si, i)), Sense::click_and_drag());
-    resp.widget_info(|| WidgetInfo::labeled(Role::Splitter, true, format!("Resize column {title}")));
-    if resp.hovered() || resp.dragged() {
-        ui.ctx().set_cursor_icon(CursorIcon::ResizeColumn);
-    }
-    let key = (at.info.name.clone(), title.clone());
-    if resp.drag_started()
-        && let Some(origin) = ui.input(|i| i.pointer.press_origin())
-    {
-        *acts.drag = Some(ColDrag { section: key.0.clone(), title: key.1.clone(), start: width, press_x: origin.x });
-    }
-    if resp.dragged()
-        && let (Some(drag), Some(now)) =
-            (acts.drag.as_ref().filter(|d| d.section == key.0 && d.title == key.1), ui.input(|i| i.pointer.interact_pos()))
-    {
-        acts.dragged.insert(key.clone(), dragged_width(drag.start, now.x - drag.press_x));
-        ui.ctx().request_repaint();
-    }
-    if resp.drag_stopped() {
-        *acts.drag = None;
-    }
-    if resp.double_clicked() {
-        acts.dragged.remove(&key);
-        ui.ctx().request_repaint();
     }
 }
 
@@ -624,7 +564,11 @@ fn paint_row_name(
     let named = rv.key.is_string();
     let galley = if named { cell::cut_tail(ui, &text, ink.colour(t), width) } else { cell::cut(ui, &text, ink.colour(t), width) };
     let resp = ui.interact(rect.intersect(body), fr.id.with(("rowhead", at.n)), Sense::click());
-    resp.widget_info(|| WidgetInfo::selected(Role::RowHeader, true, row_selected, format!("{}, row {text}", info.label)));
+    resp.widget_info(|| {
+        // i18n: a row of a table said by a screen reader: {section} is the section's name, {row} the row's number or name, with its type.
+        let said = filled(tl!("{section}, row {row}"), &[("section", &info.label), ("row", &text)]);
+        WidgetInfo::selected(Role::RowHeader, true, row_selected, said)
+    });
     let room = Rect::from_min_size(pos2(rect.left() + CELL_PAD, rect.top()), vec2((width - 2.0 * CELL_PAD).max(1.0), rect.height()));
     let x = if named { room.right() - galley.size().x } else { room.left() };
     painter.with_clip_rect(room.intersect(painter.clip_rect())).galley(pos2(x, rect.center().y - galley.size().y / 2.0), galley, ink.colour(t));
@@ -653,7 +597,7 @@ fn paint_bars(ui: &mut Ui, fr: &Frame<'_>, list: Rect, room: (f32, bool), state:
     let vtrack = Rect::from_min_max(pos2(list.right() - BAR, list.top()), pos2(list.right(), list.top() + view_h));
     let (page, pos) = (f64::from(view_h) / f64::from(fr.line_h), position.as_lines(window.line_h16));
     let lines = window.total as f64;
-    let (next, resp) = scroll::scroll_bar(ui, fr.id.with("vbar"), vtrack, true, (lines, page, pos), "Sheet scroll bar", t);
+    let (next, resp) = scroll::scroll_bar(ui, fr.id.with("vbar"), vtrack, true, (lines, page, pos), tl!("Sheet scroll bar"), t);
     out.notes.push(Note { name: "sheet.scroll".to_owned(), rect: vtrack, enabled: lines > page });
     if (next - pos).abs() > f64::EPSILON && (resp.is_pointer_button_down_on() || resp.clicked()) {
         *position = Scroll::from_lines(next, window.line_h16, window.max_first);
@@ -661,7 +605,7 @@ fn paint_bars(ui: &mut Ui, fr: &Frame<'_>, list: Rect, room: (f32, bool), state:
     if hbar {
         let htrack = Rect::from_min_max(pos2(list.left(), list.bottom() - BAR), pos2(list.right() - BAR, list.bottom()));
         let sizes = (f64::from(widest), f64::from(fr.body.width()), f64::from(*hscroll));
-        let (next, resp) = scroll::scroll_bar(ui, fr.id.with("hbar"), htrack, false, sizes, "Sheet horizontal scroll bar", t);
+        let (next, resp) = scroll::scroll_bar(ui, fr.id.with("hbar"), htrack, false, sizes, tl!("Sheet horizontal scroll bar"), t);
         out.notes.push(Note { name: "sheet.hscroll".to_owned(), rect: htrack, enabled: true });
         if (next - f64::from(*hscroll)).abs() > f64::EPSILON && (resp.is_pointer_button_down_on() || resp.clicked()) {
             *hscroll = next as f32;

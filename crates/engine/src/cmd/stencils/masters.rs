@@ -16,6 +16,7 @@ use crate::cmd::{CommandSpec, has_document, optional_text, required_text};
 use crate::error::{Result, bad, failed, shown};
 use crate::session::DocId;
 use crate::stencil::document_stencil::{self, Uses};
+use crate::stencil::store::taken_names::{MAX_COMPARED_BYTES, TakenNames};
 use crate::{Session, stencil, undo_label};
 
 /// The most characters of a master's name.
@@ -23,9 +24,6 @@ const MAX_NAME_CHARS: usize = 255;
 
 /// The most masters one call names.
 const MAX_MASTERS_PER_CALL: usize = 256;
-
-/// The longest name another master may hold and still be the same name in another case, in bytes. A name past it is not looked at.
-const MAX_COMPARED_BYTES: usize = 4_096;
 
 /// The words of a name that breaks the rule of [`check_name`].
 const NAME_RULE: &str = "A master's name is 1 to 255 characters, with no control character.";
@@ -116,7 +114,7 @@ pub(in crate::cmd) fn specs() -> Vec<CommandSpec> {
 /// The refusal words of a stencil that comes with DiaCraft, built in or bundled, or `None` for any other id: it is changed through a copy of it.
 pub(crate) fn shipped_words(id: &str) -> Option<String> {
     let title = stencil::named_stencil(id).map(|spec| spec.name).or_else(|| stencil::bundled_rows::find(id).map(|row| row.title))?;
-    Some(format!("{} comes with DiaCraft and cannot be changed: Save As makes a copy you can edit", shown(title)))
+    Some(format!(crate::said!("{name} comes with DiaCraft and cannot be changed: Save As makes a copy you can edit"), name = shown(title)))
 }
 
 /// The masters the `stencil` of a master command names, or the refusal in words. It is the one place that decides which stencils a master command may change.
@@ -134,6 +132,7 @@ pub(crate) fn resolve(s: &Session, named: Option<&str>, cmd: &str) -> Result<Tar
     }
     match s.stencils().get(id) {
         Some(file) => Err(failed(cmd, format!("{} is not open for editing: choose Edit Stencil on its title first", shown(file.name())))),
+        // i18n: A word with a dot, such as stencil.list, is the name of a command and stays as it is.
         None => Err(bad(cmd, format!("no stencil `{}` is open (see stencil.list)", shown(id)))),
     }
 }
@@ -168,13 +167,8 @@ pub(in crate::cmd) fn named(master: &Master) -> String {
 }
 
 /// `wanted` when no master of `doc` holds it, else the first of `wanted.1`, `wanted.2` and so on that none does, as `Name` or `NameU`, in any case.
-pub(in crate::cmd) fn apart(doc: &Document, wanted: &str) -> String {
-    let last = doc.masters.len().saturating_mul(2).saturating_add(1);
-    let held = held_names(doc, usize::MAX, format!("{wanted}.{last}").to_lowercase().len());
-    if !held.contains(&wanted.to_lowercase()) {
-        return wanted.to_owned();
-    }
-    (1..=last).map(|k| format!("{wanted}.{k}")).find(|name| !held.contains(&name.to_lowercase())).unwrap_or_else(|| format!("{wanted}.{last}"))
+pub(crate) fn apart(doc: &Document, wanted: &str) -> String {
+    TakenNames::of(doc).apart(wanted)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------- rename
@@ -254,13 +248,20 @@ pub(in crate::cmd) fn universal_for(doc: &Document, at: usize, cmd: &str) -> Res
     let Some(master) = doc.masters.get(at) else { return Ok(Universal::Follow) };
     let uses = Uses::scan(doc);
     if uses.is_found_by_name_alone(master.id) {
-        let words = |end: &str| failed(cmd, format!("{} is found by name by a USE in a cell of this drawing, {end}", named(master)));
+        let name = named(master);
         return match (&master.name, &master.name_u) {
-            (Some(old), None) if taken(doc, at, old) => Err(words("and another master holds that name too: nothing was renamed.")),
+            (Some(old), None) if taken(doc, at, old) => Err(failed(
+                cmd,
+                format!("{name} is found by name by a USE in a cell of this drawing, and another master holds that name too: nothing was renamed."),
+            )),
             (Some(old), None) => Ok(Universal::Give(Arc::clone(old))),
-            (_, Some(universal)) if master.name != master.name_u => {
-                Err(words(&format!("and it has another universal name: change that USE to name {}, then rename it.", shown(universal))))
-            }
+            (_, Some(universal)) if master.name != master.name_u => Err(failed(
+                cmd,
+                format!(
+                    "{name} is found by name by a USE in a cell of this drawing, and it has another universal name: change that USE to name {}, then rename it.",
+                    shown(universal)
+                ),
+            )),
             _ => Ok(Universal::Follow),
         };
     }
@@ -360,12 +361,22 @@ fn refuse_if_used(doc: &Document, at: &[usize], target: &Target) -> Result<()> {
     const ID: &str = "master.delete";
     let uses = Uses::scan(doc);
     if uses.is_cut() {
+        // i18n: used_in = This drawing | This stencil
         return Err(failed(ID, format!("{} is too large to check whether a master is used: nothing was deleted.", capital(target.used_in()))));
     }
     let first = at.iter().filter_map(|k| doc.masters.get(*k)).find_map(|master| uses.of(master.id).map(|used| (master, used)));
     if let Some((master, used)) = first {
-        let end = if used.shapes > 0 { "delete them first" } else { "change them first" };
-        return Err(failed(ID, format!("{} is used by {} in {}: {end}", named(master), users(used), target.used_in())));
+        let (master, words, place) = (named(master), users(used), target.used_in());
+        return Err(failed(
+            ID,
+            if used.shapes > 0 {
+                // i18n: place = this drawing | this stencil
+                format!("{master} is used by {words} in {place}: delete them first")
+            } else {
+                // i18n: place = this drawing | this stencil
+                format!("{master} is used by {words} in {place}: change them first")
+            },
+        ));
     }
     Ok(())
 }

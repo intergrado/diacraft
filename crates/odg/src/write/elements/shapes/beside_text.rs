@@ -4,17 +4,22 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-use diacraft_doc::{Kept, RawElement, RawNode, Shape, TextPart};
+use diacraft_doc::{EMPTY_TEXT_SECTIONS, Kept, Passthrough, Placed, RawElement, RawNode, Shape, SheetRef, TextPart, empty_text_as_read, read_here};
 
+use crate::read::values::cells::long_text_bytes;
 use crate::write::elements::picture_words;
 use crate::write::markup::emit::Pfx;
 use crate::write::markup::scan::{DRAW_URI, ScanPage, TEXT_URI};
 use crate::write::model;
+use crate::write::paragraphs::runs::says_none_over_another;
 
 use super::{Editor, KeptMarkup, Kind, MOST_KEPT_PER_SHAPE, NewShape, WORDS_KEPT_BIG, WriteError, local_of, refuse};
 
 /// The name the attributes of a text box are written under to be made: the prefix `xml` needs no declaration, so what the markup made declares is what the attributes need.
 const BOX_NAME: &str = "xml:text-box";
+
+/// The bytes of a long text that a stamp reads in one step.
+const BYTES_A_STEP: usize = 64;
 
 /// What a new shape writes beside the paragraphs of its text, made with its kept markup ([`Editor::kept_markup`]).
 #[derive(Debug, Default)]
@@ -25,6 +30,11 @@ pub(in crate::write) struct BesideText {
     among: VecDeque<(u32, String)>,
     /// The `draw:text-box` of a frame whose text has no characters, kept whole: it is written in place of one with an empty paragraph.
     whole: Option<String>,
+    /// The empty paragraph the shape kept is written, and the rows of the shape, which has no text, are what it says: DiaCraft's data has none of them to carry, and the styles that the shape
+    /// names are written as the file had them.
+    pub(in crate::write) says_the_rows: bool,
+    /// Whether that was asked: of the first empty paragraph met, and of no other.
+    asked: bool,
 }
 
 impl BesideText {
@@ -98,7 +108,21 @@ impl Editor<'_, '_> {
         let beside = self.hides_text(n).then(|| std::mem::take(&mut self.kept.beside));
         let rich = self.rich_text(&n.shape, page, pfx, page_at, fitted.then_some(&n.at));
         self.kept.beside = beside.unwrap_or_else(|| std::mem::take(&mut self.kept.beside));
-        rich
+        let Some(mut rich) = rich? else { return Ok(None) };
+        // What no attribute says is not said by the file, whatever its paragraphs confirm.
+        rich.native = rich.native && !self.is_unsaid(n)?;
+        Ok(Some(rich))
+    }
+
+    /// Whether a row of the text of the new shape `n` says that it has no face of its own, or no bullet, where its master, its style sheet or the root gives one ([`says_none_over_another`]), or
+    /// says a value that a reader leaves out ([`LeftOut`](crate::write::styling::left_out::LeftOut)).
+    fn is_unsaid(&mut self, n: &NewShape) -> Result<bool, WriteError> {
+        let mut steps = 0u64;
+        let place = (&self.resolver, &SheetRef::Shape(n.at.clone()));
+        let over = says_none_over_another(place, &n.shape.sheet, None, &mut steps)
+            || self.work.left_out.of_the_text(place, (&n.shape.sheet, self.markup_alone(n)), &mut steps);
+        self.work.charge_steps(usize::try_from(steps).unwrap_or(usize::MAX))?;
+        Ok(over)
     }
 }
 
@@ -116,7 +140,7 @@ pub(super) fn kept_of(shape: &Shape) -> Option<&Kept> {
 pub(super) fn holds_words(shape: &Shape) -> bool {
     shape.text.as_deref().is_some_and(|text| {
         text.parts.iter().any(|part| match part {
-            TextPart::Chars(chars) => !chars.is_empty(),
+            TextPart::Chars(chars) | TextPart::Hidden(chars) => !chars.is_empty(),
             TextPart::Fld { .. } | TextPart::OdfRaw(_) => true,
             _ => false,
         })
@@ -125,7 +149,8 @@ pub(super) fn holds_words(shape: &Shape) -> bool {
 
 /// What the text of the new shape `n` keeps beside its paragraphs, put in `out`: **the attributes of its text box** on the box of a frame, and **the children among its paragraphs** as text, for the
 /// writer of the paragraphs to put at their places. A shape written as a custom shape has no text box, and takes no child the standard gives it none of: both are carried in DiaCraft's data
-/// (`super::place_in_custom`). What a shape of another kind keeps, and markup of a namespace that is not known, is counted for the note.
+/// (`super::place_in_custom`), **in one box that says their places** ([`in_one_box`]), but for the text of a frame, whose shape keeps each apart. What a shape of another kind keeps, and markup of a
+/// namespace that is not known, is counted for the note.
 pub(super) fn put(
     ed: &mut Editor<'_, '_>,
     n: &NewShape,
@@ -150,10 +175,40 @@ pub(super) fn put(
         let text_box = RawElement { name: Arc::from(name), attrs: kept.raw.clone(), children: Vec::new() };
         put_box(ed, &text_box, (kind, frame), (page, pfx), out)?;
     }
+    let text_box = (kind == Kind::Custom && !frame).then(|| std::mem::take(&mut out.carried.kept));
     for placed in kept.kept.iter() {
         put_child(ed, (&placed.node, placed.after), kind, (page, pfx), out)?;
     }
+    if let Some(text_box) = text_box {
+        let among = std::mem::take(&mut out.carried.kept);
+        out.carried.kept = in_one_box(&text_box, among, &pfx.draw);
+    }
     Ok(())
+}
+
+/// **What a custom shape's text keeps beside its paragraphs, as DiaCraft's data carries it**: one `draw:text-box` with the attributes of `text_box`, when there is one, and the children `among` in it. A
+/// count of the paragraphs that stood before a run of children is ahead of the run ([`read_here`]). The box begins with one also where none did: that tells it from a box that a shape kept whole, and a
+/// reader gives what it holds back to the text.
+fn in_one_box(text_box: &Passthrough, mut among: Passthrough, draw: &str) -> Passthrough {
+    if text_box.is_empty() && among.is_empty() {
+        return Passthrough::new();
+    }
+    let attrs = text_box.iter().find_map(|placed| if let RawNode::Element(el) = &placed.node { Some(el.attrs.clone()) } else { None });
+    let mut children = Vec::with_capacity(among.len().saturating_mul(2).saturating_add(1));
+    let mut before = 0u32;
+    for Placed { after, node } in std::mem::take(among.nodes_mut()) {
+        let more = after.saturating_sub(before);
+        if more > 0 || children.is_empty() {
+            children.push(read_here(more as usize));
+            before = before.saturating_add(more);
+        }
+        children.push(node);
+    }
+    if children.is_empty() {
+        children.push(read_here(0));
+    }
+    let el = RawElement { name: Arc::from(format!("{draw}:text-box")), attrs: attrs.unwrap_or_default(), children };
+    Passthrough::from_nodes(vec![Placed { after: 0, node: RawNode::Element(el) }])
 }
 
 /// The attributes of the text box `el`, which holds nothing else.
@@ -224,6 +279,7 @@ pub(super) fn put_empty_text(
     if uri == Some(DRAW_URI) && local == "text-box" && frame && kind == Kind::Plain && out.beside.whole.is_none() {
         if !words {
             out.beside.whole = Some(text.to_owned());
+            note_rows(ed, &n.shape, el, &mut out.beside)?;
             return Ok(true);
         }
         if !el.attrs.is_empty() {
@@ -249,6 +305,37 @@ pub(super) fn put_empty_text(
     if words && is_paragraph(uri, local) && !holds_characters(el) {
         leave_empty(el, out);
         return Ok(true);
+    }
+    // (A custom shape takes a paragraph and a list. Its heading rides in DiaCraft's data, where no reader looks for rows.)
+    if is_paragraph(uri, local) && (kind != Kind::Custom || super::custom_takes_words(uri, local)) {
+        note_rows(ed, &n.shape, el, &mut out.beside)?;
+    }
+    Ok(false)
+}
+
+/// Notes whether the rows of `shape`, which has no text, are what the empty paragraph in `el` says: markup that the shape kept, and that is written. **Asked once for a shape**, whatever it kept: the
+/// elements walked, and the cells and the long texts that the stamp of the rows reads, are charged first.
+fn note_rows(ed: &mut Editor<'_, '_>, shape: &Shape, el: &RawElement, beside: &mut BesideText) -> Result<(), WriteError> {
+    if beside.asked || shape.text.is_some() || !holds_paragraph(ed, el)? {
+        return Ok(());
+    }
+    beside.asked = true;
+    let rows = shape.sheet.sections.iter().filter(|s| EMPTY_TEXT_SECTIONS.contains(&s.name.as_str())).flat_map(|s| s.rows.iter());
+    let read = rows.flat_map(|row| row.cells.values()).map(|cell| 1 + long_text_bytes(cell) / BYTES_A_STEP);
+    ed.work.charge_steps(read.fold(0, usize::saturating_add))?;
+    beside.says_the_rows = empty_text_as_read(shape) == Some(true);
+    Ok(())
+}
+
+/// Whether a paragraph or a heading is `el` or in it. A step for each element.
+fn holds_paragraph(ed: &mut Editor<'_, '_>, el: &RawElement) -> Result<bool, WriteError> {
+    let mut stack: Vec<&RawElement> = vec![el];
+    while let Some(here) = stack.pop() {
+        ed.work.charge_steps(1)?;
+        if matches!(local_of(&here.name), "p" | "h") {
+            return Ok(true);
+        }
+        stack.extend(here.children.iter().filter_map(|child| if let RawNode::Element(inner) = child { Some(inner) } else { None }));
     }
     Ok(false)
 }
@@ -279,3 +366,7 @@ fn leave_empty(el: &RawElement, out: &mut KeptMarkup) {
     let holds = el.children.iter().any(|child| matches!(child, RawNode::Element(_)));
     out.left_elements = out.left_elements.saturating_add(usize::from(holds));
 }
+
+#[cfg(test)]
+#[path = "../../../../../../unit-tests/crates/odg/src/write/elements/shapes/beside_text/tests.rs"]
+mod tests;

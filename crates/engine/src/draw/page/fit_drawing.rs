@@ -15,12 +15,12 @@ use diacraft_doc::{CellAddr, CellEdit, CellWrite, Document, Owner, ShapeRef, Sha
 use diacraft_render::print::PrintSetup;
 
 use crate::draw::layers::{Standing, page_standing};
-use crate::draw::page_fit::{MAX_SHIFT_SHAPES, shift_contents};
+use crate::draw::page_fit::{MAX_SHIFT_SHAPES, carry_contents};
 use crate::draw::page_setup::{MAX_PAGE_INCHES, MIN_PAGE_INCHES, auto_size_on, geometry};
 use crate::draw::read::Reader;
 use crate::draw::settle::{route_recalculated, settle_kept};
 use crate::draw::{MAX_COORD, Problem};
-use crate::snap::geometry::{Budget, MAX_BOX_MEMBERS, PathBox, path_box};
+use crate::snap::geometry::{Budget, MAX_BOX_MEMBERS, MAX_RAW_SECTIONS, PathBox, path_box};
 use crate::stencil::number_text;
 
 /// Two lengths closer than this, in inches or drawing units, are the same.
@@ -94,8 +94,8 @@ impl PaperBox {
 }
 
 /// Half the widest line that the shape at `at` or a member of it draws, in paper inches: no more than [`MAX_BOX_MEMBERS`] shapes are read, as the box round
-/// their paths reads no more.
-fn line_reach(reader: &Reader<'_>, doc: &Document, at: &ShapeRef) -> f64 {
+/// their paths reads no more. A shape whose layers are all hidden by `standing`, or with no outline that is drawn with a line, draws none.
+pub(in crate::draw) fn line_reach(reader: &Reader<'_>, doc: &Document, standing: &HashMap<u32, Standing>, at: &ShapeRef) -> f64 {
     let mut widest = 0.0_f64;
     let mut stack = vec![at.clone()];
     let mut seen = 0usize;
@@ -117,6 +117,9 @@ fn line_reach(reader: &Reader<'_>, doc: &Document, at: &ShapeRef) -> f64 {
             }
         }
         let sheet = SheetRef::Shape(cur);
+        if standing.get(&shape.id).is_some_and(|s| s.hidden) || !draws_a_line(reader, &sheet) {
+            continue;
+        }
         // The renderer draws no line for `LinePattern` 0, and reads 0 where nothing on the way holds it (`crates/render/src/cells/style.rs`).
         let pattern = reader.number(&sheet, "LinePattern");
         if !pattern.is_finite() || pattern.round() == 0.0 {
@@ -128,6 +131,21 @@ fn line_reach(reader: &Reader<'_>, doc: &Document, at: &ShapeRef) -> f64 {
         }
     }
     widest / 2.0
+}
+
+/// Whether an outline of the shape of `sheet` is drawn with a line: some `Geometry` section holds rows and says neither `NoShow` (which the box round the paths
+/// reads too) nor `NoLine`. A shape of more sections than are listed is read as drawing one.
+pub(crate) fn draws_a_line(reader: &Reader<'_>, sheet: &SheetRef) -> bool {
+    let res = reader.resolver();
+    let keys = match res.effective_sections_within(sheet, "Geometry", MAX_RAW_SECTIONS) {
+        Some(Ok(keys)) => keys,
+        Some(Err(_)) => return true,
+        None => return false,
+    };
+    keys.iter().any(|key| {
+        let off = |name| reader.addr_number(sheet, &CellAddr::in_section("Geometry", key.ix, name)) != 0.0;
+        res.rows_held(sheet, key).is_some_and(|rows| rows > 0) && !off("NoShow") && !off("NoLine")
+    })
 }
 
 /// The box round the frame's corners of the shape at `at`, on paper at `k` drawing units to a paper inch.
@@ -144,6 +162,7 @@ fn corner_box(reader: &Reader<'_>, at: &ShapeRef, k: f64) -> Option<PaperBox> {
 pub(crate) fn drawn_extent(doc: &Document, page: u32, tops: &[u32], k: f64) -> Option<PaperBox> {
     let p = doc.page(page)?;
     let wanted: std::collections::HashSet<u32> = tops.iter().copied().collect();
+    let standing = page_standing(doc, page).unwrap_or_default();
     let reader = Reader::new(doc);
     let mut budget = Budget::page();
     let mut out: Option<PaperBox> = None;
@@ -159,7 +178,7 @@ pub(crate) fn drawn_extent(doc: &Document, page: u32, tops: &[u32], k: f64) -> O
         };
         let frame = corner_box(&reader, &at, k);
         let Some(b) = drawn.map(|b| frame.map_or(b, |f| b.union(f))).or(frame) else { continue };
-        let b = b.grown(line_reach(&reader, doc, &at));
+        let b = b.grown(line_reach(&reader, doc, &standing, &at));
         if b.is_finite() {
             out = Some(out.map_or(b, |u| u.union(b)));
         }
@@ -189,7 +208,7 @@ pub(crate) fn contents_box(doc: &Document, page: u32, k: f64) -> Result<Option<P
             PathBox::Nothing | PathBox::Cut => None,
         };
         let Some(b) = drawn.or_else(|| corner_box(&reader, &at, k)) else { continue };
-        let b = b.grown(line_reach(&reader, doc, &at));
+        let b = b.grown(line_reach(&reader, doc, &standing, &at));
         if b.is_finite() {
             out = Some(out.map_or(b, |u| u.union(b)));
         }
@@ -304,8 +323,7 @@ pub(crate) fn fit_around(doc: &mut Document, page: u32, also: Option<kurbo::Rect
     }
     if carries {
         // The carry is worked out as Auto Size's is (`page_fit.rs`): what reads a pose is worked out again, and no route is made again.
-        let carried = shift_contents(doc, page, carry)?;
-        settle_kept(doc, page, &Changes { cells: carried, ..Changes::default() })?;
+        carry_contents(doc, page, carry, Vec::new())?;
     }
     Ok(Fitted { plan: Some(plan), changed: true })
 }

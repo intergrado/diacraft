@@ -1163,80 +1163,6 @@ pub static CLOUD_RAIN: IconDef = IconDef {
     ],
 };
 
-/// `tabler.clover-2`, from `assets/icons/tabler/outline/clover-2.svg`.
-pub static CLOVER_2: IconDef = IconDef {
-    id: "tabler.clover-2",
-    name: "Clover 2",
-    guid: "{F07A34BA-E63B-89EE-B94D-86FBEF2511B2}",
-    width: 1.0,
-    height: 1.0,
-    stroke: 0.083333333,
-    paths: &[
-        IconPath {
-            start: (0.458333333, 0.541666667),
-            segs: &[
-                IconSeg::Line(0.316791667, 0.685),
-                IconSeg::Cubic(0.283258164, 0.719110892, 0.283258164, 0.773805775, 0.316791667, 0.807916667),
-                IconSeg::Cubic(0.332775755, 0.824204267, 0.354637794, 0.833380497, 0.377458333, 0.833380497),
-                IconSeg::Cubic(0.400278873, 0.833380497, 0.422140912, 0.824204267, 0.438125, 0.807916667),
-                IconSeg::Line(0.458333333, 0.791666667),
-                IconSeg::Line(0.478541667, 0.807916667),
-                IconSeg::Cubic(0.494525755, 0.824204267, 0.516387794, 0.833380497, 0.539208333, 0.833380497),
-                IconSeg::Cubic(0.562028873, 0.833380497, 0.583890912, 0.824204267, 0.599875, 0.807916667),
-                IconSeg::Cubic(0.633408503, 0.773805775, 0.633408503, 0.719110892, 0.599875, 0.685),
-                IconSeg::Line(0.458333333, 0.541666667),
-            ],
-        },
-        IconPath {
-            start: (0.458333333, 0.541666667),
-            segs: &[
-                IconSeg::Line(0.316791667, 0.398333333),
-                IconSeg::Cubic(0.283258164, 0.364222442, 0.283258164, 0.309527558, 0.316791667, 0.275416667),
-                IconSeg::Cubic(0.332775755, 0.259129066, 0.354637794, 0.249952837, 0.377458333, 0.249952837),
-                IconSeg::Cubic(0.400278873, 0.249952837, 0.422140912, 0.259129066, 0.438125, 0.275416667),
-                IconSeg::Line(0.458333333, 0.291666667),
-                IconSeg::Line(0.478541667, 0.275416667),
-                IconSeg::Cubic(0.494525755, 0.259129066, 0.516387794, 0.249952837, 0.539208333, 0.249952837),
-                IconSeg::Cubic(0.562028873, 0.249952837, 0.583890912, 0.259129066, 0.599875, 0.275416667),
-                IconSeg::Cubic(0.633408503, 0.309527558, 0.633408503, 0.364222442, 0.599875, 0.398333333),
-                IconSeg::Line(0.458333333, 0.541666667),
-            ],
-        },
-        IconPath {
-            start: (0.601666667, 0.683208333),
-            segs: &[
-                IconSeg::Cubic(0.635777558, 0.716741836, 0.690472442, 0.716741836, 0.724583333, 0.683208333),
-                IconSeg::Cubic(0.740870934, 0.667224245, 0.750047163, 0.645362206, 0.750047163, 0.622541667),
-                IconSeg::Cubic(0.750047163, 0.599721127, 0.740870934, 0.577859088, 0.724583333, 0.561875),
-                IconSeg::Line(0.708333333, 0.541666667),
-                IconSeg::Line(0.724583333, 0.521458333),
-                IconSeg::Cubic(0.740870934, 0.505474245, 0.750047163, 0.483612206, 0.750047163, 0.460791667),
-                IconSeg::Cubic(0.750047163, 0.437971127, 0.740870934, 0.416109088, 0.724583333, 0.400125),
-                IconSeg::Cubic(0.690472442, 0.366591497, 0.635777558, 0.366591497, 0.601666667, 0.400125),
-            ],
-        },
-        IconPath {
-            start: (0.315, 0.683208333),
-            segs: &[
-                IconSeg::Cubic(0.280889108, 0.716741836, 0.226194225, 0.716741836, 0.192083333, 0.683208333),
-                IconSeg::Cubic(0.175795733, 0.667224245, 0.166619503, 0.645362206, 0.166619503, 0.622541667),
-                IconSeg::Cubic(0.166619503, 0.599721127, 0.175795733, 0.577859088, 0.192083333, 0.561875),
-                IconSeg::Line(0.208333333, 0.541666667),
-                IconSeg::Line(0.192083333, 0.521458333),
-                IconSeg::Cubic(0.175795733, 0.505474245, 0.166619503, 0.483612206, 0.166619503, 0.460791667),
-                IconSeg::Cubic(0.166619503, 0.437971127, 0.175795733, 0.416109088, 0.192083333, 0.400125),
-                IconSeg::Cubic(0.226194225, 0.366591497, 0.280889108, 0.366591497, 0.315, 0.400125),
-            ],
-        },
-        IconPath {
-            start: (0.625, 0.375),
-            segs: &[
-                IconSeg::Line(0.875, 0.125),
-            ],
-        },
-    ],
-};
-
 /// `tabler.clover`, from `assets/icons/tabler/outline/clover.svg`.
 pub static CLOVER: IconDef = IconDef {
     id: "tabler.clover",
@@ -1848,35 +1774,6 @@ pub static EAR: IconDef = IconDef {
     ],
 };
 
-/// `tabler.eggs`, from `assets/icons/tabler/outline/eggs.svg`.
-pub static EGGS: IconDef = IconDef {
-    id: "tabler.eggs",
-    name: "Eggs",
-    guid: "{05F6A4B2-1E56-8691-9625-DDDB20A1C3D4}",
-    width: 1.0,
-    height: 1.0,
-    stroke: 0.083333333,
-    paths: &[
-        IconPath {
-            start: (0.541666667, 0.083333333),
-            segs: &[
-                IconSeg::Cubic(0.416666667, 0.083333333, 0.338833333, 0.171583333, 0.333333333, 0.291666667),
-                IconSeg::Cubic(0.333333333, 0.416666667, 0.416666667, 0.5, 0.541666667, 0.5),
-                IconSeg::Cubic(0.708333333, 0.5, 0.875416667, 0.395833333, 0.875, 0.291666667),
-                IconSeg::Cubic(0.875, 0.1875, 0.708333333, 0.083333333, 0.541666667, 0.083333333),
-            ],
-        },
-        IconPath {
-            start: (0.333333333, 0.25),
-            segs: &[
-                IconSeg::Cubic(0.207083333, 0.258166667, 0.125, 0.346208333, 0.125, 0.474166667),
-                IconSeg::Cubic(0.125, 0.653625, 0.239583333, 0.833541667, 0.354166667, 0.833333333),
-                IconSeg::Cubic(0.463083333, 0.833333333, 0.572833333, 0.670208333, 0.583333333, 0.5),
-            ],
-        },
-    ],
-};
-
 /// `tabler.eyeglass`, from `assets/icons/tabler/outline/eyeglass.svg`.
 pub static EYEGLASS: IconDef = IconDef {
     id: "tabler.eyeglass",
@@ -2141,62 +2038,6 @@ pub static GRAVE: IconDef = IconDef {
     ],
 };
 
-/// `tabler.hand-love-you`, from `assets/icons/tabler/outline/hand-love-you.svg`.
-pub static HAND_LOVE_YOU: IconDef = IconDef {
-    id: "tabler.hand-love-you",
-    name: "Hand love you",
-    guid: "{A7A01898-58A1-81FF-9405-6FE836F66D69}",
-    width: 1.0,
-    height: 1.0,
-    stroke: 0.083333333,
-    paths: &[
-        IconPath {
-            start: (0.458333333, 0.520833333),
-            segs: &[
-                IconSeg::Line(0.458333333, 0.5625),
-                IconSeg::Cubic(0.458333333, 0.597017797, 0.486315536, 0.625, 0.520833333, 0.625),
-                IconSeg::Cubic(0.55535113, 0.625, 0.583333333, 0.597017797, 0.583333333, 0.5625),
-                IconSeg::Line(0.583333333, 0.5),
-            ],
-        },
-        IconPath {
-            start: (0.708333333, 0.5),
-            segs: &[
-                IconSeg::Line(0.708333333, 0.770833333),
-                IconSeg::Cubic(0.708333333, 0.80535113, 0.736315536, 0.833333333, 0.770833333, 0.833333333),
-                IconSeg::Cubic(0.80535113, 0.833333333, 0.833333333, 0.80535113, 0.833333333, 0.770833333),
-                IconSeg::Line(0.833333333, 0.333333333),
-                IconSeg::Cubic(0.833333333, 0.195262146, 0.721404521, 0.083333333, 0.583333333, 0.083333333),
-                IconSeg::Line(0.5, 0.083333333),
-                IconSeg::Line(0.508666667, 0.083333333),
-                IconSeg::Cubic(0.424563832, 0.083319148, 0.346089892, 0.125593616, 0.299833333, 0.195833333),
-                IconSeg::Cubic(0.297100411, 0.199992999, 0.294378179, 0.20415968, 0.291666667, 0.208333333),
-                IconSeg::Cubic(0.278666667, 0.228291667, 0.233041667, 0.307833333, 0.15475, 0.447),
-                IconSeg::Cubic(0.138154314, 0.476497888, 0.148054801, 0.513846366, 0.177083333, 0.53125),
-                IconSeg::Cubic(0.207678321, 0.549607633, 0.246839377, 0.544798381, 0.272083333, 0.519583333),
-                IconSeg::Line(0.333333333, 0.458333333),
-            ],
-        },
-        IconPath {
-            start: (0.583333333, 0.5625),
-            segs: &[
-                IconSeg::Cubic(0.583333333, 0.597017797, 0.611315536, 0.625, 0.645833333, 0.625),
-                IconSeg::Cubic(0.68035113, 0.625, 0.708333333, 0.597017797, 0.708333333, 0.5625),
-                IconSeg::Line(0.708333333, 0.5),
-            ],
-        },
-        IconPath {
-            start: (0.333333333, 0.458333333),
-            segs: &[
-                IconSeg::Line(0.333333333, 0.8125),
-                IconSeg::Cubic(0.333333333, 0.847017797, 0.361315536, 0.875, 0.395833333, 0.875),
-                IconSeg::Cubic(0.43035113, 0.875, 0.458333333, 0.847017797, 0.458333333, 0.8125),
-                IconSeg::Line(0.458333333, 0.5),
-            ],
-        },
-    ],
-};
-
 /// `tabler.hand-stop`, from `assets/icons/tabler/outline/hand-stop.svg`.
 pub static HAND_STOP: IconDef = IconDef {
     id: "tabler.hand-stop",
@@ -2288,37 +2129,6 @@ pub static HOME: IconDef = IconDef {
                 IconSeg::Line(0.541666667, 0.458333333),
                 IconSeg::Cubic(0.587690396, 0.458333333, 0.625, 0.421023729, 0.625, 0.375),
                 IconSeg::Line(0.625, 0.125),
-            ],
-        },
-    ],
-};
-
-/// `tabler.horseshoe`, from `assets/icons/tabler/outline/horseshoe.svg`.
-pub static HORSESHOE: IconDef = IconDef {
-    id: "tabler.horseshoe",
-    name: "Horseshoe",
-    guid: "{56CCF543-F7D2-8710-A0BC-007C15C30050}",
-    width: 1.0,
-    height: 1.0,
-    stroke: 0.083333333,
-    paths: &[
-        IconPath {
-            start: (0.791666667, 0.291666667),
-            segs: &[
-                IconSeg::Cubic(0.8125, 0.343416667, 0.875, 0.375, 0.875, 0.5),
-                IconSeg::Cubic(0.875, 0.625, 0.833333333, 0.875, 0.5, 0.875),
-                IconSeg::Cubic(0.166666667, 0.875, 0.125, 0.625, 0.125, 0.5),
-                IconSeg::Cubic(0.125, 0.375, 0.187291667, 0.343791667, 0.208333333, 0.291666667),
-                IconSeg::Line(0.125, 0.25),
-                IconSeg::Line(0.208333333, 0.125),
-                IconSeg::Line(0.308583333, 0.172791667),
-                IconSeg::Cubic(0.360666667, 0.202541667, 0.382666667, 0.259458333, 0.358708333, 0.312916667),
-                IconSeg::Cubic(0.313791667, 0.413208333, 0.291666667, 0.666666667, 0.5, 0.666666667),
-                IconSeg::Cubic(0.708333333, 0.666666667, 0.686208333, 0.413208333, 0.64125, 0.312916667),
-                IconSeg::Cubic(0.617333333, 0.259416667, 0.639375, 0.202541667, 0.691416667, 0.172791667),
-                IconSeg::Line(0.791666667, 0.125),
-                IconSeg::Line(0.875, 0.25),
-                IconSeg::Line(0.791666667, 0.291666667),
             ],
         },
     ],
@@ -3342,39 +3152,6 @@ pub static PUZZLE: IconDef = IconDef {
     ],
 };
 
-/// `tabler.pyramid`, from `assets/icons/tabler/outline/pyramid.svg`.
-pub static PYRAMID: IconDef = IconDef {
-    id: "tabler.pyramid",
-    name: "Pyramid",
-    guid: "{AE7C0DD0-03E2-8A23-99F1-83452FB2E7E7}",
-    width: 1.0,
-    height: 1.0,
-    stroke: 0.083333333,
-    paths: &[
-        IconPath {
-            start: (0.462708333, 0.092166667),
-            segs: &[
-                IconSeg::Cubic(0.486161276, 0.080394839, 0.513797058, 0.080394839, 0.53725, 0.092166667),
-                IconSeg::Line(0.874416667, 0.261083333),
-                IconSeg::Cubic(0.896833333, 0.272333333, 0.904333333, 0.300708333, 0.890458333, 0.321583333),
-                IconSeg::Line(0.534625, 0.898083333),
-                IconSeg::Cubic(0.526909819, 0.909691591, 0.513896614, 0.916667872, 0.499958333, 0.916667872),
-                IconSeg::Cubic(0.486020053, 0.916667872, 0.473006848, 0.909691591, 0.465291667, 0.898083333),
-                IconSeg::Line(0.109458333, 0.321583333),
-                IconSeg::Cubic(0.102858308, 0.311606187, 0.100840471, 0.299282649, 0.103913865, 0.287721592),
-                IconSeg::Cubic(0.106987258, 0.276160536, 0.114858415, 0.266465889, 0.125541667, 0.261083333),
-                IconSeg::Line(0.462708333, 0.092166667),
-            ],
-        },
-        IconPath {
-            start: (0.5, 0.916666667),
-            segs: &[
-                IconSeg::Line(0.5, 0.083333333),
-            ],
-        },
-    ],
-};
-
 /// `tabler.rainbow`, from `assets/icons/tabler/outline/rainbow.svg`.
 pub static RAINBOW: IconDef = IconDef {
     id: "tabler.rainbow",
@@ -4183,78 +3960,6 @@ pub static TOPOLOGY_RING_3: IconDef = IconDef {
     ],
 };
 
-/// `tabler.topology-ring`, from `assets/icons/tabler/outline/topology-ring.svg`.
-pub static TOPOLOGY_RING: IconDef = IconDef {
-    id: "tabler.topology-ring",
-    name: "Topology ring",
-    guid: "{656486D7-24F2-862E-BB66-651E2420C04A}",
-    width: 1.0,
-    height: 1.0,
-    stroke: 0.083333333,
-    paths: &[
-        IconPath {
-            start: (0.583333333, 0.166666667),
-            segs: &[
-                IconSeg::Cubic(0.583333333, 0.212690396, 0.546023729, 0.25, 0.5, 0.25),
-                IconSeg::Cubic(0.453976271, 0.25, 0.416666667, 0.212690396, 0.416666667, 0.166666667),
-                IconSeg::Cubic(0.416666667, 0.120642938, 0.453976271, 0.083333333, 0.5, 0.083333333),
-                IconSeg::Cubic(0.546023729, 0.083333333, 0.583333333, 0.120642938, 0.583333333, 0.166666667),
-            ],
-        },
-        IconPath {
-            start: (0.583333333, 0.833333333),
-            segs: &[
-                IconSeg::Cubic(0.583333333, 0.879357062, 0.546023729, 0.916666667, 0.5, 0.916666667),
-                IconSeg::Cubic(0.453976271, 0.916666667, 0.416666667, 0.879357062, 0.416666667, 0.833333333),
-                IconSeg::Cubic(0.416666667, 0.787309604, 0.453976271, 0.75, 0.5, 0.75),
-                IconSeg::Cubic(0.546023729, 0.75, 0.583333333, 0.787309604, 0.583333333, 0.833333333),
-            ],
-        },
-        IconPath {
-            start: (0.25, 0.5),
-            segs: &[
-                IconSeg::Cubic(0.25, 0.546023729, 0.212690396, 0.583333333, 0.166666667, 0.583333333),
-                IconSeg::Cubic(0.120642938, 0.583333333, 0.083333333, 0.546023729, 0.083333333, 0.5),
-                IconSeg::Cubic(0.083333333, 0.453976271, 0.120642938, 0.416666667, 0.166666667, 0.416666667),
-                IconSeg::Cubic(0.212690396, 0.416666667, 0.25, 0.453976271, 0.25, 0.5),
-            ],
-        },
-        IconPath {
-            start: (0.916666667, 0.5),
-            segs: &[
-                IconSeg::Cubic(0.916666667, 0.546023729, 0.879357062, 0.583333333, 0.833333333, 0.583333333),
-                IconSeg::Cubic(0.787309604, 0.583333333, 0.75, 0.546023729, 0.75, 0.5),
-                IconSeg::Cubic(0.75, 0.453976271, 0.787309604, 0.416666667, 0.833333333, 0.416666667),
-                IconSeg::Cubic(0.879357062, 0.416666667, 0.916666667, 0.453976271, 0.916666667, 0.5),
-            ],
-        },
-        IconPath {
-            start: (0.5625, 0.770833333),
-            segs: &[
-                IconSeg::Line(0.770833333, 0.5625),
-            ],
-        },
-        IconPath {
-            start: (0.229166667, 0.4375),
-            segs: &[
-                IconSeg::Line(0.4375, 0.229166667),
-            ],
-        },
-        IconPath {
-            start: (0.5625, 0.229166667),
-            segs: &[
-                IconSeg::Line(0.770833333, 0.4375),
-            ],
-        },
-        IconPath {
-            start: (0.4375, 0.770833333),
-            segs: &[
-                IconSeg::Line(0.229166667, 0.5625),
-            ],
-        },
-    ],
-};
-
 /// `tabler.topology-star`, from `assets/icons/tabler/outline/topology-star.svg`.
 pub static TOPOLOGY_STAR: IconDef = IconDef {
     id: "tabler.topology-star",
@@ -4641,50 +4346,6 @@ pub static WHEELCHAIR: IconDef = IconDef {
             start: (0.625, 0.666666667),
             segs: &[
                 IconSeg::Line(0.625, 0.416666667),
-            ],
-        },
-    ],
-};
-
-/// `tabler.windmill`, from `assets/icons/tabler/outline/windmill.svg`.
-pub static WINDMILL: IconDef = IconDef {
-    id: "tabler.windmill",
-    name: "Windmill",
-    guid: "{1C38B856-5006-8E0C-B47D-6617FE8BF91F}",
-    width: 1.0,
-    height: 1.0,
-    stroke: 0.083333333,
-    paths: &[
-        IconPath {
-            start: (0.5, 0.5),
-            segs: &[
-                IconSeg::Cubic(0.615, 0.5, 0.708333333, 0.58375, 0.708333333, 0.6875),
-                IconSeg::Cubic(0.708333333, 0.79125, 0.615, 0.875, 0.5, 0.875),
-                IconSeg::Line(0.5, 0.5),
-            ],
-        },
-        IconPath {
-            start: (0.5, 0.5),
-            segs: &[
-                IconSeg::Cubic(0.5, 0.385, 0.58375, 0.291666667, 0.6875, 0.291666667),
-                IconSeg::Cubic(0.79125, 0.291666667, 0.875, 0.385, 0.875, 0.5),
-                IconSeg::Line(0.5, 0.5),
-            ],
-        },
-        IconPath {
-            start: (0.5, 0.5),
-            segs: &[
-                IconSeg::Cubic(0.385, 0.5, 0.291666667, 0.41625, 0.291666667, 0.3125),
-                IconSeg::Cubic(0.291666667, 0.20875, 0.385, 0.125, 0.5, 0.125),
-                IconSeg::Line(0.5, 0.5),
-            ],
-        },
-        IconPath {
-            start: (0.5, 0.5),
-            segs: &[
-                IconSeg::Cubic(0.5, 0.615, 0.41625, 0.708333333, 0.3125, 0.708333333),
-                IconSeg::Cubic(0.20875, 0.708333333, 0.125, 0.615, 0.125, 0.5),
-                IconSeg::Line(0.5, 0.5),
             ],
         },
     ],
@@ -10998,55 +10659,6 @@ pub static BELL_RINGING: IconDef = IconDef {
     ],
 };
 
-/// `tabler.bike`, from `assets/icons/tabler/outline/bike.svg`.
-pub static BIKE: IconDef = IconDef {
-    id: "tabler.bike",
-    name: "Bike",
-    guid: "{CD41D7C7-4DA7-8F65-BFFF-43E4B4C294A3}",
-    width: 1.0,
-    height: 1.0,
-    stroke: 0.083333333,
-    paths: &[
-        IconPath {
-            start: (0.083333333, 0.25),
-            segs: &[
-                IconSeg::Cubic(0.083333333, 0.180964406, 0.13929774, 0.125, 0.208333333, 0.125),
-                IconSeg::Cubic(0.277368927, 0.125, 0.333333333, 0.180964406, 0.333333333, 0.25),
-                IconSeg::Cubic(0.333333333, 0.319035594, 0.277368927, 0.375, 0.208333333, 0.375),
-                IconSeg::Cubic(0.13929774, 0.375, 0.083333333, 0.319035594, 0.083333333, 0.25),
-            ],
-        },
-        IconPath {
-            start: (0.666666667, 0.25),
-            segs: &[
-                IconSeg::Cubic(0.666666667, 0.180964406, 0.722631073, 0.125, 0.791666667, 0.125),
-                IconSeg::Cubic(0.86070226, 0.125, 0.916666667, 0.180964406, 0.916666667, 0.25),
-                IconSeg::Cubic(0.916666667, 0.319035594, 0.86070226, 0.375, 0.791666667, 0.375),
-                IconSeg::Cubic(0.722631073, 0.375, 0.666666667, 0.319035594, 0.666666667, 0.25),
-            ],
-        },
-        IconPath {
-            start: (0.5, 0.208333333),
-            segs: &[
-                IconSeg::Line(0.5, 0.375),
-                IconSeg::Line(0.375, 0.5),
-                IconSeg::Line(0.583333333, 0.666666667),
-                IconSeg::Line(0.666666667, 0.541666667),
-                IconSeg::Line(0.791666667, 0.541666667),
-            ],
-        },
-        IconPath {
-            start: (0.541958333, 0.791666667),
-            segs: &[
-                IconSeg::Cubic(0.541958332, 0.745642937, 0.579267937, 0.708333331, 0.625291667, 0.708333331),
-                IconSeg::Cubic(0.671315397, 0.708333331, 0.708625001, 0.745642937, 0.708625, 0.791666667),
-                IconSeg::Cubic(0.708625, 0.837690396, 0.671315396, 0.875, 0.625291667, 0.875),
-                IconSeg::Cubic(0.579267938, 0.875, 0.541958333, 0.837690396, 0.541958333, 0.791666667),
-            ],
-        },
-    ],
-};
-
 /// `tabler.bolt`, from `assets/icons/tabler/outline/bolt.svg`.
 pub static BOLT: IconDef = IconDef {
     id: "tabler.bolt",
@@ -14079,60 +13691,6 @@ pub static CIRCLES_RELATION: IconDef = IconDef {
     ],
 };
 
-/// `tabler.circuit-pushbutton`, from `assets/icons/tabler/outline/circuit-pushbutton.svg`.
-pub static CIRCUIT_PUSHBUTTON: IconDef = IconDef {
-    id: "tabler.circuit-pushbutton",
-    name: "Circuit pushbutton",
-    guid: "{08BB16D7-B931-8387-9713-C0707E9D6BD8}",
-    width: 1.0,
-    height: 1.0,
-    stroke: 0.083333333,
-    paths: &[
-        IconPath {
-            start: (0.083333333, 0.291666667),
-            segs: &[
-                IconSeg::Line(0.166666667, 0.291666667),
-            ],
-        },
-        IconPath {
-            start: (0.833333333, 0.291666667),
-            segs: &[
-                IconSeg::Line(0.916666667, 0.291666667),
-            ],
-        },
-        IconPath {
-            start: (0.166666667, 0.291666667),
-            segs: &[
-                IconSeg::Cubic(0.166666667, 0.245642938, 0.203976271, 0.208333333, 0.25, 0.208333333),
-                IconSeg::Cubic(0.296023729, 0.208333333, 0.333333333, 0.245642938, 0.333333333, 0.291666667),
-                IconSeg::Cubic(0.333333333, 0.337690396, 0.296023729, 0.375, 0.25, 0.375),
-                IconSeg::Cubic(0.203976271, 0.375, 0.166666667, 0.337690396, 0.166666667, 0.291666667),
-            ],
-        },
-        IconPath {
-            start: (0.666666667, 0.291666667),
-            segs: &[
-                IconSeg::Cubic(0.666666667, 0.245642938, 0.703976271, 0.208333333, 0.75, 0.208333333),
-                IconSeg::Cubic(0.796023729, 0.208333333, 0.833333333, 0.245642938, 0.833333333, 0.291666667),
-                IconSeg::Cubic(0.833333333, 0.337690396, 0.796023729, 0.375, 0.75, 0.375),
-                IconSeg::Cubic(0.703976271, 0.375, 0.666666667, 0.337690396, 0.666666667, 0.291666667),
-            ],
-        },
-        IconPath {
-            start: (0.25, 0.541666667),
-            segs: &[
-                IconSeg::Line(0.75, 0.541666667),
-            ],
-        },
-        IconPath {
-            start: (0.5, 0.541666667),
-            segs: &[
-                IconSeg::Line(0.5, 0.791666667),
-            ],
-        },
-    ],
-};
-
 /// `tabler.click`, from `assets/icons/tabler/outline/click.svg`.
 pub static CLICK: IconDef = IconDef {
     id: "tabler.click",
@@ -14888,60 +14446,6 @@ pub static CODE_PLUS: IconDef = IconDef {
                 IconSeg::Line(0.833333333, 0.541666667),
                 IconSeg::Line(0.833333333, 0.708333333),
                 IconSeg::Cubic(0.833333333, 0.754357062, 0.796023729, 0.791666667, 0.75, 0.791666667),
-            ],
-        },
-    ],
-};
-
-/// `tabler.coffee`, from `assets/icons/tabler/outline/coffee.svg`.
-pub static COFFEE: IconDef = IconDef {
-    id: "tabler.coffee",
-    name: "Coffee",
-    guid: "{D1F2A946-80E7-84FD-A0DA-702CA94A6F4E}",
-    width: 1.0,
-    height: 1.0,
-    stroke: 0.083333333,
-    paths: &[
-        IconPath {
-            start: (0.125, 0.416666667),
-            segs: &[
-                IconSeg::Cubic(0.159583333, 0.389916667, 0.211541667, 0.374291667, 0.270833333, 0.375),
-                IconSeg::Cubic(0.330125, 0.374291667, 0.382083333, 0.389916667, 0.416666667, 0.416666667),
-                IconSeg::Cubic(0.45125, 0.443416667, 0.503208333, 0.459041667, 0.5625, 0.458333333),
-                IconSeg::Cubic(0.621791667, 0.459041667, 0.67375, 0.443416667, 0.708333333, 0.416666667),
-            ],
-        },
-        IconPath {
-            start: (0.333333333, 0.875),
-            segs: &[
-                IconSeg::Cubic(0.306562185, 0.855784322, 0.29097652, 0.824612992, 0.291666667, 0.791666667),
-                IconSeg::Cubic(0.29097652, 0.758720341, 0.306562185, 0.727549012, 0.333333333, 0.708333333),
-            ],
-        },
-        IconPath {
-            start: (0.5, 0.875),
-            segs: &[
-                IconSeg::Cubic(0.473228852, 0.855784322, 0.457643187, 0.824612992, 0.458333333, 0.791666667),
-                IconSeg::Cubic(0.457643187, 0.758720341, 0.473228852, 0.727549012, 0.5, 0.708333333),
-            ],
-        },
-        IconPath {
-            start: (0.125, 0.583333333),
-            segs: &[
-                IconSeg::Line(0.708333333, 0.583333333),
-                IconSeg::Line(0.708333333, 0.375),
-                IconSeg::Cubic(0.708333333, 0.236928813, 0.596404521, 0.125, 0.458333333, 0.125),
-                IconSeg::Line(0.375, 0.125),
-                IconSeg::Cubic(0.236928813, 0.125, 0.125, 0.236928813, 0.125, 0.375),
-                IconSeg::Line(0.125, 0.583333333),
-            ],
-        },
-        IconPath {
-            start: (0.69775, 0.303083333),
-            segs: &[
-                IconSeg::Cubic(0.748951007, 0.279578673, 0.809548128, 0.293229658, 0.845724838, 0.33641829),
-                IconSeg::Cubic(0.881901547, 0.379606922, 0.884716502, 0.441658807, 0.852598803, 0.487945583),
-                IconSeg::Cubic(0.820481104, 0.534232359, 0.761368879, 0.553313904, 0.70825, 0.534541667),
             ],
         },
     ],
@@ -17092,51 +16596,6 @@ pub static DEVICE_MOBILE_MESSAGE: IconDef = IconDef {
             start: (0.416666667, 0.25),
             segs: &[
                 IconSeg::Line(0.416666667, 0.249583333),
-            ],
-        },
-    ],
-};
-
-/// `tabler.device-sd-card`, from `assets/icons/tabler/outline/device-sd-card.svg`.
-pub static DEVICE_SD_CARD: IconDef = IconDef {
-    id: "tabler.device-sd-card",
-    name: "Device sd card",
-    guid: "{FCAA0665-D76B-84C7-BB10-1861BBB77EC7}",
-    width: 1.0,
-    height: 1.0,
-    stroke: 0.083333333,
-    paths: &[
-        IconPath {
-            start: (0.291666667, 0.125),
-            segs: &[
-                IconSeg::Line(0.708333333, 0.125),
-                IconSeg::Cubic(0.754357062, 0.125, 0.791666667, 0.162309604, 0.791666667, 0.208333333),
-                IconSeg::Line(0.791666667, 0.791666667),
-                IconSeg::Cubic(0.791666667, 0.837690396, 0.754357062, 0.875, 0.708333333, 0.875),
-                IconSeg::Line(0.451166667, 0.875),
-                IconSeg::Cubic(0.429067099, 0.87499528, 0.407874394, 0.866212448, 0.39225, 0.850583333),
-                IconSeg::Line(0.23275, 0.691083333),
-                IconSeg::Cubic(0.217120885, 0.675458939, 0.208338053, 0.654266234, 0.208333333, 0.632166667),
-                IconSeg::Line(0.208333333, 0.208333333),
-                IconSeg::Cubic(0.208333333, 0.162309604, 0.245642938, 0.125, 0.291666667, 0.125),
-            ],
-        },
-        IconPath {
-            start: (0.541666667, 0.75),
-            segs: &[
-                IconSeg::Line(0.541666667, 0.666666667),
-            ],
-        },
-        IconPath {
-            start: (0.666666667, 0.75),
-            segs: &[
-                IconSeg::Line(0.666666667, 0.666666667),
-            ],
-        },
-        IconPath {
-            start: (0.416666667, 0.708333333),
-            segs: &[
-                IconSeg::Line(0.416666667, 0.666666667),
             ],
         },
     ],
@@ -29688,7 +29147,7 @@ pub static VACCINE: IconDef = IconDef {
 
 /// The icons of the pinned list, in its order.
 #[cfg_attr(not(test), expect(dead_code, reason = "read by the icon data's tests"))]
-pub static TABLER: [&IconDef; 624] = [
+pub static TABLER: [&IconDef; 613] = [
     &BULB,
     &CLOUD,
     &ACCESSIBLE,
@@ -29714,7 +29173,6 @@ pub static TABLER: [&IconDef; 624] = [
     &CHRISTMAS_TREE,
     &CIRCLE_ARROW_RIGHT,
     &CLOUD_RAIN,
-    &CLOVER_2,
     &CLOVER,
     &CLUBS,
     &COFFIN,
@@ -29727,17 +29185,14 @@ pub static TABLER: [&IconDef; 624] = [
     &DOG,
     &DRAGON,
     &EAR,
-    &EGGS,
     &EYEGLASS,
     &EYE,
     &FINGERPRINT,
     &FISH_BONE,
     &GLASS_CHAMPAGNE,
     &GRAVE,
-    &HAND_LOVE_YOU,
     &HAND_STOP,
     &HOME,
-    &HORSESHOE,
     &INFINITY,
     &JOKER,
     &LOCK_HEART,
@@ -29759,7 +29214,6 @@ pub static TABLER: [&IconDef; 624] = [
     &PUMPKIN_SCARY,
     &PUZZLE_2,
     &PUZZLE,
-    &PYRAMID,
     &RAINBOW,
     &REFRESH,
     &REPEAT,
@@ -29776,7 +29230,6 @@ pub static TABLER: [&IconDef; 624] = [
     &SUNSET,
     &TIC_TAC,
     &TOPOLOGY_RING_3,
-    &TOPOLOGY_RING,
     &TOPOLOGY_STAR,
     &TRACTOR,
     &TRANSFER,
@@ -29784,7 +29237,6 @@ pub static TABLER: [&IconDef; 624] = [
     &USERS,
     &WHEAT,
     &WHEELCHAIR,
-    &WINDMILL,
     &ARROW_BACK,
     &ARROW_BACK_UP,
     &ARROW_FORWARD_UP,
@@ -29940,7 +29392,6 @@ pub static TABLER: [&IconDef; 624] = [
     &BATTERY_CHARGING,
     &BELL_EXCLAMATION,
     &BELL_RINGING,
-    &BIKE,
     &BOLT,
     &BOOK,
     &BOOK_2,
@@ -30001,7 +29452,6 @@ pub static TABLER: [&IconDef; 624] = [
     &CIRCLE_PLAY,
     &CIRCLE_STOP,
     &CIRCLES_RELATION,
-    &CIRCUIT_PUSHBUTTON,
     &CLICK,
     &CLIPBOARD_LIST,
     &CLOCK_COG,
@@ -30018,7 +29468,6 @@ pub static TABLER: [&IconDef; 624] = [
     &CODE_CIRCLE,
     &CODE_DOTS,
     &CODE_PLUS,
-    &COFFEE,
     &COIN,
     &COINS,
     &COLUMNS_3,
@@ -30056,7 +29505,6 @@ pub static TABLER: [&IconDef; 624] = [
     &DEVICE_MOBILE_CHECK,
     &DEVICE_MOBILE_COG,
     &DEVICE_MOBILE_MESSAGE,
-    &DEVICE_SD_CARD,
     &DEVICE_TV,
     &DEVICE_USB,
     &DEVICES,

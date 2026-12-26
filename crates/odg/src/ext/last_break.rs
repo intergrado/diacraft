@@ -22,7 +22,7 @@ fn before_last(plain: &str) -> Option<&str> {
 /// Whether a line break ends the text. A step for each part that shows no character is all it takes.
 pub(crate) fn ends(text: Option<&Text>) -> bool {
     let shown = text.into_iter().flat_map(|text| text.parts.iter().rev()).find_map(|part| match part {
-        TextPart::Chars(chars) | TextPart::Fld { text: chars, .. } if !chars.is_empty() => Some(chars),
+        TextPart::Chars(chars) | TextPart::Hidden(chars) | TextPart::Fld { text: chars, .. } if !chars.is_empty() => Some(chars),
         _ => None,
     });
     shown.is_some_and(|chars| chars.ends_with(['\n', '\r']))
@@ -73,7 +73,7 @@ pub(crate) fn rebuilt(plain: &str, text_end: bool) -> Option<Text> {
 /// The parts of `text` with a line feed for each line break ([`with_line_feeds`]), the two characters of one that two parts divide among them; `None` for a text with no carriage return.
 pub(crate) fn parts_with_line_feeds(text: &Text) -> Option<Vec<TextPart>> {
     let characters = |part: &TextPart| match part {
-        TextPart::Chars(chars) | TextPart::Fld { text: chars, .. } => Some(Arc::clone(chars)),
+        TextPart::Chars(chars) | TextPart::Hidden(chars) | TextPart::Fld { text: chars, .. } => Some(Arc::clone(chars)),
         _ => None,
     };
     if !text.parts.iter().filter_map(characters).any(|chars| chars.contains('\r')) {
@@ -85,6 +85,7 @@ pub(crate) fn parts_with_line_feeds(text: &Text) -> Option<Vec<TextPart>> {
         let chars: Arc<str> = Arc::from(with_line_feeds(breaks.rest_of(&chars).to_owned()));
         match part {
             TextPart::Fld { ix, .. } => TextPart::Fld { ix: *ix, text: chars },
+            TextPart::Hidden(_) => TextPart::Hidden(chars),
             _ => TextPart::Chars(chars),
         }
     };

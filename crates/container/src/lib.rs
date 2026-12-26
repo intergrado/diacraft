@@ -10,12 +10,6 @@
 //! the table of errors, which holds for ODF too.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
-#![allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::cast_precision_loss,
-    reason = "header lengths are checked against the ZIP u16 cap by `fits`, and sizes are checked against MAX_PART_BYTES and MAX_PACKAGE_BYTES before the cast"
-)]
 
 pub mod base64;
 pub mod canon;

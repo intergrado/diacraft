@@ -397,7 +397,33 @@ fn turned(from: f64, to: f64) -> f64 {
     (to - from + 540.0).rem_euclid(360.0) - 180.0
 }
 
-/// Each arrow in use holds its words on itself: its block's middle is the middle of the arrow's band, no wider than the arrow, upright, and no two blocks overlap.
+/// The corners of a block `w` wide and `h` high about its middle `pin`, turned by `angle` radians.
+fn corners(pin: (f64, f64), w: f64, h: f64, angle: f64) -> [(f64, f64); 4] {
+    let (sin, cos) = angle.sin_cos();
+    [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)].map(|(x, y)| (pin.0 + cos * x * w - sin * y * h, pin.1 + sin * x * w + cos * y * h))
+}
+
+/// Whether two blocks, each by its corners in order, share any room: along no side of either do they stand apart.
+fn share_room(a: &[(f64, f64); 4], b: &[(f64, f64); 4]) -> bool {
+    let reach = |of: &[(f64, f64); 4], along: (f64, f64)| {
+        let places = of.map(|(x, y)| x * along.0 + y * along.1);
+        (places.into_iter().fold(f64::INFINITY, f64::min), places.into_iter().fold(f64::NEG_INFINITY, f64::max))
+    };
+    [a, b].into_iter().flat_map(|of| [(of[1].0 - of[0].0, of[1].1 - of[0].1), (of[3].0 - of[0].0, of[3].1 - of[0].1)]).all(|side| {
+        let (one, two) = (reach(a, side), reach(b, side));
+        one.1 > two.0 + EPS && two.1 > one.0 + EPS
+    })
+}
+
+/// The turn, in degrees and never more than a quarter turn from level, of the tangent of the ring's ellipse at `at` degrees.
+fn along_the_ring(width: f64, height: f64, at: f64) -> f64 {
+    let (sin, cos) = at.to_radians().sin_cos();
+    let tangent = (height * cos).atan2(-width * sin).to_degrees();
+    if tangent.abs() > 90.0 { tangent - 180.0_f64.copysign(tangent) } else { tangent }
+}
+
+/// Each arrow in use holds its words on itself: its block's middle is at the middle angle of the arrow's band and a little inside the band's middle, 0.33 of the box from the
+/// middle of the ring; the block is turned to run along the arrow, is a twenty-fifth of the group's height high and no wider than the arrow, and no two blocks overlap.
 fn check_words(s: &Session, id: u32, count: u32, when: &str) {
     let (width, height) = (group_cell(s, id, "Width"), group_cell(s, id, "Height"));
     let mut blocks = Vec::new();
@@ -419,18 +445,21 @@ fn check_words(s: &Session, id: u32, count: u32, when: &str) {
         let (pin, w, h) = block(s, member);
         let (u, v) = ((pin.0 / width - 0.5) * 2.0, (pin.1 / height - 0.5) * 2.0);
         let (angle, share) = (v.atan2(u).to_degrees(), u.hypot(v));
-        assert!((share - 0.725).abs() < 1.0e-3, "{when} {name}: the block's middle is {share} out, the band's middle is 0.725");
+        assert!(
+            (share - 0.66).abs() < 1.0e-3,
+            "{when} {name}: the block's middle is {share} of the half box out, a little inside the band's middle is 0.66"
+        );
         assert!(turned(angle, middle).abs() < 0.5, "{when} {name}: the block's middle at {angle} degrees, the band's at {middle}");
         let arrow_width = (0.725 * width) * (whole / 2.0).to_radians().sin();
         assert!(w > 0.0 && w <= arrow_width + 1.0e-5, "{when} {name}: the block is {w} wide, the arrow {arrow_width}");
-        assert!(h > 0.0 && h < height / 2.0, "{when} {name}: block height {h} of {height}");
-        assert_eq!(member_cell(s, member, "TxtAngle"), 0.0, "{when} {name}: upright");
-        blocks.push((name, pin, w, h));
+        assert!((h - height / 25.0).abs() < EPS, "{when} {name}: block height {h} of {height}");
+        let (turn, along) = (member_cell(s, member, "TxtAngle"), along_the_ring(width, height, middle));
+        assert!((turn.to_degrees() - along).abs() < 1.0, "{when} {name}: turned by {} degrees, the arrow runs at {along}", turn.to_degrees());
+        blocks.push((name, corners(pin, w, h, turn)));
     }
     for (i, a) in blocks.iter().enumerate() {
         for b in &blocks[i + 1..] {
-            let (dx, dy) = ((a.1.0 - b.1.0).abs(), (a.1.1 - b.1.1).abs());
-            assert!(dx >= (a.2 + b.2) / 2.0 - EPS || dy >= (a.3 + b.3) / 2.0 - EPS, "{when}: {} and {} overlap: {a:?} {b:?}", a.0, b.0);
+            assert!(!share_room(&a.1, &b.1), "{when}: {} and {} overlap: {a:?} {b:?}", a.0, b.0);
         }
     }
 }

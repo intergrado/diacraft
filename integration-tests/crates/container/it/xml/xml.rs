@@ -7,7 +7,7 @@ use diacraft_container::xml::{
 };
 use diacraft_container::{ContainerError, Work, XmlLimits};
 
-const STYLES: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-styles xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" office:version=\"1.4\">\n <office:styles>\n  <draw:marker draw:name=\"Arrow\"/>\n  <!-- kept -->\n </office:styles>\n</office:document-styles>\n";
+pub(crate) const STYLES: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-styles xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" office:version=\"1.4\">\n <office:styles>\n  <draw:marker draw:name=\"Arrow\"/>\n  <!-- kept -->\n </office:styles>\n</office:document-styles>\n";
 
 #[test]
 fn an_odf_part_reads_as_a_tree_and_writes_back_as_it_was_read() {

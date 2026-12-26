@@ -4,3 +4,5 @@
 pub(super) mod diamond;
 pub(crate) mod paint;
 pub(super) mod select_look;
+
+mod window_marks;

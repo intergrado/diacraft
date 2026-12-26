@@ -1,0 +1,24 @@
+# DiaCraft's Help in German: the topic `stencils-charts-graphs`.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the German style note of docs/translating.md
+# and by i18n/app/locales/de/glossary.tsv. No other program's translation was read.
+# A row is: context, the English text, the translation, separated by tabs. A piece with no row shows in English.
+title	Charts and Graphs stencils	Schablonen unter „Schaubilder und Kurven“
+summary	Shapes for charts and graphs: bar graphs, pie charts, line graphs, SWOT and other matrices, cycle diagrams, pyramids, funnels and marketing diagrams.	Formen für Schaubilder und Kurven: Balken-, Kreis- und Liniendiagramme, SWOT und andere Matrizen, Kreislaufdiagramme, Pyramiden, Trichter und Marketingdiagramme.
+keywords	charts, graphs, bar chart, bar graph, column chart, pie chart, line graph, axis, matrix, swot, boston matrix, ansoff, cycle, circular arrows, pyramid, funnel, cone, target, marketing, comparison table	schaubild, diagramm, balkendiagramm, säulendiagramm, kreisdiagramm, tortendiagramm, liniendiagramm, kurve, achse, matrix, swot, bcg-matrix, ansoff, kreislauf, kreispfeile, pyramide, trichter, kegel, zielscheibe, marketing, vergleichstabelle
+description	Every shape in DiaCraft's Charts and Graphs stencils, for bar, pie and other charts: a picture of each stencil and the names of all its shapes.	Alle Formen der Schablonen unter „Schaubilder und Kurven“ in DiaCraft, für Balken-, Kreis- und andere Diagramme: ein Bild je Schablone und die Namen der Formen.
+para	Explain numbers, steps or choices with a figure. Start with [Charting Shapes](stencil:charting) or with the template **Charts and Graphs** in File, New. The template **Marketing Charts and Diagrams** adds the marketing shapes, and **Cycle Diagram** opens the cycles. [Brainstorming, charts and business figures](topic:business-figures) explains how to set the values of a chart.	Erklären Sie Zahlen, Schritte oder Entscheidungen mit einer Figur. Beginnen Sie mit [Charting Shapes](stencil:charting) oder mit der Vorlage **Schaubilder und Kurven** unter Datei, Neu. Die Vorlage **Marketing-Schaubilder und -Diagramme** bringt die Marketingformen dazu, und **Kreislaufdiagramm** öffnet die Kreisläufe. Wie Sie die Werte eines Schaubilds festlegen, steht unter [Brainstorming, Schaubilder und Figuren](topic:business-figures).
+heading	Charting Shapes	Charting Shapes
+para	40 shapes. [Open this stencil](stencil:charting)	40 Formen. [Diese Schablone öffnen](stencil:charting)
+alt	Shapes of Charting Shapes	Formen der Schablone Charting Shapes
+heading	Cycle Diagram Shapes	Cycle Diagram Shapes
+para	20 shapes. [Open this stencil](stencil:cycle)	20 Formen. [Diese Schablone öffnen](stencil:cycle)
+alt	Shapes of Cycle Diagram Shapes	Formen der Schablone Cycle Diagram Shapes
+heading	Marketing Diagrams	Marketing Diagrams
+para	30 shapes. [Open this stencil](stencil:marketing)	30 Formen. [Diese Schablone öffnen](stencil:marketing)
+alt	Shapes of Marketing Diagrams	Formen der Schablone Marketing Diagrams
+heading	Matrix Diagram Shapes	Matrix Diagram Shapes
+para	15 shapes. [Open this stencil](stencil:matrix)	15 Formen. [Diese Schablone öffnen](stencil:matrix)
+alt	Shapes of Matrix Diagram Shapes	Formen der Schablone Matrix Diagram Shapes
+heading	Pyramid Shapes	Pyramid Shapes
+para	11 shapes. [Open this stencil](stencil:pyramid)	11 Formen. [Diese Schablone öffnen](stencil:pyramid)
+alt	Shapes of Pyramid Shapes	Formen der Schablone Pyramid Shapes

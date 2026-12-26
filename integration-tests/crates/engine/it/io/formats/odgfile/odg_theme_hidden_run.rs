@@ -12,13 +12,13 @@ use crate::support::odg_build::{Dir, content_of};
 /// What the properties of a run's text say to hide its words.
 const HIDES: &str = "text:display=\"none\"";
 
-/// The words of the second shape, run by run.
+/// The words of the second shape, run by run, the hidden ones too.
 fn runs(doc: &Document) -> Vec<String> {
     let mut runs = vec![String::new()];
     for part in shapes(doc)[1].text.iter().flat_map(|text| text.parts.iter()) {
         match part {
             TextPart::Cp(_) => runs.push(String::new()),
-            TextPart::Chars(chars) => runs.last_mut().unwrap().push_str(chars),
+            TextPart::Chars(chars) | TextPart::Hidden(chars) => runs.last_mut().unwrap().push_str(chars),
             _ => {}
         }
     }

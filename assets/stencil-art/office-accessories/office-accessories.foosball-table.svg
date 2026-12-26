@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40.12 44.72">
+  <path class="outline" d="M 4.814 0.447 H 35.306 V 44.273 H 4.814 Z" fill="white" stroke="black" stroke-width="0.48" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 6.82 2.236 H 33.3 V 42.484 H 6.82 Z" fill="white" stroke="black" stroke-width="0.48" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 6.82 22.36 H 33.3" fill="none" stroke="black" stroke-width="0.48" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 0.802 5.366 H 36.108" fill="none" stroke="black" stroke-width="0.48" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="solid" d="M 0.401 4.651 H 4.413 V 6.082 H 0.401 Z" fill="black" stroke="none"/>
+  <path class="solid" d="M 18.937 4.114 H 21.183 V 6.261 L 20.702 7.334 H 19.418 L 18.937 6.261 Z" fill="black" stroke="none"/>
+  <path class="line" d="M 0.802 12.074 H 36.108" fill="none" stroke="black" stroke-width="0.48" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="solid" d="M 0.401 11.359 H 4.413 V 12.79 H 0.401 Z" fill="black" stroke="none"/>
+  <path class="solid" d="M 11.715 10.822 H 13.962 V 12.969 L 13.48 14.042 H 12.196 L 11.715 12.969 Z" fill="black" stroke="none"/>
+  <path class="solid" d="M 25.356 10.822 H 27.603 V 12.969 L 27.121 14.042 H 25.837 L 25.356 12.969 Z" fill="black" stroke="none"/>
+  <path class="line" d="M 4.012 18.782 H 39.318" fill="none" stroke="black" stroke-width="0.48" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="solid" d="M 35.707 18.067 H 39.719 V 19.498 H 35.707 Z" fill="black" stroke="none"/>
+  <path class="outline" d="M 10.11 17.53 H 12.357 V 19.677 L 11.876 20.75 H 10.592 L 10.11 19.677 Z" fill="white" stroke="black" stroke-width="0.48" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 18.937 17.53 H 21.183 V 19.677 L 20.702 20.75 H 19.418 L 18.937 19.677 Z" fill="white" stroke="black" stroke-width="0.48" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 27.763 17.53 H 30.01 V 19.677 L 29.528 20.75 H 28.244 L 27.763 19.677 Z" fill="white" stroke="black" stroke-width="0.48" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 0.802 25.49 H 36.108" fill="none" stroke="black" stroke-width="0.48" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="solid" d="M 0.401 24.775 H 4.413 V 26.206 H 0.401 Z" fill="black" stroke="none"/>
+  <path class="solid" d="M 10.11 24.238 H 12.357 V 26.385 L 11.876 27.458 H 10.592 L 10.11 26.385 Z" fill="black" stroke="none"/>
+  <path class="solid" d="M 18.937 24.238 H 21.183 V 26.385 L 20.702 27.458 H 19.418 L 18.937 26.385 Z" fill="black" stroke="none"/>
+  <path class="solid" d="M 27.763 24.238 H 30.01 V 26.385 L 29.528 27.458 H 28.244 L 27.763 26.385 Z" fill="black" stroke="none"/>
+  <path class="line" d="M 4.012 32.198 H 39.318" fill="none" stroke="black" stroke-width="0.48" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="solid" d="M 35.707 31.483 H 39.719 V 32.914 H 35.707 Z" fill="black" stroke="none"/>
+  <path class="outline" d="M 11.715 30.946 H 13.962 V 33.093 L 13.48 34.166 H 12.196 L 11.715 33.093 Z" fill="white" stroke="black" stroke-width="0.48" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="outline" d="M 25.356 30.946 H 27.603 V 33.093 L 27.121 34.166 H 25.837 L 25.356 33.093 Z" fill="white" stroke="black" stroke-width="0.48" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="line" d="M 4.012 38.906 H 39.318" fill="none" stroke="black" stroke-width="0.48" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="solid" d="M 35.707 38.191 H 39.719 V 39.622 H 35.707 Z" fill="black" stroke="none"/>
+  <path class="outline" d="M 18.937 37.654 H 21.183 V 39.801 L 20.702 40.874 H 19.418 L 18.937 39.801 Z" fill="white" stroke="black" stroke-width="0.48" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

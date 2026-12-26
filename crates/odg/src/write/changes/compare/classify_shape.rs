@@ -3,19 +3,31 @@
 mod frame_and_flip;
 mod gradient;
 mod gradient_switch;
+mod group_key;
+mod hidden_words;
 mod last_break;
+mod left_out;
+mod left_to_the_style;
+mod line_frame;
+mod none_over;
+mod outline;
 mod plain_words;
 mod restated;
 mod route_change;
+mod segment_flips;
+mod shown_shadow;
+mod size_alone;
+mod unchanged;
 mod unit_edits;
+mod word_block;
 
 use std::sync::Arc;
 
-use diacraft_doc::{Shape, ShapeType};
+use diacraft_doc::{Shape, ShapeType, SheetRef};
 
 use super::{
-    END_PAIRS, Flip, FrameChange, GlueTo, Home, Node, Pair, PointsEdit, ShapeDiff, WORDS_END_FORMULA, WORDS_GROUP_NAME, WORDS_GROUP_PIN,
-    connection_rows_ride, points_edit, with_segment_flips,
+    END_PAIRS, Flip, FrameChange, GlueTo, Home, Node, Pair, PointsEdit, ShapeDiff, WORDS_END_FORMULA, WORDS_GROUP_PIN, hidden_texts, standins,
+    turned_glue::{connection_rows_ride, line_box, line_points_edit, points_edit},
 };
 use crate::ext::fingerprint::{plain_of, text_fp};
 use crate::ext::line_place::LinePlace;
@@ -23,19 +35,29 @@ use crate::ext::payload::Glue;
 use crate::write::elements::own::{self, PageTurn};
 use crate::write::elements::picture_words;
 use crate::write::markup::lengths::same;
+use crate::write::paragraphs::runs::Above;
 use crate::write::paragraphs::text::{MEMORY_WORDS, TextEdit, text_edit_in_markup};
+use crate::write::save::gate::WORDS_TOO_MUCH_MEMORY;
 use crate::write::splice::shapes::alt::AltEdit;
 use crate::write::splice::shapes::extrude::ExtrusionEdit;
 use crate::write::splice::shapes::route::Route;
 use crate::write::styling::stylemap::StyleEdit;
-use crate::write::{WriteError, WriteWork, elements, splice, styling};
+use crate::write::{WriteError, WriteWork, elements, splice};
 pub(super) use frame_and_flip::frame_and_flip;
 use gradient_switch::gradient_switch;
-pub(super) use route_change::{beside_route, route_change, route_rows};
+pub(super) use group_key::group_key;
+pub(super) use line_frame::{SIZE_OF_THE_FRAME, frame_cells, is_drawn_elsewhere, is_outlined, is_reframed};
+pub(super) use outline::carried_outline;
+pub(super) use route_change::{route_change, route_rows};
+pub(super) use segment_flips::line_flips;
+pub(super) use shown_shadow::shown_shadow;
+pub(super) use unchanged::unchanged;
 pub(super) use unit_edits::unit_edits;
+pub(super) use word_block::{Block, say_top, say_words, word_block};
 
-/// The words of the refusal of a shape of the file that is now a group.
-const WORDS_INTO_GROUP: &str = "a change of a shape of the file into a group (a data graphic given to it, or Convert to Group, makes it one)";
+/// The words of the refusal of a shape of the file that is now a group and cannot be written as one: an embedded object, and a group with no members that draws something of its own.
+pub(super) const WORDS_INTO_GROUP: &str =
+    "a change of a shape of the file into a group (a data graphic given to it, or Convert to Group, makes it one)";
 
 /// What `own::shape_change` says of a shape.
 pub(super) struct ShapeEdits {
@@ -44,6 +66,8 @@ pub(super) struct ShapeEdits {
     pub(super) geo: Option<own::GeoEdit>,
     pub(super) delta: Option<own::Tier2Delta>,
     pub(super) alt: Option<AltEdit>,
+    /// The rows of a line changed and ride in the delta, so what is drawn along the line is asked again.
+    pub(super) rows_ride: bool,
 }
 
 /// What the save does to the shape's extrusion, with the cells it shows it by.
@@ -61,11 +85,12 @@ pub(super) struct ShapeParts {
     pub(super) group: bool,
     pub(super) frame: FrameChange,
     pub(super) route: Option<Route>,
-    pub(super) file_route: Option<Vec<(f64, f64)>>,
+    pub(super) file_route: Option<crate::index::FileRoute>,
     pub(super) style: Option<StyleEdit>,
     pub(super) text: Option<TextEdit>,
     pub(super) geo: Option<own::GeoEdit>,
     pub(super) alt: Option<AltEdit>,
+    pub(super) group_name: Option<Option<Arc<str>>>,
     pub(super) tier2: Option<own::Tier2Edit>,
     pub(super) glue_rows: Option<PointsEdit>,
     pub(super) flip: Option<Flip>,
@@ -76,6 +101,7 @@ pub(super) struct ShapeParts {
     pub(super) delta: Option<own::Tier2Delta>,
     pub(super) onto: Vec<Glue>,
     pub(super) rebuilt: Vec<&'static str>,
+    pub(super) block: Block,
     pub(super) shadow: bool,
     pub(super) fixed_unglued: bool,
 }
@@ -83,27 +109,50 @@ pub(super) struct ShapeParts {
 /// What differs between the shape and its baseline, before the phases below.
 pub(super) fn shape_edits(pair: &Pair<'_>, connector: bool, work: &mut WriteWork) -> Result<ShapeEdits, WriteError> {
     let (b, d) = (pair.base.shape, pair.doc.shape);
-    // A data graphic given to a shape, or Convert to Group, makes a group of it: the refusal names that, not the cells the change brings with it.
+    // A shape that is a group with members is written anew ([`super::replaced`]). One with none that draws is given as the shape it draws, so this names a drawing that is not.
     if b.kind != d.kind && d.kind == ShapeType::Group {
         return Err(WriteError::Unsupported(WORDS_INTO_GROUP));
     }
     let palette = |index: i64| pair.fills.palette(index);
     let room = work.memory_room;
     let mut edits = match own::shape_change(b, d, connector, &palette, &mut work.cells_compared, &mut work.memory_room) {
-        own::ShapeChange::Same => ShapeEdits { style: None, text: None, geo: None, delta: None, alt: None },
-        own::ShapeChange::Edit { style, text, geo, delta, alt } => ShapeEdits { style, text, geo, delta, alt },
+        own::ShapeChange::Same => ShapeEdits { style: None, text: None, geo: None, delta: None, alt: None, rows_ride: false },
+        own::ShapeChange::Edit { style, text, geo, delta, alt } => ShapeEdits { style, text, geo, delta, alt, rows_ride: false },
         own::ShapeChange::Refuse(words) => return Err(WriteError::Unsupported(words)),
         own::ShapeChange::Memory => return Err(memory_limit(work)),
     };
     keep_label_turn(pair, &mut edits.delta);
+    none_over::carry_none_over(pair, &mut edits.delta, work);
     if words_in_data_only(pair) {
-        edits.text = words_for_markup(pair, edits.text, &palette, work)?;
-    } else {
+        let asked = edits.text.take().is_some();
+        work.memory_room = room;
+        edits.text = words_for_markup(pair, &palette, work)?;
+        // The rows that changed beside words that stay in the data ride with them.
+        if asked && edits.text.is_none() {
+            edits.delta.get_or_insert_default().text_rides(false);
+        }
+    } else if !hidden_words::leave_the_markup(pair, &mut edits, &palette, room, work)? {
         edits.text = last_break::in_markup(pair, edits.text, &palette, room, work)?;
     }
     edits.text = edits.text.map(|edit| TextEdit { at: pair.places.at(pair.page, d.id), ..edit });
+    say_what_is_above(pair, edits.text.as_mut(), work);
+    outline::undrawn_flags(pair, &mut edits, work);
+    outline::said_by_no_path(pair, &mut edits, work);
+    outline::rows_of_a_line(pair, &mut edits, work);
+    edits.geo = outline::resized(pair, connector, edits.geo, work);
     plain_words::note(pair, &edits, &palette, work);
     Ok(edits)
+}
+
+/// Says of the runs of the words to be written what their rows do not ([`Above`]), their colour and their share: both sides of the edit alike, so the paragraphs that did not change keep their bytes.
+fn say_what_is_above(pair: &Pair<'_>, edit: Option<&mut TextEdit>, work: &mut WriteWork) {
+    let Some(edit) = edit else { return };
+    let Some(at) = edit.at.clone().map(SheetRef::Shape) else { return };
+    let (now, read, steps) = (&pair.doc.shape.sheet, pair.base.shape, &mut work.cells_compared);
+    let above = Above::of((pair.resolver, &at), (now, Some(&read.sheet)), steps);
+    let above = above.with_styles(now, || pair.fills.coloured_styles(steps).are_over(read, steps));
+    above.say_runs(&mut edit.old);
+    above.say_runs(&mut edit.new);
 }
 
 /// The turn of a connector's label (`TxtAngle`), or that there is none, rides in DiaCraft's data when the connector is put into a group or taken out of one. The reader gives
@@ -134,20 +183,16 @@ fn words_in_data_only(pair: &Pair<'_>) -> bool {
 }
 
 /// What the save writes in the markup of such a shape: nothing while it is hidden (the data follows the model), its words from empty once the save shows it again
-/// or changes them, and else what the change of the shape asks (`asked`). A save that does neither leaves the markup as the file has it.
-fn words_for_markup(
-    pair: &Pair<'_>,
-    asked: Option<TextEdit>,
-    palette: &dyn Fn(i64) -> Option<String>,
-    work: &mut WriteWork,
-) -> Result<Option<TextEdit>, WriteError> {
+/// or changes them. A save that does neither leaves the markup as the file has it: it has none of the paragraphs that another change of the text is of, as for one of nothing but line breaks.
+fn words_for_markup(pair: &Pair<'_>, palette: &dyn Fn(i64) -> Option<String>, work: &mut WriteWork) -> Result<Option<TextEdit>, WriteError> {
     let (b, d) = (pair.base.shape, pair.doc.shape);
-    let hide = |shape: &Shape| own::cell_number(&shape.sheet, "HideText");
-    if work.hidden_text.contains(&(pair.page.id, d.id)) || hide(d).is_some_and(|hide| hide != 0.0) {
+    if hidden_texts::is_hidden(pair, work) {
         return Ok(None);
     }
-    if b.text == d.text && hide(b) == hide(d) {
-        return Ok(asked);
+    let hide = |shape: &Shape| own::cell_number(&shape.sheet, "HideText");
+    // (A master that shows the words of its instances again changes no cell of the shape.)
+    if b.text == d.text && hide(b) == hide(d) && hidden_texts::hides_otherwise(pair, work) != Some(false) {
+        return Ok(None);
     }
     if words_of(d).is_empty() {
         return Ok(None);
@@ -160,7 +205,7 @@ fn words_for_markup(
 
 /// The refusal of a save that would hold more than it may.
 fn memory_limit(work: &WriteWork) -> WriteError {
-    WriteError::Limit { what: "bytes of memory a save holds (the model and the file read again beside it)", max: work.memory_cap }
+    WriteError::Limit { what: WORDS_TOO_MUCH_MEMORY, max: work.memory_cap }
 }
 
 /// The fill and line decisions of a changed style.
@@ -173,14 +218,23 @@ pub(super) fn decide_style(
     let d = pair.doc.shape;
     // A fill colour set, or a gradient turned off, states `draw:fill` as the model's fill pattern says (class F4).
     let style = style.and_then(|mut edit| {
+        left_to_the_style::say(pair, &mut edit, delta);
         own::decide_fill(&mut edit, &d.sheet, |cell| pair.fill_number(cell, &mut work.cells_compared));
         keep_gradient(pair, &mut edit, delta, work);
         // The numbers a line end's attributes are worked out from, the shape's own or its line style's.
         own::decide_line_end(&mut edit, &d.sheet, |cell| pair.line_number(cell, &mut work.cells_compared));
+        edit.own_cap = d.sheet.cells.contains_key("LineCap");
+        edit.flat_cap = left_out::has_another_cap_above(pair, &edit, work);
+        standins::keep_standins(pair, &edit, delta, &mut work.cells_compared);
         (!edit.is_empty()).then_some(edit)
     });
     let style = gradient_switch(pair, gradient::followed(pair, style, delta, work), delta);
-    style.inspect(|edit| restated::cells(edit, &d.sheet, delta))
+    if let Some(edit) = &style {
+        size_alone::carry(edit, &d.sheet, delta);
+        left_out::carry(pair, edit, delta, work);
+    }
+    let in_data = !pair.is_group() && (pair.in_file || delta.is_some());
+    style.inspect(|edit| restated::cells(edit, &d.sheet, in_data, delta))
 }
 
 /// A fill pattern of 1 typed over a gradient that the model still has changes nothing that is drawn, and `draw:fill="solid"` would take the gradient off:
@@ -196,23 +250,6 @@ fn keep_gradient(pair: &Pair<'_>, edit: &mut StyleEdit, delta: &mut Option<own::
         let name = diacraft_doc::CellName::new("FillPattern");
         own::carry(delta.get_or_insert_default(), &name, d.sheet.cells.get(&name));
     }
-}
-
-/// The shadow as the shape shows it now, and the style edit it makes.
-pub(super) fn shown_shadow(pair: &Pair<'_>, style: Option<StyleEdit>) -> (bool, Option<StyleEdit>) {
-    let (b, d) = (pair.base.shape, pair.doc.shape);
-    // **A changed shadow is written as the shape shows it now**, after its master, its style sheet and its page's default. A group's shadow is not the element's.
-    let shadow = !pair.is_group() && styling::shadow::differs(&b.sheet, &d.sheet);
-    let style = match shadow.then(|| pair.places.at(pair.page, d.id)).flatten() {
-        Some(at) => {
-            let shown = styling::shadow::shown(pair.resolver, &at, &d.sheet);
-            let mut edit = style.unwrap_or_default();
-            styling::shadow::edit(&b.sheet, &shown, &mut edit);
-            (!edit.is_empty()).then_some(edit)
-        }
-        None => style,
-    };
-    (shadow, style)
 }
 
 /// Whether a formula, an error or an attribute of an end cell of a connector is not the baseline's: what makes the page's connections asked whether an element glues the end ([`Pair::glued`]).
@@ -233,7 +270,14 @@ pub(super) fn check_end_formula(pair: &Pair<'_>, connector: bool) -> Result<(), 
             .filter(|(_, (glue, glued))| glue.is_none() && *glued)
             .flat_map(|(cells, _)| cells.iter())
             .collect();
-        if !own::pose_extras_same(&b.sheet, &d.sheet, held) {
+        // The formula, the attributes and the content beside the value are what a person may have set. An error beside the value is a recalculation's: an end glued to a point that
+        // its shape does not have holds one once the drawing is worked out.
+        let same = held.into_iter().all(|name| match (b.sheet.cells.get(*name), d.sheet.cells.get(*name)) {
+            (Some(x), Some(y)) => x.formula.text() == y.formula.text() && x.raw == y.raw && x.extra == y.extra,
+            (None, Some(y)) => !matches!(y.formula, diacraft_doc::FormulaSlot::Local(_)),
+            _ => true,
+        });
+        if !same {
             return Err(WriteError::Unsupported(WORDS_END_FORMULA));
         }
     }
@@ -326,17 +370,6 @@ pub(super) fn check_group_turn(pair: &Pair<'_>, group: bool) -> Result<(), Write
     Ok(())
 }
 
-/// Refuses a change to a group's own data, whose key is its name.
-pub(super) fn check_group_key(group: bool, delta: &Option<own::Tier2Delta>) -> Result<(), WriteError> {
-    // A group's own data (its cells beyond what the markup says) belongs in DiaCraft's document file, keyed by the page and the group's `draw:name` and number: the file's
-    // entries are made from the model, so a change to it is the file's, and no edit of the group's element. **Its name is the key**, and a change to it is not written (the entry is found by it,
-    // and the element's `draw:name` is not regenerated for a group): refused in words.
-    if group && delta.as_ref().is_some_and(|d| d.fields) {
-        return Err(WriteError::Unsupported(WORDS_GROUP_NAME));
-    }
-    Ok(())
-}
-
 /// Refuses a change to the frame cells of a group that is not a move or a resize.
 pub(super) fn check_group_frame(pair: &Pair<'_>, group: bool, delta: &Option<own::Tier2Delta>) -> Result<(), WriteError> {
     let b = pair.base.shape;
@@ -365,39 +398,6 @@ pub(super) fn group_outline(group: bool, geo: Option<own::GeoEdit>) -> Option<ow
     if group { geo.filter(|g| !g.modifiers.is_empty()).map(|g| own::GeoEdit { outline: false, ..g }) } else { geo }
 }
 
-/// An outline the file's path does not give back rides in DiaCraft's data.
-pub(super) fn carried_outline(
-    pair: &Pair<'_>,
-    geo: &Option<own::GeoEdit>,
-    delta: Option<own::Tier2Delta>,
-    work: &mut WriteWork,
-) -> Option<own::Tier2Delta> {
-    let (b, d) = (pair.base.shape, pair.doc.shape);
-    // **An outline the file's path does not give back rides in DiaCraft's data**: a custom shape's section a formula hides or a coordinate a formula gives is written as the
-    // path its values draw, and its sections are carried, formulas and all.
-    // Nor can a polygon's or a polyline's points, or a path, say a flag or a formula of their rows. (A segment's frame is carried whole where it is written.)
-    let lost = |element: &str| match element {
-        "custom-shape" => !elements::geometry::file_outline(&d.sheet).is_ok_and(|(_, reader)| reader),
-        "polygon" | "polyline" | "path" => d.sheet.cell("BeginX").is_none() && !elements::geometry::plain_form::plain_form(&d.sheet, element),
-        _ => false,
-    };
-    // (A line with no end is written by where it stands on the page, which is not asked here: its rows ride, as any the path does not give back. An outline the save cannot write is refused there.)
-    if geo.as_ref().is_some_and(|g| g.outline) && elements::shapes::AsRead::of(b).is_ok_and(|read| lost(&read.element)) {
-        let mut carried = delta.unwrap_or_default();
-        own::geometry_into_delta(&b.sheet, &d.sheet, &mut carried, &mut work.cells_compared);
-        (!carried.is_empty()).then_some(carried)
-    } else {
-        delta
-    }
-}
-
-/// The flips of a line or a connector ride in DiaCraft's data.
-pub(super) fn line_flips(pair: &Pair<'_>, one_d: bool, delta: Option<own::Tier2Delta>) -> Option<own::Tier2Delta> {
-    let (b, d) = (pair.base.shape, pair.doc.shape);
-    // **The flips of a line or a connector are not written** (its ends say where it is): a change of them rides in DiaCraft's data, which the reader gives back (the bullet on flips, item 4).
-    if one_d { with_segment_flips(&b.sheet, &d.sheet, delta) } else { delta }
-}
-
 /// Whether a fixed-route segment lost an end's glue.
 pub(super) fn fixed_unglued(pair: &Pair<'_>) -> bool {
     let b = pair.base.shape;
@@ -410,8 +410,11 @@ pub(super) fn fixed_unglued(pair: &Pair<'_>) -> bool {
 pub(super) fn changed_glue_rows(pair: &Pair<'_>, (one_d, connector, group): (bool, bool, bool), work: &mut WriteWork) -> Option<PointsEdit> {
     let (b, d) = (pair.base.shape, pair.doc.shape);
     // The connection points the model changed, as glue points of the file.
-    // (A connector's points are carried in DiaCraft's data, LibreOffice dropping the glue points of a `draw:connector`; a `draw:line` keeps them.)
-    if group || (one_d && connector) {
+    // (A connector's points are carried in DiaCraft's data, LibreOffice dropping the glue points of a `draw:connector`; a `draw:line`, a polyline and a path keep them.)
+    // (A figure of a fixed geometry has a connector's route cell, and its element may be the outline it draws.)
+    if let Some(of) = one_d.then(|| line_box(pair.file)).flatten() {
+        line_points_edit(pair, of, &mut work.cells_compared)
+    } else if group || (one_d && connector) {
         None
     } else {
         points_edit((b, pair.base.own_turn.unwrap_or(PageTurn::NONE)), (d, pair.doc.own_turn.unwrap_or(PageTurn::NONE)), &mut work.cells_compared)
@@ -460,29 +463,6 @@ pub(super) fn extrusion_edit(
     (delta, Extrusion { edit: extrusion, shown, shown_before, inherited })
 }
 
-/// Whether nothing changed that the save writes.
-pub(super) fn unchanged(pair: &Pair<'_>, parts: &ShapeParts) -> bool {
-    matches!(parts.frame, FrameChange::None)
-        && parts.route.is_none()
-        && parts.style.is_none()
-        && parts.text.is_none()
-        && parts.geo.is_none()
-        && parts.delta.is_none()
-        && parts.alt.is_none()
-        && parts.glue_rows.is_none()
-        && !parts.fixed_unglued
-        && parts.onto.is_empty()
-        // (A place that took the formula of an end is no other place: the formula is taken out of what the style carries.)
-        && !(pair.in_file && !parts.rebuilt.is_empty())
-        && !pair.stamp
-        && !line_place_edited(pair)
-        && !words_moved(pair)
-        // (A text that only DiaCraft's data holds changes there, with nothing to write in the markup.)
-        && !(words_in_data_only(pair) && pair.base.shape.text != pair.doc.shape.text)
-        // (The perspective's viewpoint moves with a size, which is a change of the frame above.)
-        && matches!(parts.extrusion, None | Some(ExtrusionEdit::Viewpoint))
-}
-
 /// The pin and the turn of a line or a connector in a group that its ends do not say, which DiaCraft's data holds; `None` for any other shape.
 fn member_line(node: &Node<'_>) -> Option<LinePlace> {
     (own::is_segment(node.shape) && node.home != Home::Page).then(|| LinePlace::of(&node.shape.sheet)).flatten()
@@ -502,8 +482,7 @@ fn words_moved(pair: &Pair<'_>) -> bool {
 fn tier2_edit(pair: &Pair<'_>, parts: &mut ShapeParts) -> Option<own::Tier2Edit> {
     let d = pair.doc.shape;
     // Only a shape that carries tier 2 in the file, or whose edit adds some, has the extension looked at: the edit of any other costs what it did.
-    // A copy has no tier 2 of its own: an edit that adds some gives it one, and an edit of its style (which names the style of the shape it is a copy of) gives it
-    // a style that does not repeat the other shape's `ID` and data.
+    // A copy has no tier 2 of its own: an edit that adds some gives it one, and an edit of its style a style that does not repeat the other shape's `ID` and data.
     let copy_edit = pair.copy && (parts.delta.is_some() || parts.style.is_some() || parts.text.is_some());
     // A shape written again for its flips may carry something the new markup does not say (`write::flip`), which the plan puts in: the edit of its data is there for it. **So does a callout or a
     // 3-D scene that is turned**: its frame is written upright, and the turn is DiaCraft's data.
@@ -516,7 +495,9 @@ fn tier2_edit(pair: &Pair<'_>, parts: &mut ShapeParts) -> Option<own::Tier2Edit>
     let onto = std::mem::take(&mut parts.onto);
     let text_end = last_break::is_in_data(pair, parts.text.as_ref());
     let rebuilt = std::mem::take(&mut parts.rebuilt);
-    (delta.is_some()
+    let block = std::mem::take(&mut parts.block);
+    let made = delta.is_some()
+        || block.edited
         || pair.in_file
         || copy_edit
         || flipped
@@ -526,8 +507,9 @@ fn tier2_edit(pair: &Pair<'_>, parts: &mut ShapeParts) -> Option<own::Tier2Edit>
         || text_end
         || !onto.is_empty()
         || line_place_edited(pair)
-        || words_moved(pair))
-    .then(|| own::Tier2Edit {
+        || words_moved(pair)
+        || parts.geo.as_ref().is_some_and(|geo| geo.outline && elements::geometry::shown::no_point(&geo.sheet));
+    let mut edit = made.then(|| own::Tier2Edit {
         id: pair.doc.id,
         copy: pair.copy,
         model: Arc::new(d.clone()),
@@ -542,12 +524,20 @@ fn tier2_edit(pair: &Pair<'_>, parts: &mut ShapeParts) -> Option<own::Tier2Edit>
         line_place: member_line(pair.doc),
         image_words: picture_words::in_image(pair.doc.shape),
         text_end,
+        block: own::BlockEdit::default(),
         retext: parts.text.is_some(),
         stamp: pair.stamp,
         extruded: Vec::new(),
         record: None,
         shadow: parts.shadow,
-    })
+        outer_turn: pair.doc.outer_turn,
+        of_master: outline::of_master(pair),
+    });
+    if let Some(edit) = &mut edit {
+        block.settle(edit);
+        edit.delta.new_parent = parts.style.as_ref().is_some_and(|style| style.parent.is_some());
+    }
+    edit
 }
 
 /// A dimension line written in its other order keeps its ends in DiaCraft's data.
@@ -585,11 +575,13 @@ pub(super) fn finish(pair: &Pair<'_>, mut parts: ShapeParts) -> ShapeDiff {
         text: parts.text,
         geo: parts.geo,
         alt: parts.alt,
+        group_name: parts.group_name,
         tier2: parts.tier2,
         turned_glue: None,
         layer: None,
         sheet: Arc::clone(&pair.doc.shape.sheet),
         outer: pair.doc.outer,
+        outer_turn: pair.doc.outer_turn,
         glue_rows: parts.glue_rows,
         flip: parts.flip,
         extrusion: parts.extrusion,

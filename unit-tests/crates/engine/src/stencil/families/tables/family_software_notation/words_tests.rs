@@ -15,6 +15,15 @@ const BOTTOM: &str = "TxtPinY-TxtLocPinY";
 const RIGHT: &str = "TxtPinX-TxtLocPinX+TxtWidth";
 const TOP: &str = "TxtPinY-TxtLocPinY+TxtHeight";
 
+/// The masters whose name stands in a strip under the top edge: `(stencil, master, the strip in millimetres, whether the words stand under it)`.
+const STRIPS: [(&str, &str, f64, bool); 5] = [
+    ("uml-usecase", "uml-usecase.subject", 7.5, false),
+    ("uml-state", "uml-state.state", 7.9, false),
+    ("uml-state", "uml-state.submachine-state", 7.9, false),
+    ("uml-state", "uml-state.composite-state", 8.0, false),
+    ("uml-state", "uml-state.state-with-internal-behavior", 7.9, true),
+];
+
 // ---- the stick man ----------------------------------------------------------------------------------------------------------------------
 
 /// What the shape's `Geometry` sections draw: the circles (centre, x radius, y radius) and the open strokes, each as its points. A closed outline (the unseen box of a figure) is left out, and so is
@@ -268,6 +277,24 @@ fn the_words_of_a_heading_a_name_compartment_a_tab_and_a_front_face_stand_in_tha
     assert!(wrong.is_empty(), "{} of {} masters keep their words off the part the spec names:\n{}", wrong.len(), cases.len(), wrong.join("\n"));
 }
 
+/// The Subsystem's heading is 7.5 mm tall (M4, M19): the line the figure draws under it, and the strip its name stands in. The two vertical containers that share its figure keep 10 mm.
+#[test]
+fn the_subsystems_heading_is_7_5_mm_tall_and_the_swimlanes_keep_10_mm() {
+    let mut s = session();
+    let subsystem = drop_on(&mut s, "uml-usecase", "uml-usecase.subject");
+    assert!(holds(&mut s, subsystem, "ABS(Height-Geometry2.Y1-7.5 mm)<0.001"), "the line stands 7.5 mm under the top");
+    drop(s.execute("shape.set_text", &json!({"id": subsystem, "text": "Name"})));
+    assert!(
+        holds(&mut s, subsystem, &format!("AND(ABS({TOP}-Height)<0.001,ABS(TxtHeight-7.5 mm)<0.001,ABS(TxtWidth-Width)<0.001)")),
+        "the name stands in that strip"
+    );
+    for lane in ["uml-activity.cff-container", "uml-activity.swimlane-vertical"] {
+        let mut s = session();
+        let id = drop_on(&mut s, "uml-activity", lane);
+        assert!(holds(&mut s, id, "ABS(Height-Geometry2.Y1-10 mm)<0.001"), "{lane}: its heading stays 10 mm");
+    }
+}
+
 #[test]
 fn a_loop_an_optional_and_an_other_fragment_hold_their_operator_in_the_tag_and_their_guard_as_the_shapes_own_words() {
     let mut wrong = Vec::new();
@@ -290,4 +317,52 @@ fn a_loop_an_optional_and_an_other_fragment_hold_their_operator_in_the_tag_and_t
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+// ---- the strips of a small shape --------------------------------------------------------------------------------------------------------
+
+#[test]
+fn at_the_dropped_size_a_name_strip_and_its_line_are_as_tall_as_the_master_says() {
+    let mut wrong = Vec::new();
+    for (stencil, master, strip, body) in STRIPS {
+        let mut s = session();
+        let id = drop_on(&mut s, stencil, master);
+        let (tall, pin) = if body {
+            (format!("Height-{strip} mm"), format!("(Height-{strip} mm)*0.5"))
+        } else {
+            (format!("{strip} mm"), format!("Height-{strip} mm*0.5"))
+        };
+        for (what, condition) in [
+            ("the block is as tall", format!("ABS(TxtHeight-({tall}))<0.001")),
+            ("the block stands there", format!("ABS(TxtPinY-({pin}))<0.001")),
+            ("the line stands under the strip", format!("ABS(Height-Geometry2.Y1-{strip} mm)<0.001")),
+        ] {
+            if !holds(&mut s, id, &condition) {
+                wrong.push(format!("{master}: {what}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn a_name_strip_is_no_taller_than_a_small_shape_so_its_words_and_line_stay_inside_the_box() {
+    let mut wrong = Vec::new();
+    for (stencil, master, _, _) in STRIPS {
+        let mut s = session();
+        let id = drop_on(&mut s, stencil, master);
+        run(&mut s, "sheet.set_cell", json!({"id": id, "page": 1, "cell": "Height", "formula": "3 mm"}));
+        for (what, condition) in [
+            ("the shape is 3 mm tall", "ABS(Height-3 mm)<0.001"),
+            ("the block has some height", "TxtHeight>0"),
+            ("the block's bottom is in the box", "TxtPinY-TxtLocPinY>=-0.0001"),
+            ("the block's top is in the box", "TxtPinY-TxtLocPinY+TxtHeight<=Height+0.0001"),
+            ("the line is in the box", "AND(Geometry2.Y1>=-0.0001,Geometry2.Y1<=Height+0.0001)"),
+        ] {
+            if !holds(&mut s, id, condition) {
+                wrong.push(format!("{master}: {what}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }

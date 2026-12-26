@@ -554,3 +554,103 @@ fn the_page_holds_the_border_first_and_each_icon_follows_the_first_rule_that_hol
     assert!(page_members(&s, host).iter().all(|m| !is_border(doc(&s), m)), "no border child");
     check_session(&s).unwrap();
 }
+
+// ---- typed dates and percentages -------------------------------------------------------------------------
+
+/// A rectangle with the Shape Data fields `fields` and an icon set of one rule, `operator` over `operands`, on the field F: the host and its session.
+fn one_rule(fields: Json, operator: &str, operands: Json) -> (Session, u32) {
+    let mut s = blank_session();
+    let host = drop_shape(&mut s, "rectangle", 3.0, 5.0);
+    run(&mut s, "shapedata.define", json!({"id": host, "fields": fields}));
+    let mut rules = vec![json!({"operator": operator, "operands": operands})];
+    rules.resize(5, json!({"operator": "not_used"}));
+    define(&mut s, "Rules", json!([{"type": "icon_set", "style": "Traffic signal 1", "field": "{F}", "rules": rules}]));
+    give(&mut s, "Rules", &[host]);
+    check_session(&s).unwrap();
+    (s, host)
+}
+
+fn field(label: &str, kind: &str, value: &str) -> Json {
+    json!({"label": label, "name": label, "type": kind, "value": value})
+}
+
+/// The number of the icon the member of `host` shows: "0" where the rule holds, "-1" where it does not.
+fn icon_number(s: &Session, host: u32) -> String {
+    user(&page_members(s, host)[0].sheet, "msvCalloutIconNumber").unwrap_or_default()
+}
+
+/// Whether the rule `operator` over `operands` holds on the field F of `kind` holding `value`.
+fn holds(kind: &str, value: &str, operator: &str, operands: Json) -> bool {
+    let (s, host) = one_rule(json!([field("F", kind, value)]), operator, operands);
+    let number = icon_number(&s, host);
+    assert!(number == "0" || number == "-1", "{kind} {value} {operator}: the icon number is {number:?}");
+    number == "0"
+}
+
+#[test]
+fn a_typed_percentage_is_compared_with_a_percent_field_and_with_a_plain_number_field() {
+    assert!(holds("number", "60%", "greater_than", json!(["50%"])), "60 % is above 50 %");
+    assert!(!holds("number", "60%", "greater_than", json!(["70%"])));
+    assert!(holds("number", "60%", "equals", json!(["60%"])));
+    assert!(holds("number", "60%", "equals", json!(["60 %"])));
+    assert!(holds("number", "60%", "equals", json!(["60"])), "a plain number on a percent field is percent");
+    assert!(holds("number", "60%", "between", json!(["50%", "75%"])));
+    assert!(holds("number", "0.5", "equals", json!(["50%"])), "a hundredth on a plain number field");
+    assert!(!holds("number", "0.5", "equals", json!(["50"])));
+    assert!(holds("string", "50%", "equals", json!(["50%"])), "text stays text");
+    assert!(!holds("string", "0.5", "equals", json!(["50%"])));
+    assert!(holds("string", "about 50% done", "contains", json!(["50%"])));
+}
+
+#[test]
+fn a_typed_date_meets_its_day_at_any_time_of_it() {
+    let day = json!(["2026-12-15"]);
+    assert!(holds("date", "2026-12-15", "equals", day.clone()));
+    assert!(holds("date", "2026-12-15 13:00", "equals", day.clone()), "a time later that day too");
+    assert!(!holds("date", "2026-12-16", "equals", day.clone()));
+    assert!(holds("date", "2026-12-15 13:00", "greater_than", json!(["2026-12-14"])));
+    assert!(!holds("date", "2026-12-15 13:00", "less_than", day.clone()));
+    assert!(!holds("date", "", "equals", day), "a date never set is no day");
+}
+
+#[test]
+fn between_counts_whole_days_when_either_of_its_values_is_a_day() {
+    let on = json!({"kind": "date", "value": "2026-12-15"});
+    let value = "2026-12-15 13:00";
+    assert!(holds("date", value, "between", json!(["46000", on])), "a number first and the date second");
+    assert!(holds("date", value, "between", json!([on, "46400"])), "the date first");
+    assert!(!holds("date", value, "not_between", json!(["46000", on])));
+    assert!(!holds("date", value, "not_between", json!([on, "46400"])));
+    assert!(holds("date", "2026-12-16 00:00", "not_between", json!(["46000", on])), "the day after");
+
+    // The first value a number field: the typed date second still makes it whole days, and the two changed over hold the same.
+    let low = json!({"kind": "field", "value": "{Low}"});
+    let high = json!({"kind": "field", "value": "{High}"});
+    for operands in [json!([low, on]), json!([on, high])] {
+        let fields = json!([field("F", "date", value), field("Low", "number", "46000"), field("High", "number", "46400")]);
+        let (s, host) = one_rule(fields.clone(), "between", operands.clone());
+        assert_eq!(icon_number(&s, host), "0", "between {operands}");
+        let (s, host) = one_rule(fields, "not_between", operands.clone());
+        assert_eq!(icon_number(&s, host), "-1", "not between {operands}");
+    }
+
+    // A first value that is a field with a time: its day is compared, so a time earlier that day is inside.
+    let (s, host) = one_rule(
+        json!([field("F", "date", "2026-12-15 08:00"), field("Start", "date", "2026-12-15 09:00")]),
+        "between",
+        json!([{"kind": "field", "value": "{Start}"}, {"kind": "date", "value": "2026-12-20"}]),
+    );
+    assert_eq!(icon_number(&s, host), "0");
+}
+
+#[test]
+fn a_between_of_two_numbers_keeps_its_formula_to_the_letter() {
+    let (s, host) = one_rule(json!([field("F", "number", "40")]), "between", json!([30, 59]));
+    let member = &page_members(&s, host)[0];
+    let (_, row, _) = field_rows(&member.sheet).remove(0);
+    assert_eq!(
+        formula_of(&member.sheet, "msvCalloutIconNumber"),
+        format!("IF(AND(NOT(ISERRVALUE(User.{row}+0)),AND(User.{row}>=30,User.{row}<=59)),0,-1)")
+    );
+    assert_eq!(icon_number(&s, host), "0");
+}

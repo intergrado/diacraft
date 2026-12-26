@@ -1,7 +1,7 @@
 //! Connectors between the same two ends, drawn beside each other for an importer.
 //!
 //! The route of a connector depends on its ends alone, so connectors between the same two ends lie on each other, and so do their labels. Of such a bundle the first keeps its route; the
-//! others run on either side of it in turn, or each farther out round a loop, with room for their labels. They are set to reroute as needed, so that they stay apart when a shape moves.
+//! others run on either side of it in turn, or each farther out round a loop or a corner, with room for their labels. They are set to reroute as needed, so that they stay apart when a shape moves.
 
 mod lanes;
 
@@ -37,6 +37,9 @@ pub(crate) struct Beside {
 enum Course {
     /// From `begin` to `end`, which face each other: along `way`, or straight from one to the other when there is no axis they leave along.
     Facing { begin: P, end: P, way: Option<Dir> },
+    /// Round one corner: the longer leg from the end `from` to `corner`, and the other on to the end `to`. `away` is the way from `to` to the corner, on the outside of the bend, and
+    /// `turned` says that the route goes from `to` to `from`.
+    Bend { from: P, corner: P, to: P, away: Dir, turned: bool },
     /// Out of one end the way `out`, round, and into the other from the side `back` is on, with every corner outside.
     Round { corners: Vec<P>, out: Dir, back: Dir },
 }
@@ -56,6 +59,12 @@ impl Course {
             let ahead = (end.0 - begin.0) * x + (end.1 - begin.1) * y;
             return (ahead > 0.0).then_some(Course::Facing { begin, end, way: Some(out) });
         }
+        if let [_, corner, _] = *points {
+            // The label is on the longer leg, the first of two that are as long (`label::middle_of`).
+            let turned = length(corner, end) > length(begin, corner);
+            let (from, to, away) = if turned { (end, begin, out) } else { (begin, end, into.opposite()) };
+            return (into != out.opposite()).then_some(Course::Bend { from, corner, to, away, turned });
+        }
         // Two ends on one side, or a loop between two sides of a shape.
         let round = if into == out.opposite() { points.len() == 4 } else { points.len() == 5 };
         round.then(|| Course::Round { corners: points.to_vec(), out, back: into.opposite() })
@@ -70,6 +79,14 @@ impl Course {
             }
             Course::Facing { way: Some(way), .. } if !way.horizontal() => width,
             Course::Facing { .. } => height,
+            // The longer leg is across the way out of the bend.
+            Course::Bend { away, .. } => {
+                if away.horizontal() {
+                    width
+                } else {
+                    height
+                }
+            }
             Course::Round { corners, .. } => {
                 let upright = corners.get(1).zip(corners.get(2)).is_some_and(|(a, b)| (a.0 - b.0).abs() < LEVEL);
                 if upright { width } else { height }
@@ -77,7 +94,7 @@ impl Course {
         }
     }
 
-    /// The corners of a route that runs `by` from this one, between the same ends: to the right of it or above it, or outside it.
+    /// The corners of a route that runs `by` from this one, between the same ends: to the right of it or above it, or outside it. Round one corner the longer leg gets the line of its own.
     fn aside(&self, by: f64) -> Vec<P> {
         match self {
             Course::Facing { begin, end, way: None } => {
@@ -92,6 +109,16 @@ impl Course {
                 let quarter = (e.0 - b.0) / 4.0;
                 let (leaves, arrives, line) = (b.0 + quarter, e.0 - quarter, (b.1 + e.1) / 2.0 + by);
                 tidy([b, (leaves, b.1), (leaves, line), (arrives, line), (arrives, e.1), e].map(swap).to_vec())
+            }
+            Course::Bend { from, corner, to, away, turned } => {
+                let (x, y) = away.vector();
+                let leaves = (from.0 + (corner.0 - from.0) / 4.0, from.1 + (corner.1 - from.1) / 4.0);
+                let out = |p: P| (p.0 + x * by, p.1 + y * by);
+                let mut corners = vec![*from, leaves, out(leaves), out(*corner), *to];
+                if *turned {
+                    corners.reverse();
+                }
+                corners
             }
             Course::Round { corners, out, back } => {
                 let last = corners.len().saturating_sub(1);
@@ -178,6 +205,10 @@ fn plan(doc: &Document, page: u32, bundles: &[Vec<Beside>]) -> Result<Vec<Planne
     Ok(plans)
 }
 
+fn length(a: P, b: P) -> f64 {
+    (b.0 - a.0).hypot(b.1 - a.1)
+}
+
 /// The axis the leg from `a` to `b` is on and its way, for a level or an upright leg.
 fn leg(a: P, b: P) -> Option<Dir> {
     let (dx, dy) = (b.0 - a.0, b.1 - a.1);
@@ -187,7 +218,7 @@ fn leg(a: P, b: P) -> Option<Dir> {
 /// The way across the line from `a` to `b`, the same for the line from `b` to `a`: to the right, or up for a level line.
 fn normal(a: P, b: P) -> P {
     let (dx, dy) = (b.0 - a.0, b.1 - a.1);
-    let length = dx.hypot(dy);
+    let length = length(a, b);
     if length <= f64::EPSILON {
         return (1.0, 0.0);
     }

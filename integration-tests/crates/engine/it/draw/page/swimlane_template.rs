@@ -8,7 +8,7 @@ use diacraft_engine::Session;
 use serde_json::{Value as Json, json};
 
 use crate::draw::container::container::{assert_box, boxed, members};
-use crate::draw::container::swimlane::{structure, user_text};
+use crate::draw::container::lanes::swimlane::{structure, user_text};
 use crate::draw::shapes::edit::{doc, drop_shape, route};
 use crate::support::odg_build::Dir;
 use crate::{blank_session, check_session, run, snapshot};
@@ -36,7 +36,7 @@ fn phase_ids(s: &mut Session) -> Vec<u32> {
 }
 
 #[test]
-fn the_template_is_listed_with_its_page_and_its_stencils_and_a_drawing_started_from_it_has_three_lanes_and_three_phases() {
+fn the_template_is_listed_with_its_page_and_its_stencils_and_a_drawing_started_from_it_has_two_lanes_and_one_phase() {
     // Diagram kinds: Cross-Functional Flowchart template ("the drawing opens with swimlanes already placed and the Basic Flowchart stencil beside the swimlane stencil").
     let mut s = Session::isolated();
     let r = run(&mut s, "template.list", json!({}));
@@ -53,13 +53,13 @@ fn the_template_is_listed_with_its_page_and_its_stencils_and_a_drawing_started_f
     );
     let st = structure(&mut s);
     assert_eq!(st["orientation"], "horizontal");
-    assert_eq!(st["lanes"].as_array().unwrap().len(), 3);
-    assert_eq!(st["phases"].as_array().unwrap().len(), 3);
+    assert_eq!(st["lanes"].as_array().unwrap().len(), 2);
+    assert_eq!(st["phases"].as_array().unwrap().len(), 1);
     let (frame, lanes) = (u32::try_from(st["frame"].as_u64().unwrap()).unwrap(), lane_ids(&mut s));
-    // As wide as the page less an inch, from half an inch in, 2 inches thick under the phase band.
-    // New structures start on Style No Fill 1: the frame keeps its title bar, as thick as its heading height (0.5 in), above its lists and its edge band, a third of it, to their left.
-    assert_box("the frame", boxed(doc(&s), frame), (0.5 - 0.5 / 3.0, 1.65, 10.5, 8.0 + 0.5));
-    assert_box("lane 1", boxed(doc(&s), lanes[0]), (0.5, 5.65, 10.5, 7.65));
+    // As wide as the page less its margins, from the left margin, 1.25 inches thick under the phase band and the title bar, whose top edge is on the top margin.
+    // New structures start on Style No Fill 1: the frame keeps its title bar, as thick as its heading height (0.5 in), above its lists, and has their edges on the other sides.
+    assert_box("the frame", boxed(doc(&s), frame), (0.25, 5.0, 10.75, 8.25));
+    assert_box("lane 1", boxed(doc(&s), lanes[0]), (0.25, 6.25, 10.75, 7.5));
     assert_eq!(st["lanes"][0]["text"], "Function");
     assert_eq!(st["phases"][0]["text"], "Phase");
     check_session(&s).unwrap();
@@ -69,7 +69,7 @@ fn the_template_is_listed_with_its_page_and_its_stencils_and_a_drawing_started_f
 fn a_shape_dropped_in_a_lane_of_the_template_is_its_member_and_the_flowchart_stencil_is_beside_it() {
     let mut s = started();
     let lanes = lane_ids(&mut s);
-    let held = drop_shape(&mut s, "process", 3.0, 4.0);
+    let held = drop_shape(&mut s, "process", 3.0, 5.5);
     assert_eq!(members(&mut s, lanes[1]), [held]);
 }
 
@@ -90,19 +90,23 @@ fn a_swimlane_dropped_from_the_stencil_is_inserted_before_or_after_the_lane_it_i
     // Diagram kinds: Insert a swimlane ("or by dragging from the stencil").
     let mut s = started();
     let lanes = lane_ids(&mut s);
-    // In the lower half of lane 2 (y from 3.65 to 5.65, its middle 4.65): after it.
-    let r = run(&mut s, "shape.drop", json!({"master": "Swimlane", "stencil": "cross-functional", "page": 1, "x": 5.0, "y": 4.0}));
+    // In the lower half of lane 2 (y from 4.9 to 6.15, its middle 5.525): after it.
+    let r = run(&mut s, "shape.drop", json!({"master": "Swimlane", "stencil": "cross-functional", "page": 1, "x": 5.0, "y": 5.2}));
     let new = u32::try_from(r["id"].as_u64().unwrap()).unwrap();
-    assert_eq!(lane_ids(&mut s), [lanes[0], lanes[1], new, lanes[2]]);
+    assert_eq!(lane_ids(&mut s), [lanes[0], lanes[1], new]);
     assert_eq!(r["name"], "Swimlane");
-    // The fourth lane does not fit under the page: the template's page has Auto Size on, so it grew by a sheet and the structure moved up with the origin.
+    // Seven lanes do not fit under the page: the template's page has Auto Size on, so it grew by a sheet and the structure moved up with the origin.
+    for _ in 0..4 {
+        run(&mut s, "swimlane.insert", json!({}));
+    }
     let lift = run(&mut s, "page.setup", json!({}))["height"].as_f64().unwrap() - 8.5;
     assert!(lift > 0.0);
     // In the upper half of lane 1: before it.
-    let r = run(&mut s, "shape.drop", json!({"master": "xfunc.swimlane", "page": 1, "x": 5.0, "y": 7.5 + lift}));
+    let top = lane_boxes(&mut s)[0][3];
+    let r = run(&mut s, "shape.drop", json!({"master": "xfunc.swimlane", "page": 1, "x": 5.0, "y": top - 0.3}));
     let first = u32::try_from(r["id"].as_u64().unwrap()).unwrap();
     assert_eq!(lane_ids(&mut s)[0], first);
-    assert_eq!(lane_ids(&mut s).len(), 5);
+    assert_eq!(lane_ids(&mut s).len(), 8);
     // No master was added to the drawing: the part is the lanes' own.
     assert!(doc(&s).masters.iter().next().is_none(), "no master of the stencil is kept");
     check_session(&s).unwrap();
@@ -113,12 +117,12 @@ fn a_separator_dropped_across_the_phases_splits_the_phase_at_the_place_it_is_dro
     // Diagram kinds: Phase separators ("a separator dropped across the lanes marks a change of phase").
     let mut s = started();
     let phases = phase_ids(&mut s);
-    // The phases are 10/3 inches wide from 0.5: the first ends at 3.8333...; dropped at x 2.0 it splits there.
-    let r = run(&mut s, "shape.drop", json!({"master": "xfunc.separator", "page": 1, "x": 2.0, "y": 5.0}));
+    // The one phase begins where the lanes' titles end, at 0.75, and reaches to 10.75: dropped at x 2.0 it splits there, and the new phase is the part before the line.
+    let r = run(&mut s, "shape.drop", json!({"master": "xfunc.separator", "page": 1, "x": 2.0, "y": 5.5}));
     let new = u32::try_from(r["id"].as_u64().unwrap()).unwrap();
-    assert_eq!(phase_ids(&mut s), [phases[0], new, phases[1], phases[2]]);
-    assert_box("the first part", boxed(doc(&s), phases[0]), (0.5, 1.65, 2.0, 8.0));
-    assert!((boxed(doc(&s), new).0 - 2.0).abs() < 1e-9, "the new phase begins at the separator");
+    assert_eq!(phase_ids(&mut s), [new, phases[0]]);
+    assert_box("the first part", boxed(doc(&s), new), (0.75, 5.0, 2.0, 7.75));
+    assert!((boxed(doc(&s), phases[0]).0 - 2.0).abs() < 1e-9, "the old phase begins at the separator");
 }
 
 #[test]
@@ -173,22 +177,29 @@ fn the_template_and_blank_drawing_have_the_observed_resize_type() {
     assert_eq!(run(&mut blank, "page.setup", json!({}))["auto_size"], true);
 }
 
+/// Inserts `n` lanes at the end of the first structure. → the answer of the last.
+fn insert_lanes(s: &mut Session, n: usize) -> Json {
+    (0..n).map(|_| run(s, "swimlane.insert", json!({}))).last().unwrap()
+}
+
 #[test]
-fn a_fourth_lane_inserted_in_the_template_is_on_the_page_because_the_page_grew_by_a_sheet() {
-    // The demo's steps: `file.new {template: "cross_functional_flowchart"}`, then `swimlane.insert {}`: the lane was at [0.5, -0.35, 10.5, 1.65] on a page 8.5 inches high.
+fn a_lane_inserted_past_the_bottom_edge_of_the_template_is_on_the_page_because_the_page_grew_by_a_sheet() {
+    // The demo's steps: `file.new {template: "cross_functional_flowchart"}`, then `swimlane.insert {}` until a lane does not fit on a page 8.5 inches high.
     let mut s = started();
     assert_eq!(page_size(&mut s), (11.0, 8.5));
-    let r = run(&mut s, "swimlane.insert", json!({}));
-    assert_eq!(r["index"], 3);
-    assert_eq!(lane_boxes(&mut s).len(), 4);
-    assert_lanes_on_the_page(&mut s, "a fourth lane");
+    insert_lanes(&mut s, 1);
+    assert_eq!(page_size(&mut s), (11.0, 8.5), "a third lane fits: the template leaves half of the page free");
+    let r = insert_lanes(&mut s, 4);
+    assert_eq!(r["index"], 6);
+    assert_eq!(lane_boxes(&mut s).len(), 7);
+    assert_lanes_on_the_page(&mut s, "a seventh lane");
     // By whole sheets of the printer paper (Letter, landscape: 11 by 8.5 less a quarter inch margin on each side, 8 up the page), as Auto Size grows any page.
     assert_eq!(page_size(&mut s), (11.0, 16.5));
-    // The structure was carried with the page's origin: the lanes keep their order and thickness, and the first lane is still 0.5 inch below the top of the page.
+    // The structure was carried with the page's origin: the lanes keep their order and thickness, and the title bar's top is still on the top margin.
     let boxes = lane_boxes(&mut s);
-    assert!((boxes[0][3] - (16.5 - 0.5 - 0.35)).abs() < 1e-6, "the first lane's top: {boxes:?}");
+    assert!((boxes[0][3] - (16.5 - 0.25 - 0.5 - 0.25)).abs() < 1e-6, "the first lane's top: {boxes:?}");
     for lane in &boxes {
-        assert!((lane[3] - lane[1] - 2.0).abs() < 1e-6, "every lane is 2 inches thick: {boxes:?}");
+        assert!((lane[3] - lane[1] - 1.25).abs() < 1e-6, "every lane is 1.25 inches thick: {boxes:?}");
     }
     check_session(&s).unwrap();
 }
@@ -197,9 +208,11 @@ fn a_fourth_lane_inserted_in_the_template_is_on_the_page_because_the_page_grew_b
 fn a_lane_inserted_before_the_first_pushes_the_others_down_and_the_page_grows_for_them_too() {
     // The new lane is on the page at the top; the lane that was the last is the one pushed past the bottom.
     let mut s = started();
-    let lanes = lane_ids(&mut s);
-    run(&mut s, "swimlane.insert", json!({"lane": lanes[0], "where": "before"}));
-    assert_eq!(lane_boxes(&mut s).len(), 4);
+    for _ in 0..5 {
+        let lanes = lane_ids(&mut s);
+        run(&mut s, "swimlane.insert", json!({"lane": lanes[0], "where": "before"}));
+    }
+    assert_eq!(lane_boxes(&mut s).len(), 7);
     assert_lanes_on_the_page(&mut s, "a lane before the first");
     assert_eq!(page_size(&mut s), (11.0, 16.5));
     check_session(&s).unwrap();
@@ -208,8 +221,13 @@ fn a_lane_inserted_before_the_first_pushes_the_others_down_and_the_page_grows_fo
 #[test]
 fn a_swimlane_dropped_from_the_stencil_grows_the_page_as_an_inserted_one_does() {
     let mut s = started();
-    run(&mut s, "shape.drop", json!({"master": "xfunc.swimlane", "page": 1, "x": 5.0, "y": 4.0}));
-    assert_eq!(lane_boxes(&mut s).len(), 4);
+    for _ in 0..5 {
+        // In the lower half of the last lane: after it.
+        let bottom = lane_boxes(&mut s).last().unwrap()[1];
+        run(&mut s, "shape.drop", json!({"master": "xfunc.swimlane", "page": 1, "x": 5.0, "y": bottom + 0.3}));
+    }
+    assert_eq!(lane_boxes(&mut s).len(), 7);
+    assert_eq!(page_size(&mut s), (11.0, 16.5));
     assert_lanes_on_the_page(&mut s, "a dropped swimlane");
 }
 
@@ -218,19 +236,19 @@ fn a_lane_made_thicker_and_lanes_turned_over_their_diagonal_take_the_page_with_t
     // The two other commands that put lanes where there were none: a lane resized pushes the ones after it, and turning the structure makes a column of the lanes.
     let mut s = started();
     let lanes = lane_ids(&mut s);
-    run(&mut s, "swimlane.resize", json!({"id": lanes[0], "size": 5.0}));
+    run(&mut s, "swimlane.resize", json!({"id": lanes[0], "size": 8.0}));
     assert_lanes_on_the_page(&mut s, "a thicker lane");
     assert!(page_size(&mut s).1 > 8.5);
     let mut t = started();
     run(&mut t, "swimlane.orientation", json!({"orientation": "vertical"}));
     assert_lanes_on_the_page(&mut t, "vertical lanes");
-    assert_eq!(page_size(&mut t), (11.0, 16.5), "ten inches of lanes under the top margin: one more sheet");
+    assert_eq!(page_size(&mut t), (11.0, 16.5), "ten and a half inches of lanes under the title bar: one more sheet");
 }
 
 #[test]
 fn lanes_inserted_up_to_the_most_a_list_takes_all_stay_on_the_page_and_the_page_stays_in_whole_sheets() {
     let mut s = started();
-    let mut made = 3;
+    let mut made = 2;
     loop {
         match s.execute("swimlane.insert", &json!({})) {
             Ok(_) => made += 1,
@@ -256,10 +274,10 @@ fn a_page_with_auto_size_off_does_not_grow_for_a_lane_as_the_rule_says() {
     // Auto Size is the page's own choice (`page.auto_size`): off, a lane put past the edge stays there and the page is as it was (is about Auto Size on).
     let mut s = started();
     run(&mut s, "page.auto_size", json!({"on": false}));
-    run(&mut s, "swimlane.insert", json!({}));
+    insert_lanes(&mut s, 5);
     assert_eq!(page_size(&mut s), (11.0, 8.5));
     let boxes = lane_boxes(&mut s);
-    assert!(boxes[3][1] < 0.0, "the fourth lane is past the bottom edge: {boxes:?}");
+    assert!(boxes[6][1] < 0.0, "the seventh lane is past the bottom edge: {boxes:?}");
 }
 
 fn kind(variant: &str, units: &str) -> Session {
@@ -294,17 +312,25 @@ fn counted(want: &[(&str, usize)]) -> BTreeMap<String, usize> {
     want.iter().map(|(name, n)| ((*name).to_owned(), *n)).collect()
 }
 
-/// Every connector of page 1 is glued at both its ends, and every other shape of a sample is held by a lane. A connector has no master (`connector.add` draws DiaCraft's own),
-/// so the page's glue names them.
+/// Every connector of page 1 is glued at both its ends and is in the lane that holds both its shapes, and every other shape of a sample is held by a lane. A connector has no master
+/// (`connector.add` draws DiaCraft's own), so the page's glue names them.
 fn assert_wired(s: &mut Session, connectors: usize, held: usize, what: &str) {
     let d = doc(s);
     let page = d.page(1).unwrap();
-    let ids: BTreeSet<u32> = page.connects.iter().map(|c| c.from_sheet).collect();
-    assert_eq!(ids.len(), connectors, "{what}: the connectors");
-    for id in &ids {
-        assert_eq!(page.connects.iter().filter(|c| c.from_sheet == *id).count(), 2, "{what}: connector {id} is glued at both ends");
+    let mut ends: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+    for row in page.connects.iter() {
+        ends.entry(row.from_sheet).or_default().push(row.to_sheet);
     }
-    let in_lanes: usize = lane_ids(s).into_iter().map(|lane| members(s, lane).len()).sum();
+    assert_eq!(ends.len(), connectors, "{what}: the connectors");
+    let mut in_lanes = 0;
+    for lane in lane_ids(s) {
+        let members = members(s, lane);
+        in_lanes += members.iter().filter(|id| !ends.contains_key(*id)).count();
+        for (id, joined) in &ends {
+            assert_eq!(joined.len(), 2, "{what}: connector {id} is glued at both ends");
+            assert_eq!(members.contains(id), joined.iter().all(|shape| members.contains(shape)), "{what}: connector {id} and lane {lane}");
+        }
+    }
     assert_eq!(in_lanes, held, "{what}: the shapes the lanes hold");
 }
 

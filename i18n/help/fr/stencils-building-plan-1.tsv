@@ -1,0 +1,41 @@
+# Translations of a help topic: context, English and translation, separated by tabs.
+# Original AI-assisted translation written for DiaCraft from the meaning of its English text, by the French note of docs/translating.md and by i18n/app/locales/fr/glossary.tsv.
+# No other program's translated help, window or documentation was read. The names of stencils and of the folders of More Shapes stay as the window shows them.
+title	Building Plan stencils: A to C	Gabarits Plan de bâtiment : A à C
+summary	Shapes for floor plans and building services: walls, doors, furniture, plumbing, pipes, valves, drain and vent fittings, ductwork, wiring, parking and plants.	Des formes pour les plans d’étage et les équipements d’un bâtiment : murs, portes, meubles, plomberie, tuyaux, vannes, évacuation, gaines, câblage, parking et plantes.
+keywords	floor plan, building plan, house plan, office layout, walls, doors, windows, rooms, stairs, furniture, sofa, desk, kitchen, cabinets, bathroom, sinks, toilets, plumber, plumbing fittings, plumbing schematics, pipes, valves, taps, hvac ducts, light switches, outlets, irrigation, parking lot, site plan, security cameras, crime scene	plan d’étage, plan de bâtiment, plan de maison, aménagement de bureau, murs, portes, fenêtres, pièces, escalier, meubles, canapé, bureau, cuisine, placards, salle de bain, lavabo, toilettes, plomberie, raccords de plomberie, tuyaux, vannes, robinets, gaines, cvc, interrupteurs, prises, arrosage, parking, plan de terrain, caméras, scène de crime
+description	A to C: Every shape in DiaCraft's Building Plan stencils, for floor plans and building layouts: a picture of each stencil and the names of its shapes.	A à C : toutes les formes des gabarits Plan de bâtiment de DiaCraft, pour les plans d’étage et de bâtiment : une image par gabarit et le nom de ses formes.
+para	Draw a building to scale, with its furniture, wiring, ducts and pipes. Start with [Walls, Shell and Structure](stencil:walls-shell-structure) or the template **Home Plan** in File, New. For plumbing, **Plumbing and Piping Plan** opens the pipes and valves, and **Drain, Waste and Vent Plan** the drain fittings. [Draw a floor plan, a site plan or a map](topic:floor-plans) explains walls and doors.	Dessinez un bâtiment à l’échelle, avec ses meubles, son câblage, ses gaines et ses tuyaux. Commencez par [Walls, Shell and Structure](stencil:walls-shell-structure) ou par le modèle **Plan de maison** dans Fichier, Nouveau. Pour la plomberie, **Plan de plomberie et de tuyauterie** ouvre les tuyaux et les vannes, et **Plan d’évacuation, d’eaux usées et de ventilation** les raccords d’évacuation. La rubrique [Dessiner un plan d’étage, de terrain ou d’accès](topic:floor-plans) explique les murs et les portes.
+heading	Alarm and Access Control	Alarm and Access Control
+para	15 shapes. [Open this stencil](stencil:alarm-access-control)	15 formes. [Ouvrir ce gabarit](stencil:alarm-access-control)
+alt	Shapes of Alarm and Access Control	Formes du gabarit Alarm and Access Control
+heading	Appliances	Appliances
+para	21 shapes. [Open this stencil](stencil:appliances)	21 formes. [Ouvrir ce gabarit](stencil:appliances)
+alt	Shapes of Appliances	Formes du gabarit Appliances
+heading	Appliances (Classic)	Appliances (Classic)
+para	24 shapes. [Open this stencil](stencil:appliances-classic)	24 formes. [Ouvrir ce gabarit](stencil:appliances-classic)
+alt	Shapes of Appliances (Classic)	Formes du gabarit Appliances (Classic)
+heading	Bath and Kitchen Plan	Bath and Kitchen Plan
+para	27 shapes. [Open this stencil](stencil:bath-kitchen)	27 formes. [Ouvrir ce gabarit](stencil:bath-kitchen)
+alt	Shapes of Bath and Kitchen Plan	Formes du gabarit Bath and Kitchen Plan
+heading	Bath and Kitchen Plan (Classic)	Bath and Kitchen Plan (Classic)
+para	22 shapes. [Open this stencil](stencil:bath-kitchen-classic)	22 formes. [Ouvrir ce gabarit](stencil:bath-kitchen-classic)
+alt	Shapes of Bath and Kitchen Plan (Classic)	Formes du gabarit Bath and Kitchen Plan (Classic)
+heading	Building Core	Building Core
+para	26 shapes. [Open this stencil](stencil:building-core)	26 formes. [Ouvrir ce gabarit](stencil:building-core)
+alt	Shapes of Building Core	Formes du gabarit Building Core
+heading	Building Core (Classic)	Building Core (Classic)
+para	25 shapes. [Open this stencil](stencil:building-core-classic)	25 formes. [Ouvrir ce gabarit](stencil:building-core-classic)
+alt	Shapes of Building Core (Classic)	Formes du gabarit Building Core (Classic)
+heading	Cabinets	Cabinets
+para	25 shapes. [Open this stencil](stencil:cabinets)	25 formes. [Ouvrir ce gabarit](stencil:cabinets)
+alt	Shapes of Cabinets	Formes du gabarit Cabinets
+heading	Cabinets (Classic)	Cabinets (Classic)
+para	27 shapes. [Open this stencil](stencil:cabinets-classic)	27 formes. [Ouvrir ce gabarit](stencil:cabinets-classic)
+alt	Shapes of Cabinets (Classic)	Formes du gabarit Cabinets (Classic)
+heading	Cubicles	Cubicles
+para	16 shapes. [Open this stencil](stencil:cubicles)	16 formes. [Ouvrir ce gabarit](stencil:cubicles)
+alt	Shapes of Cubicles	Formes du gabarit Cubicles
+heading	Cubicles (Classic)	Cubicles (Classic)
+para	18 shapes. [Open this stencil](stencil:cubicles-classic)	18 formes. [Ouvrir ce gabarit](stencil:cubicles-classic)
+alt	Shapes of Cubicles (Classic)	Formes du gabarit Cubicles (Classic)

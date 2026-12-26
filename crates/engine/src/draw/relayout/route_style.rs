@@ -37,8 +37,8 @@ pub(super) fn page_cells(reader: &Reader<'_>, page: u32, routing: Routing, selec
 }
 
 /// What the connectors `wires` of a layout take in their own `ShapeRouteStyle` and `ConLineRouteExt`, by `ID`. A connector with no entry keeps what it holds. On a whole page the
-/// page's cells take the routing style and no connector's own cell is written; on a selection the named connectors and those with both ends glued to shapes of the selection take it;
-/// an import writes every connector's cells. `ids` are the shapes and connectors named (`None`: the whole page).
+/// page's cells take the routing style and no connector's own cell is written; on a selection the named connectors alone take it, whatever shapes they join; an import writes every
+/// connector's cells. `ids` are the shapes and connectors named (`None`: the whole page).
 pub(super) fn connector_cells(routing: Routing, ids: Option<&[u32]>, wires: &[Wire]) -> HashMap<u32, (f64, f64)> {
     match (routing, ids) {
         (Routing::Keep, _) | (Routing::Apply(..), None) => HashMap::new(),
@@ -50,9 +50,9 @@ pub(super) fn connector_cells(routing: Routing, ids: Option<&[u32]>, wires: &[Wi
     }
 }
 
-/// Whether a connector is one of the selection: it is named, or both of its ends are glued to shapes of the selection.
+/// Whether a connector is one of the selection: it is named. One between two shapes named that is not named itself is not.
 fn of_selection(wire: &Wire, named: &HashSet<u32>) -> bool {
-    named.contains(&wire.id) || (0..2).all(|end| wire.ends[end].is_some() || wire.raw[end].is_some_and(|target| named.contains(&target)))
+    named.contains(&wire.id)
 }
 
 #[cfg(test)]

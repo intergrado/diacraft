@@ -903,33 +903,33 @@ fn master_at_4_4(rectangle: &'static diacraft_engine::stencil::MasterSpec) -> (D
 
 #[test]
 fn a_box_placed_near_a_corner_is_pulled_to_it_by_whichever_of_its_nine_points_is_nearest() {
-    // A shape being placed is pulled by the options that pull a connector's end.
+    // A shape being placed is pulled to the handles of other shapes, their corners among them.
     let (doc, a, corner) = rectangle_at_4_4();
     // The lower left corner of a box 1 by 0.5 is 0.04 right of and 0.03 above the corner of the rectangle.
     let r = Rect { x0: corner.0 + 0.04, y0: corner.1 + 0.03, x1: corner.0 + 1.04, y1: corner.1 + 0.53 };
-    let out = snap_box(&doc, &only(|s| s.snap_vertices = true), r, &[]);
+    let out = snap_box(&doc, &only(|s| s.snap_handles = true), r, &[]);
     assert!(near(out.dx, -0.04) && near(out.dy, -0.03), "{out:?}");
-    assert_eq!((out.hits.len(), out.hits[0].target, out.hits[0].shape), (1, Target::Vertex, Some(a.id)), "{out:?}");
+    assert_eq!((out.hits.len(), out.hits[0].target, out.hits[0].shape), (1, Target::Handle, Some(a.id)), "{out:?}");
     assert!(out.hits[0].at.is_some_and(|at| near(at.0, corner.0) && near(at.1, corner.1)), "{out:?}");
     assert!(out.glue.is_none(), "a box placed is not glued");
     // The same corner from the other side: the box's upper right corner, which is the one nearest.
     let r = Rect { x0: corner.0 - 1.04, y0: corner.1 - 0.53, x1: corner.0 - 0.03, y1: corner.1 + 0.02 };
-    let out = snap_box(&doc, &only(|s| s.snap_vertices = true), r, &[]);
+    let out = snap_box(&doc, &only(|s| s.snap_handles = true), r, &[]);
     assert!(near(out.dx, 0.03) && near(out.dy, -0.02), "{out:?}");
     // Far from any corner is no pull.
     let r = Rect { x0: 8.0, y0: 6.0, x1: 9.0, y1: 6.5 };
-    assert!(snap_box(&doc, &only(|s| s.snap_vertices = true), r, &[]).hits.is_empty());
+    assert!(snap_box(&doc, &only(|s| s.snap_handles = true), r, &[]).hits.is_empty());
 }
 
 #[test]
-fn a_box_is_pulled_to_the_connection_points_the_handles_the_outline_and_the_crossings_of_other_shapes() {
+fn a_box_is_pulled_to_the_handles_and_the_outline_of_other_shapes_and_passes_their_points_and_crossings() {
     let (mut doc, a, corner) = master_at_4_4(diacraft_engine::stencil::synthetic::legacy::master("legacy.rectangle").unwrap());
     let (hw, hh) = (a.width / 2.0, a.height / 2.0);
-    // The right-hand connection point: a box whose left middle is 0.05 off it.
+    // The right-hand connection point: a box whose left middle is 0.05 off it is left where it is, and a place there goes to it.
     let r = Rect { x0: 4.0 + hw + 0.05, y0: 4.0 - 0.25 + 0.04, x1: 4.0 + hw + 1.05, y1: 4.0 + 0.25 + 0.04 };
-    let out = snap_box(&doc, &only(|s| s.snap_connection_points = true), r, &[]);
-    assert!(near(out.dx, -0.05) && near(out.dy, -0.04), "{out:?}");
-    assert_eq!((out.hits[0].target, out.hits[0].shape, out.hits[0].point), (Target::ConnectionPoint, Some(a.id), Some(3)), "{out:?}");
+    let points = only(|s| s.snap_connection_points = true);
+    let out = (snap_box(&doc, &points, r, &[]), snap_point(&doc, &points, (r.x0, 4.04), Use::Place, &[]));
+    assert!(out.0.hits.is_empty() && out.1.hits[0].target == Target::ConnectionPoint && out.1.hits[0].point == Some(3), "{out:?}");
     // A handle that is no vertex: the middle of the top side, which a box's bottom middle is 0.03 above.
     let r = Rect { x0: 3.5, y0: 4.0 + hh + 0.03, x1: 4.5, y1: 4.0 + hh + 0.53 };
     let out = snap_box(&doc, &only(|s| s.snap_handles = true), r, &[]);
@@ -938,38 +938,38 @@ fn a_box_is_pulled_to_the_connection_points_the_handles_the_outline_and_the_cros
     let r = Rect { x0: 4.1, y0: 4.0 + hh + 0.05, x1: 4.3, y1: 4.0 + hh + 0.4 };
     let out = snap_box(&doc, &only(|s| s.snap_geometry = true), r, &[]);
     assert!(near(out.dx, 0.0) && near(out.dy, -0.05) && out.hits[0].target == Target::Outline && out.hits[0].shape == Some(a.id), "{out:?}");
-    // The crossing of two outlines: the centre of a box 0.04 right of and 0.03 under it.
+    // The crossing of two outlines: the centre of a box 0.04 right of and 0.03 under it is left where it is, and a place there goes to it.
     let rectangle = diacraft_engine::stencil::synthetic::legacy::master("legacy.rectangle").unwrap();
     let _b = drop_shape(&mut doc, 1, rectangle, 4.5, 4.4).unwrap();
     let at = (4.0 + hw, 4.4 - hh);
     let r = Rect { x0: at.0 + 0.04 - 0.2, y0: at.1 - 0.03 - 0.2, x1: at.0 + 0.04 + 0.2, y1: at.1 - 0.03 + 0.2 };
-    let out = snap_box(&doc, &only(|s| s.intersections = true), r, &[]);
-    assert!(near(out.dx, -0.04) && near(out.dy, 0.03) && out.hits[0].target == Target::Intersection, "{out:?}");
-    // The corner is a vertex too, but with only handles on the box does not meet the crossing option.
-    let off = snap_box(&doc, &only(|_| {}), r, &[]);
-    assert!(off.hits.is_empty(), "{off:?}");
-    let _ = corner;
+    let crossings = only(|s| s.intersections = true);
+    let out = (snap_box(&doc, &crossings, r, &[]), snap_point(&doc, &crossings, (at.0 + 0.04, at.1 - 0.03), Use::Place, &[]));
+    assert!(out.0.hits.is_empty() && near(out.1.dx, -0.04) && near(out.1.dy, 0.03) && out.1.hits[0].target == Target::Intersection, "{out:?}");
+    // The corner is a vertex, which a box passes too.
+    let r = Rect { x0: corner.0 + 0.04, y0: corner.1 + 0.03, x1: corner.0 + 1.04, y1: corner.1 + 0.53 };
+    assert!(snap_box(&doc, &only(|s| s.snap_vertices = true), r, &[]).hits.is_empty());
 }
 
 #[test]
 fn the_places_of_the_other_shapes_pull_a_box_only_when_the_switches_and_the_page_allow() {
     let (doc, a, corner) = rectangle_at_4_4();
     let r = Rect { x0: corner.0 + 0.04, y0: corner.1 + 0.03, x1: corner.0 + 1.04, y1: corner.1 + 0.53 };
-    let vertices = only(|s| s.snap_vertices = true);
-    assert!(!snap_box(&doc, &vertices, r, &[]).hits.is_empty());
+    let handles = only(|s| s.snap_handles = true);
+    assert!(!snap_box(&doc, &handles, r, &[]).hits.is_empty());
     // The Snap switch off: a placing is not snapped (the Glue switch is not asked of a placing).
-    assert!(snap_box(&doc, &SnapSettings { snap: false, ..vertices }, r, &[]).hits.is_empty());
-    assert!(!snap_box(&doc, &SnapSettings { glue: false, ..vertices }, r, &[]).hits.is_empty());
+    assert!(snap_box(&doc, &SnapSettings { snap: false, ..handles }, r, &[]).hits.is_empty());
+    assert!(!snap_box(&doc, &SnapSettings { glue: false, ..handles }, r, &[]).hits.is_empty());
     // The option off: nothing, whatever the others say.
-    assert!(snap_box(&doc, &only(|s| s.snap_handles = true), Rect { x0: 8.0, y0: 6.0, x1: 9.0, y1: 6.5 }, &[]).hits.is_empty());
+    assert!(snap_box(&doc, &only(|s| s.snap_vertices = true), r, &[]).hits.is_empty());
     assert!(snap_box(&doc, &only(|_| {}), r, &[]).hits.is_empty());
     // The shape that moves is no target of its own move.
-    assert!(snap_box(&doc, &vertices, r, &[a.id]).hits.is_empty());
+    assert!(snap_box(&doc, &handles, r, &[a.id]).hits.is_empty());
     // A resize pulls the edges it moves, and no place.
     let page = SnapPage::read(&doc, 1).unwrap();
     let edges = diacraft_engine::snap::Edges { left: true, bottom: true, right: false, top: false };
     let q = Query { subject: Subject::Edges(r, edges), using: Use::Place, moving: &[], own_points: &[], zoom: 96.0 };
-    assert!(snap(&doc, &page, &vertices, &q).hits.is_empty());
+    assert!(snap(&doc, &page, &handles, &q).hits.is_empty());
     // `InhibitSnap` on the page keeps the shapes out of it, as for every other target of a shape.
     let mut inhibited = doc.clone();
     inhibited
@@ -980,7 +980,7 @@ fn the_places_of_the_other_shapes_pull_a_box_only_when_the_switches_and_the_page
             diacraft_doc::WriteOrigin::Drawing,
         )
         .unwrap();
-    assert!(snap_box(&inhibited, &vertices, r, &[]).hits.is_empty());
+    assert!(snap_box(&inhibited, &handles, r, &[]).hits.is_empty());
 }
 
 #[test]
@@ -988,18 +988,18 @@ fn the_own_connection_points_of_a_moving_shape_are_pulled_with_its_box() {
     let (doc, a, _) = rectangle_at_4_4();
     let right = 4.0 + a.width / 2.0;
     let page = SnapPage::read(&doc, 1).unwrap();
-    let settings = only(|s| s.snap_connection_points = true);
-    // A box far from every shape, with a connection point of its own 0.05 right of and 0.04 above the right-hand point of the rectangle.
+    let settings = only(|s| s.snap_handles = true);
+    // A box far from every shape, with a connection point of its own 0.05 right of and 0.04 above the middle of the rectangle's right side, a handle.
     let own = [(right + 0.05, 4.04)];
     let r = Rect { x0: 7.0, y0: 6.0, x1: 8.0, y1: 6.5 };
     let q = Query { subject: Subject::Box(r), using: Use::Place, moving: &[99], own_points: &own, zoom: 96.0 };
     let out = snap(&doc, &page, &settings, &q);
     assert!(near(out.dx, -0.05) && near(out.dy, -0.04), "{out:?}");
-    assert_eq!((out.hits[0].target, out.hits[0].shape), (Target::ConnectionPoint, Some(a.id)), "{out:?}");
-    // Without the point it is not pulled; with the option off it is not either.
+    assert_eq!((out.hits[0].target, out.hits[0].shape), (Target::Handle, Some(a.id)), "{out:?}");
+    // Without the point it is not pulled; with the option off it is not either, nor to the connection point that is there.
     let none = Query { own_points: &[], ..q };
     assert!(snap(&doc, &page, &settings, &none).hits.is_empty());
-    assert!(snap(&doc, &page, &only(|_| {}), &q).hits.is_empty());
+    assert!(snap(&doc, &page, &only(|s| s.snap_connection_points = true), &q).hits.is_empty());
     // More than the cap are not all weighed, and the work is the cap's.
     let many: Vec<(f64, f64)> = (0..10_000).map(|i| (right + 0.05 + f64::from(i) * 1.0e-6, 4.04)).collect();
     let out = snap(&doc, &page, &settings, &Query { own_points: &many, ..q });
@@ -1100,7 +1100,7 @@ fn a_shape_with_curves_a_trillion_inches_across_costs_no_flattening() {
         1.0,
         ShapeType::Shape,
     );
-    let out = snap_box(&small, &only(|s| s.intersections = true), Rect { x0: 5.2, y0: 3.7, x1: 6.2, y1: 4.2 }, &[]);
+    let out = snap_point(&small, &only(|s| s.intersections = true), (5.0, 4.0), Use::Place, &[]);
     assert!(out.flattened > 0 && out.pieces <= MAX_TARGET_PIECES, "{out:?}");
 }
 

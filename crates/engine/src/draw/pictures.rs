@@ -11,11 +11,15 @@
 
 mod bytes;
 mod inspect;
+mod media_index;
+pub(crate) mod metafile;
 pub(crate) mod svg;
 
 pub use diacraft_render::limits::MAX_PICTURE_PIXELS;
 pub use inspect::inspect;
 pub use svg::Taken;
+
+pub(crate) use media_index::MediaIndex;
 
 pub(crate) use bytes::{be16, be32, le_i32, le16, le32};
 use std::sync::Arc;
@@ -42,11 +46,15 @@ const FIT: f64 = 0.8;
 
 const WORDS_FORMATS: &str = "PNG, JPEG, GIF, BMP, TIFF, EMF or WMF";
 /// The formats a picture put on a page may be.
-pub(super) const WORDS_PICTURES: &str = "PNG, JPEG, GIF, BMP, TIFF, EMF, WMF, SVG or SVGZ";
+pub(super) const WORDS_PICTURES: &str = "PNG, JPEG, GIF, BMP, TIFF, EMF, WMF, EMZ, WMZ, SVG or SVGZ";
 
 /// What the answer of an insertion and the notes of a paste say of a picture with no visible pixels.
 pub const NO_VISIBLE_PIXELS_NOTE: &str =
-    "the picture has no visible pixels: every pixel of it is see-through, so it shows nothing, and it is kept as it is";
+    crate::said!("the picture has no visible pixels: every pixel of it is see-through, so it shows nothing, and it is kept as it is");
+
+/// What is said of a TIFF held in a form DiaCraft does not draw.
+pub(crate) const UNDRAWN_TIFF_NOTE: &str =
+    crate::said!("a TIFF of a form that DiaCraft does not draw is kept in the drawing as it is and shown as a placeholder");
 
 /// A kind of picture, by its bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,16 +76,6 @@ pub struct Info {
     /// The picture's own size in inches.
     pub width: f64,
     pub height: f64,
-}
-
-/// What a walk of a drawing's pictures found.
-struct Held {
-    /// The bytes of the pictures the drawing holds, each picture once however many shapes show it.
-    bytes: u64,
-    /// How many pictures.
-    pictures: usize,
-    /// A picture of the same bytes, if the drawing has one.
-    same: Option<Arc<Media>>,
 }
 
 /// What an insertion made.
@@ -149,14 +147,15 @@ impl Format {
         }
     }
 
-    /// Whether the renderer draws it.
-    pub fn drawn(self) -> bool {
-        !matches!(self, Format::Gif | Format::Tiff)
+    /// Whether the renderer draws `bytes`, a file of this format. It draws every format it names, and a TIFF of the forms its reader
+    /// takes, which only its pixels tell.
+    pub fn drawn(self, bytes: &[u8]) -> bool {
+        self != Format::Tiff || diacraft_render::tiff_pixels(bytes, None).is_some()
     }
 }
 
-fn cut_short(what: &str) -> Problem {
-    Problem::bad(format!("the {what} is cut short or holds no size: its header is not all there"))
+fn cut_short(format: &str) -> Problem {
+    Problem::bad(format!("the {format} is cut short or holds no size: its header is not all there"))
 }
 
 fn no_size() -> Problem {
@@ -245,11 +244,17 @@ pub(crate) fn tiff_size(b: &[u8]) -> Option<(u32, u32)> {
     Some((width?, height?))
 }
 
-/// What a file's bytes are, as a picture to put on a page: [`inspect()`]'s formats, an SVG, and an SVGZ, whose inflated bytes are what is held.
+/// What a file's bytes are, as a picture to put on a page: [`inspect()`]'s formats, an SVG, and a gzip stream of an EMF, a WMF or an SVG (`.emz`, `.wmz`,
+/// `.svgz`), whose inflated bytes are what is held.
 ///
 /// # Errors
 /// In words, what [`inspect()`] and refuse.
 pub(crate) fn read_picture(bytes: Vec<u8>) -> Result<Taken, Problem> {
+    if metafile::is_compressed(&bytes) {
+        let inflated = metafile::unpacked(bytes)?;
+        let info = inspect(&inflated)?;
+        return Ok(Taken { info, bytes: Arc::from(inflated), compressed: true, drawn: true, note: None });
+    }
     if svg::is_gzip(&bytes) {
         let inflated = svg::inflate_svgz(&bytes)?;
         if !diacraft_doc::standin::is_svg(&inflated) {
@@ -266,16 +271,8 @@ pub(crate) fn read_picture(bytes: Vec<u8>) -> Result<Taken, Problem> {
         }
     }
     let info = inspect(&bytes)?;
-    let note = (!info.format.drawn()).then(|| placeholder_words(info.format));
+    let note = (!info.format.drawn(&bytes)).then(|| UNDRAWN_TIFF_NOTE.to_owned());
     Ok(Taken { info, bytes: Arc::from(bytes), compressed: false, drawn: note.is_none(), note })
-}
-
-/// What is said of a picture held in a format DiaCraft does not draw.
-pub(crate) fn placeholder_words(format: Format) -> String {
-    format!(
-        "a {} is kept in the drawing as it is and shown as a placeholder: DiaCraft does not decode that format yet",
-        format.word().to_ascii_uppercase()
-    )
 }
 
 /// Why a picture taken shows as a placeholder, in words, `None` for one that is drawn. `drawn` is what the draw of an SVG's stand-in did: `None` when the bounds of a draw left it out.
@@ -299,7 +296,8 @@ pub(crate) fn extension_of(media: &Media) -> &'static str {
     match Original::of_media(media) {
         Some(Original::Svg) => Format::Svg.extension(),
         Some(Original::Webp) => "webp",
-        None => "bin",
+        Some(Original::Tiff) => Format::Tiff.extension(),
+        Some(Original::Undrawn) | None => "bin",
     }
 }
 
@@ -341,24 +339,21 @@ pub(crate) fn foreign_type_of(media: &Media) -> &'static str {
     )
 }
 
-/// Walks every page and master once: the sum of the pictures held (a picture is counted once by its allocation), and a picture of the same bytes as `bytes`, if there is one. Refused, in
-/// words, past [`MAX_WALK`] shapes.
-fn held(doc: &Document, bytes: &[u8]) -> Result<Held, Problem> {
-    let mut out = Held { bytes: 0, pictures: 0, same: None };
-    for media in distinct(doc)? {
-        out.bytes = out.bytes.saturating_add(media.bytes.len() as u64);
-        out.pictures += 1;
-        if out.same.is_none() && media.bytes.len() == bytes.len() && media.bytes.as_ref() == bytes {
-            out.same = Some(media);
-        }
-    }
-    Ok(out)
-}
-
 /// The pictures the shapes of every page and master show, each once by its allocation, in the order met. Refused, in words, past [`MAX_WALK`] shapes.
 pub(crate) fn distinct(doc: &Document) -> Result<Vec<Arc<Media>>, Problem> {
     let mut out: Vec<Arc<Media>> = Vec::new();
     let mut seen: std::collections::HashSet<usize> = std::collections::HashSet::new();
+    walk_pictures(doc, |media| {
+        if seen.insert(Arc::as_ptr(media) as usize) {
+            out.push(Arc::clone(media));
+        }
+    })?;
+    Ok(out)
+}
+
+/// Gives `each` the picture of every shape of every page and master that shows one, in the order met: a picture that several shapes show comes once for each. Refused, in words, past [`MAX_WALK`] shapes.
+fn walk_pictures(doc: &Document, mut each: impl FnMut(&Arc<Media>)) -> Result<(), Problem> {
+    crate::tally::draw::picture_walk();
     let mut walked = 0usize;
     let lists: Vec<&ShapeList> = doc.pages.iter().map(|p| &p.shapes).chain(doc.masters.iter().map(|m| &m.shapes)).collect();
     for top in lists {
@@ -376,17 +371,15 @@ pub(crate) fn distinct(doc: &Document) -> Result<Vec<Arc<Media>>, Problem> {
                     "the drawing has more than {MAX_WALK} shapes, and its pictures are not counted: too many to insert one more"
                 )));
             }
-            if let Some(media) = shape.foreign.as_ref().and_then(|f| f.picture.as_ref())
-                && seen.insert(Arc::as_ptr(media) as usize)
-            {
-                out.push(Arc::clone(media));
+            if let Some(media) = shape.foreign.as_ref().and_then(|f| f.picture.as_ref()) {
+                each(media);
             }
             if stack.len() < diacraft_doc::MAX_SHAPE_DEPTH {
                 stack.push((&shape.children, 0));
             }
         }
     }
-    Ok(out)
+    Ok(())
 }
 
 /// Whether the bytes of a picture have no visible pixels: a BMP whose every pixel is see-through, read by the renderer's own reader of
@@ -397,11 +390,11 @@ pub(crate) fn has_no_visible_pixels(bytes: &[u8]) -> bool {
 
 /// The sentence of an open's notes that counts `n` picture shapes showing a picture with no visible pixels, with no full stop.
 pub fn no_visible_pixels_words(n: u64) -> String {
-    if n == 1 {
-        "1 picture has no visible pixels and shows nothing: every pixel is see-through".to_owned()
-    } else {
-        format!("{n} pictures have no visible pixels and show nothing: every pixel is see-through")
-    }
+    crate::counted!(
+        n,
+        "{n} picture has no visible pixels and shows nothing: every pixel is see-through",
+        "{n} pictures have no visible pixels and show nothing: every pixel is see-through",
+    )
 }
 
 /// How many shapes on the drawing's pages show a picture with no visible pixels: their own picture, or their master's as the renderer
@@ -473,23 +466,7 @@ fn shown_media(res: &Resolver<'_>, owner: Owner, path: &[u32], place: u32, shape
 /// The media a picture of `bytes` (which `info` says what they are) is held as in `doc` → it and whether the drawing held the same bytes already. The same bytes are one picture,
 /// and the drawing's pictures are held to what a file may hold: a picture that would pass [`MAX_DRAWING_MEDIA_BYTES`] is refused in words.
 pub(crate) fn media_for(doc: &Document, info: &Info, bytes: Arc<[u8]>) -> Result<(Arc<Media>, bool), Problem> {
-    let walked = held(doc, &bytes)?;
-    match walked.same {
-        Some(same) => Ok((same, true)),
-        None => {
-            let total = walked.bytes.saturating_add(bytes.len() as u64);
-            if total > MAX_DRAWING_MEDIA_BYTES {
-                return Err(Problem::failed(format!(
-                    "the pictures of a drawing hold at most {} MiB between them, and this one would make {} MiB: {} MiB are held now",
-                    MAX_DRAWING_MEDIA_BYTES / (1024 * 1024),
-                    total.div_ceil(1024 * 1024),
-                    walked.bytes.div_ceil(1024 * 1024)
-                )));
-            }
-            let part = format!("media/image{}.{}", walked.pictures + 1, info.format.extension());
-            Ok((Arc::new(Media { part: Arc::from(part), content_type: Arc::from(info.format.content_type()), bytes }), false))
-        }
-    }
+    MediaIndex::of(doc)?.media_for(info, bytes, None)
 }
 
 /// Puts a picture of `bytes` (which `info` says what they are) on a page as a shape, centred where `at` says (the middle of the page without), as big as `at` says or,
@@ -530,3 +507,11 @@ pub fn insert_picture(doc: &mut Document, page: u32, info: &Info, bytes: Arc<[u8
     super::fit_page(doc, page, &[id])?;
     Ok(Inserted { id, width, height, shared })
 }
+
+#[cfg(test)]
+#[path = "../../../../unit-tests/crates/engine/src/draw/pictures/tests.rs"]
+mod tests;
+
+#[cfg(kani)]
+#[path = "../../../../kani-tests/crates/engine/src/draw/pictures/kani_proofs.rs"]
+mod kani_proofs;

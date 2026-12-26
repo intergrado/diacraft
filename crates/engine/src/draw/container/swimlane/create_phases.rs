@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use diacraft_doc::{Document, MAX_SHAPES_PER_PAGE, Shape};
 
-use super::super::lists::{Dir, MIN_INCHES, PHASE_BAND_INCHES, PHASE_BAND_LIMITS, Screen};
+use super::super::lists::{Dir, MIN_INCHES, PHASE_BAND_LIMITS, Screen, phase_band_inches};
 use super::super::settings::BAND_INCHES;
 use super::Create;
 use super::{band_boxes, frame_heading, frame_margin, lane_measures, lane_side, least_words, part, phase_side, set_ties};
@@ -45,6 +45,13 @@ pub(super) struct Layout {
     band_box: Option<Screen>,
     whole: Screen,
     pieces: Vec<Shape>,
+}
+
+/// The drawing units to an inch that the heading and the margin of a new frame are measured in: the page's paper inch, and for a drop, whose lanes are measured in `k` units to an inch of the
+/// master's, the one that a drop on this page follows.
+fn frame_inch(doc: &Document, page: u32, k: f64) -> f64 {
+    let paper = units_per_inch(doc, page);
+    if k == paper { paper } else { crate::draw::drop_scale::drop_units(doc, page) }
 }
 
 /// Checks the margin, the phases' band and the least measure of a structure and its lanes.
@@ -92,8 +99,7 @@ pub(super) fn lay_out(
     corner: (f64, f64),
     size: (f64, f64),
 ) -> Result<Layout, Problem> {
-    let (left, top) = corner;
-    let (length, thickness) = size;
+    let ((left, top), (length, thickness)) = (corner, size);
     // Where each lane begins across the lanes, from the first: each lane as thick as its own thickness says, else `thickness`.
     let least = measures.least;
     let mut starts: Vec<f64> = Vec::with_capacity(req.lanes.saturating_add(1));
@@ -119,7 +125,12 @@ pub(super) fn lay_out(
     }
     let mut next = highest.max(req.above);
     let mut fresh = |what: &str| -> Result<u32, Problem> {
-        next = next.checked_add(1).ok_or_else(|| Problem::failed(format!("no shape ids are left on the page for the {what}")))?;
+        next = next.checked_add(1).ok_or_else(|| {
+            Problem::failed(format!(
+                // i18n: what = frame | lane list | lane | phase list | phase
+                "no shape ids are left on the page for the {what}"
+            ))
+        })?;
         Ok(next)
     };
     let (frame_id, lane_list_id) = (fresh("frame")?, fresh("lane list")?);
@@ -130,11 +141,10 @@ pub(super) fn lay_out(
     } else {
         (None, Vec::new())
     };
-    let (l, t) = (left, -top);
-    let band = BAND_INCHES * k;
-    let phase_band = measures.own_band.unwrap_or(PHASE_BAND_INCHES * k);
+    let (l, t, band) = (left, -top, BAND_INCHES * k);
     let units = Units::of_page(doc, page);
-    let outer_margin = measures.margin.unwrap_or_else(|| frame_margin(units_per_inch(doc, page), units));
+    let phase_band = measures.own_band.unwrap_or(phase_band_inches(units) * k);
+    let outer_margin = measures.margin.unwrap_or_else(|| frame_margin(frame_inch(doc, page, k), units));
     let lane_box = |i: usize| {
         let a = starts.get(i).copied().unwrap_or(thickness * i as f64);
         let b = starts.get(i + 1).copied().unwrap_or(a + thickness);
@@ -145,9 +155,8 @@ pub(super) fn lay_out(
     };
     let lanes_box = (0..req.lanes).map(lane_box).reduce(Screen::union).ok_or_else(|| Problem::failed("a structure with no lanes"))?;
     let phase_widths = vec![length / req.phases.max(1) as f64; req.phases];
-    let (phase_boxes, band_box) = band_boxes(req.dir, lanes_box, phase_band, &phase_widths);
+    let (phase_boxes, band_box) = band_boxes(req.dir, lanes_box, phase_band, &phase_widths, (lane_measures(k, units).0, least));
     let whole = band_box.map_or(lanes_box, |b| lanes_box.union(b));
-    let shapes: Vec<Shape> = Vec::with_capacity(n_shapes);
     Ok(Layout {
         frame_id,
         lane_list_id,
@@ -170,7 +179,7 @@ pub(super) fn lay_out(
         phase_boxes,
         band_box,
         whole,
-        pieces: shapes,
+        pieces: Vec::with_capacity(n_shapes),
     })
 }
 
@@ -185,7 +194,7 @@ pub(super) fn frame_list_ties(layout: &Layout) -> Ties {
 /// Makes the frame with its heading and ties it to its lists.
 pub(super) fn build_frame(doc: &Document, page: u32, k: f64, layout: &mut Layout, mut frame_ties: Ties) {
     // The frame's heading is its `User.visHeadingHeight`, by the drawing's units.
-    let heading = frame_heading(units_per_inch(doc, page), layout.units);
+    let heading = frame_heading(frame_inch(doc, page, k), layout.units);
     let mut frame = frame_shape(&part(layout.frame_id, layout.whole, Side::Top, (heading, layout.outer_margin, k), ""));
     if let Some(list) = layout.phase_list_id {
         frame_ties.add(MEMBERS, list);
@@ -233,7 +242,7 @@ pub(super) fn add_lists(doc: &mut Document, page: u32, req: &Create<'_>, k: f64,
             // A title strip is no thicker than the band it lies in.
             let strip = layout.band.min(layout.phase_band);
             let mut phase = phase_shape(&part(*id, *b, phase_side(layout.dir), (strip, 0.0, k), req.phase_label));
-            if layout.own_band.is_some() {
+            if layout.own_band.is_some() || strip < layout.band {
                 keep_strip(&mut phase, strip);
             }
             set_ties(&mut phase, &ties);
@@ -265,11 +274,11 @@ pub(super) fn add_lists(doc: &mut Document, page: u32, req: &Create<'_>, k: f64,
     Ok(())
 }
 
-/// Gives a new structure the start style.
+/// Gives a new structure the start style, and its parts the marks by which other programs know them.
 pub(super) fn apply_style(doc: &mut Document, page: u32, layout: &Layout, k: f64) -> Result<(), Problem> {
     // A new structure is Style No Fill 1.
     let start = crate::draw::container::swimlane_style::find_flowchart_style(crate::draw::container::swimlane_style::DEFAULT_FLOWCHART_STYLE)
         .ok_or_else(|| Problem::failed("the start style is missing from the table"))?;
     crate::draw::container::swimlane_style::apply_in_unit(doc, page, Some(layout.frame_id), start, k)?;
-    Ok(())
+    super::marks::swimlane_marks::mark(doc, page, layout.frame_id)
 }

@@ -36,7 +36,8 @@ use diacraft_doc::{CellAddr, Document, Owner, Resolver, RowKey, SectionKey, Shee
 use diacraft_formula::{BinaryOp, Call, Expr, Number, UnaryOp, currency_by_code};
 use diacraft_units::{Quantity, Unit};
 
-use crate::eval::calls::registry::{self, Kind};
+use crate::eval::calls::registry::{self, FnDef, Kind, Spelling};
+use crate::eval::reading::cells::CellKey;
 use crate::eval::references::row_names::RowNames;
 use crate::eval::references::shapes::{PeerLevel, ShapeIndex};
 use crate::eval::values::ops;
@@ -70,7 +71,7 @@ pub struct Evaluator<'d, 'c> {
     pub(crate) names: crate::eval::references::names::DocNames,
     /// The ties of each shape's `Relationships` cell, read once: `None` for a shape with no such cell.
     pub(crate) ties: HashMap<SheetRef, Option<Arc<crate::functions::cells::Ties>>>,
-    /// What each page's `Connect` records say, by shape, found when a validation function first asks (`functions/validation.rs`).
+    /// What each page's `Connect` records say, by shape, found when a validation function first asks (`functions/validation/glue.rs`).
     pub(crate) glue: HashMap<u32, Arc<crate::functions::validation::GlueIndex>>,
     /// The names of the rows of a section as a sheet sees them, listed when a reference to a row finds nothing under its exact spelling
     /// (`row_names.rs`).
@@ -86,6 +87,10 @@ pub struct Evaluator<'d, 'c> {
     pub(crate) style_reach: Option<Rc<crate::propagate::pages::StyleReach>>,
     /// The theme's answers, by the look of the sheet that asked (`theme/look_answers.rs`).
     pub(crate) looks: crate::theme::look_answers::LookAnswers,
+    /// The texts of cells in the universal spelling, for the cells whose text was worked out again in it (`reading/spelling.rs`).
+    pub(crate) universal_texts: HashMap<CellKey, Option<Arc<str>>>,
+    /// How a number that becomes a text is written now: as it is shown, or in the universal spelling.
+    pub(crate) spelling: Spelling,
     depth: usize,
 }
 
@@ -130,6 +135,8 @@ impl<'d, 'c> Evaluator<'d, 'c> {
             document_language: std::cell::OnceCell::new(),
             style_reach: None,
             looks: Default::default(),
+            universal_texts: HashMap::new(),
+            spelling: Spelling::Shown,
             depth: 0,
         }
     }
@@ -140,9 +147,20 @@ impl<'d, 'c> Evaluator<'d, 'c> {
     }
 
     /// Gives the context the evaluator works in `steps` more to spend, for a caller that takes them from a budget of its own a few at a time. A budget
-    /// that has run out stays out: [`EvalStats::budget_exhausted`] is for good, and everything after it gives [`LOOP_ERROR`].
+    /// that has run out stays out: [`EvalStats::budget_exhausted`] is for good, and everything after it gives [`LOOP_ERROR`]. ([`Evaluator::allot`] starts one that ran out again.)
     pub fn grant_steps(&mut self, steps: u64) {
         self.ctx.grant_steps(steps);
+    }
+
+    /// Sets the steps that `own`, a context of the caller's ([`Evaluator::evaluate_worked_out_in`]), has left to `steps`: **a caller with a budget for each of many shapes** gives them out so. A context
+    /// that ran out works again. The lists of the document's shapes that were being made when it did hold what they had reached, so they are let go of and made again when they are asked for.
+    pub fn allot(&mut self, own: &mut EvalCtx, steps: u64) {
+        if own.allot(steps) {
+            self.owners.clear();
+            self.peers.clear();
+            self.ties.clear();
+            self.style_reach = None;
+        }
     }
 
     /// The options of the evaluation.
@@ -256,7 +274,7 @@ impl<'d, 'c> Evaluator<'d, 'c> {
             Expr::Ref(r) => self.eval_ref(r, env),
             Expr::Call(c) => self.eval_call(c, env),
             Expr::Unary(op, x) => {
-                let v = self.eval(x, env);
+                let v = self.eval_universal(x, env);
                 self.unary(*op, v, env)
             }
             Expr::Percent(x) => {
@@ -267,7 +285,7 @@ impl<'d, 'c> Evaluator<'d, 'c> {
                     count = count.saturating_add(1);
                     inner = y;
                 }
-                let mut v = self.eval(inner, env);
+                let mut v = self.eval_universal(inner, env);
                 for _ in 0..count.min(4096) {
                     if !self.steps(1) {
                         return Value::Error(LOOP_ERROR);
@@ -276,32 +294,44 @@ impl<'d, 'c> Evaluator<'d, 'c> {
                 }
                 v
             }
-            Expr::Binary(op, a, b) => {
-                // A left-leaning chain `a+b+c+...` is walked in a loop: it adds a level to the tree for each term, and a formula
-                // may hold 512 of them.
-                let mut rights: Vec<(BinaryOp, &Expr)> = Vec::new();
-                let mut op = *op;
-                let mut right: &Expr = b;
-                let mut left: &Expr = a;
-                loop {
-                    rights.push((op, right));
-                    match left {
-                        Expr::Binary(op2, a2, b2) => {
-                            op = *op2;
-                            right = b2;
-                            left = a2;
-                        }
-                        _ => break,
-                    }
+            Expr::Binary(op, a, b) => self.eval_chain(*op, a, b, env),
+        }
+    }
+
+    /// `a op b`. A left-leaning chain `a+b+c+...` is walked in a loop: it adds a level to the tree for each term, and a formula may hold 512 of them.
+    ///
+    /// Every operator but `&` reads its operands as numbers, so whatever is under one is worked out in the universal spelling, and a join that no such operator reads in the caller's.
+    fn eval_chain(&mut self, mut op: BinaryOp, a: &Expr, b: &Expr, env: &Env) -> Value {
+        let mut rights: Vec<(BinaryOp, &Expr)> = Vec::new();
+        let mut right: &Expr = b;
+        let mut left: &Expr = a;
+        loop {
+            rights.push((op, right));
+            match left {
+                Expr::Binary(op2, a2, b2) => {
+                    op = *op2;
+                    right = b2;
+                    left = a2;
                 }
-                let mut acc = self.eval(left, env);
-                while let Some((op, rhs)) = rights.pop() {
-                    let r = self.eval(rhs, env);
-                    acc = self.binary(op, acc, r, env, false);
-                }
-                acc
+                _ => break,
             }
         }
+        let outer = self.spelling;
+        // The place, counted from the last operator, of the last one that reads numbers: all that comes before it is read by it.
+        let reads = rights.iter().position(|(op, _)| *op != BinaryOp::Cat);
+        if reads.is_some() {
+            self.spelling = Spelling::Universal;
+        }
+        let mut acc = self.eval(left, env);
+        while let Some((op, rhs)) = rights.pop() {
+            if reads.is_none_or(|at| rights.len() < at) {
+                self.spelling = outer;
+            }
+            let r = self.eval(rhs, env);
+            acc = self.binary(op, acc, r, env, false);
+        }
+        self.spelling = outer;
+        acc
     }
 
     /// `+a` and `-a`: the operand by `vDouble`, in its unit.
@@ -472,23 +502,31 @@ impl<'d, 'c> Evaluator<'d, 'c> {
             crate::eval::calls::setf::note_bad_call(&mut self.ctx.calls, c);
             return Value::Error(BAD_ARGUMENT_ERROR);
         }
-        let site = Site { call: c, env, target };
-        let value = match def.kind {
-            Kind::Lazy(f) => f(self, &site),
-            Kind::Eager(f) => {
-                let mut slots: Vec<Option<Value>> = Vec::with_capacity(c.args.len());
-                for arg in &c.args {
-                    slots.push(arg.as_ref().map(|e| self.eval(e, env)));
-                }
-                if !def.sees_failures
-                    && let Some(failure) = slots.iter().flatten().find(|v| v.is_failure())
-                {
-                    return failure.clone();
-                }
-                f(self, &site, &slots)
-            }
-        };
+        let outer = self.spelling;
+        if let Some(own @ (Spelling::Shown | Spelling::Universal)) = def.spelling {
+            self.spelling = own;
+        }
+        let value = self.run_function(def, &Site { call: c, env, target });
+        self.spelling = outer;
         without_nan(value)
+    }
+
+    /// Runs a function, with its arguments worked out first where it takes them so.
+    fn run_function(&mut self, def: &FnDef, site: &Site<'_>) -> Value {
+        let f = match def.kind {
+            Kind::Lazy(f) => return f(self, site),
+            Kind::Eager(f) => f,
+        };
+        let mut slots: Vec<Option<Value>> = Vec::with_capacity(site.call.args.len());
+        for arg in &site.call.args {
+            slots.push(arg.as_ref().map(|e| self.eval(e, site.env)));
+        }
+        if !def.sees_failures
+            && let Some(failure) = slots.iter().flatten().find(|v| v.is_failure())
+        {
+            return failure.clone();
+        }
+        f(self, site, &slots)
     }
 }
 

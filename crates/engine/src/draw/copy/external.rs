@@ -66,19 +66,19 @@ pub fn paper_step(doc: &Document, page: u32) -> f64 {
     crate::draw::paste_step(doc, page) / crate::draw::units_per_inch(doc, page)
 }
 
-/// Inserts `external` on `page` centred at `centre` (paper inches, [`external_centre`]). New ids are above `above`. A text box made of it follows the page's theme with `follow`
-/// (Apply Theme to New Shapes).
+/// Inserts `external` on `page` centred at `centre` (paper inches, [`external_centre`]). New ids are above `above`. A picture or text box made of it follows the page's theme
+/// with `follow` (Apply Theme to New Shapes).
 #[expect(clippy::cast_precision_loss, reason = "a pasted list holds at most MAX_FILES (64) pictures, exact in f64")]
 pub(crate) fn insert(doc: &mut Document, page: u32, external: &External, centre: (f64, f64), above: u32, follow: bool) -> Result<Pasted, Problem> {
     crate::draw::require_page(doc, page)?;
     let mut made = Made { ids: Vec::new(), highest: above };
     match &external.content {
-        Content::Picture(picture) => insert_picture(doc, page, picture, centre, &mut made)?,
+        Content::Picture(picture) => insert_picture(doc, page, picture, centre, &mut made, follow)?,
         Content::Files(files) => {
             let step = paper_step(doc, page);
             for (at, file) in files.pictures.iter().enumerate() {
                 let offset = at as f64 * step;
-                insert_picture(doc, page, &file.picture, (centre.0 + offset, centre.1 - offset), &mut made)?;
+                insert_picture(doc, page, &file.picture, (centre.0 + offset, centre.1 - offset), &mut made, follow)?;
             }
         }
         Content::Text(text) => insert_text(doc, page, text, centre, &mut made, follow)?,
@@ -89,7 +89,8 @@ pub(crate) fn insert(doc: &mut Document, page: u32, external: &External, centre:
 }
 
 /// The shapes of an SVG, whose drawing units are inches, pasted as a copy of another drawing's with the middle of their box at `centre` (paper inches), and
-/// resized as one to the page's drawing scale, so that they keep their size on paper.
+/// resized as one to the page's drawing scale, so that they keep their size on paper. A model that says a scale of its own (a scaled draw.io page's) is
+/// pasted as a copy of a page at that scale is.
 fn insert_shapes(doc: &mut Document, page: u32, fragment: &[u8], centre: (f64, f64), made: &Made, notes: &[String]) -> Result<Pasted, Problem> {
     let reservation = crate::memory::reserve_read_brief();
     let limits =
@@ -97,8 +98,10 @@ fn insert_shapes(doc: &mut Document, page: u32, fragment: &[u8], centre: (f64, f
     let copy = Clipboard::from_fragment(fragment, &limits)?;
     let k = crate::draw::read_setup(doc, page)?.units_per_inch;
     let (x, y) = (crate::draw::checked("x", centre.0 * k)?, crate::draw::checked("y", centre.1 * k)?);
-    let mut pasted = crate::draw::paste_shapes(doc, page, &copy, Placement::CenterAt(x, y), made.highest, PasteRoute::Paste)?;
-    if (k - 1.0).abs() > f64::EPSILON {
+    let scaled = crate::draw::clipboard::says_a_scale(&copy);
+    let route = if scaled { PasteRoute::Paste } else { PasteRoute::PasteAsHeld };
+    let mut pasted = crate::draw::paste_shapes(doc, page, &copy, Placement::CenterAt(x, y), made.highest, route)?;
+    if !scaled && (k - 1.0).abs() > f64::EPSILON {
         let (left, bottom, right, top) = copy.bounds();
         let (width, height) = ((right - left) * k, (top - bottom) * k);
         crate::draw::resize_shapes(doc, page, &pasted.ids, (x - width / 2.0, y - height / 2.0, width, height))?;
@@ -108,9 +111,10 @@ fn insert_shapes(doc: &mut Document, page: u32, fragment: &[u8], centre: (f64, f
     Ok(pasted)
 }
 
-fn insert_picture(doc: &mut Document, page: u32, picture: &Picture, centre: (f64, f64), made: &mut Made) -> Result<(), Problem> {
+fn insert_picture(doc: &mut Document, page: u32, picture: &Picture, centre: (f64, f64), made: &mut Made, follow: bool) -> Result<(), Problem> {
     let place = Where { centre: Some(centre), ..Where::default() };
     let inserted = pictures::insert_picture(doc, page, &picture.info, picture.bytes.clone(), &place, made.highest)?;
+    crate::theme::new_shapes(doc, page, &[inserted.id], follow)?;
     made.highest = inserted.id;
     made.ids.push(inserted.id);
     Ok(())

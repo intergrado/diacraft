@@ -7,7 +7,7 @@ use kurbo::{Affine, BezPath, Cap, Join, Rect, Stroke, StrokeOpts};
 use crate::cells::style::LineLook;
 use crate::painting::line::dash;
 use crate::painting::line::ends::Ends;
-use crate::painting::line::points::without_points;
+use crate::painting::line::points::for_stroker;
 use crate::painting::target::{Paint, Target};
 
 use super::outline_limits;
@@ -33,12 +33,13 @@ impl Silhouette {
         }
     }
 
-    /// The region `pen` covers along `path`, to within `tolerance`.
+    /// The region `pen` covers along `path`, its dashes apart, to within `tolerance`.
     pub(crate) fn add_stroke(&mut self, path: &BezPath, pen: &Stroke, tolerance: f64) {
         if path.is_empty() || !(pen.width > 0.0 && pen.width.is_finite()) {
             return;
         }
-        self.add_fill(kurbo::stroke(without_points(path).iter(), pen, &StrokeOpts::default(), tolerance), false);
+        let (path, pen) = for_stroker(path, pen);
+        self.add_fill(kurbo::stroke(path.iter(), &pen, &StrokeOpts::default(), tolerance), false);
     }
 
     /// The line of a shape: its shaft as a solid stroke whatever its dashes, and the marks of its ends. The inside of a hollow mark

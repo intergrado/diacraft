@@ -92,7 +92,7 @@ impl Dec<'_> {
                 }
                 el::DATA_MARKUP => {
                     if read.record.records.len() >= MAX_LINKS_PER_SET {
-                        return Err(limit("markup of the records of a data set", MAX_LINKS_PER_SET));
+                        return Err(limit("pieces of markup in the records of a data set", MAX_LINKS_PER_SET));
                     }
                     read.record.records.push(d.data_markup(child, csc)?);
                 }

@@ -10,12 +10,14 @@ use std::sync::Arc;
 
 use diacraft_doc::{Cell, CellAddr, CellName, Row, RowKey, Rows, Section, Shape, Sheet, Text, TextPart, Value};
 
+use super::drawn;
 use super::kit::{self, Cv};
 use crate::stencil::MASTER_SHAPE_ID;
 use crate::stencil::build::put_cell as put;
 use crate::stencil::family_general::figure::{self, E, Facts, Member, UserValue, f, mm as fixed_mm, own_inches};
 use crate::stencil::group_master::{Factor, drop_factor};
 use crate::stencil::meta::Units;
+use crate::stencil::model::word_places;
 use crate::stencil::number_text;
 
 const MM_PER_INCH: f64 = 25.4;
@@ -177,6 +179,9 @@ fn text_block(ee: &Ee, (w_mm, h_mm): (f64, f64), tips: &[&str]) -> Vec<(&'static
     let look = &ee.look;
     let Some((x, y, bw, bh)) = look.block else { return Vec::new() };
     let handle = text_handle(&ee.facts, tips);
+    if handle.is_none() && !ee.one_d() && word_places::no_block_read(&[x, y, bw, bh]) {
+        return Vec::new();
+    }
     let (w_in, h_in) = (w_mm / MM_PER_INCH, h_mm / MM_PER_INCH);
     let least_h = look.text_pt / 72.0 * LINE + 2.0 * look.margins_pt / 72.0;
     let n = number_text;
@@ -246,7 +251,7 @@ pub(in crate::stencil) fn finish(ee: &'static Ee, builders: Builders, units: Uni
     let look = &ee.look;
     let box_mm = ee.box_mm(units);
     let tips = super::tables::tips(ee.facts.id);
-    let kit::Drawn { paths, words, points: points_at } = drawn_figure(ee, builders, box_mm);
+    let kit::Drawn { paths, words, points: points_at, drawing } = drawn_figure(ee, builders, box_mm);
     let mut pen = figure::Pen::new(&ee.facts);
     let solid = paths.iter().any(|p| p.fill);
     pen_look(ee, look, solid, &mut pen);
@@ -257,6 +262,9 @@ pub(in crate::stencil) fn finish(ee: &'static Ee, builders: Builders, units: Uni
     let group = ee.group();
     pen_drawing(ee, look, paths, words, block, solid, &mut pen);
     figure::apply(pen, shape);
+    if let Some(hidden) = drawing {
+        drawn::lay(ee, &hidden, shape);
+    }
     if group && let Some(last) = shape.children.len().checked_sub(1).and_then(|at| shape.children.get_mut(at)) {
         let member = Arc::make_mut(last);
         if look.words == Words::Label {

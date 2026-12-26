@@ -2,22 +2,26 @@
 //! by script, and shaping.
 //!
 //! A *cluster* is a grapheme cluster, a base character with its marks, and it is never split across faces. Each gets the face of its
-//! script's slot (`Font`, `AsianFont` or `ComplexScriptFont`), then any face that has all its glyphs. Shaping is done on whole
+//! script's slot (`Font`, `AsianFont` or `ComplexScriptFont`), then any face that has all its glyphs; in a handwritten block
+//! the handwriting face comes before them (`by_hand`). Shaping is done on whole
 //! stretches of clusters of one face, direction and script, whatever their sizes and colours, so a format change in a word never
 //! breaks Arabic joining; sizes, scales and letterspace are applied afterwards to the shaper's font-unit advances. Shaping is at
 //! nominal advances, and there is a budget of calls to it (see [`limits`](crate::limits)).
 
+mod by_hand;
+
+pub(crate) use by_hand::hands;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use diacraft_fonts::script::{needs_shaping, script_of, slot_of_script};
-use diacraft_fonts::{Cover, Face, FontDb, FontSlot, FontStyle, MatchKind, ScriptTag, ShapeParams, ShapedGlyph, is_ignorable};
+use diacraft_fonts::{Cover, Face, FontDb, FontSlot, FontStyle, MatchKind, ScriptTag, ShapeParams, ShapedGlyph, is_ignorable, may_come_apart};
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::bidi::cell_levels;
-use crate::formats::{RunStyle, no_name};
+use crate::formats::{Hand, RunStyle, no_name};
 use crate::laid::Note;
-use crate::limits::{MAX_CLUSTER_CHARS, MAX_FACE_SEARCHES, MAX_NOTES, MAX_SHAPE_ITEMS};
+use crate::limits::{MAX_BUILD_PROBES, MAX_CLUSTER_CHARS, MAX_FACE_SEARCHES, MAX_NOTES, MAX_SHAPE_ITEMS};
 use crate::prepare::{Cell, Kind, Paragraph};
 
 /// What raised and lowered letters do where the face's `OS/2` table has no box or holds 0: size and offset as shares of the
@@ -58,6 +62,8 @@ pub(crate) struct Cluster {
     pub glyphs: Range<usize>,
     /// A space a line may end with and a justified line may stretch.
     pub space: bool,
+    /// It draws nothing itself: a space, U+00AD, U+200B, a direction mark. With no advance either, it takes no part in the breaking of lines.
+    pub blank: bool,
     /// Where the cluster starts in the paragraph's text, in bytes.
     pub byte: usize,
     /// No face draws the cluster, and its face maps one of its characters to a picture it has no ink for (a colour emoji face's glyph): the
@@ -71,6 +77,8 @@ pub(crate) struct FaceEntry {
     pub face: Face,
     pub bold: bool,
     pub italic: bool,
+    /// It is the handwriting face, in a handwritten block.
+    pub by_hand: bool,
 }
 
 #[derive(Debug, Default)]
@@ -86,9 +94,14 @@ pub(crate) struct Shaping<'a, 'r> {
     pub db: &'a FontDb,
     pub styles: &'a [RunStyle<'r>],
     pub entries: Vec<FaceEntry>,
+    /// The handwriting face, for a handwritten block.
+    hand: Option<Face>,
     by_request: HashMap<(&'r str, bool, bool), usize>,
     by_cover: HashMap<(u64, bool, bool), usize>,
     cover_memo: HashMap<(Vec<char>, bool, bool), Option<usize>>,
+    /// Whether a face, by [`Face::id`], builds a cluster it lacks a character of.
+    build_memo: HashMap<(u64, Vec<char>), bool>,
+    builds_left: usize,
     noted: HashSet<&'r str>,
     pub notes: Vec<Note>,
     items_left: usize,
@@ -113,14 +126,17 @@ struct Request {
 }
 
 impl<'a, 'r> Shaping<'a, 'r> {
-    pub fn new(db: &'a FontDb, styles: &'a [RunStyle<'r>]) -> Shaping<'a, 'r> {
+    pub fn new(db: &'a FontDb, styles: &'a [RunStyle<'r>], handwritten: bool) -> Shaping<'a, 'r> {
         Shaping {
             db,
             styles,
             entries: Vec::new(),
+            hand: by_hand::face_of(handwritten, db),
             by_request: HashMap::new(),
             by_cover: HashMap::new(),
             cover_memo: HashMap::new(),
+            build_memo: HashMap::new(),
+            builds_left: MAX_BUILD_PROBES,
             noted: HashSet::new(),
             notes: Vec::new(),
             items_left: MAX_SHAPE_ITEMS,
@@ -152,10 +168,15 @@ impl<'a, 'r> Shaping<'a, 'r> {
                 self.standins_omitted += 1;
             }
         }
-        self.entries.push(FaceEntry { face: r.face, bold: r.synthetic_bold, italic: r.synthetic_italic });
-        let i = self.entries.len() - 1;
+        let i = self.add_entry(r.face, r.synthetic_bold, r.synthetic_italic);
         self.by_request.insert((name, bold, italic), i);
         i
+    }
+
+    fn add_entry(&mut self, face: Face, bold: bool, italic: bool) -> usize {
+        let by_hand = self.is_hand(&face);
+        self.entries.push(FaceEntry { face, bold, italic, by_hand });
+        self.entries.len() - 1
     }
 
     /// The entry for a face found by coverage, with the weight and slant asked for.
@@ -165,8 +186,7 @@ impl<'a, 'r> Shaping<'a, 'r> {
             return *i;
         }
         let (b, it) = (bold && !face.is_bold(), italic && !face.is_italic());
-        self.entries.push(FaceEntry { face, bold: b, italic: it });
-        let i = self.entries.len() - 1;
+        let i = self.add_entry(face, b, it);
         self.by_cover.insert(key, i);
         i
     }
@@ -176,10 +196,26 @@ impl<'a, 'r> Shaping<'a, 'r> {
         self.entry(name, false, false)
     }
 
-    /// Does the entry's face draw every character of `chars`, spaces, controls and joiners aside ([`Face::draws`])? A face that has a
-    /// character only as a picture, whose outline puts no ink on the page, does not: the test the search for a fallback makes of every face.
-    fn draws(&self, entry: usize, chars: &[char]) -> bool {
-        self.entries.get(entry).is_some_and(|e| chars.iter().all(|c| is_ignorable(*c) || e.face.draws(*c)))
+    /// Does the entry's face draw every character of `chars`, spaces, controls and joiners aside ([`Face::draws`]), or build the letter they
+    /// make from its own letter and marks ([`Face::builds`])? A face that has a character only as a picture, whose outline puts no
+    /// ink on the page, does not draw it: the tests the search for a fallback makes of every face.
+    pub(crate) fn draws(&mut self, entry: usize, chars: &[char]) -> bool {
+        let Some(e) = self.entries.get(entry) else { return false };
+        if chars.iter().all(|c| is_ignorable(*c) || e.face.draws(*c)) {
+            return true;
+        }
+        if !may_come_apart(chars) {
+            return false;
+        }
+        let key = (e.face.id(), chars.to_vec());
+        if let Some(built) = self.build_memo.get(&key) {
+            return *built;
+        }
+        let Some(left) = self.builds_left.checked_sub(1) else { return false };
+        self.builds_left = left;
+        let built = e.face.builds(chars);
+        self.build_memo.insert(key, built);
+        built
     }
 
     /// Does the entry's face map one of `chars` to a glyph it does not draw: a picture whose outline has no ink? Only a face that holds
@@ -188,15 +224,25 @@ impl<'a, 'r> Shaping<'a, 'r> {
         self.entries.get(entry).is_some_and(|e| chars.iter().any(|c| !is_ignorable(*c) && e.face.covers(*c) && !e.face.draws(*c)))
     }
 
-    /// The face for one cluster, and whether it draws the cluster: the first of the slot's face and `Font` that draws all its glyphs, else
-    /// any face that does, else the first of them, which draws its missing-glyph box (or a picture it has no ink for, said as missing).
+    /// The face for one cluster, and whether it draws the cluster: the handwriting face where the run is written by hand and it draws the cluster, else
+    /// what [`Shaping::plain_face`] gives.
     fn face_for(&mut self, rq: &Request, chars: &[char]) -> (usize, bool) {
         let Some(style) = self.style(rq.run).cloned() else { return (self.entry("", false, false), true) };
-        let (bold, italic) = match rq.slot {
-            FontSlot::Complex => (style.complex_bold, style.complex_italic),
-            _ => (style.bold, style.italic),
-        };
-        let slot_name = match rq.slot {
+        let (bold, italic) = style.weight(rq.slot);
+        if let Some(hand) = self.hand_entry(style.hand, bold, italic)
+            && self.draws(hand, chars)
+        {
+            return (hand, true);
+        }
+        self.plain_face(&style, rq.slot, chars)
+    }
+
+    /// The face for one cluster of a run of `style`, the handwriting aside, and whether it draws the cluster: the first of the slot's face and `Font` that
+    /// draws all its glyphs or builds its letter, else any face that does, of the run's weight and slant first, else the first of them, which draws its
+    /// missing-glyph box (or a picture it has no ink for, said as missing).
+    fn plain_face(&mut self, style: &RunStyle<'r>, slot: FontSlot, chars: &[char]) -> (usize, bool) {
+        let (bold, italic) = style.weight(slot);
+        let slot_name = match slot {
             FontSlot::Asian => style.asian,
             FontSlot::Complex => style.complex,
             FontSlot::Latin => "",
@@ -205,7 +251,11 @@ impl<'a, 'r> Shaping<'a, 'r> {
         if !no_name(slot_name) {
             chain[0] = Some(self.entry(slot_name, bold, italic));
         }
-        chain[1] = Some(self.entry(style.font, bold, italic));
+        let own = self.entry(style.font, bold, italic);
+        chain[1] = Some(own);
+        if style.hand == Hand::KeepsSigns && self.has_signs(own, chars) {
+            return (own, true);
+        }
         if let Some(i) = chain.into_iter().flatten().find(|i| self.draws(*i, chars)) {
             return (i, true);
         }
@@ -226,7 +276,7 @@ impl<'a, 'r> Shaping<'a, 'r> {
         }
         self.searches_left -= 1;
         crate::work::face_search();
-        let found = match self.db.covering_checked(&key.0) {
+        let found = match self.db.covering_styled(&key.0, FontStyle { bold, italic }) {
             Cover::Found(face) => Some(self.covering_entry(face, bold, italic)),
             Cover::Missing => None,
             // The database could not look at every face: the letter is drawn as a box, and the layout says it was cut short.
@@ -264,6 +314,16 @@ impl<'a, 'r> Shaping<'a, 'r> {
 /// Breaking spaces: those a line may end with and a justified line stretches. A no-break space is not one.
 pub(crate) fn is_break_space(c: char) -> bool {
     c == ' ' || matches!(c, '\u{1680}' | '\u{2000}'..='\u{2006}' | '\u{2008}'..='\u{200A}' | '\u{205F}' | '\u{3000}')
+}
+
+/// What picks the face of a cluster of `chars`: the slot of its script, and the characters the face must have. A tab, a soft hyphen and a forced break take the
+/// face that draws the space or hyphen they stand for.
+fn asked(kind: Kind, chars: &[char]) -> (FontSlot, &[char]) {
+    match kind {
+        Kind::Text => (chars.iter().find_map(|c| script_of(*c)).map_or(FontSlot::Latin, slot_of_script), chars),
+        Kind::SoftHyphen => (FontSlot::Latin, &['-']),
+        _ => (FontSlot::Latin, &[' ']),
+    }
 }
 
 /// Split the cells into grapheme clusters, each at most [`MAX_CLUSTER_CHARS`] cells, as ranges of cells.
@@ -314,13 +374,7 @@ fn build_clusters(sh: &mut Shaping<'_, '_>, para: &Paragraph, text: &str, base_r
         chars.clear();
         chars.extend(para.cells.get(r.clone()).unwrap_or(&[]).iter().map(|c| c.ch));
         let text_cluster = first.kind == Kind::Text;
-        let slot = if text_cluster { chars.iter().find_map(|c| script_of(*c)).map_or(FontSlot::Latin, slot_of_script) } else { FontSlot::Latin };
-        // A tab, a soft hyphen and a forced break take the face that draws the space or hyphen they stand for.
-        let probe: &[char] = match first.kind {
-            Kind::Text => &chars,
-            Kind::SoftHyphen => &['-'],
-            _ => &[' '],
-        };
+        let (slot, probe) = asked(first.kind, &chars);
         let (face, drawn) = sh.face_for(&Request { slot, run: first.run }, probe);
         let Some(style) = sh.style(first.run).cloned() else { continue };
         let (size, y_off, line_size) = sh.sizes(&style, slot, face, first.small_cap);
@@ -340,6 +394,7 @@ fn build_clusters(sh: &mut Shaping<'_, '_>, para: &Paragraph, text: &str, base_r
             glyphs: 0..0,
             // A space with a mark on it is not a space a line may end with: the mark would be lost.
             space: text_cluster && r.len() == 1 && is_break_space(first.ch),
+            blank: first.kind == Kind::SoftHyphen || (text_cluster && chars.iter().all(|c| is_ignorable(*c))),
             byte: bytes.get(r.start).copied().unwrap_or(0),
             undrawn: text_cluster && !drawn && sh.maps_a_picture_only(face, &chars),
         });

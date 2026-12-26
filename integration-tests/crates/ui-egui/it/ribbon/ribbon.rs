@@ -128,7 +128,7 @@ fn a_translated_row_keeps_its_keytips_and_the_names_programs_read() {
     let mut english = linux_window(WIDE);
     let mut german = linux_window_with(WIDE, |app| app.with_prefs(profile_in("de").1));
     for label in ["Datei", "Zeichnen", "Kommentare", "Teilen"] {
-        german.get_by_label(label);
+        assert!(german.query_all_by_label(label).next().is_some(), "{label}, which a button of the title bar may say too");
     }
     for name in ["tab.File", "tab.Insert", "tab_end.Comments", "tab_end.Share"] {
         assert!(german.state().element(name).is_some(), "{name}");
@@ -260,11 +260,11 @@ fn each_tab_draws_its_groups_in_the_spec_order() {
     let vectors: [(&str, &[&str]); 8] = [
         ("Home", &["Clipboard", "Font", "Paragraph", "Tools", "Shape Styles", "Arrange", "Editing"]),
         ("Insert", &["Pages", "Illustrations", "Diagram Parts", "Links", "Text"]),
-        ("Design", &["Page Setup", "Themes", "Variants", "Backgrounds", "Layout"]),
+        ("Design", &["Page Setup", "Themes", "Variants", "Hand-Drawn", "Backgrounds", "Layout"]),
         ("Data", &["Create from Data", "External Data", "Data Graphics", "Display Data", "Show/Hide", "Advanced Data Linking"]),
         ("Review", &["Proofing", "Accessibility", "Language", "Comments", "Reports", "Compare"]),
         ("View", &["Export", "Views", "Show", "Zoom", "Visual Aids", "Window", "Macros"]),
-        ("Process", &["Subprocess", "Diagram Validation", "SharePoint Workflow", "Export"]),
+        ("Process", &["Subprocess", "Diagram Validation", "BPMN", "Simulation", "SharePoint Workflow", "Export"]),
         ("Help", &["Help & Support"]),
     ];
     let mut window = drawing_window([2400.0, 800.0]);
@@ -325,7 +325,7 @@ fn a_control_is_enabled_only_if_a_command_is_wired_to_it() {
     enabled_controls::show_language_controls(&mut window);
     let enabled_seen = enabled_controls::enabled_controls_seen(&mut window);
     enabled_controls::controls_that_work_are_enabled(&enabled_seen);
-    enabled_controls::ninety_controls_are_enabled(&enabled_seen);
+    enabled_controls::ninety_eight_controls_are_enabled(&enabled_seen);
 }
 
 /// A disabled control says so to assistive technology too, and an enabled one does not.
@@ -1089,7 +1089,7 @@ fn the_shape_styles_launcher_waits_for_a_selection() {
     assert!(launcher(&window), "the Shape Styles launcher is live with a rectangle selected");
 }
 
-/// U16: at the narrowest window (480 by 320 points) the View tab's Show, Visual Aids and Window groups leave room for their
+/// At the narrowest window (480 by 320 points) the View tab's Show, Visual Aids and Window groups leave room for their
 /// labels: no two of the label rectangles of their controls meet, and a check box drawn with its label is wide enough for it.
 /// The wide window (1280 by 800 points) has the three groups full, full and compact, and their labels where [`BASE_1280`] says.
 #[test]

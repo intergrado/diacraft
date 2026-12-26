@@ -1,0 +1,129 @@
+annotations	annotations.info-line annotations.drawing-scale	a detail too small for a tile, or the size
+annotations	annotations.section-2 annotations.section-3	words
+basic	circle center_drag_circle	a detail too small for a tile, or the size
+blocks	blocks.circle blocks.concentric-center	a detail too small for a tile, or the size
+bpmn	bpmn.sub-process bpmn.call-activity	the weight of the lines
+c4	c4.software-system c4.container	colour
+callouts	callouts.yellow-note callouts.custom-callout-2	a detail too small for a tile, or the size
+cause-effect	cause-effect.effect cause-effect.primary-cause-1	a detail too small for a tile, or the size
+charting	charting.graph-line charting.x-axis charting.column-header	a detail too small for a tile, or the size
+cloud-compute	cloud-compute.compute-optimised-instance cloud-compute.website-power	words
+cloud-compute	cloud-compute.general-purpose-instance cloud-compute.instance	words
+cloud-databases	cloud-databases.managed-relational-database cloud-databases.table	words
+cloud-management	cloud-management.diagnostics-settings cloud-management.service-diagnostics	words
+cloud-management	cloud-management.infrastructure-templates cloud-management.template	words
+cloud-networking	cloud-networking.dns-zone cloud-networking.public-ip-address	words
+cloud-networking	cloud-networking.networking-and-content-delivery cloud-networking.network-manager	words
+cloud-security	cloud-security.data-encryption-key cloud-security.key-management-service	words
+cloud-status	cloud-status.cancelled cloud-status.cancelled-outline	a detail too small for a tile, or the size
+cloud-status	cloud-status.disabled cloud-status.disabled-outline	a detail too small for a tile, or the size
+cloud-status	cloud-status.success-outline cloud-status.success-blue	a detail too small for a tile, or the size
+cloud-storage	cloud-storage.archive cloud-storage.archive-storage cloud-storage.storage-account	words
+cloud-storage	cloud-storage.managed-file-systems cloud-storage.shared-file-system	words
+cloud-storage	cloud-storage.storage cloud-storage.volume	words
+conceptual-web-site	conceptual-web-site.main-object conceptual-web-site.web-page	the weight of the lines
+connectors	connectors.dynamic-connector connectors.side-to-side-1	a detail too small for a tile, or the size
+connectors	connectors.layout-connector connectors.side-to-top-bottom	a detail too small for a tile, or the size
+crops-fruit	90 91	colour
+crops-fruit	92 176	colour
+crops-kitchen-garden	141 178 245	colour
+crops-kitchen-garden	142 190 250	colour
+crops-kitchen-garden	27 249	colour
+crops-vegetables	112 223	colour
+crops-vegetables	180 241	colour
+crops-vegetables	186 242 248	colour
+crops-vegetables	24 202	colour
+crops-vegetables	26 170 238	colour
+crops-vegetables	39 168 246	colour
+crops-vegetables	41 169 247	colour
+cubicles	cubicles.susp-open-shelf cubicles.suspended-lateral-file	a detail too small for a tile, or the size
+cubicles-classic	cubicles-classic.susp-open-shelf cubicles-classic.suspended-lateral-file	a detail too small for a tile, or the size
+cycle	cycle.concentric-layer-1 cycle.concentric-layer-2 cycle.concentric-layer-3	a detail too small for a tile, or the size
+cycle	cycle.partial-layer-1 cycle.partial-layer-2 cycle.partial-layer-3	a detail too small for a tile, or the size
+data-flow	data-flow.multiple-process data-flow.stop-state data-flow.multi-state	the weight of the lines
+drawing-tools	drawing-tools.circle-ellipse drawing-tools.circle-diameter drawing-tools.circle-radius drawing-tools.circle-3-point	a detail too small for a tile, or the size
+enterprise-application	enterprise-application.server enterprise-application.spare	a detail too small for a tile, or the size
+fault-tree	fault-tree.or-gate fault-tree.voting-gate	words
+fill-patterns-unscaled	fill-patterns-unscaled.hexagons fill-patterns-unscaled.honeycomb	a detail too small for a tile, or the size
+fill-patterns-unscaled	fill-patterns-unscaled.line fill-patterns-unscaled.grate	a detail too small for a tile, or the size
+flowchart-misc	flowchart-misc.sort flowchart-misc.sort-2	a detail too small for a tile, or the size
+furniture	furniture.stool furniture.circular-table	a detail too small for a tile, or the size
+furniture-classic	furniture-classic.stool furniture-classic.circular-table furniture-classic.circular-dining-table	a detail too small for a tile, or the size
+icon-sets	icon-sets.traffic-signal-2 icon-sets.traffic-signal-3	colour
+icon-sets	icon-sets.trend-arrows-1 icon-sets.trend-arrows-2	a detail too small for a tile, or the size
+irrigation	irrigation.lateral-line irrigation.main-line	the weight of the lines
+kubernetes	kubernetes.api kubernetes.c-c-m kubernetes.c-m kubernetes.sched kubernetes.control-plane kubernetes.control	words
+kubernetes	kubernetes.k-proxy kubernetes.kubelet	words
+language-level	language-level.function-subroutine language-level.function-with-invocation language-level.flowchart-shapes	a detail too small for a tile, or the size
+matrix	matrix.basic-matrix-2x2 matrix.swot-1	words
+office-furniture-classic	office-furniture-classic.desk-chair office-furniture-classic.chair	a detail too small for a tile, or the size
+office-furniture-classic	office-furniture-classic.round-table office-furniture-classic.stool	a detail too small for a tile, or the size
+orgchart	orgchart.manager orgchart.position orgchart.assistant orgchart.consultant orgchart.vacancy	colour
+orgchart	orgchart.title orgchart.title-date	words
+orgchart-compact	orgchart-compact.executive orgchart-compact.manager orgchart-compact.assistant orgchart-compact.consultant orgchart-compact.staff orgchart-compact.vacancy	colour
+orgchart-raised	orgchart-raised.manager orgchart-raised.position orgchart-raised.assistant orgchart-raised.consultant orgchart-raised.vacancy	colour
+orgchart-raised	orgchart-raised.title orgchart-raised.title-date	words
+orgchart-round	orgchart-round.manager orgchart-round.position orgchart-round.assistant orgchart-round.consultant orgchart-round.vacancy	colour
+orgchart-round	orgchart-round.title orgchart-round.title-date	words
+orgchart-shaded	orgchart-shaded.manager orgchart-shaded.position orgchart-shaded.assistant orgchart-shaded.consultant orgchart-shaded.vacancy	colour
+orgchart-shaded	orgchart-shaded.title orgchart-shaded.title-date	words
+orgchart-side-bar	orgchart-side-bar.manager orgchart-side-bar.position orgchart-side-bar.assistant orgchart-side-bar.consultant orgchart-side-bar.vacancy	colour
+orgchart-side-bar	orgchart-side-bar.title orgchart-side-bar.title-date	words
+orgchart-spacious	orgchart-spacious.manager orgchart-spacious.position orgchart-spacious.assistant orgchart-spacious.consultant orgchart-spacious.vacancy	colour
+orgchart-spacious	orgchart-spacious.title orgchart-spacious.title-date	words
+orgchart-split	orgchart-split.manager orgchart-split.position orgchart-split.assistant orgchart-split.consultant orgchart-split.vacancy	colour
+orgchart-split	orgchart-split.title orgchart-split.title-date	words
+orgchart-stack	orgchart-stack.manager orgchart-stack.position orgchart-stack.assistant orgchart-stack.consultant orgchart-stack.vacancy	colour
+orgchart-stack	orgchart-stack.title orgchart-stack.title-date	words
+orgchart-tab	orgchart-tab.manager orgchart-tab.position orgchart-tab.assistant orgchart-tab.consultant orgchart-tab.vacancy	colour
+orgchart-tab	orgchart-tab.title orgchart-tab.title-date	words
+orgchart-underline	orgchart-underline.manager orgchart-underline.position orgchart-underline.assistant orgchart-underline.consultant orgchart-underline.vacancy	colour
+orgchart-underline	orgchart-underline.title orgchart-underline.title-date	words
+parking-roads	parking-roads.parking-lane-1 parking-roads.parking-lane-2	a detail too small for a tile, or the size
+pe-annotations	pe-annotations.6-pt-text-and-line pe-annotations.8-pt-text-and-line pe-annotations.10-pt-text-and-line	a detail too small for a tile, or the size
+pe-pipelines	pe-pipelines.major-pipeline pe-pipelines.minor-pipeline	the weight of the lines
+pe-pipelines	pe-pipelines.major-pipeline-l pe-pipelines.minor-pipeline-l	the weight of the lines
+pe-pipelines	pe-pipelines.major-pipeline-r pe-pipelines.minor-pipeline-r	the weight of the lines
+process-steps	process-steps.chevron-step process-steps.chevron-step-colored	colour
+process-steps	process-steps.vertical-chevron-step process-steps.vertical-chevron-colored	colour
+step-infographic	step-infographic.isometric-block step-infographic.smart-isometric-block	colour
+sticky-notes	sticky-notes.yellow sticky-notes.peach sticky-notes.cherry sticky-notes.pink sticky-notes.purple sticky-notes.indigo sticky-notes.blue sticky-notes.lime sticky-notes.pistachio sticky-notes.green sticky-notes.grey sticky-notes.charcoal	colour
+title-blocks	title-blocks.title title-blocks.description title-blocks.date title-blocks.drawn-by title-blocks.revised title-blocks.scale title-blocks.page-number title-blocks.filename title-blocks.file-path	words
+todo-list	todo-list.task-list todo-list.task-list-2	words
+tqm	tqm.operation tqm.connector-tqm	a detail too small for a tile, or the size
+uml-class	uml-class.interface uml-class.enumeration	words
+uml-deployment	uml-deployment.artifact uml-deployment.artifact-instance	words
+uml-deployment	uml-deployment.component uml-deployment.component-instance	words
+uml-deployment	uml-deployment.deployment-spec uml-deployment.deployment-spec-instance	words
+uml-deployment	uml-deployment.manifest uml-deployment.deploy	words
+uml-deployment	uml-deployment.node uml-deployment.node-instance	words
+uml-sequence	uml-sequence.loop-fragment uml-sequence.optional-fragment uml-sequence.other-fragment	words
+uml-usecase	uml-usecase.include uml-usecase.extend	words
+venn	venn.2-sets-venn-diagram venn.2-sets-venn-with-caption venn.union-of-2-sets	colour
+venn	venn.3-sets-venn-diagram venn.3-sets-venn-with-caption	words
+walls-doors-windows	walls-doors-windows.space walls-doors-windows.room-measurements	a detail too small for a tile, or the size
+wireframe-mobile-cards-and-containers	wireframe-mobile-cards-and-containers.list-item wireframe-mobile-cards-and-containers.profile-card-1	words
+wireframe-mobile-controls	wireframe-mobile-controls.number-range-slider wireframe-mobile-controls.percentage-range-slider	words
+wireframe-web-controls	wireframe-web-controls.number-range-slider wireframe-web-controls.percentage-range-slider	words
+work-flow-diagram	work-flow-diagram.international-division work-flow-diagram.international-marketing work-flow-diagram.international-sales	words
+workflow-actions	workflow-actions.add-a-comment workflow-actions.log-to-history-list	words
+workflow-actions	workflow-actions.add-time-to-date workflow-actions.find-interval-between-dates workflow-actions.set-time-portion-of-date-time-field	words
+workflow-actions	workflow-actions.assign-a-task workflow-actions.start-a-task-process	words
+workflow-actions	workflow-actions.build-dictionary workflow-actions.get-item-from-dictionary workflow-actions.count-items-in-dictionary	words
+workflow-actions	workflow-actions.create-a-project-from-current-item workflow-actions.set-project-field workflow-actions.set-project-stage-status workflow-actions.wait-for-project-event workflow-actions.set-status-field-in-idea-list	words
+workflow-actions	workflow-actions.create-list-item workflow-actions.update-list-item workflow-actions.set-field-in-current-item workflow-actions.delete-item workflow-actions.check-in-item workflow-actions.check-out-item workflow-actions.discard-check-out-item	words
+workflow-actions	workflow-actions.extract-substring-from-start-of-string workflow-actions.extract-substring-from-end-of-string workflow-actions.extract-substring-from-index-of-string workflow-actions.extract-substring-of-string-from-index-with-length workflow-actions.find-substring-in-string workflow-actions.replace-substring-in-string workflow-actions.trim-string	words
+workflow-actions	workflow-actions.pause-for-duration workflow-actions.pause-until-date workflow-actions.wait-for-event-in-list-item workflow-actions.wait-for-field-change	words
+workflow-actions	workflow-actions.set-workflow-status workflow-actions.set-workflow-variable	words
+workflow-actions	workflow-actions.start-a-list-workflow workflow-actions.start-a-site-workflow	words
+workflow-actions-classic	workflow-actions-classic.add-a-comment workflow-actions-classic.log-to-history-list	the weight of the lines
+workflow-actions-classic	workflow-actions-classic.add-list-item-permissions workflow-actions-classic.inherit-list-item-permissions workflow-actions-classic.remove-list-item-permissions workflow-actions-classic.replace-list-item-permissions	words
+workflow-actions-classic	workflow-actions-classic.add-time-to-date workflow-actions-classic.set-time	words
+workflow-actions-classic	workflow-actions-classic.assign-a-to-do-item workflow-actions-classic.start-approval-process workflow-actions-classic.start-custom-task-process workflow-actions-classic.start-feedback-process workflow-actions-classic.send-approval-for-document-set	the weight of the lines
+workflow-actions-classic	workflow-actions-classic.collect-data-from-a-user workflow-actions-classic.assign-a-form-to-a-group	words
+workflow-actions-classic	workflow-actions-classic.create-list-item workflow-actions-classic.copy-list-item workflow-actions-classic.update-list-item workflow-actions-classic.set-field workflow-actions-classic.delete-item workflow-actions-classic.check-in-item workflow-actions-classic.check-out-item workflow-actions-classic.discard-check-out-item	words
+workflow-actions-classic	workflow-actions-classic.pause-for-duration workflow-actions-classic.pause-until-date workflow-actions-classic.wait-for-field-change	words
+workflow-actions-classic	workflow-actions-classic.send-document-to-repository workflow-actions-classic.send-document-set-to-repository	the weight of the lines
+workflow-actions-classic	workflow-actions-classic.set-content-approval-status workflow-actions-classic.set-content-approval-status-for-document-set workflow-actions-classic.set-workflow-status workflow-actions-classic.set-workflow-variable	the weight of the lines
+workflow-conditions	workflow-conditions.if-any-value-equals-value workflow-conditions.created-by-a-specific-person workflow-conditions.created-in-a-specific-date-span workflow-conditions.modified-by-a-specific-person workflow-conditions.modified-in-a-specific-date-span workflow-conditions.title-field-contains-keywords workflow-conditions.person-is-a-valid-site-user workflow-conditions.skip-project-stage	words
+workflow-conditions-classic	workflow-conditions-classic.compare-data-source workflow-conditions-classic.compare-document-field workflow-conditions-classic.title-contains-keywords workflow-conditions-classic.created-by workflow-conditions-classic.created-in-date-span workflow-conditions-classic.modified-by workflow-conditions-classic.modified-in-date-span workflow-conditions-classic.file-size workflow-conditions-classic.file-type workflow-conditions-classic.check-user-permission workflow-conditions-classic.check-exact-user-permissions	words

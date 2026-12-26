@@ -100,6 +100,57 @@ fn the_liberation_faces_stand_in_for_the_faces_their_makers_say_they_match() {
 }
 
 #[test]
+fn a_drawing_naming_caladea_draws_in_cambria_as_its_twin() {
+    // The pair the other way. Caladea is a serif face, so Arial is no stand-in for it.
+    let db = only(&[face("Arial"), face("Cambria")]);
+    for asked in ["Caladea", "  CALADEA  "] {
+        let r = db.resolve(asked, REGULAR);
+        assert_eq!((r.face.family(), r.kind), ("Cambria", MatchKind::StandIn), "{asked:?}");
+    }
+    // A machine that has the face itself takes it.
+    let r = only(&[face("Cambria"), face("Caladea")]).resolve("Caladea", REGULAR);
+    assert_eq!((r.face.family(), r.kind), ("Caladea", MatchKind::Named));
+    assert_eq!(diacraft_fonts::standin::stand_ins("caladea"), &["cambria"]);
+}
+
+#[test]
+fn a_drawing_naming_carlito_draws_in_calibri_as_its_twin() {
+    // The face was already the right one, by the sans default. As the twin, its widths count as the named face's.
+    let db = only(&[face("Arial"), face("Calibri")]);
+    for asked in ["Carlito", "CARLITO"] {
+        let r = db.resolve(asked, REGULAR);
+        assert_eq!((r.face.family(), r.kind), ("Calibri", MatchKind::StandIn), "{asked:?}");
+    }
+    let r = only(&[face("Calibri"), face("Carlito")]).resolve("Carlito", REGULAR);
+    assert_eq!((r.face.family(), r.kind), ("Carlito", MatchKind::Named));
+    assert_eq!(diacraft_fonts::standin::stand_ins("carlito"), &["calibri"]);
+}
+
+#[test]
+fn a_serif_face_with_no_twin_on_the_machine_gets_the_serif_default() {
+    // Caladea is a serif face whose name says nothing: without it and without Cambria it takes the serif default, not the sans one.
+    let db = only(&[face("Arial"), face("Times New Roman")]);
+    let r = db.resolve("Caladea", REGULAR);
+    assert_eq!((r.face.family(), r.kind), ("Times New Roman", MatchKind::Default));
+}
+
+#[test]
+fn dejavu_serif_draws_in_a_serif_face_by_its_class() {
+    // The catalogue's Fernwood theme names DejaVu Serif, which Windows and macOS lack. Its name says serif, so the class picks a
+    // serif face with no row of its own: the machine's own serif face, or the serif default.
+    let cases: [(&[&str], &str); 3] =
+        [(&["Arial", "Georgia", "Cambria"], "Cambria"), (&["Arial", "Georgia"], "Georgia"), (&["Arial", "Times New Roman"], "Times New Roman")];
+    for (families, got) in cases {
+        let fonts: Vec<SynthFont> = families.iter().map(|f| face(f)).collect();
+        let r = only(&fonts).resolve("DejaVu Serif", REGULAR);
+        assert_eq!((r.face.family(), r.kind), (got, MatchKind::Default), "{families:?}");
+    }
+    let own = only(&[face("Arial"), face("DejaVu Serif"), face("Times New Roman")]);
+    let r = own.resolve("DejaVu Serif", REGULAR);
+    assert_eq!((r.face.family(), r.kind), ("DejaVu Serif", MatchKind::Named));
+}
+
+#[test]
 fn a_drawing_naming_a_liberation_face_draws_in_the_matching_face_a_machine_without_it_has() {
     // Windows has Arial, Times New Roman and Courier New and no Liberation face, so a theme row that names Liberation Sans gets
     // Arial, not the default face.

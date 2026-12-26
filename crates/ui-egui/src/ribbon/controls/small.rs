@@ -4,9 +4,9 @@ use diacraft_i18n::tc;
 use egui::{Align2, CornerRadius, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use serde_json::json;
 
+use super::own_part::{follows_last_tool, own_part, own_part_name};
 use super::{
-    Cx, ICON_BTN, SMALL_ICON, SPLIT_STRIP, arrow_tip, close_fold_card, ctl_enabled, follows_last_tool, key_asked, label_font, menu_popup,
-    open_if_asked, own_part, own_part_name, press, tip_of,
+    Cx, ICON_BTN, SMALL_ICON, SPLIT_STRIP, arrow_tip, close_fold_card, ctl_enabled, key_asked, label_font, menu_popup, open_if_asked, press, tip_of,
 };
 use crate::app::DiacraftApp;
 use crate::features::format::Pressed;
@@ -38,6 +38,17 @@ pub(super) fn small_names(app: &DiacraftApp, ctl: &Ctl) -> (String, &'static str
     (menu_name, name, ctl)
 }
 
+/// Names the own part of a large split button, and says whether it shows as pressed: a toggle (Hand-Drawn) is named as a button that is pressed or not.
+pub(super) fn name_own_part(app: &DiacraftApp, ctl: &Ctl, resp: &Response, enabled: bool, name: &str) -> bool {
+    if ctl.press == Press::None {
+        widgets::name_button(resp, enabled, name);
+        return false;
+    }
+    let pressed = app.ctl_pressed(ctl) == Pressed::On;
+    widgets::name_toggle(resp, enabled, pressed, name);
+    pressed
+}
+
 /// The control's clickable parts and their backgrounds, before its face is painted.
 pub(super) fn small_button(app: &DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl, rect: Rect, menu_name: String, name: &str) -> SmallParts {
     // A small split button (Bullets): its icon runs the command, a narrow strip at its right opens the menu, and each is quiet by itself. A strip's order button has the mini toolbar's say as well.
@@ -49,7 +60,7 @@ pub(super) fn small_button(app: &DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl, re
     let main = if split { Rect::from_min_max(rect.min, pos2(strip.left(), rect.max.y)) } else { rect };
     let checked = ctl.kind == Kind::Check && app.check_state(ctl);
     let resp = ui.interact(main, ui.scope_id().with(("small", cx.tab, ctl.id)), if enabled { Sense::click() } else { Sense::hover() });
-    let menu_on = split && strip_allows && (ctl.items.iter().any(|item| ctl_enabled(app, item)) || ctl.palette.is_some() && ctl_enabled(app, ctl));
+    let menu_on = split && strip_allows && app.split_menu_has_a_row(ctl);
     let menu_resp = split.then(|| {
         let r = ui.interact(strip, ui.scope_id().with(("small-menu", cx.tab, ctl.id)), if menu_on { Sense::click() } else { Sense::hover() });
         widgets::name_button(&r, menu_on, &menu_name);
@@ -74,8 +85,8 @@ pub(super) fn small_button(app: &DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl, re
 /// Paints the control's face and handles a press, a double click, its menu and its tips.
 pub(super) fn finish_small(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl, labels: bool, parts: SmallParts) -> Response {
     let SmallParts { resp, menu_resp, menu_name, rect, main, strip, enabled, menu_on, checked } = parts;
-    // The mini toolbar's colour buttons show the colour their left part gives, and the ribbon's the selection's.
-    let bar = app.mini_bar_colour(ctl).or_else(|| pickers::bar_colour(app, ctl));
+    // A colour split button shows the colour its left part gives, and a colour menu the selection's.
+    let bar = app.split_bar_colour(cx.tab, ctl).or_else(|| pickers::bar_colour(app, ctl));
     let painter = ui.painter();
     let colour = label_colour(&cx.t, enabled);
     let words = ctl.caption();
@@ -112,7 +123,12 @@ pub(super) fn finish_small(app: &mut DiacraftApp, ui: &mut Ui, cx: Cx, ctl: &Ctl
         app.note(format!("ribbon.{}.{}.menu", cx.tab, ctl.id), strip, menu_on);
         arrow_tip(app, cx, &menu_resp, ctl, &menu_name, menu_on);
         if resp.clicked() && enabled {
-            press(app, ui, ctl);
+            // A colour split gives the colour of its place; every other split runs its command.
+            if app.split_press(ui.ctx(), cx.tab, ctl) {
+                close_fold_card(app, ui.ctx());
+            } else {
+                press(app, ui, ctl);
+            }
         }
         open_if_asked(app, ui, cx, ctl, &menu_resp);
         menu_popup(app, ui, cx, &menu_resp, ctl);

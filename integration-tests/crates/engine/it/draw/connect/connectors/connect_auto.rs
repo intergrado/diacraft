@@ -38,22 +38,16 @@ fn centre(d: &Document, id: u32) -> P {
     ((b.0 + b.2) / 2.0, (b.1 + b.3) / 2.0)
 }
 
-/// The place and the page direction of connection point `ix` of shape `id`.
-fn point(d: &Document, id: u32, ix: u32) -> (P, P) {
-    let p = connection_points(d, 1, id).into_iter().find(|p| p.index == ix).unwrap();
-    ((p.x, p.y), (p.dir_x, p.dir_y))
-}
-
 #[test]
-fn an_arrow_makes_a_copy_beside_the_shape_and_a_connector_from_the_point_that_faces_it() {
+fn an_arrow_makes_a_copy_beside_the_shape_and_a_connector_glued_to_the_whole_of_each() {
     let mut s = blank_session();
     let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
     let r = run(&mut s, "connector.autoconnect", json!({"from": a, "direction": "right"}));
     let (shape, connector) = (u32::try_from(r["id"].as_u64().unwrap()).unwrap(), u32::try_from(r["connector"].as_u64().unwrap()).unwrap());
     assert_eq!((shape, connector), (2, 3));
     // The rectangle is 1.5 by 1 at (3, 4): its box ends at x 3.75, the gap is 0.75, the copy is as wide and centred on the same height.
-    assert_eq!(r["begin"], json!({"id": 1, "point": 3}));
-    assert_eq!(r["end"], json!({"id": 2, "point": 1}));
+    assert_eq!(r["begin"], json!({"id": 1, "point": null}));
+    assert_eq!(r["end"], json!({"id": 2, "point": null}));
     assert_eq!((r["width"].as_f64(), r["height"].as_f64()), (Some(1.5), Some(1.0)));
     assert!(near(r["x"].as_f64().unwrap(), 5.25) && near(r["y"].as_f64().unwrap(), 4.0), "{r}");
     let d = doc(&s);
@@ -63,7 +57,7 @@ fn an_arrow_makes_a_copy_beside_the_shape_and_a_connector_from_the_point_that_fa
         d.page(1).unwrap().shapes.iter().find(|s| s.id == a).unwrap().master,
         "a copy is of the same master"
     );
-    // The connector runs from the right point of the first to the left point of the copy, one leg of three quarters of an inch.
+    // The connector runs from the right side of the first to the left side of the copy, one leg of three quarters of an inch.
     let r = route(d, connector);
     assert!(near_point(r[0], (3.75, 4.0)) && near_point(r[r.len() - 1], (4.5, 4.0)), "{r:?}");
     assert_eq!(r.len(), 2);
@@ -72,7 +66,7 @@ fn an_arrow_makes_a_copy_beside_the_shape_and_a_connector_from_the_point_that_fa
 }
 
 #[test]
-fn each_of_the_four_arrows_goes_its_own_way_and_glues_the_points_that_face_each_other() {
+fn each_of_the_four_arrows_goes_its_own_way_and_its_connector_runs_between_the_sides_that_face_each_other() {
     for (direction, want) in [("right", (5.25, 4.0)), ("left", (0.75, 4.0)), ("up", (3.0, 5.75)), ("down", (3.0, 2.25))] {
         let mut s = blank_session();
         let a = drop_shape(&mut s, "legacy.rectangle", 3.0, 4.0);
@@ -81,20 +75,17 @@ fn each_of_the_four_arrows_goes_its_own_way_and_glues_the_points_that_face_each_
         let shape = u32::try_from(r["id"].as_u64().unwrap()).unwrap();
         // 1.5 wide and 1 high: a gap of 0.75 and half the width (or the height) to the centre of the copy.
         assert!(near_point(centre(d, shape), want), "{direction}: {:?} for {want:?}", centre(d, shape));
-        let (begin, end) =
-            (u32::try_from(r["begin"]["point"].as_u64().unwrap()).unwrap(), u32::try_from(r["end"]["point"].as_u64().unwrap()).unwrap());
-        let (out, back) = (point(d, a, begin).1, point(d, shape, end).1);
-        let dir = match direction {
-            "right" => (1.0, 0.0),
-            "left" => (-1.0, 0.0),
-            "up" => (0.0, 1.0),
-            _ => (0.0, -1.0),
+        assert_eq!((&r["begin"], &r["end"]), (&json!({"id": a, "point": null}), &json!({"id": shape, "point": null})), "{direction}: {r}");
+        // From the middle of the side the arrow is on, straight, and the same length as the gap.
+        let (from, to) = match direction {
+            "right" => ((3.75, 4.0), (4.5, 4.0)),
+            "left" => ((2.25, 4.0), (1.5, 4.0)),
+            "up" => ((3.0, 4.5), (3.0, 5.25)),
+            _ => ((3.0, 3.5), (3.0, 2.75)),
         };
-        assert!(near_point(out, dir) && near_point(back, (-dir.0, -dir.1)), "{direction}: leaves {out:?}, arrives against {back:?}");
-        // The connector is straight, and the same length as the gap.
         let line = route(d, u32::try_from(r["connector"].as_u64().unwrap()).unwrap());
         assert_eq!(line.len(), 2, "{direction}: {line:?}");
-        assert!(near(((line[1].0 - line[0].0).powi(2) + (line[1].1 - line[0].1).powi(2)).sqrt(), 0.75), "{direction}: {line:?}");
+        assert!(near_point(line[0], from) && near_point(line[1], to), "{direction}: {line:?}");
     }
 }
 
@@ -132,8 +123,7 @@ fn a_master_of_an_opened_stencil_is_dropped_the_way_shape_drop_drops_it() {
     let shape = u32::try_from(r["id"].as_u64().unwrap()).unwrap();
     let d = doc(&s);
     assert!(near_point(centre(d, shape), (5.25, 4.0)), "{:?}", centre(d, shape));
-    assert_eq!(r["begin"]["point"], json!(3));
-    assert_eq!(r["end"]["point"], json!(1));
+    assert_eq!((&r["begin"], &r["end"]), (&json!({"id": a, "point": null}), &json!({"id": shape, "point": null})), "{r}");
     let e = s.execute("connector.autoconnect", &json!({"from": a, "direction": "right", "master": "Nothing", "stencil": "file-1"})).unwrap_err();
     assert!(e.to_string().contains("no master"), "{e}");
     assert_eq!(check_session(&s), Ok(()));
@@ -161,7 +151,7 @@ fn a_second_arrow_on_the_same_side_makes_the_next_shape_beside_the_first_and_not
 }
 
 #[test]
-fn the_arrow_of_a_turned_or_flipped_shape_uses_the_point_that_faces_that_way_on_the_page() {
+fn the_arrow_of_a_turned_or_flipped_shape_leaves_it_by_the_side_that_faces_that_way_on_the_page() {
     for (what, command) in [
         ("turned a quarter", json!({"ids": [1], "by": 90})),
         ("turned half", json!({"ids": [1], "by": 180})),
@@ -176,11 +166,11 @@ fn the_arrow_of_a_turned_or_flipped_shape_uses_the_point_that_faces_that_way_on_
         }
         let r = run(&mut s, "connector.autoconnect", json!({"from": a, "direction": "right"}));
         let d = doc(&s);
-        let begin = u32::try_from(r["begin"]["point"].as_u64().unwrap()).unwrap();
-        let (at, dir) = point(d, a, begin);
-        assert!(near_point(dir, (1.0, 0.0)), "{what}: the point faces {dir:?}");
+        assert_eq!(r["begin"], json!({"id": a, "point": null}), "{what}: {r}");
+        let line = route(d, u32::try_from(r["connector"].as_u64().unwrap()).unwrap());
         let box_a = bounds(d, a);
-        assert!(near(at.0, box_a.2), "{what}: it is on the right side of the box");
+        assert!(near_point(line[0], (box_a.2, 4.0)), "{what}: it leaves the right side of the box: {line:?}");
+        assert!(line[1].0 > line[0].0 && near(line[1].1, line[0].1), "{what}: and runs to the right: {line:?}");
         let shape = u32::try_from(r["id"].as_u64().unwrap()).unwrap();
         assert!(near(bounds(d, shape).0, box_a.2 + 0.75), "{what}: the gap is from the box on the page");
     }

@@ -3,7 +3,9 @@
 use std::collections::HashMap;
 
 use super::Test;
-use super::{TURNS, Table, clauses, default_of, is_kept_value, keys_kept_of, table, value_in};
+use super::kept::{is_kept_value, keys_kept_of};
+use super::{BLOCK_ARROWS, TURNS, Table, arrow_values_of, clauses, default_of, table, value_in};
+use crate::model::figures::outlines::Family;
 
 /// The condition of a row that has none: the shape is not turned inside its box (item 3).
 const UNTURNED: &str = "direction=east";
@@ -39,13 +41,31 @@ impl Row {
         self.when == Some(TURNS)
     }
 
+    /// Whether the row is for one of the outlines draw.io draws itself, a `figure` of its own name: the reader draws that outline for the name whatever else the cell is.
+    pub fn is_own_outline(&self) -> bool {
+        self.kind == Kind::Figure && self.key == self.target
+    }
+
+    /// Whether the corners of the outline this row draws are rounded by the shape's `Rounding`, as draw.io rounds a polygon's by `rounded` and `arcSize`. A `folder`, a `callout` and a
+    /// `umlLifeline` are not: draw.io rounds the body of the first alone, leaves the tip of the second, and rounds the last by its head's sides, which their rows do. `false` for a
+    /// master's row.
+    pub fn takes_rounding(&self) -> bool {
+        self.kind == Kind::Figure && Family::of(Some(self.target)).corners().is_some()
+    }
+
     /// The condition the row is chosen by: its own, or that the shape is not turned.
     pub(super) fn condition(&self) -> &'static str {
         self.when.unwrap_or(UNTURNED)
     }
 
+    /// Whether the words of `kept`, the text of a [`VALUES_ROW`](crate::model::figures::library::VALUES_ROW), meet the row's condition: of the rows of one name that draw the same
+    /// master, the one that the file's words chose.
+    pub fn is_met_by(&self, kept: &str) -> bool {
+        meets_all(&clauses(self.condition()).unwrap_or_default(), kept)
+    }
+
     /// The style keys a save writes beside the name, so that draw.io draws the shape as the row's master shows it and the file reads back as this row: each key of the condition that
-    /// draw.io's own value does not meet, with a value that does. The one list of what a saved shape of a library carries back of its parameters.
+    /// draw.io's own value does not meet, with a value that does. [`Row::written_from`] puts the file's own words in their places, and after them.
     pub fn written(&self) -> Vec<(&'static str, &'static str)> {
         let all = clauses(self.condition()).unwrap_or_default();
         all.into_iter()
@@ -64,32 +84,33 @@ impl Row {
             .collect()
     }
 
-    /// What a shape drawn by this row keeps of its style for the save, in [`VALUES_ROW`](crate::model::figures::library::VALUES_ROW): `key=value` for each key of the condition that several words meet, with the word `value`
-    /// gives it. `None` for a row that can say all it writes, and for a library that keeps no values ([`box_values`](crate::model::figures::library::box_values)' two).
-    pub(crate) fn kept_values<'s>(&self, value: impl Fn(&str) -> Option<&'s str>) -> Option<String> {
-        let keys = keys_kept_of(self.key);
-        let kept: Vec<String> = clauses(self.condition())
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|(name, test)| keys.contains(name) && test.has_several())
-            .filter_map(|(name, test)| value(name).filter(|v| test.meets(v) && is_kept_value(name, v)).map(|v| format!("{name}={v}")))
-            .collect();
-        (!kept.is_empty()).then(|| kept.join(";"))
-    }
-
-    /// [`Row::written`], with the file's own word, which `kept` holds (`Row::kept_values`), for each key it still meets the row with. A drawing's file holds the text, so it is checked.
+    /// [`Row::written`], with the file's own word for each key that `kept` holds and still meets the row with, and then the other words that `kept` holds (the event's `symbol`, the task's
+    /// `taskMarker`, the gateway's `gwType`, the shaft of a block arrow), while the row is still the one those words choose: a shape changed to another master of the same name writes none of
+    /// the old one's. `kept` is the text of a [`VALUES_ROW`](crate::model::figures::library::VALUES_ROW), or of an [`ARROW_VALUES_ROW`](crate::model::figures::library::ARROW_VALUES_ROW) for a block
+    /// arrow; a drawing's file holds it, so it is checked.
     pub fn written_from(&self, kept: Option<&str>) -> Vec<(&'static str, String)> {
         let asked = clauses(self.condition()).unwrap_or_default();
-        self.written()
+        let said = kept.map(|kept| said_by(self.key, kept)).unwrap_or_default();
+        let mut written: Vec<(&'static str, String)> = self
+            .written()
             .into_iter()
-            .map(|(name, said)| {
-                let own = kept
-                    .and_then(|kept| values_of(self.key, kept).find(|(key, _)| *key == name))
-                    .map(|(_, own)| own)
+            .map(|(name, instead)| {
+                let own = said
+                    .iter()
+                    .find(|(key, _)| *key == name)
+                    .map(|(_, own)| *own)
                     .filter(|own| asked.iter().any(|(key, test)| *key == name && test.meets(own)));
-                (name, own.unwrap_or(said).to_owned())
+                (name, own.unwrap_or(instead).to_owned())
             })
-            .collect()
+            .collect();
+        if kept.is_some_and(|kept| meets_all(&asked, kept)) {
+            for (name, value) in said {
+                if !written.iter().any(|(key, _)| *key == name) {
+                    written.push((name, value.to_owned()));
+                }
+            }
+        }
+        written
     }
 }
 
@@ -99,6 +120,20 @@ pub fn values_of<'k>(shape: &str, kept: &'k str) -> impl Iterator<Item = (&'stat
     keys_kept_of(shape).iter().filter_map(move |key| {
         let value = value_in(kept, key)?;
         is_kept_value(key, value).then_some((*key, value))
+    })
+}
+
+/// What `kept` says of the style of a shape named `shape`: the values that [`values_of`] gives, and of a block arrow, whose row is another, those of [`arrow_values_of`].
+fn said_by<'k>(shape: &str, kept: &'k str) -> Vec<(&'static str, &'k str)> {
+    if shape.starts_with(BLOCK_ARROWS) { arrow_values_of(kept).collect() } else { values_of(shape, kept).collect() }
+}
+
+/// Whether the words of `kept` meet every clause of `asked`, read as the words of the style that they were taken from: a `none` stands for no value, but for `outline`, whose `none` is a
+/// word of its own.
+fn meets_all(asked: &[(&'static str, Test)], kept: &str) -> bool {
+    asked.iter().all(|(name, test)| {
+        let own = value_in(kept, name).filter(|value| *value != "none" || *name == "outline");
+        test.meets(own.unwrap_or_else(|| default_of(name)))
     })
 }
 

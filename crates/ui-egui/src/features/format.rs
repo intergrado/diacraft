@@ -5,13 +5,19 @@
 //! `FormatView` holds what the cells of each selected shape resolve to (`shape.formatting`), read once for each revision and selection, and
 //! a control asks it whether the shapes agree. With nothing selected the Font and Paragraph controls show the next shape and send
 //! `document.next_format`. Every change is a command: the window's `format.*` commands send
-//! `shape.format` or `text.format` with the ids and the page, and with a text box open first send what was typed.
+//! `shape.format` or `text.format` with the ids and the page, and with a text box open first send what was typed. A new box, which is no shape
+//! yet, keeps its formats instead (`new_box.rs`).
 
 mod format_state;
+mod new_box;
+mod range_pressed;
+mod text_lines;
 
 pub(crate) use format_state::FormatState;
+use new_box::caret_step;
+use range_pressed::range_pressed;
 
-use diacraft_engine::formatting::{Align, Case, Direction, MAX_SIZE_POINTS, RangeLook, Rgb, ShapeLook, VAlign, look_of, look_of_range};
+use diacraft_engine::formatting::{Align, Case, Direction, MAX_SIZE_POINTS, Position, RangeLook, Rgb, ShapeLook, VAlign, look_of, look_of_range};
 use diacraft_engine::{EngineError, Result, shown};
 use serde_json::{Map, Value, json};
 
@@ -96,6 +102,9 @@ impl FormatView {
 impl DiacraftApp {
     /// Reads the formatting of the selection if the drawing or the selection has changed since it was read. Called before the ribbon is drawn.
     pub(crate) fn refresh_format_view(&mut self) {
+        if self.refresh_new_box_view() {
+            return;
+        }
         self.refresh_range();
         // The formatting of the selection is read for the page on view only when the selection is of it (`selection_on_view`): the controls and the Format Shape
         // pane never show another page's values.
@@ -178,9 +187,10 @@ impl DiacraftApp {
 
     /// How far the toggle or alignment `press` is on for the selection.
     pub fn press_state(&self, press: Press) -> Pressed {
-        // Auto Size is the page's and not the selection's.
-        if press == Press::AutoSize {
-            return if self.auto_size_on() { Pressed::On } else { Pressed::Off };
+        // Auto Size is the page's and Hand-Drawn the drawing's, not the selection's.
+        if matches!(press, Press::AutoSize | Press::Sketch) {
+            let on = if press == Press::AutoSize { self.auto_size_on() } else { self.sketch_on() };
+            return if on { Pressed::On } else { Pressed::Off };
         }
         // With a text box open the toggles and the alignment show its characters (`shape.formatting` with a range), not the shape's first run.
         if let Some(state) = self.ui.format.range.as_ref().and_then(|(_, range)| range_pressed(range, press)) {
@@ -193,11 +203,15 @@ impl DiacraftApp {
     fn press_state_of_view(&self, press: Press) -> Pressed {
         let Some(view) = self.next_or_selection_view() else { return Pressed::Off };
         match press {
-            Press::None | Press::AutoSize => Pressed::Off,
+            Press::None | Press::AutoSize | Press::Sketch => Pressed::Off,
             Press::Bold => view.pressed(|l| l.bold),
             Press::Italic => view.pressed(|l| l.italic),
             Press::Underline => view.pressed(|l| l.underline),
             Press::Strike => view.pressed(|l| l.strike),
+            Press::DoubleUnderline => view.pressed(|l| l.double_underline),
+            Press::DoubleStrike => view.pressed(|l| l.double_strike),
+            Press::Subscript => view.pressed(|l| l.position == Position::Subscript),
+            Press::Superscript => view.pressed(|l| l.position == Position::Superscript),
             Press::Left => view.pressed(|l| l.align == Align::Left),
             Press::Center => view.pressed(|l| l.align == Align::Center),
             Press::Right => view.pressed(|l| l.align == Align::Right),
@@ -378,6 +392,11 @@ impl DiacraftApp {
     /// `document.next_format` with `p` on the page on view: what a format command does with nothing selected. `label` names the undo step where the engine's name
     /// for the keys is not the control's (Increase Font Size).
     fn format_next(&mut self, p: &Map<String, Value>, label: Option<&str>) -> Result<()> {
+        // The next shapes keep their format while a box is open, and the box is no shape that could take this one.
+        if self.new_box_open() {
+            let msg = "the text box is not made yet: end it first".to_owned();
+            return Err(EngineError::BadParams { cmd: "format.shape".to_owned(), msg });
+        }
         let page = self.current_page().ok_or_else(|| EngineError::BadParams { cmd: "format.text".to_owned(), msg: "no document open".to_owned() })?;
         let mut params = p.clone();
         params.insert("page".to_owned(), json!(page));
@@ -392,6 +411,16 @@ impl DiacraftApp {
     /// mixed range included; with no box open, from the state of each shape's first run as `shape.formatting` gives it.
     fn format_text_of(&mut self, p: &Map<String, Value>, toggle: Option<(&str, Press)>, label: Option<&str>) -> Result<()> {
         const CMD: &str = "format.text";
+        // A new box is no shape yet: its formats wait with its text, and nothing is sent (`edit/typing/text/box_format.rs`).
+        if self.new_box_open() {
+            let mut params = p.clone();
+            if let Some((what, press)) = toggle {
+                self.refresh_format_view();
+                let (key, value) = toggle_param(what, self.press_state(press) != Pressed::On);
+                params.insert(key.to_owned(), value);
+            }
+            return self.format_new_box(params);
+        }
         // The box first: its range is read before sending what was typed closes it.
         let open = self.open_text_selection();
         // With nothing selected (and so no box open) the press is the next shape's, from what the controls show of it.
@@ -429,6 +458,13 @@ impl DiacraftApp {
             let (key, value) = toggle_param(what, now != Pressed::On);
             params.insert(key.to_owned(), value);
         }
+        // Bold, and Align Left, with the cursor in a shape's open text and nothing selected are a step named after the gesture.
+        if open.is_some()
+            && range.is_none()
+            && let Some(step) = caret_step(&params)
+        {
+            params.insert("label".to_owned(), json!(step));
+        }
         params.insert("ids".to_owned(), json!(ids));
         params.insert("page".to_owned(), json!(page));
         if let Some((start, end)) = range {
@@ -443,8 +479,8 @@ impl DiacraftApp {
         done
     }
 
-    /// `format.toggle`: Bold, Italic, Underline, Strikethrough, Bullets, Vertical Text, All Caps or Small Caps on the selection, off when every shape has it
-    /// and on otherwise.
+    /// `format.toggle`: Bold, Italic, the single or double Underline and Strikethrough, Subscript, Superscript, Bullets, Vertical Text, All Caps or Small
+    /// Caps on the selection, off when every shape has it and on otherwise.
     pub(crate) fn format_toggle(&mut self, what: &str) -> Result<()> {
         const CMD: &str = "format.toggle";
         let press = match what {
@@ -452,6 +488,10 @@ impl DiacraftApp {
             "italic" => Press::Italic,
             "underline" => Press::Underline,
             "strike" => Press::Strike,
+            "double_underline" => Press::DoubleUnderline,
+            "double_strike" => Press::DoubleStrike,
+            "subscript" => Press::Subscript,
+            "superscript" => Press::Superscript,
             "bullets" => Press::Bullets,
             "vertical" => Press::Vertical,
             "all_caps" => Press::AllCaps,
@@ -460,7 +500,7 @@ impl DiacraftApp {
                 return Err(EngineError::BadParams {
                     cmd: CMD.to_owned(),
                     msg: format!(
-                        "`what` must be bold, italic, underline, strike, bullets, vertical, all_caps or small_caps, not `{}`",
+                        "`what` must be bold, italic, underline, double_underline, strike, double_strike, subscript, superscript, bullets, vertical, all_caps or small_caps, not `{}`",
                         shown(other, 32)
                     ),
                 });
@@ -503,13 +543,15 @@ pub(crate) fn step_size(current: f64, up: bool) -> f64 {
 }
 
 /// The `text.format` parameter a toggle sets, and its value when the toggle goes `on`: the style flags are booleans, Bullets is the first bullet or none,
-/// Vertical Text is a boolean, and the two cases are their own or normal.
+/// Vertical Text is a boolean, and the two cases and the two positions are their own or normal.
 fn toggle_param(what: &str, on: bool) -> (&str, Value) {
     match what {
         "bullets" => ("bullet", json!(u8::from(on))),
         "vertical" => ("vertical", json!(on)),
         "all_caps" => ("case", json!(if on { "all_caps" } else { "normal" })),
         "small_caps" => ("case", json!(if on { "small_caps" } else { "normal" })),
+        "subscript" => ("position", json!(if on { "subscript" } else { "normal" })),
+        "superscript" => ("position", json!(if on { "superscript" } else { "normal" })),
         other => (other, json!(on)),
     }
 }
@@ -524,40 +566,6 @@ fn fonts_ready() -> bool {
 /// A weight in thousandths of a point, for comparing weights that were stored as inches.
 pub(crate) fn thousandths(points: f64) -> i64 {
     (points * 1000.0).round() as i64
-}
-
-/// How far `press` is on over the characters a range shows: pressed or not when its runs agree, half pressed when they differ (a mixed toggle),
-/// and for alignment the button of the paragraph's when the paragraphs agree and none when they differ. `None` for a press that is not of the
-/// characters or the paragraph (the vertical alignment is the shape's, and is read from the shape).
-fn range_pressed(range: &RangeLook, press: Press) -> Option<Pressed> {
-    let toggle = |mixed: bool, on: bool| {
-        if mixed {
-            Pressed::Part
-        } else if on {
-            Pressed::On
-        } else {
-            Pressed::Off
-        }
-    };
-    let aligned = |to: Align| if !range.mixed.align && range.look.align == to { Pressed::On } else { Pressed::Off };
-    match press {
-        Press::Bold => Some(toggle(range.mixed.bold, range.look.bold)),
-        Press::Italic => Some(toggle(range.mixed.italic, range.look.italic)),
-        Press::Underline => Some(toggle(range.mixed.underline, range.look.underline)),
-        Press::Strike => Some(toggle(range.mixed.strike, range.look.strike)),
-        Press::Left => Some(aligned(Align::Left)),
-        Press::Center => Some(aligned(Align::Center)),
-        Press::Right => Some(aligned(Align::Right)),
-        Press::Justify => Some(aligned(Align::Justify)),
-        Press::Distributed => Some(aligned(Align::Distributed)),
-        Press::Bullets => Some(toggle(range.mixed.bullet, range.look.bullet != 0)),
-        Press::Ltr => Some(toggle(range.mixed.direction, range.look.direction == Direction::LeftToRight)),
-        Press::Rtl => Some(toggle(range.mixed.direction, range.look.direction == Direction::RightToLeft)),
-        Press::AllCaps => Some(toggle(range.mixed.case, range.look.case == Case::AllCaps)),
-        Press::SmallCaps => Some(toggle(range.mixed.case, range.look.case == Case::SmallCaps)),
-        // The block's `TextDirection` is the shape's, whatever the characters selected.
-        Press::None | Press::Top | Press::Middle | Press::Bottom | Press::Vertical | Press::AutoSize => None,
-    }
 }
 
 #[cfg(test)]

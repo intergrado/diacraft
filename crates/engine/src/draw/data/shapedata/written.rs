@@ -73,6 +73,7 @@ fn note(written: &mut Written, before: &Document, at: &ShapeRef, touched: Vec<(S
 fn work_out(doc: &mut Document, written: Written) -> Result<(), Problem> {
     let Written { before, pages, masters, on_masters } = written;
     let Some(before) = before else { return Ok(()) };
+    crate::tally::draw::values_worked_out();
     if !masters.is_empty() {
         crate::draw::unpaged::work_out_written(doc, &before, &on_masters)?;
         let used: BTreeSet<u32> = masters.iter().flat_map(|&master| crate::draw::sheet::pages_using_master(doc, master)).collect();

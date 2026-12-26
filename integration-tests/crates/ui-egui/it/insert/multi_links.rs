@@ -54,6 +54,36 @@ fn type_and_ok(w: &mut Window, address: &str) {
     w.rest();
 }
 
+/// The Hyperlinks dialog of one rectangle, `address` typed into Address.
+fn dialog_with_address(address: &str) -> Window {
+    let (mut w, a, _) = two_selected();
+    run_command(&mut w, "edit.select", json!({"ids": [a]}));
+    run_command(&mut w, "window.hyperlinks", json!({}));
+    press(&mut w, "links.address");
+    type_text(&mut w, address);
+    w.rest();
+    w
+}
+
+/// Browse... beside Sub-address lists this drawing's pages, so it opens no picker while the Address goes elsewhere, and says why ((a)). An
+/// empty Address, and one that is the row's zoom, open it.
+#[test]
+fn browse_for_a_sub_address_opens_no_picker_while_the_address_goes_elsewhere() {
+    let not_a_drawing = "Only places in a drawing can be browsed. Type the sub-address, or clear the address first.";
+    let another = "Only places in this drawing can be browsed. Type the sub-address, or clear the address first.";
+    for (address, words) in [("https://example.com", Some(not_a_drawing)), ("plan.vsdx", Some(another)), ("", None), ("?zoom=150", None)] {
+        let mut w = dialog_with_address(address);
+        press(&mut w, "links.sub_address.browse");
+        w.rest();
+        let dialog = state(&w)["hyperlinks"].clone();
+        assert_eq!(dialog["error"].as_str(), words, "{address:?}: {dialog}");
+        assert_eq!(dialog["target"].is_object(), words.is_none(), "{address:?}: {dialog}");
+        if let Some(words) = words {
+            assert!(w.query_by_label(words).is_some(), "{address:?}: the dialog says it");
+        }
+    }
+}
+
 /// F379: two rectangles selected, Link, an address typed, OK: both shapes hold the link, in one undo step named "Insert Hyperlinks", and one Undo clears both.
 #[test]
 fn link_with_two_rectangles_selected_links_both_in_one_undo_step() {

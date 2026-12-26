@@ -33,6 +33,7 @@ impl<'a> Iterator for StyleChain<'_, 'a> {
                 return None;
             }
             self.seen.push(id);
+            self.resolver.walked.one_more();
             let Some(style) = self.resolver.style(id) else {
                 self.warnings.add(Warnings::DANGLING_STYLE);
                 self.next = None;

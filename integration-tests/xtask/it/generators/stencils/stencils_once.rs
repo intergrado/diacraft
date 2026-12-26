@@ -22,7 +22,9 @@ fn taken(workflow: &str, job: &str) -> Vec<(String, String)> {
 
 #[test]
 fn one_job_of_the_release_makes_the_stencil_files_and_stops_unless_they_are_the_committed_indexs() {
-    let runs: Vec<String> = live(RELEASE).into_iter().filter(|line| line.contains("cargo xtask stencils")).collect();
+    // `--sheets` draws the website's pictures of the shapes and makes no stencil file (`deploy_site.rs` holds that step).
+    let draws = |line: &String| line.contains("cargo xtask stencils --sheets ");
+    let runs: Vec<String> = live(RELEASE).into_iter().filter(|line| line.contains("cargo xtask stencils") && !draws(line)).collect();
     assert_eq!(runs.len(), 1, "one step of the release makes the stencil files: {runs:?}");
     let header = header(RELEASE, "stencils");
     assert_eq!(value(&header, "needs"), "plan");
@@ -64,9 +66,10 @@ fn every_download_holds_the_files_that_job_made_put_beside_the_programs_before_t
 
 #[test]
 fn the_web_app_is_built_with_the_files_that_job_made_by_the_release_and_by_hand() {
-    for (workflow, needs, artifact) in
-        [(RELEASE, "[plan, stencils]", "diacraft-stencils-${{ needs.plan.outputs.name }}"), (BY_HAND, "[stencils]", "diacraft-stencils-by-hand")]
-    {
+    for (workflow, needs, artifact) in [
+        (RELEASE, "[plan, stencils]", "diacraft-stencils-${{ needs.plan.outputs.name }}"),
+        (BY_HAND, "[source, stencils]", "diacraft-stencils-by-hand"),
+    ] {
         assert_eq!(value(&header(workflow, "site"), "needs"), needs, "{workflow}");
         assert_eq!(value(&header(workflow, "stencils"), "runs-on"), "ubuntu-22.04", "{workflow}");
         assert_eq!(value(&step(workflow, "stencils", "Write the stencil files"), "run"), "cargo xtask stencils --out stencil-files", "{workflow}");
@@ -76,6 +79,36 @@ fn the_web_app_is_built_with_the_files_that_job_made_by_the_release_and_by_hand(
         let build = step(workflow, "site", "Build the web app and make the two sites");
         assert!(value(&build, "run").contains(" --stencils stencil-files "), "{workflow}: {build}");
     }
+}
+
+#[test]
+fn each_place_a_linux_package_installs_the_stencil_files_in_is_held_to_the_index() {
+    for (name, line) in [
+        ("Smoke test what is in the download", "bash packaging/smoke.sh --stencil-files \"$PWD/prefix/share/diacraft/stencils\""),
+        ("Smoke test what is in the download", "bash packaging/smoke.sh --stencils \"$PWD/prefix/bin/diacraft-cli\""),
+        ("Smoke test the .deb", "bash packaging/smoke.sh --stencil-files /usr/share/diacraft/stencils"),
+        ("Smoke test the AppImage", "bash packaging/smoke.sh --stencil-files \"$root/usr/share/diacraft/stencils\""),
+    ] {
+        let text = step(RELEASE, "linux", name);
+        assert!(text.contains(line), "{name}: the step does not hold `{line}`:\n{text}");
+        let packs = text
+            .lines()
+            .find(|l| l.contains("--language-packs"))
+            .unwrap_or_else(|| panic!("{name}: the step has no line with --language-packs:\n{text}"));
+        assert!(
+            text.find(packs).unwrap_or_default() < text.find(line).unwrap_or_default(),
+            "{name}: `{line}` does not stand after the language packs check:\n{text}"
+        );
+    }
+    let deb = step(RELEASE, "linux", "Smoke test the .deb");
+    let stencils = "bash packaging/smoke.sh --stencil-files /usr/share/diacraft/stencils";
+    let remove = "sudo apt-get remove -y diacraft";
+    assert!(deb.contains(stencils), "the .deb step does not hold `{stencils}`:\n{deb}");
+    assert!(deb.contains(remove), "the .deb step does not hold `{remove}`:\n{deb}");
+    let stencils_at = deb.find(stencils).unwrap_or_default();
+    let remove_at = deb.find(remove).unwrap_or_default();
+    assert!(stencils_at < remove_at, "the stencil files are checked after the package is removed:\n{deb}");
+    assert!(deb[remove_at..].contains("[ -e /usr/share/diacraft ]"), "the removal check does not look for the installed stencil folder:\n{deb}");
 }
 
 /// Windows and macOS have maths libraries of their own, so these two jobs show what no test on Linux can: that the generator there writes the committed index.

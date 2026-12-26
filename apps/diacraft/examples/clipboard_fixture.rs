@@ -23,7 +23,8 @@ use std::time::{Duration, Instant};
 
 use diacraft_desktop::system_clipboard::Desktop;
 use diacraft_engine::Session;
-use diacraft_engine::doc::{Owner, Resolver, TextPart};
+use diacraft_engine::doc::{Owner, TextPart};
+use diacraft_engine::draw::worked::Worked;
 use diacraft_engine::draw::{self, shown_parts_with};
 use diacraft_ui_egui::SystemClipboard;
 use diacraft_ui_egui::clipboard::labels_of;
@@ -205,10 +206,10 @@ fn paste(path: Option<&str>) -> Result<(), String> {
     println!("pasted: {answer}");
     let doc = s.document().ok_or("no drawing")?;
     let page = doc.page(1).ok_or("no page")?;
-    let res = Resolver::new(doc);
+    let worked = Worked::new(doc);
     for shape in page.shapes.iter() {
         let Some(at) = doc.find_shape(Owner::Page(1), shape.id) else { continue };
-        let text: String = shown_parts_with(&res, &at).iter().filter_map(|p| if let TextPart::Chars(t) = p { Some(&**t) } else { None }).collect();
+        let text: String = shown_parts_with(&worked, &at).iter().filter_map(|p| if let TextPart::Chars(t) = p { Some(&**t) } else { None }).collect();
         println!("shape {}: members {}, label {:?}", shape.id, shape.children.len(), text.trim());
     }
     println!("connections: {}", page.connects.len());

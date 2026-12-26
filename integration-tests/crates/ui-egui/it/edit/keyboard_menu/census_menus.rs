@@ -19,8 +19,8 @@ const CENSUS_EMPTY_PAGE_ROWS: [&str; 6] = ["CanvasCut", "CanvasCopy", "CanvasPas
 /// entry; the submenu is an addition of ours and a deliberate difference from it.
 const OUR_GRID_ROW: &str = "CanvasGridMenu";
 
-/// Copy Page as Excalidraw, after Copy: ours too, as the other copies for another editor are on a shape's menu.
-const OUR_COPY_ROW: &str = "CanvasCopyPageExcalidraw";
+/// Copy Page as Excalidraw and Copy Page as Mermaid, after Copy: ours too, as the other copies for another editor are on a shape's menu.
+const OUR_COPY_ROWS: [&str; 2] = ["CanvasCopyPageExcalidraw", "CanvasCopyPageMermaid"];
 
 // ---- the shape menu's connector rows when the selection holds a connector ---------------------------------------------------------
 
@@ -60,8 +60,9 @@ fn the_shape_and_lane_menus_hold_hyperlink_and_add_comment_after_container() {
             "CanvasCopy",
             // Copy as draw.io Diagram, DiaCraft's own row, after Copy.
             "CanvasCopyDrawio",
-            // And Copy as Excalidraw, the same way.
+            // And Copy as Excalidraw and Copy as Mermaid, the same way.
             "CanvasCopyExcalidraw",
+            "CanvasCopyMermaid",
             "CanvasPaste",
             "CanvasDuplicate",
             "CanvasGroupMenu",
@@ -70,6 +71,8 @@ fn the_shape_and_lane_menus_hold_hyperlink_and_add_comment_after_container() {
             "CanvasAddComment",
             "CanvasEditText",
             "CanvasConnectionPoints",
+            // Resources..., DiaCraft's own row, which only the menu of an activity shows.
+            "CanvasResources",
             "CanvasData",
             "CanvasFormatShape",
             "CanvasAltText",
@@ -84,6 +87,7 @@ fn the_shape_and_lane_menus_hold_hyperlink_and_add_comment_after_container() {
             // Copy as draw.io Diagram, DiaCraft's own row, after Copy.
             "CanvasCopyDrawio",
             "CanvasCopyExcalidraw",
+            "CanvasCopyMermaid",
             "CanvasPaste",
             "CanvasDuplicate",
             // A lane's own two rows, after the clipboard rows, in a group of their own.
@@ -256,8 +260,8 @@ fn the_empty_page_menu_holds_the_census_rows_in_order_after_our_grid_submenu() {
     let ids: Vec<&str> = EMPTY_CANVAS_MENU.iter().map(|c| c.id).collect();
     assert_eq!(ids.first(), Some(&OUR_GRID_ROW), "Grid is ours, and it stands first: {ids:?}");
     let copy = ids.iter().position(|id| *id == "CanvasCopy").unwrap();
-    assert_eq!(ids.get(copy + 1), Some(&OUR_COPY_ROW), "the copy of the page follows Copy: {ids:?}");
-    let census: Vec<&str> = ids[1..].iter().copied().filter(|id| *id != OUR_COPY_ROW).collect();
+    assert_eq!(ids.get(copy + 1..copy + 3), Some(&OUR_COPY_ROWS[..]), "the copies of the page follow Copy: {ids:?}");
+    let census: Vec<&str> = ids[1..].iter().copied().filter(|id| !OUR_COPY_ROWS.contains(id)).collect();
     assert_eq!(census, CENSUS_EMPTY_PAGE_ROWS, "the census's rows, none lost and none moved: {ids:?}");
     let grid = &EMPTY_CANVAS_MENU[0];
     assert_eq!((grid.label, grid.kind), ("Grid", Kind::Menu));
@@ -271,7 +275,7 @@ fn the_empty_page_menu_holds_the_census_rows_in_order_after_our_grid_submenu() {
         ]
     );
     // The captions follow: the reference's rows are confirmed, and none of ours are.
-    assert!(EMPTY_CANVAS_MENU[1..].iter().all(|c| c.confirmed != (c.id == OUR_COPY_ROW)), "the census confirms the captions of its rows");
+    assert!(EMPTY_CANVAS_MENU[1..].iter().all(|c| c.confirmed != OUR_COPY_ROWS.contains(&c.id)), "the census confirms the captions of its rows");
     grid.walk(&mut |c| assert!(!c.confirmed, "{}: `{}` is a caption of ours, which no source confirms", c.id, c.label));
 }
 
@@ -302,16 +306,16 @@ fn the_ticks_of_the_grid_submenu_are_the_drawings_own_and_a_press_is_no_undo_ste
     }
 }
 
-/// What a menu of a click on no shape shows, as the window draws it: the Grid row of ours first, then the reference's rows in order, with our copy of the page.
+/// What a menu of a click on no shape shows, as the window draws it: the Grid row of ours first, then the reference's rows in order, with our copies of the page.
 fn assert_census_rows_after_our_grid_row(w: &Window) {
     let names = open_names(w);
     let ids: Vec<&str> = names.iter().filter_map(|n| n.strip_prefix("menu.")).collect();
     assert_eq!(ids.first(), Some(&OUR_GRID_ROW), "the Grid submenu of ours stands first: {names:?}");
-    let census: Vec<&str> = ids[1..].iter().copied().filter(|id| *id != OUR_COPY_ROW).collect();
+    let census: Vec<&str> = ids[1..].iter().copied().filter(|id| !OUR_COPY_ROWS.contains(id)).collect();
     assert_eq!(
         (census.as_slice(), ids.len()),
-        (&CENSUS_EMPTY_PAGE_ROWS[..], CENSUS_EMPTY_PAGE_ROWS.len() + 2),
-        "the census's rows follow it in the census's order, and our copy of the page is among them: {names:?}"
+        (&CENSUS_EMPTY_PAGE_ROWS[..], CENSUS_EMPTY_PAGE_ROWS.len() + 3),
+        "the census's rows follow it in the census's order, and our copies of the page are among them: {names:?}"
     );
 }
 
@@ -416,25 +420,37 @@ fn a_right_click_on_no_shape_opens_the_short_empty_page_menu() {
 
 // ---- the ribbon's right-click menu ------------------------------------------------------------------------------------------------
 
-/// A right click on the ribbon's tab row and body opens its menu: the two rows that run work and the two that need a Quick Access Toolbar
-/// that can change are greyed. Customize the Ribbon... opens the Options dialog on Customize Ribbon, and Collapse the Ribbon folds the ribbon
-/// away to the tab row.
+/// A right click on the ribbon's tab row and body opens its menu: six rows. With no control right-clicked Add is greyed, and so is Customize Quick Access
+/// Toolbar..., whose page of Options is not built. Hide and Show Below the Ribbon work. Customize the Ribbon... opens the Options dialog on Customize Ribbon, and Collapse the Ribbon folds the ribbon away.
+/// A right click on the ribbon's tab row and body opens its menu: six rows. With no control right-clicked Add is greyed, and so are the two about the
+/// toolbar's hiding and place. Customize Quick Access Toolbar... works, Customize the Ribbon... opens the Options dialog on Customize Ribbon, and Collapse the
+/// Ribbon folds the ribbon away.
 #[test]
 fn a_right_click_on_the_ribbon_opens_its_menu_and_its_two_live_rows_work() {
     let mut w = edit_window([1280.0, 900.0]);
-    // The tab row: a right click on Home opens the four rows in the order.
+    // The tab row: a right click on Home opens the six rows in the order.
     let tab = w.state().element("tab.Home").expect("the Home tab is drawn").rect.center();
     right_click(&mut w, tab);
-    let names = ["menu.RibbonAddToQuickAccess", "menu.RibbonCustomize", "menu.RibbonCollapse", "menu.RibbonHideQuickAccess"];
+    let names = [
+        "menu.RibbonAddToQuickAccess",
+        "menu.RibbonCustomizeQuickAccess",
+        "menu.RibbonCustomize",
+        "menu.RibbonCollapse",
+        "menu.RibbonHideQuickAccess",
+        "menu.RibbonQuickAccessBelow",
+    ];
     for name in names {
         assert!(w.state().element(name).is_some(), "{name} is a row of the ribbon's menu");
     }
     let y = |w: &Window, name: &str| w.state().element(name).unwrap_or_else(|| panic!("{name} is not drawn")).rect.center().y;
-    assert!(y(&w, names[0]) < y(&w, names[1]) && y(&w, names[1]) < y(&w, names[2]) && y(&w, names[2]) < y(&w, names[3]), "the rows are in order");
-    assert!(!is_enabled(&w, "menu.RibbonAddToQuickAccess"), "Add to Quick Access Toolbar has no command yet, so it is greyed");
+    assert!(names.windows(2).all(|pair| y(&w, pair[0]) < y(&w, pair[1])), "the rows are in order");
+    assert!(!is_enabled(&w, "menu.RibbonAddToQuickAccess"), "no control was right-clicked");
     assert!(is_enabled(&w, "menu.RibbonCustomize"), "Customize the Ribbon... works");
     assert!(is_enabled(&w, "menu.RibbonCollapse"), "Collapse the Ribbon works");
-    assert!(!is_enabled(&w, "menu.RibbonHideQuickAccess"), "Hide Quick Access Toolbar has no command yet, so it is greyed");
+    assert!(is_enabled(&w, "menu.RibbonCustomizeQuickAccess"), "Customize Quick Access Toolbar... opens its page of Options");
+    for name in ["menu.RibbonHideQuickAccess", "menu.RibbonQuickAccessBelow"] {
+        assert!(is_enabled(&w, name), "{name} hides or moves the toolbar");
+    }
     key(&mut w, Key::Escape, Modifiers::NONE);
 
     // The body: Customize the Ribbon... opens Options on Customize Ribbon.

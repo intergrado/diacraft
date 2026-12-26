@@ -6,7 +6,8 @@
 //! sees the card.
 
 use diacraft_engine::draw::garden::{MAX_REPEAT_PLANTS, MAX_REPEAT_SIDE};
-use egui::{Context, Id, Key, Modifiers, RichText, Ui, vec2};
+use diacraft_i18n::{filled, reason, tl, tn};
+use egui::{Context, Id, RichText, Ui, vec2};
 use serde_json::{Value, json};
 
 use crate::app::DiacraftApp;
@@ -53,7 +54,7 @@ impl DiacraftApp {
                     error: None,
                 });
             }
-            Err(e) => self.set_notice(&crate::dialogs::shape_data::words(&e)),
+            Err(e) => self.say_failure(&e),
         }
     }
 
@@ -78,13 +79,14 @@ impl DiacraftApp {
                 self.close_repeat_plants();
                 if let Some(message) = answer.get("message").and_then(Value::as_str) {
                     // What the copies could not keep stands before what the rules said of them.
-                    let said = self.notice().map_or_else(|| message.to_owned(), |before| format!("{message} {before}"));
+                    let message = reason(message);
+                    let said = self.notice().map_or_else(|| message.clone().into_owned(), |before| format!("{message} {before}"));
                     self.set_notice(&said);
                 }
             }
             Err(e) => {
                 if let Some(open) = self.ui.repeat_plants.as_mut() {
-                    open.error = Some(crate::dialogs::shape_data::words(&e));
+                    open.error = Some(crate::commands::refusal::refusal_words(&e));
                 }
             }
         }
@@ -95,21 +97,21 @@ impl DiacraftApp {
         if d.generation != self.ui.generation {
             return;
         }
-        let screen = ctx.content_rect();
+        let screen = crate::dialog_room(ctx);
         let width = (screen.width() - 60.0).clamp(240.0, 360.0);
         let (mut ok, mut cancel) = (false, false);
         let typing = ctx.text_edit_focused();
         let mut seen: Vec<(String, egui::Rect, bool)> = Vec::new();
-        let modal = egui::Modal::new(Id::unique("repeat_plants_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
+        let modal = crate::modal(ctx, Id::unique("repeat_plants_dialog")).backdrop_color(t.scrim).frame(Self::card_frame(&t)).show(ctx, |ui| {
             ui.set_width(width);
-            ui.label(RichText::new("Repeat Plants").font(theme::font(size::TAB + 1.0)).color(t.text));
+            ui.label(RichText::new(tl!("Repeat Plants")).font(theme::font(size::TAB + 1.0)).color(t.text));
             if !d.name.is_empty() {
                 ui.add(egui::Label::new(RichText::new(d.name.as_str()).font(theme::font(size::LABEL)).color(t.text_dim)).wrap());
             }
             ui.add_space(8.0);
             let before = (d.rows.clone(), d.columns.clone());
-            count_row(ui, &t, "Rows", "repeat.rows", &mut d.rows, &mut seen);
-            count_row(ui, &t, "Columns", "repeat.columns", &mut d.columns, &mut seen);
+            count_row(ui, &t, tl!("Rows"), "repeat.rows", &mut d.rows, &mut seen);
+            count_row(ui, &t, tl!("Columns"), "repeat.columns", &mut d.columns, &mut seen);
             // A refusal was of the counts it was given: once they change, it is over.
             if before != (d.rows.clone(), d.columns.clone()) {
                 d.error = None;
@@ -128,7 +130,7 @@ impl DiacraftApp {
             let can = refused(&d.rows, &d.columns).is_ok();
             ui.horizontal(|ui| {
                 crate::window::widgets::dialog_help(ui, "repeat_plants", None);
-                for (label, key, is_ok) in [("OK", "repeat.ok", true), ("Cancel", "repeat.cancel", false)] {
+                for (label, key, is_ok) in [(tl!("OK"), "repeat.ok", true), (tl!("Cancel"), "repeat.cancel", false)] {
                     let enabled = can || !is_ok;
                     let button = egui::Button::new(RichText::new(label).font(theme::font(size::LABEL))).min_size(vec2(84.0, 26.0));
                     let b = ui.add_enabled(enabled, button);
@@ -143,10 +145,10 @@ impl DiacraftApp {
         for (name, rect, enabled) in seen {
             self.note(name, rect, enabled);
         }
-        if !egui::Popup::is_any_open(ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        if crate::window::widgets::take_escape(ctx, self.ui.menu_was_open) {
             cancel = true;
         }
-        if !typing && crate::window::widgets::take_default_enter(ctx) {
+        if !typing && crate::window::widgets::take_default_enter(ctx, self.ui.menu_was_open) {
             ok = true;
         }
         self.ui.repeat_plants = Some(d);
@@ -183,14 +185,29 @@ fn line(rows: &str, columns: &str, spacing: Option<&str>) -> String {
         Err(words) => return words,
     };
     let plants = rows.saturating_mul(columns);
-    let mut count = if plants == 1 { "1 plant".to_owned() } else { format!("{plants} plants") };
-    if rows > 1 {
-        count.push_str(&format!(" in {rows} rows of {columns}"));
-    }
-    match spacing {
-        Some(spacing) => format!("{count}, centers {spacing} apart"),
-        None => format!("{count}. This plant has no spacing: set Spacing in its Shape Data first."),
-    }
+    let n = u64::from(plants);
+    // Each case is one sentence, so that a language can put its words in its own order.
+    let form = match (rows > 1, spacing.is_some()) {
+        (false, true) => tn!(n, "{n} plant, centers {spacing} apart", "{n} plants, centers {spacing} apart"),
+        (true, true) => tn!(
+            n,
+            "{n} plant in {rows} rows of {columns}, centers {spacing} apart",
+            "{n} plants in {rows} rows of {columns}, centers {spacing} apart"
+        ),
+        (false, false) => tn!(
+            n,
+            // i18n: Spacing is the name of the Shape Data field and stays as it is.
+            "{n} plant. This plant has no spacing: set Spacing in its Shape Data first.",
+            "{n} plants. This plant has no spacing: set Spacing in its Shape Data first."
+        ),
+        (true, false) => tn!(
+            n,
+            // i18n: Spacing is the name of the Shape Data field and stays as it is.
+            "{n} plant in {rows} rows of {columns}. This plant has no spacing: set Spacing in its Shape Data first.",
+            "{n} plants in {rows} rows of {columns}. This plant has no spacing: set Spacing in its Shape Data first."
+        ),
+    };
+    filled(&form, &[("rows", &rows.to_string()), ("columns", &columns.to_string()), ("spacing", spacing.unwrap_or_default())])
 }
 
 /// What the card reads of the plant `id`: its name and its spacing, from the answer of `shapedata.list`.

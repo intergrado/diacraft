@@ -1,5 +1,6 @@
 //! Recalculate native cells without routing supplied paths.
-use super::room::Room;
+use super::room::{Room, work_out};
+use diacraft_calc::Budget;
 use diacraft_doc::Document;
 use diacraft_scenejson::{ErrorKind, ImportError, Noted, Report};
 fn short() -> ImportError {
@@ -10,18 +11,7 @@ fn short() -> ImportError {
     }
 }
 pub(super) fn finish(doc: &mut Document, report: &mut Report, available: u64) -> Result<(), ImportError> {
-    let room = Room::new(doc, available).ok_or_else(short)?;
-    let done = room.enter(|| diacraft_calc::commit(doc, &Default::default(), crate::measure::eval_options()));
-    if done.memory_exhausted || !room.accepted(doc) {
-        return Err(short());
-    }
-    if done.budget_exhausted || done.skipped > 0 || done.refused > 0 {
-        return Err(ImportError {
-            kind: ErrorKind::TooComplex,
-            class: "scenejson_finish_incomplete",
-            words: "the scene drawing could not be fully calculated within its work limit".to_owned(),
-        });
-    }
+    work_out_pages(doc, available)?;
     let fonts = crate::measure::measure_fonts().unwrap_or_else(|| std::sync::Arc::new(diacraft_fonts::FontDb::bundled()));
     // At most ten built-in source font names enter the table; no scan or network fetch occurs here.
     for font in doc.fonts.iter() {
@@ -36,6 +26,33 @@ pub(super) fn finish(doc: &mut Document, report: &mut Report, available: u64) ->
         }
     }
     Ok(())
+}
+
+/// Works out every formula of the scene, which its pages hold and no other sheet: they share the steps of one edit, and `available` bytes hold the drawing and the work.
+fn work_out_pages(doc: &mut Document, available: u64) -> Result<(), ImportError> {
+    let room = Room::new(doc, available).ok_or_else(short)?;
+    // A drawing that would not be worked out beside the model, some shapes of a page at a time, is refused before any page is:
+    // the refusal the finish gives half way, without the work.
+    if !room.finish_fits(doc, room.at_once()) {
+        return Err(short());
+    }
+    let pages: Vec<u32> = doc.pages.iter().map(|page| page.id).collect();
+    let mut steps = Budget::DEFAULT_STEPS;
+    for page in pages {
+        let done = room.enter(|| work_out(doc, page, &Budget::with_steps(steps)));
+        steps = steps.saturating_sub(done.stats.steps);
+        if done.memory_exhausted {
+            return Err(short());
+        }
+        if done.budget_exhausted || done.skipped > 0 || done.refused > 0 {
+            return Err(ImportError {
+                kind: ErrorKind::TooComplex,
+                class: "scenejson_finish_incomplete",
+                words: "the scene drawing could not be fully calculated within its work limit".to_owned(),
+            });
+        }
+    }
+    if room.accepted(doc) { Ok(()) } else { Err(short()) }
 }
 
 // Only the reader's ten built-in named families enter the table. Its text has

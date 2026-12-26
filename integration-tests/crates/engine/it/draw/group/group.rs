@@ -264,7 +264,7 @@ fn moving_turning_and_deleting_a_group_carry_its_members() {
 #[test]
 fn glue_to_a_member_survives_grouping_and_the_connector_follows_the_group() {
     let mut s = three();
-    let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": 1}, "to": {"id": 3}})));
+    let c = id_of(&crate::support::facing::join_points(&mut s, 1, 1, 3));
     let before = render(&s);
     let (b0, e0) = (end_on_page(doc(&s), c, "Begin"), end_on_page(doc(&s), c, "End"));
     let g = group(&mut s, &[1, 2]);
@@ -288,7 +288,7 @@ fn glue_to_a_member_survives_grouping_and_the_connector_follows_the_group() {
 #[test]
 fn a_connector_grouped_with_its_shapes_keeps_its_ends_and_follows_the_group() {
     let mut s = three();
-    let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": 1}, "to": {"id": 3}})));
+    let c = id_of(&crate::support::facing::join_points(&mut s, 1, 1, 3));
     let before = render(&s);
     let (b0, e0) = (end_on_page(doc(&s), c, "Begin"), end_on_page(doc(&s), c, "End"));
     let g = group(&mut s, &[1, 3, c]);
@@ -647,7 +647,7 @@ pub(crate) fn route_on_page(d: &Document, id: u32) -> Vec<P> {
 fn a_connector_inside_a_group_that_is_turned_or_flipped_stays_on_the_shapes_outside_it_that_it_is_glued_to() {
     for (by, axis) in [(90.0, None), (-30.0, None), (0.0, Some("vertical")), (0.0, Some("horizontal")), (45.0, Some("horizontal"))] {
         let mut s = three();
-        let c = id_of(&run(&mut s, "connector.add", json!({"from": {"id": 1}, "to": {"id": 3}})));
+        let c = id_of(&crate::support::facing::join_points(&mut s, 1, 1, 3));
         // The connector is in the group and its two shapes are not.
         let g = group(&mut s, &[2, c]);
         if by != 0.0 {
@@ -1385,23 +1385,18 @@ fn convert_to_group_refuses_in_words_the_cases_that_are_not_read() {
     assert_eq!(shape_of(doc(&s), above).kind, diacraft_doc::ShapeType::Shape, "a shape not named is left");
 }
 
-/// A group with no members has nothing to ungroup, which is said; beside a group with members that one is taken apart. It is grouped with other shapes as any shape is.
+/// A group with no members is ungrouped to its plain shape, beside a group with members too. It is grouped with other shapes as any shape is.
 #[test]
-fn a_group_with_no_members_is_not_ungrouped_but_is_grouped_with_others() {
+fn a_group_with_no_members_is_ungrouped_and_is_grouped_with_others() {
     let (mut s, r, above) = drawn();
     convert(&mut s, r);
-    let before = snapshot(&s);
-    for ids in [json!([r]), json!([r, above])] {
-        let e = error_of(&mut s, "shape.ungroup", &json!({"ids": ids}));
-        assert!(bad_params_msg(&e).contains("a group with no members: there is nothing to ungroup"), "{ids}: {e}");
-    }
-    assert_unchanged(&s, &before, "nothing to ungroup");
     let a = drop_shape(&mut s, "rectangle", 8.0, 2.0);
     let b = drop_shape(&mut s, "rectangle", 8.0, 5.0);
     let g = group(&mut s, &[a, b]);
     let taken = run(&mut s, "shape.ungroup", json!({"ids": [r, g]}));
-    assert_eq!(taken["ungrouped"], 1);
-    assert_eq!(shape_of(doc(&s), r).kind, diacraft_doc::ShapeType::Group, "the group with no members is left");
+    assert_eq!(taken["ungrouped"], 2);
+    assert_eq!(shape_of(doc(&s), r).kind, diacraft_doc::ShapeType::Shape, "the empty group is a plain shape again");
+    convert(&mut s, r);
     let picture = render(&s);
     let outer = group(&mut s, &[r, above]);
     assert_eq!(members(doc(&s), outer), [r, above]);

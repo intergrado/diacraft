@@ -9,12 +9,17 @@
 //! whole page) is fitted, centred and with a margin, into each picture, which is laid over the frame's paper colour. The frames are held to the limits of a
 //! picture that goes into a file (no time limit), so the same drawing gives the same pixels however busy the machine is.
 
+/// The time the drawings are made at, so that a calendar, a Gantt chart or a timeline dropped takes the same day whatever day the pictures are made on: the sheets of the
+/// stencils are made at it too.
+pub use diacraft_engine::stencil::contact_sheet::MADE_AT;
+
 use std::collections::HashMap;
 
 use diacraft_engine::Session;
 use diacraft_engine::doc::Document;
+use diacraft_engine::draw::{End, Which, facing_end, facing_ends};
+use diacraft_engine::stencil::contact_sheet::{fitted_view, ink_in, probe_ppi};
 use diacraft_render::{Limits, Renderer, SkipKind, View};
-use kurbo::Affine;
 use serde_json::{Value, json};
 
 use super::picture::{ONCE, Rgb, TWICE};
@@ -23,17 +28,8 @@ use super::recipe::{Recipe, Step};
 /// The paper of the frame the pictures are shown in (the Quayside Folio's, `crates/ui-egui/src/window/theme.rs` `folio::PAPER`).
 pub const PAPER: [u8; 3] = [0xEF, 0xE9, 0xDC];
 
-/// The time the drawings are made at, in seconds since 1970: 1 March 2027, 00:00 UTC. A calendar, a Gantt chart or a timeline dropped takes today's date
-/// from the session's clock, so the clock is pinned: the pictures are the same whatever day they are made on.
-pub const MADE_AT: i64 = 1_803_859_200;
-
 /// The margin around the drawing in the picture at the tile's size, in pixels; twice it at twice the size.
 const MARGIN: u32 = 4;
-
-/// The most pixels along the longer side of the first frame, which finds where the drawing is.
-const PROBE_SIDE: f64 = 2400.0;
-/// The most pixels to the inch of that frame.
-const PROBE_PPI: f64 = 48.0;
 
 /// A template's drawing made from its recipe: the document, and the page the recipe drew on.
 pub struct Drawing {
@@ -84,7 +80,9 @@ impl Steps {
                 run(s, "shape.size", params)?;
             }
             Step::Link { from, to, master: None } => {
-                run(s, "connector.add", json!({ "from": { "id": id_of(from)? }, "to": { "id": id_of(to)? }, "page": self.page }))?;
+                // The lines of a picture stand at the connection points that face each other, which the commands are given by number.
+                let (begin, end) = facing_ends(drawn(s)?, self.page, id_of(from)?, id_of(to)?).map_err(|e| said("connector.add", e.message))?;
+                run(s, "connector.add", json!({ "from": end_json(&begin), "to": end_json(&end), "page": self.page }))?;
             }
             Step::Link { from, to, master: Some(master) } => {
                 let stencil = self.stencil_of(master)?;
@@ -92,8 +90,9 @@ impl Steps {
                 let middle = ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
                 let answer = run(s, "shape.drop", json!({ "master": master, "stencil": stencil, "page": self.page, "x": middle.0, "y": middle.1 }))?;
                 let link = made_id(&answer).ok_or_else(|| "the drop made no connector".to_owned())?;
-                for (end, shape) in [("begin", from), ("end", to)] {
-                    run(s, "connector.reconnect", json!({ "id": link, "end": end, "target": { "id": id_of(shape)? }, "page": self.page }))?;
+                for (end, which, shape) in [("begin", Which::Begin, from), ("end", Which::End, to)] {
+                    let target = facing_end(drawn(s)?, self.page, link, which, id_of(shape)?).map_err(|e| said("connector.reconnect", e.message))?;
+                    run(s, "connector.reconnect", json!({ "id": link, "end": end, "target": end_json(&target), "page": self.page }))?;
                 }
             }
             Step::Line { name, master, from, to } => {
@@ -123,6 +122,20 @@ impl Steps {
             }
         }
         Ok(())
+    }
+}
+
+/// The document the steps have drawn so far.
+fn drawn(s: &Session) -> Result<&Document, String> {
+    s.document().ok_or_else(|| "no drawing is open".to_owned())
+}
+
+/// The end of a connector at a shape as the connector commands take it.
+fn end_json(end: &End) -> Value {
+    match *end {
+        End::Shape { id, point } => json!({ "id": id, "point": point }),
+        End::Point { x, y } => json!({ "x": x, "y": y }),
+        End::Along { id, x, y } => json!({ "id": id, "x": x, "y": y }),
     }
 }
 
@@ -175,10 +188,13 @@ fn with_ids(params: &str, shapes: &HashMap<String, u32>) -> Result<Value, String
 }
 
 /// Makes the drawing of `recipe`: the template's new drawing, and its steps in order. Fails, naming the step, on a template that is not listed, a master of
-/// another stencil, and any step the engine refuses.
+/// another stencil, and any step the engine refuses; and on a recipe with no step for a template whose new drawing is empty.
 pub fn make(recipe: &Recipe) -> Result<Drawing, String> {
     let (s, page, _) = session(recipe)?;
     let doc = s.document().cloned().ok_or("the drawing was closed")?;
+    if recipe.steps.is_empty() && doc.page(page).is_none_or(|p| p.shapes.is_empty()) {
+        return Err(format!("the recipe for `{}` has no step, and a new drawing of the template is empty", recipe.template));
+    }
     Ok(Drawing { doc, page })
 }
 
@@ -333,41 +349,25 @@ fn spoils(kind: SkipKind) -> bool {
         | SkipKind::ThemeUnanswered
         | SkipKind::UnsavedUnanswered
         | SkipKind::TooDeep
-        | SkipKind::DanglingLink => false,
+        | SkipKind::DanglingLink
+        | SkipKind::HiddenDropped => false,
     }
 }
 
 /// The part of the page the drawing covers, in paper inches from the page's lower left corner: `(left, bottom, right, top)`.
 pub fn ink_box(renderer: &mut Renderer, doc: &Document, page: u32) -> Result<(f64, f64, f64, f64), String> {
     let (w, h) = diacraft_render::page_paper_size(doc, page).ok_or("the page has no size")?;
-    let ppi = (PROBE_SIDE / w.max(h)).min(PROBE_PPI);
+    let ppi = probe_ppi(w, h);
     let view = View::fit_page(doc, page, ppi).ok_or("the page is too large to draw")?;
     let frame = renderer.render(doc, page, &view);
     whole(&frame, "the drawing")?;
-    let (width, height) = (frame.width as usize, frame.height as usize);
-    let (mut left, mut top, mut right, mut bottom) = (usize::MAX, usize::MAX, 0, 0);
-    for (i, px) in frame.rgba_premul.as_chunks::<4>().0.iter().enumerate() {
-        if px[3] > 8 {
-            let (x, y) = (i % width.max(1), i / width.max(1));
-            (left, right, top, bottom) = (left.min(x), right.max(x), top.min(y), bottom.max(y));
-        }
-    }
-    if left > right || top > bottom || width == 0 || height == 0 {
-        return Err("the drawing draws nothing".to_owned());
-    }
-    #[expect(clippy::cast_precision_loss, reason = "a pixel's place in a picture, far below what a real holds exactly")]
-    let inches = |px: usize| px as f64 / ppi;
-    Ok((inches(left), h - inches(bottom + 1), inches(right + 1), h - inches(top)))
+    let ink = ink_in(&frame.rgba_premul, frame.width, ppi, (0.0, h)).ok_or("the drawing draws nothing")?;
+    Ok(ink.paper)
 }
 
 /// The drawing's part `ink` (paper inches) fitted, centred, into a picture of `size` pixels with `margin` pixels around it, laid over [`PAPER`].
 pub fn picture(renderer: &mut Renderer, doc: &Document, page: u32, ink: (f64, f64, f64, f64), size: (u32, u32), margin: u32) -> Result<Rgb, String> {
-    let (bw, bh) = ((ink.2 - ink.0).max(1.0e-3), (ink.3 - ink.1).max(1.0e-3));
-    let room = |side: u32| f64::from(side.saturating_sub(2 * margin).max(1));
-    let scale = (room(size.0) / bw).min(room(size.1) / bh);
-    let (cx, cy) = ((ink.0 + ink.2) / 2.0, (ink.1 + ink.3) / 2.0);
-    let (half_w, half_h) = (f64::from(size.0) / 2.0, f64::from(size.1) / 2.0);
-    let view = View { to_px: Affine::new([scale, 0.0, 0.0, -scale, half_w - cx * scale, half_h + cy * scale]), width: size.0, height: size.1 };
+    let view = fitted_view(ink, size, margin, f64::INFINITY);
     let frame = renderer.render(doc, page, &view);
     whole(&frame, "the picture")?;
     Rgb::over_paper(frame.width, frame.height, &frame.rgba_premul, PAPER).ok_or_else(|| "the frame has no pixels".to_owned())

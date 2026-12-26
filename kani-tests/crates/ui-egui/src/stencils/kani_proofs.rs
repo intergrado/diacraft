@@ -4,6 +4,7 @@
 //! **Not a law:** that a box of no area (no width or no height) overlaps no box. A line's box lying across a colour's box overlaps it, as the tile wants (a line path over a
 //! colour is over it): a box of no width, (1, 0) to (1, 2), against (0, 0) to (2, 2) gives true.
 use super::*;
+use crate::edit::geom::overlap;
 
 /// A box of any four `f64` corners, NaN and the infinities included.
 fn any_box() -> (P, P) {

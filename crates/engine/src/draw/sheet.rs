@@ -17,7 +17,8 @@ pub(super) mod read;
 pub(crate) mod settle;
 pub(super) mod sheet_copy;
 pub(super) mod sheet_follow;
-pub(super) mod unpaged;
+pub(crate) mod unpaged;
+mod words;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -168,10 +169,18 @@ fn literal_of(expr: &Expr) -> Option<(f64, Unit)> {
 /// How a parse that failed is said, for the text as it was given. `nodes_left` is what the call's budget of parts had left when the parse began.
 fn fault_words(error: &diacraft_formula::ParseError, given: &str, front: usize, nodes_left: usize) -> String {
     if error.kind == ParseErrorKind::TooManyNodes && nodes_left < MAX_NODES {
-        return format!("the formulas of one call have too many parts: at most {MAX_CALL_NODES} in all");
+        return format!(
+            crate::said!("the formulas of one call have too many parts: at most {MAX_CALL_NODES} in all"),
+            MAX_CALL_NODES = MAX_CALL_NODES
+        );
     }
     let fault = fault_of(error, given, front);
-    format!("the formula has an error: {} ({}, byte {})", fault.words, fault.kind, fault.offset)
+    format!(
+        crate::said!("the formula has an error: {words} ({class}, byte {offset})"),
+        words = fault.words,
+        class = fault.kind,
+        offset = fault.offset
+    )
 }
 
 /// The text `given` as a write reads it for a cell of `kind`, with what is left of the call's budget of parts taken off by the tree it makes.
@@ -239,7 +248,7 @@ pub(super) fn default_text(kind: ValueKind) -> Option<&'static str> {
 fn formula_cell(local: Option<&Cell>, found: &Resolved<'_>, formula: Arc<Formula>, value: Option<Held>) -> Cell {
     let mut cell = local.cloned().unwrap_or_default();
     cell.formula = FormulaSlot::Local(formula);
-    cell.error = None;
+    cell.begin_write();
     if let Some(value) = value {
         cell.value = Some(value);
     } else if cell.value.is_none() {
@@ -267,7 +276,7 @@ fn literal_cell(local: Option<&Cell>, found: &Resolved<'_>, number: f64, typed: 
     let shown = attr.as_deref().and_then(parse_unit).filter(|u| *u != Unit::Unitless).or(match found.default.kind {
         ValueKind::Length => Some(Unit::Inch),
         ValueKind::Angle => Some(Unit::Degree),
-        _ => None,
+        _ => found.default.share.then_some(Unit::Inch), // a share of the size keeps a length typed with its unit
     });
     let (unit, written_unit) = if typed == Unit::Unitless {
         (shown.unwrap_or(Unit::Unitless), attr)
@@ -284,7 +293,7 @@ fn literal_cell(local: Option<&Cell>, found: &Resolved<'_>, number: f64, typed: 
     let mut cell = local.cloned().unwrap_or_default();
     cell.formula = FormulaSlot::Absent;
     cell.value = Some(Held::from_number(stored)?);
-    cell.error = None;
+    cell.begin_write();
     cell.unit = written_unit;
     Some(cell)
 }
@@ -293,7 +302,7 @@ fn literal_cell(local: Option<&Cell>, found: &Resolved<'_>, number: f64, typed: 
 fn clear_cell(local: Option<&Cell>, inheritable: bool) -> Option<Cell> {
     let local = local?;
     let mut cell = local.clone();
-    cell.error = None;
+    cell.begin_write();
     if inheritable {
         cell.formula = FormulaSlot::Inherit;
         cell.value = None;
@@ -336,20 +345,7 @@ fn ensure_there<'a>(res: &Resolver<'a>, kind: SheetKind, sheet: &SheetRef, addr:
     if found.formula.cell.is_some() || found.value.cell.is_some() || (found.listed && sheet_can_hold(res, sheet, addr)) {
         return Ok(found);
     }
-    let words = match (&addr.section, &addr.row) {
-        (Some(section), Some(row)) if !row_there(res, sheet, section, row) => {
-            if section_there(res, sheet, section) {
-                "add the row first (sheet.add_row)".to_owned()
-            } else {
-                "add the row first (sheet.add_row), after its section (the section is not there either: sheet.add_section)".to_owned()
-            }
-        }
-        (Some(_), Some(_)) => "the catalogue lists no such cell for the section".to_owned(),
-        (Some(section), None) if !section_there(res, sheet, section) => "add the section first (sheet.add_section)".to_owned(),
-        (Some(_), None) => "the catalogue lists no such cell for the section".to_owned(),
-        (None, _) if found.listed => format!("a {} sheet does not hold it", kind_word(kind)),
-        (None, _) => "no batch of the catalogue lists it, and the sheet does not hold it".to_owned(),
-    };
+    let words = words::missing_cell(res, kind, sheet, addr, found.listed);
     Err(Problem::failed(format!("the sheet has no cell {label}: {words}")))
 }
 
@@ -404,11 +400,11 @@ fn find_sheets(doc: &Document, targets: &[&Target], batch: bool) -> Result<Vec<F
     for (n, target) in targets.iter().enumerate() {
         match target {
             Target::Shape { id, page: Some(page), master: None } => {
-                doc.page(*page).ok_or_else(|| said(n, format!("the drawing has no page {page}")))?;
+                doc.page(*page).ok_or_else(|| said(n, format!(crate::said!("the drawing has no page {page}"), page = page)))?;
                 by_page.entry(*page).or_default().insert(*id);
             }
             Target::Shape { id, master: Some(master), .. } => {
-                doc.master(*master).ok_or_else(|| said(n, format!("the drawing has no master {master}")))?;
+                doc.master(*master).ok_or_else(|| said(n, format!(crate::said!("the drawing has no master {master}"), master = master)))?;
                 by_master.entry(*master).or_default().insert(*id);
             }
             Target::Shape { id, page: None, master: None } => {
@@ -458,15 +454,15 @@ fn find_sheets(doc: &Document, targets: &[&Target], batch: bool) -> Result<Vec<F
             Target::Shape { id, page: Some(page), master: None } => on_page
                 .get(&(*page, *id))
                 .map(|at| Found { place: Place::Shape { owner: Owner::Page(*page), id: *id }, sheet: SheetRef::Shape(at.clone()) })
-                .ok_or_else(|| said(n, format!("page {page} has no shape {id}")))?,
+                .ok_or_else(|| said(n, format!(crate::said!("page {page} has no shape {id}"), page = page, id = id)))?,
             Target::Shape { id, master: Some(master), .. } => in_master
                 .get(&(*master, *id))
                 .map(|at| Found { place: Place::Shape { owner: Owner::Master(*master), id: *id }, sheet: SheetRef::Shape(at.clone()) })
-                .ok_or_else(|| said(n, format!("master {master} has no shape {id}")))?,
+                .ok_or_else(|| said(n, format!(crate::said!("master {master} has no shape {id}"), master = master, id = id)))?,
             Target::Shape { id, page: None, master: None } => homes
                 .get(id)
                 .map(|(page, at)| Found { place: Place::Shape { owner: Owner::Page(*page), id: *id }, sheet: SheetRef::Shape(at.clone()) })
-                .ok_or_else(|| said(n, format!("no page has a shape {id}")))?,
+                .ok_or_else(|| said(n, format!(crate::said!("no page has a shape {id}"), id = id)))?,
             _ => match out.get_mut(n).and_then(Option::take) {
                 Some(found) => found,
                 None => return Err(said(n, "the sheet is not in the drawing".to_owned())),
@@ -495,7 +491,11 @@ fn plan(doc: &Document, writes: &[Write], call: Call) -> Result<Vec<Planned>, Pr
     let mut bytes = 0_usize;
     for (n, write) in writes.iter().enumerate() {
         if write.text.len() > MAX_FORMULA_BYTES {
-            let words = format!("a formula is at most {MAX_FORMULA_BYTES} bytes long, and this one has {}", write.text.len());
+            let words = format!(
+                crate::said!("a formula is at most {max} bytes long, and this one has {len}"),
+                max = MAX_FORMULA_BYTES,
+                len = write.text.len()
+            );
             return Err(Problem::bad(if call.batch { format!("write {}: {words}", n + 1) } else { words }));
         }
         bytes = bytes.saturating_add(write.text.len());
@@ -735,6 +735,8 @@ fn work_out(doc: &mut Document, before: &Document, touched: &[&Planned]) -> Resu
         }
         super::unpaged::work_out_written(doc, before, &on_no_page)?;
     }
+    // A label whose pin the call wrote is put there, and not back by the route that follows.
+    super::label::record_written_pins(doc, touched.iter().map(|p| (&p.sheet, &p.addr)))?;
     let pages = pages_of(doc, touched);
     // A write to the document's sheet or a style works every page out whole, the cells of one that name another included.
     let _every = touched.iter().any(|p| matches!(p.place, Place::Style(_) | Place::Document)).then(crate::calc_index::EveryPage::enter);
@@ -798,10 +800,7 @@ fn call(doc: &mut Document, writes: &[Write], call: Call) -> Result<Done, Proble
         made.iter().filter_map(|i| planned.get(*i)).any(|p| local_cell(&was, &p.sheet, &p.addr) != local_cell(&now, &p.sheet, &p.addr))
     };
     let net_changed = differ(doc);
-    let mut written: HashSet<(SheetRef, CellAddr)> = HashSet::new();
-    for p in planned.iter().filter(|p| p.make.is_some()) {
-        written.insert((p.sheet.clone(), p.addr.clone()));
-    }
+    let written: HashSet<(SheetRef, CellAddr)> = planned.iter().filter(|p| p.make.is_some()).map(|p| (p.sheet.clone(), p.addr.clone())).collect();
     let mut recalculated_out = Recalculated::default();
     if net_changed {
         let touched: Vec<&Planned> = planned.iter().filter(|p| p.make.is_some()).collect();
@@ -818,10 +817,10 @@ fn call(doc: &mut Document, writes: &[Write], call: Call) -> Result<Done, Proble
     }
     // What each of the first writes reads as now.
     let res = Resolver::new(doc);
-    let mut eval = sheetview::read_eval_ctx();
+    let mut reading = sheetview::Reading::new(doc);
     let mut results = Vec::new();
     for p in planned.iter().take(MAX_LISTED) {
-        let ctx = Ctx::new(&res, &p.sheet, &mut eval);
+        let ctx = Ctx::new(&res, &p.sheet, &mut reading);
         let name = p.addr.cell.as_str().to_owned();
         let mut counts = Counts::default();
         if let Some(cell) = sheetview::view(&ctx, &p.addr, &name, None, None, &mut counts) {

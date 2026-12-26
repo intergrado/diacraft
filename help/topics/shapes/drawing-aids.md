@@ -7,12 +7,14 @@ site: no
 ---
 Eleven stencils in **More Shapes**, **Drawing Aids** help you finish a drawing. Each is closed in a new drawing: open it from **More Shapes**, or start from a template that opens it (the floor plans open the dimensioning stencils).
 
+To see each shape first, read [Drawing Aids stencils: A to C](topic:stencils-drawing-aids-1) and [Drawing Aids stencils: D to T](topic:stencils-drawing-aids-2).
+
 | Stencil | For |
 |---|---|
 | Annotations | callouts, text blocks, ruled notes, section and level marks, north arrows, a drawing scale, a revision cloud and reference marks |
 | Banners | ribbons, round and rounded banners, title, paragraph, date and signature blocks for posters and slides |
-| Dimensioning - Engineering | linear, aligned, baseline, ordinate, radial and angular dimensions, a Room measure, a centre mark and special characters |
-| Dimensioning - Architectural | the same 26 dimensions as the US floor plans list them; its Room measure shows millimetres until you set the page's units |
+| Dimensioning - Engineering | linear, aligned, baseline, ordinate, radial and angular dimensions, a Room measure, a center mark and special characters |
+| Dimensioning - Architectural | the same 26 dimensions as the US floor plans list them; its Room measure shows millimeters until you set the page's units |
 | Drawing Tool Shapes | measure tools and constructions drawn from their ends: circles, arcs, tangents, triangles, rectangles and regular polygons |
 | Icon Sets | one shape that shows one icon of a set: arrows, flags, lights, signals, ratings, faces |
 | Symbols | signs, pictograms, hazard and weather marks |
@@ -27,7 +29,7 @@ A dimension shows the distance between its ends, in the page's drawing units: dr
 
 **Aligned uneven** and **Aligned out uneven** work another way. Their first yellow handle sets the width they show, and the second sets how far the dimension line stands from the ends. Dragging an end only turns them.
 
-In Drawing Tool Shapes, **Horizontal measure** stays level and **Vertical measure** stays upright. Each shows how far apart its ends are, across or up.
+In Drawing Tool Shapes, **Horizontal measure** stays level and **Vertical measure** stays upright. Each shows how far apart its ends are, across or up. A measure writes the length, a space and the unit of the page with its period, as in 30 mm., with no more than four decimals.
 
 1. Drop a dimension and drag its ends to the points you measure.
 2. Right-click it and choose **Precision & Units...** to pick the number of decimal places, the unit, and whether the unit's mark shows.
@@ -51,7 +53,7 @@ Click the field and type to put words of your own in it. **Label At Left** moves
 
 While you drag one onto the page, its preview is a small square under the pointer, 4 in (101.6 mm) on a side on paper. When you let go, it fills the page.
 
-With AutoConnect on, let go of one of these shapes on a blue arrow, and the shape fills the page with no connector. **Undo** is **Drop On Page**.
+With AutoConnect on, let go of one of these shapes on a blue arrow, and the shape fills the page with no connector. The step of **Undo** is called **Drop On Page**.
 
 Point at the shape's tile in the strip beside the arrow to see it on the page at the page's size. Click the tile to place it there with a connector from the shape you pointed at.
 

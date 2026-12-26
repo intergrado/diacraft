@@ -4,13 +4,12 @@ use std::path::Path;
 
 use xtask::pages::help::check::Known;
 use xtask::pages::help::keys::{Keys, Sources};
+use xtask::pages::help::ribbon_files::ribbon_files;
 
 use crate::TempDir;
 
-/// The window's files that both scans read besides the engine's commands.
-const WINDOW_SOURCES: [&str; 7] = [
-    "crates/ui-egui/src/ribbon/spec.rs",
-    "crates/ui-egui/src/ribbon/spec/ctl.rs",
+/// The window's files that both scans read besides the engine's commands and the ribbon's tables.
+const WINDOW_SOURCES: [&str; 5] = [
     "crates/ui-egui/src/commands.rs",
     "crates/ui-egui/src/commands/shortcuts.rs",
     "crates/ui-egui/src/help/context.rs",
@@ -23,9 +22,12 @@ const ENGINE: &str = "crates/engine/src/cmd";
 /// A tree with the window's real sources and an empty folder of engine commands.
 fn window_only() -> TempDir {
     let dir = TempDir::new("help-engine");
-    for rel in WINDOW_SOURCES {
+    let ribbon = ribbon_files(&xtask::root()).unwrap();
+    for rel in ribbon.iter().map(String::as_str).chain(WINDOW_SOURCES) {
         dir.write(rel, &std::fs::read_to_string(xtask::root().join(rel)).unwrap());
     }
+    copy_folder(&xtask::root().join("crates/ui-egui/src/commands"), &dir.path().join("crates/ui-egui/src/commands"));
+    copy_folder(&xtask::root().join("crates/engine/stencil-index"), &dir.path().join("crates/engine/stencil-index"));
     std::fs::create_dir_all(dir.path().join(ENGINE)).unwrap();
     dir
 }
@@ -69,6 +71,18 @@ fn a_query_command_whose_query_is_on_its_own_line_is_read() {
     });
     let shown = keys.command("sample.query");
     assert_eq!((shown.label.as_deref(), shown.pc.as_deref()), (Some("Sample Query"), Some("Ctrl+Q")));
+}
+
+#[test]
+fn a_window_command_of_a_table_in_an_area_file_is_read_by_both_scans() {
+    let dir = whole_tree();
+    let row = "UiCommand { id: \"window.zzArea\", label: \"Area\", menu: &[], shortcut: Some(\"Ctrl+Q\"), params: \"none\" }";
+    dir.write("crates/ui-egui/src/commands/zz.rs", &format!("pub(super) const ZZ_ROWS: &[UiCommand] = &[{row}];\n"));
+    let list = dir.path().join("crates/ui-egui/src/commands.rs");
+    let text = std::fs::read_to_string(&list).unwrap().replacen("viewing::ZOOM_ROWS,", "viewing::ZOOM_ROWS,\n    zz::ZZ_ROWS,", 1);
+    std::fs::write(list, text).unwrap();
+    assert!(commands(&dir).contains("window.zzArea"));
+    assert_eq!(Keys::scan(dir.path()).unwrap().command("window.zzArea").label.as_deref(), Some("Area"));
 }
 
 #[test]

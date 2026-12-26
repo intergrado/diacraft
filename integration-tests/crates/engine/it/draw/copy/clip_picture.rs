@@ -23,10 +23,10 @@ use crate::io::across::across::png as grey_png;
 use crate::{blank_session, run, snapshot};
 
 /// A decoded PNG: width, height and straight RGBA bytes.
-struct Image {
-    width: u32,
-    height: u32,
-    rgba: Vec<u8>,
+pub(crate) struct Image {
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) rgba: Vec<u8>,
 }
 
 /// Two selected rectangles with, between and over them, shapes that are not selected.
@@ -37,7 +37,7 @@ struct Neighbours {
 }
 
 impl Image {
-    fn of(bytes: &[u8]) -> Image {
+    pub(crate) fn of(bytes: &[u8]) -> Image {
         let decoder = png::Decoder::new(std::io::Cursor::new(bytes));
         let mut reader = decoder.read_info().expect("a PNG");
         let mut rgba = vec![0; reader.output_buffer_size().expect("a size")];
@@ -47,13 +47,13 @@ impl Image {
         Image { width: info.width, height: info.height, rgba }
     }
 
-    fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
+    pub(crate) fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
         let at = usize::try_from((y * self.width + x) * 4).unwrap();
         [self.rgba[at], self.rgba[at + 1], self.rgba[at + 2], self.rgba[at + 3]]
     }
 
     /// Whether any pixel with ink is near the colour `c`.
-    fn has(&self, c: [u8; 3]) -> bool {
+    pub(crate) fn has(&self, c: [u8; 3]) -> bool {
         self.rgba.as_chunks::<4>().0.iter().any(|p| p[3] > 200 && p.iter().zip(c).all(|(a, b)| a.abs_diff(b) < 30))
     }
 
@@ -63,7 +63,7 @@ impl Image {
     }
 }
 
-fn bundled() {
+pub(crate) fn bundled() {
     diacraft_engine::measure::use_bundled_fonts();
 }
 
@@ -86,12 +86,12 @@ pub(crate) fn svg_root(bytes: &[u8]) -> El {
     parse(bytes).expect("a well-formed SVG file")
 }
 
-fn svg_size(root: &El) -> (f64, f64) {
+pub(crate) fn svg_size(root: &El) -> (f64, f64) {
     (root.attr("width").unwrap().parse().unwrap(), root.attr("height").unwrap().parse().unwrap())
 }
 
 /// Every text of the element and of the elements inside it, in document order.
-fn words_of(el: &El) -> String {
+pub(crate) fn words_of(el: &El) -> String {
     let mut out = el.text();
     for child in el.elements() {
         out.push_str(&words_of(child));
@@ -111,7 +111,7 @@ fn place(s: &mut Session, id: u32, x: f64, y: f64, w: f64, h: f64, text: &str) {
     }
 }
 
-fn rectangle(s: &mut Session, x: f64, y: f64, w: f64, h: f64, text: &str) -> u32 {
+pub(crate) fn rectangle(s: &mut Session, x: f64, y: f64, w: f64, h: f64, text: &str) -> u32 {
     let id = drop_shape(s, "rectangle", x + w / 2.0, y + h / 2.0);
     place(s, id, x, y, w, h, text);
     id
@@ -283,7 +283,7 @@ fn a_selection_of_a_host_takes_its_colored_data_graphic_and_leaves_out_a_shape_b
     // A copy of the whole page still holds the shape between them.
     assert_eq!(copy_answer(&mut s, json!({"page": 1}))["copied"], 3);
     let page = picture(&s);
-    assert!(page.is_whole_page());
+    assert!(!page.is_whole_page());
     let page_image = Image::of(&page.png(&budget()).unwrap());
     assert!(page_image.has([255, 0, 255]), "the page copy holds every shape");
     assert!(page_image.has([0, 122, 140]), "and the graphic");
@@ -405,33 +405,6 @@ fn a_named_grouped_master_a_connector_with_its_end_a_rotated_shape_and_a_picture
     assert!(String::from_utf8(svg).unwrap().contains("data:image/png;base64,"), "the picture rides in the file");
     let pdf = readback::read(&picture.pdf(&budget()).unwrap());
     assert_eq!(pdf.images.len(), 1);
-}
-
-#[test]
-fn a_copy_of_the_page_is_the_page_with_its_background_and_white_paper() {
-    bundled();
-    let mut s = blank_session();
-    let one = rectangle(&mut s, 1.0, 5.0, 1.0, 1.0, "Alpha");
-    run(&mut s, "shape.format", json!({"ids": [one], "fill": "#FF0000"}));
-    let background = id_of(&run(&mut s, "page.add", json!({"background": true})));
-    let behind = id_of(&run(&mut s, "shape.drop", json!({"master": "rectangle", "page": background, "x": 4.0, "y": 2.0})));
-    run(&mut s, "shape.format", json!({"ids": [behind], "page": background, "fill": "#0000FF"}));
-    run(&mut s, "shape.set_text", json!({"id": behind, "page": background, "text": "Behind"}));
-    run(&mut s, "page.background", json!({"page": 1, "background": background}));
-    run(&mut s, "edit.copy", json!({"page": 1}));
-    let picture = picture(&s);
-    assert!(picture.is_whole_page());
-    // A new drawing's page is 11 by 8.5 inches.
-    assert_eq!(picture.area(&budget()).unwrap(), (0.0, 0.0, 11.0, 8.5));
-    let image = Image::of(&picture.png(&budget()).unwrap());
-    assert_eq!((image.width, image.height), (1056, 816));
-    assert_eq!(image.pixel(0, 0), [255, 255, 255, 255], "white paper");
-    assert!(image.has([255, 0, 0]) && image.has([0, 0, 255]), "the page and its background");
-    let root = svg_root(&picture.svg(&budget()).unwrap());
-    assert_eq!(svg_size(&root), (1056.0, 816.0));
-    assert!(words_of(&root).contains("Alpha") && words_of(&root).contains("Behind"));
-    let pdf = readback::read(&picture.pdf(&budget()).unwrap());
-    assert_eq!(pdf.size, (792.0, 612.0));
 }
 
 #[test]
@@ -642,14 +615,15 @@ fn v11_the_emf_of_a_copy_is_its_true_size_and_reads_back() {
     let dpi = |e: &[u8]| (u32::from_le_bytes(e[144..148].try_into().unwrap()), u32::from_le_bytes(e[148..152].try_into().unwrap()));
     assert_eq!(dpi(&emf), (96, 96));
 
-    // A copy with nothing selected: the page's size in whole pixels, on white paper.
+    // A copy with nothing selected: the box of the page's shapes in whole pixels, on white paper.
     run(&mut s, "edit.copy", json!({}));
     let page = self::picture(&s);
-    assert!(page.is_whole_page());
-    let emf = page.emf(&budget()).unwrap();
+    assert!(!page.is_whole_page());
+    let (image, emf) = (Image::of(&page.png(&budget()).unwrap()), page.emf(&budget()).unwrap());
     let word = |at: usize| i32::from_le_bytes(emf[at..at + 4].try_into().unwrap());
-    assert_eq!([word(16), word(20)], [1055, 815]);
-    assert_eq!([word(32), word(36)], [27940, 21590]);
+    let (w, h) = (i32::try_from(image.width).unwrap(), i32::try_from(image.height).unwrap());
+    assert_eq!([word(16), word(20)], [w - 1, h - 1]);
+    assert_eq!([word(32), word(36)], [frame(w), frame(h)]);
     let pic = diacraft_metafile::parse(&emf).unwrap();
     assert!(pic.report.is_empty(), "{:?}", pic.report.entries());
     assert!(pic.items.iter().any(|i| matches!(&i.drawn, diacraft_metafile::Drawn::Text(t) if t.text == "Alpha")));
@@ -970,7 +944,7 @@ fn the_emf_of_a_see_through_shape_over_another_is_pieces_mixed_over_each() {
 
 /// The fixture: a Letter landscape page (11 by 8.5 in) holding a red rectangle (2,2)-(4,3) in, shown over a background page that holds a blue
 /// 1 in square at its lower left. Gives the session, the rectangle and the background page.
-fn page_fixture() -> (Session, u32, u32) {
+pub(crate) fn page_fixture() -> (Session, u32, u32) {
     let mut s = blank_session();
     let rect = rectangle(&mut s, 2.0, 2.0, 2.0, 1.0, "");
     run(&mut s, "shape.format", json!({"ids": [rect], "fill": "#FF0000"}));

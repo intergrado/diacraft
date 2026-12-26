@@ -5,7 +5,7 @@
 use diacraft_calc::{Budget, CellAddress, EvalCtx, EvalOptions, Evaluator, Value as CalcValue};
 use diacraft_doc::{Cell, CellAddr, CellEdit, Document, Owner, SheetRef, Value as CellValue, WriteOrigin};
 use diacraft_engine::theme::theme_style_id;
-use diacraft_engine::{EngineError, Session};
+use diacraft_engine::{CommandPreview, EngineError, Session};
 use diacraft_testkit::theme::ThemeXml;
 use serde_json::{Value, json};
 
@@ -30,6 +30,9 @@ const CELLS: [(&str, &str); 12] = [
     ("SketchLineWeight", "0"),
 ];
 
+/// A line style with no sketch.
+const PLAIN_LINE: &str = "<vt:lineStyle><vt:lineEx rndg=\"0\" start=\"0\" startSize=\"2\" end=\"0\" endSize=\"2\" pattern=\"1\"/></vt:lineStyle>";
+
 /// A glow of 63500 EMU, which is 5 points, a bevel with a lit scene turned 45 degrees: every entry of the effect list.
 fn entry() -> String {
     "<a:effectStyle><a:effectLst><a:glow rad=\"63500\"><a:srgbClr val=\"336699\"/></a:glow></a:effectLst>\
@@ -40,12 +43,16 @@ fn entry() -> String {
 
 /// A theme whose every effect entry is [`entry`] and whose line styles sketch from position 2 on (entry 1 reads position 2).
 fn theme() -> ThemeXml {
-    let plain = "<vt:lineStyle><vt:lineEx rndg=\"0\" start=\"0\" startSize=\"2\" end=\"0\" endSize=\"2\" pattern=\"1\"/></vt:lineStyle>";
     let sketch = "<vt:lineStyle><vt:lineEx rndg=\"0\" start=\"0\" startSize=\"2\" end=\"0\" endSize=\"2\" pattern=\"1\"/>\
 <vt:sketch numPts=\"9\" lnAmp=\"10000\" fillAmp=\"20000\" lnWeight=\"3175\"/></vt:lineStyle>";
     let mut line_styles = vec![sketch.to_owned(); 7];
-    line_styles[0] = plain.to_owned();
+    line_styles[0] = PLAIN_LINE.to_owned();
     ThemeXml { effects: vec![entry(); 6], line_styles, ..ThemeXml::default() }
+}
+
+/// [`theme`] with no sketch in any line style.
+fn theme_with_no_sketch() -> ThemeXml {
+    ThemeXml { line_styles: vec![PLAIN_LINE.to_owned(); 7], ..theme() }
 }
 
 fn write(d: &mut Document, sheet: &SheetRef, name: &str, cell: Cell) -> Result<(), EngineError> {
@@ -60,9 +67,14 @@ fn themed_cell() -> Cell {
 
 /// A drawing whose page selects the composed theme and whose root and `Theme` styles hold [`CELLS`], with a rectangle dropped on it after that.
 fn made() -> (Session, u32) {
+    made_with(theme())
+}
+
+/// [`made`] with another composed theme.
+fn made_with(composed: ThemeXml) -> (Session, u32) {
     let mut s = blank_session();
     run(&mut s, "theme.apply", json!({"theme": "tidepool", "page": 1}));
-    let part = theme().part();
+    let part = composed.part();
     s.edit("test: the composed theme", |d: &mut Document| {
         d.themes.push(part.clone());
         let page = SheetRef::Page(1);
@@ -122,8 +134,11 @@ fn efx_v4_no_glow_beats_the_themes_glow_and_a_quick_style_brings_it_back() {
     assert_eq!(run(&mut s, "shape.quick_style", json!({"ids": [id], "row": 1, "column": 1}))["formatted"], 1);
     assert_eq!(held(&s, id, "GlowSize"), call(), "the glow's size is the theme's call again");
     assert_eq!(look(&mut s, id)["glow"]["size"], json!(5.0));
-    // The same style again is no step.
-    assert_eq!(run(&mut s, "shape.quick_style", json!({"ids": [id], "row": 1, "column": 1}))["formatted"], 0);
+    // The theme sketches the shape, so the same style again is a step each time: a new seed, and the look as it was.
+    let (seed, glow) = (number(&local(doc(&s), id, "SketchSeed").unwrap()), look(&mut s, id)["glow"].clone());
+    assert_eq!(run(&mut s, "shape.quick_style", json!({"ids": [id], "row": 1, "column": 1}))["formatted"], 1);
+    assert_ne!(number(&local(doc(&s), id, "SketchSeed").unwrap()), seed);
+    assert_eq!(look(&mut s, id)["glow"], glow);
     assert_eq!(check_session(&s), Ok(()));
 }
 
@@ -150,8 +165,8 @@ fn a_quick_style_puts_a_bevel_and_a_sketch_back_on_the_theme() {
 
 #[test]
 fn a_quick_style_gives_the_sketch_cells_back_to_the_theme_and_keeps_the_seed() {
-    // The five themed sketch cells that `shape.sketch` wrote follow the theme again. `SketchSeed` is not themed and stays.
-    let (mut s, id) = made();
+    // The five themed sketch cells that `shape.sketch` wrote follow the theme again. `SketchSeed` is not themed, and a shape the theme leaves plain keeps it.
+    let (mut s, id) = made_with(theme_with_no_sketch());
     run(&mut s, "shape.sketch", json!({"ids": [id], "on": true, "amount": 3, "line": 40, "seed": 77}));
     run(&mut s, "shape.quick_style", json!({"ids": [id], "row": 1, "column": 1}));
     for name in ["SketchEnabled", "SketchAmount", "SketchLineChange", "SketchFillChange", "SketchLineWeight"] {
@@ -159,7 +174,68 @@ fn a_quick_style_gives_the_sketch_cells_back_to_the_theme_and_keeps_the_seed() {
     }
     let seed = local(doc(&s), id, "SketchSeed").unwrap();
     assert_eq!((seed.formula.text(), number(&seed)), (None, 77.0));
+    assert!(look(&mut s, id)["sketch"].is_null(), "the theme draws no sketch: {}", look(&mut s, id));
+}
+
+#[test]
+fn a_quick_style_under_a_theme_that_sketches_gives_the_shape_a_new_seed() {
+    let (mut s, id) = made();
+    run(&mut s, "shape.sketch", json!({"ids": [id], "on": true, "amount": 3, "line": 40, "seed": 77}));
+    run(&mut s, "shape.quick_style", json!({"ids": [id], "row": 1, "column": 1}));
+    for name in ["SketchEnabled", "SketchAmount", "SketchLineChange", "SketchFillChange", "SketchLineWeight"] {
+        assert_eq!(held(&s, id, name), call(), "{name}");
+    }
+    let seed = local(doc(&s), id, "SketchSeed").unwrap();
+    assert_eq!(seed.formula.text(), None);
+    assert!(is_new_seed(number(&seed), 77.0), "{}", number(&seed));
     assert_eq!(look(&mut s, id)["sketch"]["amount"], json!(9.0), "the theme's amount");
+}
+
+/// A whole number from 1 to 65,535 that is not `held`.
+fn is_new_seed(seed: f64, held: f64) -> bool {
+    seed.fract() == 0.0 && (1.0..=65_535.0).contains(&seed) && seed != held
+}
+
+#[test]
+fn a_quick_style_gives_each_shape_the_theme_sketches_a_seed_of_its_own_in_one_step() {
+    let (mut s, a) = made();
+    let b = drop_shape(&mut s, "rectangle", 3.0, 4.0);
+    s.pin_sketch_seeds(Some(11));
+    assert!(local(doc(&s), a, "SketchSeed").is_none(), "neither shape holds a seed");
+    let before = s.history().map_or(0, |h| h.undo_len());
+    assert_eq!(run(&mut s, "shape.quick_style", json!({"ids": [a, b], "row": 1, "column": 1}))["formatted"], 2);
+    let (first, second) = (number(&local(doc(&s), a, "SketchSeed").unwrap()), number(&local(doc(&s), b, "SketchSeed").unwrap()));
+    assert!(is_new_seed(first, 0.0) && is_new_seed(second, 0.0) && first != second, "{first} {second}");
+    assert_eq!(s.history().map_or(0, |h| h.undo_len()), before + 1, "one step");
+    run(&mut s, "edit.undo", json!({}));
+    assert!(local(doc(&s), a, "SketchSeed").is_none() && local(doc(&s), b, "SketchSeed").is_none(), "one undo takes both away");
+}
+
+#[test]
+fn a_quick_style_gives_a_shape_that_is_not_sketched_no_seed_and_is_then_no_step_again() {
+    let (mut s, id) = made_with(theme_with_no_sketch());
+    run(&mut s, "shape.quick_style", json!({"ids": [id], "row": 1, "column": 1}));
+    assert!(local(doc(&s), id, "SketchSeed").is_none());
+    assert_eq!(run(&mut s, "shape.quick_style", json!({"ids": [id], "row": 1, "column": 1}))["formatted"], 0);
+}
+
+#[test]
+fn a_quick_style_leaves_a_guarded_seed() {
+    let (mut s, id) = made();
+    run(&mut s, "sheet.set_cell", json!({"id": id, "page": 1, "cell": "SketchSeed", "formula": "GUARD(5)"}));
+    run(&mut s, "shape.quick_style", json!({"ids": [id], "row": 1, "column": 1}));
+    let seed = local(doc(&s), id, "SketchSeed").unwrap();
+    assert_eq!((seed.formula.text(), number(&seed)), (Some("GUARD(5)"), 5.0));
+}
+
+#[test]
+fn the_preview_of_a_quick_style_keeps_the_wobble() {
+    let (mut s, id) = made();
+    run(&mut s, "shape.sketch", json!({"ids": [id], "seed": 77}));
+    match s.preview_command(1, "shape.quick_style", &json!({"ids": [id], "page": 1, "row": 1, "column": 1})) {
+        Ok(CommandPreview::Shown(drawn)) => assert_eq!(number(&local(&drawn, id, "SketchSeed").unwrap()), 77.0),
+        other => panic!("no preview: {other:?}"),
+    }
 }
 
 #[test]

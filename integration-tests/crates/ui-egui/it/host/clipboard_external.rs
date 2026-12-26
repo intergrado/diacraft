@@ -2,14 +2,17 @@
 //! of the system's. What is checked is the drawing, the selection, the history and what the window says.
 
 use diacraft_engine::Session;
-use diacraft_engine::doc::{Document, ForeignData, Owner, Resolver, ShapeType, TextPart};
+use diacraft_engine::doc::{Document, ForeignData, Owner, ShapeType, TextPart};
 use diacraft_engine::draw::shown_parts_with;
 use egui::{Event, Key, Modifiers};
 use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
 
-use crate::edit::clipboard::clipboard_shapes::{Shared, blank, copy_all, drawing, key_event, paste, released, select, send, settle, shapes, window};
+use crate::edit::clipboard::clipboard_shapes::{
+    Puts, Shared, blank, copy_all, drawing, key_event, paste, released, select, send, settle, shapes, window,
+};
 use crate::support::{Rest, Window, run_command};
+use diacraft_engine::draw::worked::Worked;
 
 const PNG: &str = "image/png";
 const SVG: &str = "image/svg+xml";
@@ -149,9 +152,9 @@ fn in_a_text_box_a_foreign_picture_changes_nothing_and_the_text_goes_to_the_box(
 /// The characters a shape of page 1 shows.
 fn words(w: &Window, id: u32) -> String {
     let doc = w.state().session().document().unwrap();
-    let res = Resolver::new(doc);
+    let worked = Worked::new(doc);
     let at = doc.find_shape(Owner::Page(1), id).unwrap();
-    shown_parts_with(&res, &at).iter().filter_map(|p| if let TextPart::Chars(t) = p { Some(t.to_string()) } else { None }).collect()
+    shown_parts_with(&worked, &at).iter().filter_map(|p| if let TextPart::Chars(t) = p { Some(t.to_string()) } else { None }).collect()
 }
 
 #[test]
@@ -336,4 +339,40 @@ fn an_svg_that_cannot_become_shapes_gives_way_to_the_picture_beside_it() {
     desk.lock().unwrap().other_program_puts(&[(SVG, b"not a drawing"), (PNG, &png(4, 4))]);
     paste(&mut w);
     assert_eq!(added(&w, &before).len(), 1, "{:?}", w.state().notice());
+}
+
+/// Copy as draw.io Diagram, or a page's Excalidraw copy, and a paste at once, before the system clipboard has taken the diagram: the paste is of what was just copied and not of
+/// the shapes copied before, so it waits for the clipboard to have the diagram and reads it from there.
+#[test]
+fn a_paste_while_a_diagram_copy_is_on_its_way_waits_for_it() {
+    // The shapes copied before are not the diagram's: all three of them for the draw.io copy of one rectangle, and one for the copy of the whole page.
+    let cases = [(&[1u32, 2, 3][..], "clipboard.copyDrawio", &[1u32][..], false), (&[1u32][..], "clipboard.copyPageExcalidraw", &[][..], true)];
+    for (before_it, command, selected, both_labels) in cases {
+        let desk = Shared::default();
+        let mut a = window(drawing(false), 1, &desk, false);
+        select(&mut a, before_it);
+        send(&mut a, Event::Copy);
+        settle(&mut a);
+        select(&mut a, selected);
+        {
+            let mut held = desk.lock().unwrap();
+            held.puts = Puts::Held;
+            held.hold_reads = true;
+        }
+        run_command(&mut a, command, json!({}));
+        let before = document(&a);
+        paste(&mut a);
+        assert_eq!(document(&a), before, "{command}: the shapes copied before are not pasted while the diagram is on its way");
+        for _ in 0..3 {
+            a.step();
+        }
+        desk.lock().unwrap().release_puts(&[true]);
+        settle(&mut a);
+        desk.lock().unwrap().release_reads();
+        settle(&mut a);
+        let made: Vec<String> = added(&a, &before).iter().map(|id| words(&a, *id)).collect();
+        let said = made.join("|");
+        assert!(said.contains("Alpha"), "{command}: {made:?}, {:?}", a.state().notice());
+        assert_eq!(said.contains("Ünïcødé"), both_labels, "{command}: the diagram's shapes, not those copied before: {made:?}");
+    }
 }

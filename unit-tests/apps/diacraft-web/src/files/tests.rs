@@ -57,11 +57,12 @@ fn the_choosers_list_what_the_engines_commands_take() {
     for extension in extensions(Want::Stencil) {
         assert!(names(stencil, extension), ".{extension} is not in the engine's doc of stencil.open: {stencil}");
     }
-    assert_eq!(extensions(Want::Drawing).len(), 27);
+    assert_eq!(extensions(Want::Drawing).len(), 28);
     assert!(extensions(Want::Drawing).contains(&"excalidraw") && extensions(Want::Drawing).contains(&"json"), "scene JSON");
     assert!(extensions(Want::Drawing).contains(&"dot") && extensions(Want::Drawing).contains(&"gv"), "DOT graphs");
     assert!(extensions(Want::Drawing).contains(&"graphml"), "GraphML graphs");
     assert!(extensions(Want::Drawing).contains(&"bpmn"), "BPMN process models");
+    assert!(extensions(Want::Drawing).contains(&"xpdl"), "XPDL process models");
     assert!(extensions(Want::Drawing).contains(&"mmd") && extensions(Want::Drawing).contains(&"mermaid"), "Mermaid flowcharts");
     assert!(extensions(Want::Picture).contains(&"png") && extensions(Want::Picture).contains(&"jpeg"));
     assert!(extensions(Want::Drawing).contains(&"svg") && extensions(Want::Drawing).contains(&"svgz"), "SVG-OPEN");
@@ -125,7 +126,7 @@ fn the_accept_list_of_an_input_has_dots_and_commas() {
     assert!(input_accept(Want::Drawing).starts_with(".diacraft,.diacraft-template,"));
     assert!(
         input_accept(Want::Drawing)
-            .ends_with(",.odg,.otg,.fodg,.drawio,.dio,.svg,.svgz,.excalidraw,.json,.dot,.gv,.graphml,.bpmn,.mmd,.mermaid,.vdx,.vsx,.vtx")
+            .ends_with(",.odg,.otg,.fodg,.drawio,.dio,.svg,.svgz,.excalidraw,.json,.dot,.gv,.graphml,.bpmn,.xpdl,.mmd,.mermaid,.vdx,.vsx,.vtx")
     );
     assert_eq!(input_accept(Want::Stencil), ".diacraft-stencil,.vssx,.vssm");
 }

@@ -3,6 +3,7 @@ use std::sync::Arc;
 use diacraft_doc::{Cell, Connect, Connects, Shape, ShapeList, Value};
 
 use super::*;
+use crate::draw::{PinAt, Stays, pin_shapes};
 
 #[test]
 fn a_place_is_read_from_its_name_in_any_case_and_with_either_hyphen_and_the_nine_are_named_once() {
@@ -92,13 +93,13 @@ fn the_pin_of_four_thousand_ninety_six_shapes_on_a_page_of_twenty_thousand_is_fo
     let ids: Vec<u32> = (1..=4_096).collect();
     crate::tally::draw::reset();
     crate::tally::draw::reset();
-    let pinned = pin_shapes(&mut doc, 1, &ids, PinAt::Place(Place::TopLeft)).unwrap();
-    assert_eq!(pinned, 4_096);
+    let pinned = pin_shapes(&mut doc, 1, &ids, PinAt::Place(Place::TopLeft), Stays::Shape).unwrap();
+    assert_eq!(pinned.pinned, 4_096);
     assert_eq!(crate::tally::draw::nodes_walked(), n as usize, "one visit to each shape of the page");
     assert_eq!(crate::tally::draw::finds(), 0, "no search from the top of the page for a shape");
     // And the same pin again is nothing to write: the document is as it was.
     let again = doc.clone();
-    assert_eq!(pin_shapes(&mut doc, 1, &ids, PinAt::Place(Place::TopLeft)).unwrap(), 0);
+    assert_eq!(pin_shapes(&mut doc, 1, &ids, PinAt::Place(Place::TopLeft), Stays::Shape).unwrap().pinned, 0);
     assert_eq!(doc, again);
 }
 

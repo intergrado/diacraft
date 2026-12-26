@@ -601,7 +601,7 @@ fn a_drop_over_too_many_varieties_says_so() {
     assert_eq!(
         notes,
         [
-            "Only the first 64 varieties of a page share spacing, sowing date, germination days and colour.",
+            "Only the first 64 varieties of a page share spacing, sowing date, germination days and color.",
             "The Planting Key lists the first 64 of 66 varieties."
         ],
         "{dropped}"
@@ -753,7 +753,7 @@ fn a_key_of_64_varieties_stays_within_its_limits() {
     assert!(position >= MAX_VARIETIES, "the edited plant is past the first {MAX_VARIETIES}: at {position}");
     let renamed = run(&mut s, "shapedata.set", json!({"id": edited, "row": "Variety", "value": "Variety 01 again"}));
     let notes: Vec<&str> = renamed["follow_notes"].as_array().map_or_else(Vec::new, |a| a.iter().filter_map(Value::as_str).collect());
-    assert!(notes.contains(&"Only the first 64 varieties of a page share spacing, sowing date, germination days and colour."), "{renamed}");
+    assert!(notes.contains(&"Only the first 64 varieties of a page share spacing, sowing date, germination days and color."), "{renamed}");
 }
 
 #[test]

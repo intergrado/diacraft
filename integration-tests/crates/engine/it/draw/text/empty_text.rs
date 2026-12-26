@@ -11,6 +11,7 @@
 
 use diacraft_doc::{CellAddr, Document, Owner, Resolver, SheetRef, TextPart};
 use diacraft_engine::Session;
+use diacraft_engine::draw::set_text as write_text;
 use diacraft_engine::stencil::all_masters;
 use diacraft_render::{Rendered, View};
 use serde_json::json;
@@ -259,7 +260,15 @@ fn every_shape_of_every_master_that_shows_a_placeholder_shows_nothing_once_its_t
                 continue;
             }
             cleared += 1;
-            if let Err(e) = s.execute("shape.set_text", &json!({"id": id, "text": ""})) {
+            let written = match s.execute("shape.set_text", &json!({"id": id, "text": ""})) {
+                // A locked text takes no `shape.set_text`: it is cleared by the writer that builders and imports use.
+                Err(refused) if refused.to_string().contains("is locked") => {
+                    let page = first_page(doc(&s));
+                    s.edit("test: clear a locked text", |d| write_text(d, page, id, "").map_err(|problem| problem.into_engine("test"))).map(|_| ())
+                }
+                other => other.map(|_| ()),
+            };
+            if let Err(e) = written {
                 failed.push(format!("{} shape {id}: {e}", spec.id));
                 continue;
             }

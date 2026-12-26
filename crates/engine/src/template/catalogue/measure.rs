@@ -3,7 +3,7 @@
 use diacraft_units::Unit;
 
 /// A page length in its observed display unit, or a unitless numeric cell.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Measure(pub f64, pub Option<Unit>);
 
 impl Measure {

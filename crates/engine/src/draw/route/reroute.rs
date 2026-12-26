@@ -11,11 +11,14 @@
 //! connector tried is one pass over the `Connect` rows ([`EndIndex`]), and the points of a glued shape are read once for the call, within
 //! [`MAX_CROSSING_POINT_ROWS`].
 
+mod broken_before;
 mod centre_line;
 mod end_index;
 mod went_along;
 
 pub use end_index::MAX_CROSSING_ROWS;
+
+pub(crate) use broken_before::BrokenBefore;
 
 pub(in crate::draw) use centre_line::{is_centre_line, new_box};
 pub(crate) use end_index::MAX_CROSSING_POINT_ROWS;
@@ -29,6 +32,7 @@ use diacraft_doc::{CellAddr, CellEdit, Document, SectionKey, ShapeRef, SheetRef,
 
 use crate::draw::Problem;
 use crate::draw::connector_split::is_connector;
+use crate::draw::hand::base_route_within;
 use crate::draw::pen::oned::keeps_its_path;
 use crate::draw::read::Reader;
 use crate::draw::route::P;
@@ -40,6 +44,9 @@ use crate::draw::style::{PathStyle, path_style};
 const SAME_PLACE: f64 = 1.0e-9;
 /// The room the numbers of a jump's rows and of a closed path have, as they are written.
 const HOP_ROOM: f64 = 1.0e-6;
+
+/// How far the end of a connector's line may be from the end its cells say and still be on it: a file writes both to a few decimals.
+const END_ROOM: f64 = 1.0e-3;
 
 /// The most `Geometry` sections of a sheet and of what it inherits that are listed to say whether it draws one path ([`is_wire`]).
 const MAX_PATHS: usize = 64;
@@ -70,6 +77,17 @@ pub(crate) struct ToRoute {
     /// A fixed route of a connector with a glued end **whose ends moved**: where the connector was in the document the command found. It is followed square, its interior corners
     /// where they were on the page ([`EndIndex::fate`]), and it is a try, as the crossing test is. A route whose ends did not move is no try.
     pub was: Option<ShapeRef>,
+}
+
+/// A connector whose route is fixed, as [`connectors_to_route`] sorts it.
+struct FixedRoute {
+    id: u32,
+    /// It is set to reroute as needed or on crossover.
+    check: bool,
+    /// It is one of DiaCraft's the command is about, which is given a route when the drawing before had none of it.
+    named: bool,
+    /// It is followed only if it was one straight leg ([`left_its_ends`]).
+    if_straight: bool,
 }
 
 /// The drawing and page [`connectors_to_route`] reads, the shapes changed and everything inside them, and the shapes `settle` looked up.
@@ -192,9 +210,41 @@ pub(crate) fn note_connect_read() {
 }
 
 /// Whether the connector of a file keeps the route it has: a figure drawn along a line, of the centre-to-centre style. A centre-to-centre connector that draws a straight
-/// line is made again ([`centre_line`]).
+/// line is made again ([`centre_line`]), and so is one that was the line between its ends and is not any more ([`left_its_ends`]).
 pub(crate) fn not_routable(reader: &Reader<'_>, page: u32, sheet: &SheetRef) -> bool {
     path_style(reader, page, sheet) == PathStyle::CentreToCentre && !centre_line::draws_one_line(reader, page, sheet)
+}
+
+/// Whether a line that is centre to centre may be one Straight left: it follows its page's style, or it is a connector that holds the 16 itself. A figure of a stencil holds it and
+/// is no connector.
+fn may_be_as_straight_left(reader: &Reader<'_>, sheet: &SheetRef) -> bool {
+    reader.number(sheet, "ShapeRouteStyle") == 0.0 || is_connector(reader, sheet)
+}
+
+/// Whether the route of the connector at `at` that is made again is its one leg drawn to a new end and nothing else: a file's connector that is centre to centre, by its own style or its page's,
+/// as the drawing `old` had it already, that was the line between its ends there, and whose ends a move took along. Nothing of its label is written.
+pub(crate) fn only_goes_with_its_ends(reader: &Reader<'_>, page: u32, at: &ShapeRef, old: &Reader<'_>) -> bool {
+    let sheet = SheetRef::Shape(at.clone());
+    !reader.is_routed(&sheet)
+        && path_style(reader, page, &sheet) == PathStyle::CentreToCentre
+        && path_style(old, page, &sheet) == PathStyle::CentreToCentre
+        && ends_differ(reader, &sheet, old, &sheet)
+        && joins_its_ends(old, page, at)
+}
+
+/// Whether the connector at `at` is the straight line from its begin to its end and nothing else, as Straight leaves it. A line jump is part of the line.
+fn joins_its_ends(reader: &Reader<'_>, page: u32, at: &ShapeRef) -> bool {
+    let sheet = SheetRef::Shape(at.clone());
+    let Ok(Some(route)) = base_route_within(reader, &sheet, &reader.pose(&sheet), MAX_CROSSING_ROWS) else { return false };
+    let on_end = |p: P, x: &str, y: &str| (p.0 - reader.number(&sheet, x)).hypot(p.1 - reader.number(&sheet, y)) <= END_ROOM;
+    matches!(route.as_slice(), [first, last] if on_end(*first, "BeginX", "BeginY") && on_end(*last, "EndX", "EndY"))
+        && draws_straight_pieces(reader, page, &sheet)
+}
+
+/// Whether a connector of a file was the straight line between its ends in the drawing as the command found it, `old`, and its rows do not take it to where its ends are `now`: it is then
+/// drawn straight again. A connector with a path of its own, and one whose formulas follow its ends, keep their rows.
+fn left_its_ends(old: (&Reader<'_>, &ShapeRef), now: (&Reader<'_>, &ShapeRef), page: u32) -> bool {
+    joins_its_ends(old.0, page, old.1) && !joins_its_ends(now.0, page, now.1)
 }
 
 /// Whether the 1-D shape at `at` is one a move or a command on the page routes: a connector ([`is_connector`]), or a path of straight pieces in one stroke
@@ -251,7 +301,7 @@ fn straight_stroke(reader: &Reader<'_>, page: u32, sheet: &SheetRef, key: &Secti
 /// Whether the arc from `b` to `c` with the bow `bow` is the hop of a line jump on the leg that came from `a`: half a circle on a chord that goes on along the leg.
 fn is_hop(a: P, b: P, c: P, bow: f64) -> bool {
     let chord = (c.0 - b.0, c.1 - b.1);
-    (bow.abs() - chord.0.hypot(chord.1) / 2.0).abs() <= HOP_ROOM && lies_along((b.0 - a.0, b.1 - a.1), chord)
+    (bow.abs() - chord.0.hypot(chord.1) / 2.0).abs() <= HOP_ROOM && goes_on_along((b.0 - a.0, b.1 - a.1), chord)
 }
 
 /// Whether the move from `b` to `c` is the gap that a line jump of page `page` leaves on the leg that came from `a`: it goes on along the leg, and is as long as a jump is.
@@ -259,14 +309,12 @@ fn is_gap(reader: &Reader<'_>, page: u32, a: P, b: P, c: P) -> bool {
     let settings = Settings::of_page(reader, page);
     let (leg, chord) = ((b.0 - a.0, b.1 - a.1), (c.0 - b.0, c.1 - b.1));
     let jumps = [settings.spacing.0 * settings.factor.0, settings.spacing.1 * settings.factor.1];
-    lies_along(leg, chord)
-        && leg.0 * chord.0 + leg.1 * chord.1 >= 0.0
-        && jumps.iter().any(|jump| (chord.0.hypot(chord.1) - jump.abs()).abs() <= HOP_ROOM)
+    goes_on_along(leg, chord) && jumps.iter().any(|jump| (chord.0.hypot(chord.1) - jump.abs()).abs() <= HOP_ROOM)
 }
 
-/// Whether `chord` runs along the line of `leg`.
-fn lies_along(leg: P, chord: P) -> bool {
-    (leg.0 * chord.1 - leg.1 * chord.0).abs() <= HOP_ROOM * leg.0.hypot(leg.1).max(1.0)
+/// Whether `chord` goes on along the line of `leg`, the way the leg goes: one that folds back over the leg does not.
+pub(in crate::draw) fn goes_on_along(leg: P, chord: P) -> bool {
+    (leg.0 * chord.1 - leg.1 * chord.0).abs() <= HOP_ROOM * leg.0.hypot(leg.1).max(1.0) && leg.0 * chord.0 + leg.1 * chord.1 >= 0.0
 }
 
 /// Whether a command moved an end of connector `id`: its end cells differ between `old` (the document as the command found it, whose shapes are where
@@ -346,11 +394,11 @@ pub(crate) fn connectors_to_route(request: RouteRequest<'_>, touched: &[u32], ex
     let off = dynamics_off(&reader, page);
     // Routed for what they are; a connector of a file that is glued and may be routed, if one of its ends moved (`compared`).
     let mut routed: Vec<u32> = Vec::new();
-    let mut compared: Vec<(u32, SheetRef)> = Vec::new();
+    // With each, whether it is routed only if it was one straight leg ([`left_its_ends`]).
+    let mut compared: Vec<(u32, SheetRef, bool)> = Vec::new();
     // The fixed routes of connectors with a glued end, and of those the command is about: tested for a leg through a shape they are glued to if set to reroute as needed or on
-    // crossover (and then they keep the setting that said so), and followed square when their ends moved. With each, whether it is one of
-    // DiaCraft's the command is about, which is given a route when the drawing before had none of it.
-    let mut fixed: Vec<(u32, bool, bool)> = Vec::new();
+    // crossover (and then they keep the setting that said so), and followed square when their ends moved.
+    let mut fixed: Vec<FixedRoute> = Vec::new();
     // The locked layers of the page, read once, and each connector judged by its own list.
     let mut locks = crate::draw::layers::Locks::default();
     for id in &candidates {
@@ -386,43 +434,62 @@ pub(crate) fn connectors_to_route(request: RouteRequest<'_>, touched: &[u32], ex
         // A fixed route is not made again, but a new connector of ours has to have a route at all, and one set to reroute as needed or on crossover has a new route when a
         // leg of the one it has would pass through a shape it is glued to: it is tested. The route it keeps follows its ends square, with free
         // ends too where the command is about it, but for a figure of a file drawn along a line, which keeps the rows it has.
-        if con_fixed(&reader, &sheet) && !line {
+        // A held route of a connector that only follows its page's centre to centre is no file's own path, so it follows its ends square as any other.
+        let held = con_fixed(&reader, &sheet) && !line;
+        let keeps = !ours && not_routable(&reader, page, &sheet) && (!held || reader.number(&sheet, "ShapeRouteStyle") != 0.0);
+        let may_be_straight = keeps && glued.contains(id) && may_be_as_straight_left(&reader, &sheet);
+        if held {
             let check = matches!(setting(&reader, &sheet), Reroute::AsNeeded | Reroute::OnCrossover);
-            let keeps = !ours && not_routable(&reader, page, &sheet);
-            if (glued.contains(id) && (check || !keeps)) || (subject && !keeps && (ours || is_wire(&reader, page, &at))) {
-                fixed.push((*id, check, ours && subject));
+            if (glued.contains(id) && (check || !keeps || may_be_straight)) || (subject && !keeps && (ours || is_wire(&reader, page, &at))) {
+                fixed.push(FixedRoute { id: *id, check, named: ours && subject, if_straight: may_be_straight && !check });
             }
             continue;
         }
         if ours {
             routed.push(*id);
-        } else if (glued.contains(id) || (line && subject)) && !not_routable(&reader, page, &sheet) && is_wire(&reader, page, &at) {
-            compared.push((*id, sheet));
+        } else if may_be_straight || ((glued.contains(id) || (line && subject)) && !keeps && is_wire(&reader, page, &at)) {
+            compared.push((*id, sheet, may_be_straight));
         }
     }
     let mut out: Vec<ToRoute> = routed.into_iter().map(|id| ToRoute { id, check: false, was: None }).collect();
     if !compared.is_empty() || !fixed.is_empty() {
-        // The page as the command found it: a page the command added has none of them. Where each connector was is found in one walk, for the connectors of a file whose ends
-        // are compared and for the fixed routes alike.
-        let wanted: HashSet<u32> = compared.iter().map(|(id, _)| *id).chain(fixed.iter().map(|(id, _, _)| *id)).collect();
-        let old_paths = if before.page(page).is_some() { scan(before, page, &wanted)?.found } else { HashMap::new() };
-        let old = Reader::new(before);
-        let moved = compared.into_iter().filter(|(id, sheet)| ends_moved(&reader, sheet, &old, &old_paths, *id));
-        out.extend(moved.map(|(id, sheet)| again(&reader, page, &sheet, &old, &old_paths, id)));
-        // A fixed route is followed square when an end moved, and only then is it a try; one set to reroute as needed or on crossover is tested whether or not an end moved.
-        for (id, check, named) in fixed {
-            let Some(at) = path_of(&id) else { continue };
-            if named && !old_paths.get(&id).is_some_and(|was| has_route(&old, was)) {
-                out.push(ToRoute { id, check: false, was: None });
-                continue;
-            }
-            let moved = old_paths.get(&id).filter(|_| ends_moved(&reader, &SheetRef::Shape(at), &old, &old_paths, id)).cloned();
-            if check || moved.is_some() {
-                out.push(ToRoute { id, check, was: moved });
-            }
-        }
+        out.extend(by_the_drawing_before((&reader, before), page, located, compared, fixed)?);
     }
     out.sort_unstable_by_key(|next| next.id);
+    Ok(out)
+}
+
+/// Of the connectors of a file `compared` and of the fixed routes `fixed`, those to route, to test or to follow, as the drawing `before` the command says. Where each connector was is
+/// found in one walk of the page there, for both alike; a page the command added has none of them.
+fn by_the_drawing_before(
+    (reader, before): (&Reader<'_>, &Document),
+    page: u32,
+    located: &Located,
+    compared: Vec<(u32, SheetRef, bool)>,
+    fixed: Vec<FixedRoute>,
+) -> Result<Vec<ToRoute>, Problem> {
+    let wanted: HashSet<u32> = compared.iter().map(|(id, ..)| *id).chain(fixed.iter().map(|route| route.id)).collect();
+    let old_paths = if before.page(page).is_some() { scan(before, page, &wanted)?.found } else { HashMap::new() };
+    let old = Reader::new(before);
+    let went_straight = |id: u32| old_paths.get(&id).zip(located.get(&id)).is_some_and(|(was, at)| left_its_ends((&old, was), (reader, at), page));
+    let mut out: Vec<ToRoute> = compared
+        .into_iter()
+        .filter(|(id, sheet, if_straight)| ends_moved(reader, sheet, &old, &old_paths, *id) && (!if_straight || went_straight(*id)))
+        .map(|(id, sheet, _)| again(reader, page, &sheet, &old, &old_paths, id))
+        .collect();
+    // A fixed route is followed square when an end moved, and only then is it a try; one set to reroute as needed or on crossover is tested whether or not an end moved.
+    for FixedRoute { id, check, named, if_straight } in fixed {
+        let Some(at) = located.get(&id) else { continue };
+        if named && !old_paths.get(&id).is_some_and(|was| has_route(&old, was)) {
+            out.push(ToRoute { id, check: false, was: None });
+            continue;
+        }
+        let sheet = SheetRef::Shape(at.clone());
+        let moved = old_paths.get(&id).filter(|_| ends_moved(reader, &sheet, &old, &old_paths, id) && (!if_straight || went_straight(id))).cloned();
+        if check || moved.is_some() {
+            out.push(ToRoute { id, check, was: moved });
+        }
+    }
     Ok(out)
 }
 

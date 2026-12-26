@@ -1,4 +1,4 @@
-//! The command line: `diacraft-cli mcp`, `run`, `commands`, `oracle`, `export`, `convert`, `roundtrip`, `compare`, `completions`, `man`, `--version` and `--help`.
+//! The command line: `diacraft-cli mcp`, `run`, `commands`, `oracle`, `export`, `stencil-sheet`, `report`, `simulate`, `document`, `convert`, `roundtrip`, `compare`, `completions`, `man`, `--version` and `--help` (with `--lang` beside the last two).
 //!
 //! Nothing is ignored: an option the program does not have, a value left out, and an option given twice are
 //! errors, so that a mistyped one never starts something other than what was asked for. `--version` and `--help`
@@ -7,18 +7,35 @@
 //! clap reads the line ([`crate::cli`] describes it) and this module reads what each command was asked out of what clap found, checks the values and says what is wrong in the
 //! words the command line has always used. The help page is not clap's: it is [`crate::help`]'s table.
 
+mod bpmn_options;
+mod document_options;
 mod edit_kind;
+mod export_args;
 mod format;
+mod pdf;
+mod picture;
+mod picture_options;
+mod scan;
+mod simulate_options;
 
+pub use bpmn_options::BpmnOptions;
+pub use document_options::DocumentArgs;
 pub use edit_kind::EditKind;
+pub use export_args::ExportArgs;
 pub use format::Format;
+pub use pdf::PdfParams;
+pub use picture::{COLOR_WORDS, COMPRESSION_WORDS, FLIP_WORDS, PART_WORDS, PictureParams, REDUCTION_WORDS, ROTATE_WORDS};
+pub use scan::{scan_color, scan_lang};
+pub use simulate_options::SimulateArgs;
+
+use picture_options::{PictureOptions, check_export_options, check_presentation_options};
 
 use clap::ArgMatches;
 use clap::error::{ContextKind, ErrorKind};
 use clap_complete::Shell;
-use diacraft_engine::file::ExcalidrawExport;
 use diacraft_engine::file_access::{READ_FLAG, RootRequest, WRITE_FLAG};
 use diacraft_engine::{guard, shown};
+use scan::{LANG_ALONE, color_given};
 use serde_json::Value;
 
 use crate::cli;
@@ -30,8 +47,7 @@ const MOST_SHOWN: usize = 64;
 /// The farthest `--move` goes in either direction, in inches: a number no page could use is a typing mistake.
 pub const MAX_MOVE: f64 = 1_000_000.0;
 
-/// The most pixels to the inch `--dpi` takes: the renderer's own limits (16,384 pixels a side, 64 million in all) stop a larger picture
-/// of a larger page, and this stops a number that no page could use.
+/// The most pixels to the inch `--dpi` takes: the renderer's own limits stop a larger picture, and this stops a number that no page could use.
 pub const MAX_DPI: f64 = 2400.0;
 
 /// The default `--cap`: five files a source.
@@ -72,8 +88,14 @@ pub enum Action {
     Oracle(OracleArgs),
     /// One page of a drawing as a picture, a vector file or a PDF.
     Export(ExportArgs),
+    /// All the shapes of a stencil in one picture.
+    StencilSheet(crate::stencil_sheet::SheetArgs),
     /// A shape report of a drawing written as a CSV file, or the list of the reports.
     Report(ReportArgs),
+    /// A run of the process on a page: its table printed, or its tables written as a file, or the list of its scenarios.
+    Simulate(SimulateArgs),
+    /// The documentation of a drawing's processes written as a web page, a PDF or a Word document.
+    Document(DocumentArgs),
     /// A drawing from one type to another: a Save As of the engine for a drawing type, `export` for a picture type.
     Convert(ConvertArgs),
     /// Open a file, optionally move one shape, save it, and report what the save changed.
@@ -97,7 +119,7 @@ pub struct ReportArgs {
     pub report: Option<String>,
     /// `--out PATH`: the file to write; its name ends in `.csv`.
     pub out: Option<String>,
-    /// `--all-pages`: every page that is not a background page, with a Page column.
+    /// `--all-pages`: every page, the background pages last, with a Page column.
     pub all_pages: bool,
     /// `--page N`: the page's number, from 1, as `export` counts it; `None` is the first page that is not a background page.
     pub page: Option<usize>,
@@ -119,6 +141,8 @@ pub struct ConvertArgs {
     pub drop_objects: bool,
     /// `--compressed`: the compressed form of a `.drawio` or `.dio` file. A mistake for any other type.
     pub compressed: bool,
+    /// `--drop-unread`: replace a `.bpmn` file of the same model that holds what the new file lacks. A mistake for any other type.
+    pub drop_unread: bool,
 }
 
 /// What `convert` writes, by the extension of `--out`.
@@ -164,25 +188,6 @@ pub struct RoundtripArgs {
 pub enum Via {
     /// DiaCraft's own format: the file is saved as `.diacraft`, opened again in a new session, and saved back in the format it came in.
     Diacraft,
-}
-
-/// What `export` was asked.
-#[derive(Debug, PartialEq)]
-pub struct ExportArgs {
-    /// The drawing to read.
-    pub file: String,
-    /// `--page N`: the page's number, from 1, the foreground pages counted first and then the background pages, each in the file's order; `None` when it was left out,
-    /// which is page 1, the first page that is not a background page (a file lists its background pages first, so the first page of its list is the frame and not the drawing).
-    pub page: Option<usize>,
-    /// `--out PATH`: where to write, and in what format (its extension).
-    pub out: String,
-    pub format: Format,
-    /// `--dpi N`: pixels to the inch of a PNG; `None` is 96.
-    pub dpi: Option<f64>,
-    /// `--text outlines`: every letter as outlines, in an SVG or a PDF.
-    pub outlines: bool,
-    /// `--transparent`: no white paper under the drawing.
-    pub transparent: bool,
 }
 
 /// What `oracle` was asked.
@@ -244,13 +249,6 @@ pub enum ManArgs {
     Page(String),
 }
 
-/// The options of a picture: the page, the pixels to the inch and the text, each checked as it is read.
-struct PictureOptions {
-    page: Option<usize>,
-    dpi: Option<f64>,
-    text: Option<String>,
-}
-
 /// Reads the command line (without the program name). `--bundled-fonts` is an option of the commands that set text (`mcp`, `run`, `export`,
 /// `roundtrip` and `convert` to a picture); `oracle` has the faces of its own machine, which its report names, and `commands` sets none.
 ///
@@ -282,8 +280,11 @@ pub fn parse(args: &[String]) -> Result<Parsed, String> {
         "mcp" => mcp(sub, &mut fonts, &mut roots).map(Action::Mcp),
         "run" => run(sub, &mut fonts).map(Action::Run),
         "oracle" => oracle(sub).map(Action::Oracle),
-        "export" => export(sub, &mut fonts).map(Action::Export),
+        "export" => ExportArgs::read(sub, &mut fonts).map(Action::Export),
+        "stencil-sheet" => crate::stencil_sheet::parse(sub, &mut fonts).map(Action::StencilSheet),
         "report" => report(sub).map(Action::Report),
+        "simulate" => SimulateArgs::read(sub).map(Action::Simulate),
+        "document" => DocumentArgs::read(sub).map(Action::Document),
         "convert" => convert(sub, &mut fonts).map(Action::Convert),
         "roundtrip" => roundtrip(sub, &mut fonts).map(Action::Roundtrip),
         "compare" => compare(sub).map(Action::Compare),
@@ -292,25 +293,6 @@ pub fn parse(args: &[String]) -> Result<Parsed, String> {
         other => Err(unknown_command(other)),
     }?;
     Ok(Parsed { action, fonts, roots })
-}
-
-/// What `--color` asked for on this line, or `Auto` when it is not given or its value is no choice. Looked at alone, and loosely, so that the page and the messages can be
-/// coloured as asked even when the rest of the line is a mistake (`parse` is what says it is).
-pub fn scan_color(args: &[String]) -> When {
-    let mut found = When::Auto;
-    let mut rest = args.iter();
-    while let Some(arg) = rest.next() {
-        let value = if arg == "--color" { rest.next().map(String::as_str) } else { arg.strip_prefix("--color=") };
-        if let Some(when) = value.and_then(When::of) {
-            found = when;
-        }
-    }
-    found
-}
-
-/// How many times `--color` is on the line, before a `--` that ends the options.
-fn color_given(args: &[String]) -> usize {
-    args.iter().take_while(|arg| *arg != "--").filter(|arg| *arg == "--color" || arg.starts_with("--color=")).count()
 }
 
 fn unknown_command(word: &str) -> String {
@@ -327,6 +309,8 @@ fn locate(args: &[String]) -> Result<&str, String> {
     while let Some(arg) = rest.next() {
         if arg == "--color" {
             rest.next();
+        } else if arg == "--lang" || arg.starts_with("--lang=") {
+            return Err(LANG_ALONE.to_owned());
         } else if !arg.starts_with("--color=") {
             return if cli::COMMANDS.contains(&arg.as_str()) { Ok(arg) } else { Err(unknown_command(arg)) };
         }
@@ -360,6 +344,7 @@ fn said(error: &clap::Error, command: &str, args: &[String]) -> String {
     match error.kind() {
         ErrorKind::ArgumentConflict => format!("{} was given twice", option()),
         ErrorKind::InvalidValue => format!("{} needs a value", option()),
+        ErrorKind::UnknownArgument if typed().starts_with("--lang") => LANG_ALONE.to_owned(),
         ErrorKind::UnknownArgument if command == "commands" => format!("`commands` takes no arguments; unexpected `{}`", shown(&typed(), MOST_SHOWN)),
         ErrorKind::UnknownArgument => format!("unknown option `{}` for `{command}`; see --help", shown(&typed(), MOST_SHOWN)),
         // A value given to a flag (`--transparent=1`): the word is not an option the command has.
@@ -377,12 +362,12 @@ fn said(error: &clap::Error, command: &str, args: &[String]) -> String {
 }
 
 /// The value of a flag.
-fn flag(sub: &ArgMatches, id: &str) -> Result<bool, String> {
+pub(crate) fn flag(sub: &ArgMatches, id: &str) -> Result<bool, String> {
     sub.try_get_one::<bool>(id).map(|value| value.copied().unwrap_or(false)).map_err(|e| internal(&format!("{id}: {e}")))
 }
 
 /// The value of an option given once.
-fn one(sub: &ArgMatches, id: &str) -> Result<Option<String>, String> {
+pub(crate) fn one(sub: &ArgMatches, id: &str) -> Result<Option<String>, String> {
     sub.try_get_one::<String>(id).map(|value| value.cloned()).map_err(|e| internal(&format!("{id}: {e}")))
 }
 
@@ -392,7 +377,7 @@ fn many(sub: &ArgMatches, id: &str) -> Result<Vec<String>, String> {
 }
 
 /// `--bundled-fonts`, if the command was given it.
-fn bundled_fonts(sub: &ArgMatches, fonts: &mut FontChoice) -> Result<(), String> {
+pub(crate) fn bundled_fonts(sub: &ArgMatches, fonts: &mut FontChoice) -> Result<(), String> {
     if flag(sub, "bundled-fonts")? {
         *fonts = FontChoice::Bundled;
     }
@@ -413,67 +398,6 @@ fn page_value(value: &str) -> Result<usize, String> {
         Ok(n) if n > 0 && value.bytes().all(|b| b.is_ascii_digit()) => Ok(n),
         _ => Err("--page must be a whole number from 1: the page's number".to_owned()),
     }
-}
-
-/// The value of `--dpi`: pixels to the inch, a finite number above 0 and at most [`MAX_DPI`].
-fn dpi_value(value: &str) -> Result<f64, String> {
-    match value.parse::<f64>() {
-        Ok(n) if n.is_finite() && n > 0.0 && n <= MAX_DPI => Ok(n),
-        _ => Err(format!("--dpi must be a number above 0 and at most {MAX_DPI}")),
-    }
-}
-
-/// The value of `--text`: `text` or `outlines`.
-fn text_value(value: &str) -> Result<&str, String> {
-    if matches!(value, "text" | "outlines") { Ok(value) } else { Err("--text must be `text` or `outlines`".to_owned()) }
-}
-
-fn picture_options(sub: &ArgMatches) -> Result<PictureOptions, String> {
-    let page = one(sub, "page")?.map(|value| page_value(&value)).transpose()?;
-    let dpi = one(sub, "dpi")?.map(|value| dpi_value(&value)).transpose()?;
-    let text = one(sub, "text")?.map(|value| text_value(&value).map(str::to_owned)).transpose()?;
-    Ok(PictureOptions { page, dpi, text })
-}
-
-fn export(sub: &ArgMatches, fonts: &mut FontChoice) -> Result<ExportArgs, String> {
-    bundled_fonts(sub, fonts)?;
-    let PictureOptions { page, dpi, text } = picture_options(sub)?;
-    let transparent = flag(sub, "transparent")?;
-    let file = single_file(sub, "`export` takes one drawing: a second file was given")?;
-    let file = file.ok_or_else(|| "nothing to export: give the drawing's file".to_owned())?;
-    let out = one(sub, "out")?.ok_or_else(|| "nowhere to write: give --out PATH".to_owned())?;
-    let format = Format::of(&out).ok_or_else(|| {
-        "--out must end in .png, .svg, .pdf, .html, .pptx, .excalidraw, .excalidraw.png or .excalidraw.svg: that says what to write".to_owned()
-    })?;
-    if format == Format::Html {
-        // A web page is made of SVG pictures on white paper: the choices of a raster or a see-through picture are not its.
-        if dpi.is_some() {
-            return Err("--dpi is for a PNG: the pictures of a web page are SVG, in CSS pixels".to_owned());
-        }
-        if transparent {
-            return Err("--transparent is for a picture: a web page is drawn on white paper".to_owned());
-        }
-    }
-    check_presentation_options(format, dpi, text.as_deref(), transparent)?;
-    check_export_options(format, dpi, text.is_some(), transparent)?;
-    Ok(ExportArgs { file, page, out, format, dpi, outlines: text.as_deref() == Some("outlines"), transparent })
-}
-
-/// The options of a picture that the type `format` has no use for.
-fn check_export_options(format: Format, dpi: Option<f64>, text: bool, transparent: bool) -> Result<(), String> {
-    if format == Format::Excalidraw(ExcalidrawExport::Scene) && (dpi.is_some() || text || transparent) {
-        return Err(
-            "--dpi, --text and --transparent are for a picture: an .excalidraw file holds the shapes of the page and not a picture of it".to_owned()
-        );
-    }
-    let png = matches!(format, Format::Png | Format::Excalidraw(ExcalidrawExport::Png));
-    if dpi.is_some() && !png {
-        return Err("--dpi is for a PNG: an SVG is in CSS pixels and a PDF in points".to_owned());
-    }
-    if text && png {
-        return Err("--text is for an SVG or a PDF: a PNG has only pixels".to_owned());
-    }
-    Ok(())
 }
 
 /// The value of `--separator`: `comma`, `semicolon` or `tab`, in any letter case, as the word in lower case.
@@ -520,19 +444,8 @@ fn report(sub: &ArgMatches) -> Result<ReportArgs, String> {
     Ok(ReportArgs { file: Some(file), list, report, out, all_pages, page, separator })
 }
 
-/// The pictures of a presentation are drawn one way: it takes none of the choices of a picture but the page.
-fn check_presentation_options(format: Format, dpi: Option<f64>, text: Option<&str>, transparent: bool) -> Result<(), String> {
-    let given = [("--dpi", dpi.is_some()), ("--text", text.is_some()), ("--transparent", transparent)].into_iter().find(|(_, given)| *given);
-    match given {
-        Some((option, _)) if format == Format::Pptx => {
-            Err(format!("{option} is for a picture: each slide of a presentation is a page as a picture on white paper, at one resolution"))
-        }
-        _ => Ok(()),
-    }
-}
-
 /// The one file a command was given, if it was given one, and the refusal `second` if it was given more.
-fn single_file(sub: &ArgMatches, second: &str) -> Result<Option<String>, String> {
+pub(crate) fn single_file(sub: &ArgMatches, second: &str) -> Result<Option<String>, String> {
     let mut files = many(sub, "file")?.into_iter();
     let file = files.next();
     if files.next().is_some() {
@@ -543,10 +456,11 @@ fn single_file(sub: &ArgMatches, second: &str) -> Result<Option<String>, String>
 
 fn convert(sub: &ArgMatches, fonts: &mut FontChoice) -> Result<ConvertArgs, String> {
     bundled_fonts(sub, fonts)?;
-    let PictureOptions { page, dpi, text } = picture_options(sub)?;
+    let PictureOptions { page, dpi, text } = PictureOptions::read(sub)?;
     let transparent = flag(sub, "transparent")?;
+    let picture = PictureParams::read(sub)?;
     let (drop_macros, drop_objects) = (flag(sub, "drop-macros")?, flag(sub, "drop-objects")?);
-    let compressed = flag(sub, "compressed")?;
+    let (compressed, drop_unread) = (flag(sub, "compressed")?, flag(sub, "drop-unread")?);
     let file = single_file(sub, "`convert` takes one drawing: a second file was given")?;
     let file = file.ok_or_else(|| "nothing to convert: give the drawing's file".to_owned())?;
     let out = one(sub, "out")?.ok_or_else(|| "nowhere to write: give --out PATH".to_owned())?;
@@ -556,6 +470,7 @@ fn convert(sub: &ArgMatches, fonts: &mut FontChoice) -> Result<ConvertArgs, Stri
     if let Some(format) = Format::of(&out).filter(|format| *format != Format::Html && crate::convert::drawing_type(&out).is_none()) {
         check_presentation_options(format, dpi, text.as_deref(), transparent)?;
         check_export_options(format, dpi, text.is_some(), transparent)?;
+        picture.iter().try_for_each(|picture| picture.check(format, page, transparent))?;
         let to = ConvertTo::Picture(ExportArgs {
             file: file.clone(),
             page,
@@ -564,6 +479,7 @@ fn convert(sub: &ArgMatches, fonts: &mut FontChoice) -> Result<ConvertArgs, Stri
             dpi,
             outlines: text.as_deref() == Some("outlines"),
             transparent,
+            picture,
         });
         for (given, name) in [(drop_macros, "--drop-macros"), (drop_objects, "--drop-objects")] {
             if given {
@@ -573,12 +489,16 @@ fn convert(sub: &ArgMatches, fonts: &mut FontChoice) -> Result<ConvertArgs, Stri
         if compressed {
             return Err("--compressed is for a .drawio file: a picture has no form of one".to_owned());
         }
-        return Ok(ConvertArgs { file, out, to, drop_macros, drop_objects, compressed });
+        if drop_unread {
+            return Err("--drop-unread is for a .bpmn file".to_owned());
+        }
+        return Ok(ConvertArgs { file, out, to, drop_macros, drop_objects, compressed, drop_unread });
     }
     let Some(extension) = crate::convert::drawing_type(&out) else {
         return Err(format!("--out must end in {}: that says what to write", crate::convert::type_words()));
     };
     for (given, name) in [
+        (picture.is_some(), picture.as_ref().map_or("", PictureParams::first_named)),
         (page.is_some(), "--page"),
         (dpi.is_some(), "--dpi"),
         (text.is_some(), "--text"),
@@ -587,14 +507,17 @@ fn convert(sub: &ArgMatches, fonts: &mut FontChoice) -> Result<ConvertArgs, Stri
     ] {
         if given {
             return Err(format!(
-                "{name} is for a picture (.png, .svg or .pdf): the type to write is a drawing, which holds every page and is not drawn"
+                "{name} is for a picture (such as .png, .svg or .pdf): the type to write is a drawing, which holds every page and is not drawn"
             ));
         }
     }
     if compressed && !crate::convert::is_drawio(extension) {
         return Err("--compressed is for a .drawio file: no other type has a compressed form to choose".to_owned());
     }
-    Ok(ConvertArgs { file, out, to: ConvertTo::Drawing(extension), drop_macros, drop_objects, compressed })
+    if drop_unread && extension != "bpmn" {
+        return Err("--drop-unread is for a .bpmn file".to_owned());
+    }
+    Ok(ConvertArgs { file, out, to: ConvertTo::Drawing(extension), drop_macros, drop_objects, compressed, drop_unread })
 }
 
 fn roundtrip(sub: &ArgMatches, fonts: &mut FontChoice) -> Result<RoundtripArgs, String> {
@@ -683,8 +606,7 @@ fn mcp(sub: &ArgMatches, fonts: &mut FontChoice, roots: &mut RootRequest) -> Res
     }
 }
 
-/// `run`'s steps in the order the line gave them: each `--cmd` and `--commands` is a source, and a `--params` belongs to the `--cmd` before it. clap keeps where each value stood
-/// on the line, which is how the three options are put back in order.
+/// `run`'s steps in the order the line gave them: each `--cmd` and `--commands` is a source, and a `--params` belongs to the `--cmd` before it.
 fn run(sub: &ArgMatches, fonts: &mut FontChoice) -> Result<Vec<Source>, String> {
     bundled_fonts(sub, fonts)?;
     enum Given {

@@ -1,7 +1,9 @@
 //! What egui is given on Windows when a person types a character with AltGr, and that the window types it, whatever frame the modifier events fall
 //! in, and runs no command for it. The sequences ([`Typed`]) are the ones the pinned winit and egui-winit produce, read from their code (not pressed
 //! on a Windows machine). winit's key event cannot be built outside winit, so these tests feed egui the events that conversion gives, and the rule
-//! itself is held by the egui fork's unit test `typed_text_is_text_and_a_chord_is_not`.
+//! itself is held by the egui fork's unit test `typed_text_is_text_and_a_chord_is_not`. A browser on Windows holds Ctrl and Alt for AltGr:
+//! [`type_in_a_browser`] gives what the pinned eframe web runner sends then, and the fork's unit tests of `types_text` and `is_altgr_character` hold
+//! which presses it reads as text.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -11,6 +13,8 @@ use egui::os::OperatingSystem;
 use egui::{Event, Key, Modifiers};
 use serde_json::{Value, json};
 
+use crate::commands::reverse_ends::{ends, near, select, undo_steps, window_with_a_connector};
+use crate::edit::text::autocorrect::turn_off;
 use crate::edit::text::editing::{edit_window, edit_window_with, key, shape_ids, three_shapes, type_text};
 use crate::sheet::sheet_window::{one_page, open_shape, sheet, window_on};
 use crate::support::{Rest, Window, click, press, run_command};
@@ -131,6 +135,24 @@ fn click_on(w: &mut Window, name: &str) {
     w.rest();
 }
 
+/// What a browser on Windows sends for AltGr and a character's key: Ctrl and Alt held, then in one frame the text (where the key types one) and the press with them, as the pinned
+/// eframe web runner pushes them. The browser's `keydown` has Ctrl and Alt held for AltGr, and for Ctrl and Alt on their own.
+fn type_in_a_browser(w: &mut Window, character: Key, text: Option<&str>) {
+    w.ctx.set_os(OperatingSystem::Windows);
+    w.input_mut().events.push(Event::ModifiersChanged(CTRL));
+    w.input_mut().events.push(Event::ModifiersChanged(CTRL_ALT));
+    w.step();
+    if let Some(text) = text {
+        w.input_mut().events.push(Event::Text(text.to_owned()));
+    }
+    w.input_mut().events.push(key_event(character, true, CTRL_ALT));
+    w.step();
+    w.input_mut().events.push(key_event(character, false, CTRL_ALT));
+    w.input_mut().events.push(Event::ModifiersChanged(Modifiers::NONE));
+    w.step();
+    w.rest();
+}
+
 /// A selected shape and a character typed with AltGr: it starts the shape's text, and no Ctrl+key command of the key runs (Link for K and L, Save for S, Select All for A, Undo for Z, Bold for B).
 #[test]
 fn a_character_typed_with_altgr_on_windows_starts_the_text_of_the_selected_shape_and_runs_nothing() {
@@ -173,6 +195,7 @@ fn altgr_on_windows_types_into_the_open_text_box_one_character_after_another() {
             let mut w = edit_window(WIDE);
             let ids = three_shapes(&mut w);
             run_command(&mut w, "shape.set_text", json!({"id": ids[2], "text": "one\ntwo"}));
+            turn_off(&mut w);
             key(&mut w, Key::F2, Modifiers::NONE);
             assert!(editing(&w));
             key(&mut w, Key::Home, CTRL);
@@ -311,4 +334,47 @@ fn ctrl_and_left_alt_on_windows_with_no_character_typed_still_runs_the_window_ke
     w.rest();
     assert!(reordering(&w), "Ctrl+Alt+P with no text is Reorder Pages");
     assert!(!editing(&w), "and typed nothing");
+}
+
+/// AltGr in a browser on Windows, with a connector selected: the character (the registered sign on R, Reverse Ends' key) begins its text and its ends stay.
+#[test]
+fn altgr_r_in_a_browser_on_windows_with_text_begins_the_connectors_text_and_keeps_its_ends() {
+    let (mut w, _, _, c, _) = window_with_a_connector();
+    select(&mut w, &[c]);
+    let (before, steps) = (ends(&w, c), undo_steps(&w));
+    type_in_a_browser(&mut w, Key::R, Some("®"));
+    let now = ends(&w, c);
+    assert!(near(now.0, before.0) && near(now.1, before.1), "the ends stay: {now:?}");
+    assert_eq!(undo_steps(&w), steps, "no command ran");
+    assert!(editing(&w), "the character begins the connector's text");
+    assert_eq!(w.state().edited_text(), Some("®"));
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// The same with a box selected and the euro sign on E.
+#[test]
+fn altgr_e_in_a_browser_on_windows_with_text_begins_the_shapes_text() {
+    let mut w = edit_window(WIDE);
+    let ids = three_shapes(&mut w);
+    let revision = w.state().session().revision();
+    type_in_a_browser(&mut w, Key::E, Some("€"));
+    assert!(editing(&w), "the character begins the shape's text");
+    assert_eq!(w.state().edited_text(), Some("€"));
+    assert_eq!(w.state().session().revision(), revision, "no command ran");
+    assert_eq!(w.state().selection(), &ids[2..]);
+    assert_eq!(w.state().ui_panics(), 0);
+}
+
+/// Ctrl+Alt+R in a browser where R types no AltGr character: the press has no text, and Reverse Ends runs.
+#[test]
+fn ctrl_alt_r_in_a_browser_on_windows_with_no_text_still_reverses_the_ends() {
+    let (mut w, _, _, c, _) = window_with_a_connector();
+    select(&mut w, &[c]);
+    let (before, steps) = (ends(&w, c), undo_steps(&w));
+    type_in_a_browser(&mut w, Key::R, None);
+    let now = ends(&w, c);
+    assert!(near(now.0, before.1) && near(now.1, before.0), "Ctrl+Alt+R swapped the ends: {now:?}");
+    assert_eq!(undo_steps(&w), steps + 1);
+    assert!(!editing(&w), "and typed nothing");
+    assert_eq!(w.state().ui_panics(), 0);
 }

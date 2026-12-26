@@ -200,7 +200,7 @@ fn v2_one_row_for_a_drawing_save_as_puts_the_new_file_first_and_an_export_adds_n
     // A PNG export, and a new drawing closed unsaved.
     let ctx = w.ctx.clone();
     w.state_mut().export_dialog(&ctx);
-    w.rest();
+    crate::files::picture_export::accept_options(&mut w);
     assert!(png.is_file(), "the export was written");
     w.state_mut().execute("file.new", &json!({})).unwrap();
     w.rest();
@@ -393,10 +393,9 @@ fn v7_ctrl_o_goes_to_the_open_page_ctrl_f12_to_the_dialog_and_down_enter_opens_t
     key(&mut w, Key::ArrowDown, Modifiers::NONE);
     assert!(row(&w, "a.vsdx").is_focused(), "Down moved to the second row");
     key(&mut w, Key::Enter, Modifiers::NONE);
-    assert!(w.state().prompt_open(), "the question about unsaved changes comes first");
-    w.get_by_label("Don't Save").click();
-    w.rest();
+    assert!(!w.state().prompt_open(), "nothing is lost, so nothing is asked");
     assert_eq!(w.state().session().path(), Some(a.as_path()), "the second row's file opened");
+    assert_eq!(w.state().session_numbered(1).map(|first| (first.is_dirty(), first.path())), Some((true, None)), "beside the drawing with changes");
 }
 
 /// DiaCraft until RQ8 answers: the row of the drawing on view closes the File view and keeps the drawing as it is, with no question and no reading.
@@ -460,7 +459,8 @@ fn v9_nothing_written_and_no_log_line_holds_a_path_of_the_list() {
 fn v11_a_programs_open_is_not_recorded_and_the_list_it_reads_is_kept_to_its_roots() {
     let dir = TempDir::new("recent-v11");
     let inside = dir.path().join("granted");
-    let outside = dir.path().join("private");
+    // Not a word that another path holds: a Mac's temporary folder is a link, and its real path is under `/private`.
+    let outside = dir.path().join("withheld");
     std::fs::create_dir_all(&inside).unwrap();
     std::fs::create_dir_all(&outside).unwrap();
     let a = fixture::write(&inside, "a.vsdx", &fixture::demo_vsdx());
@@ -491,7 +491,7 @@ fn v11_a_programs_open_is_not_recorded_and_the_list_it_reads_is_kept_to_its_root
     assert_eq!((removed["removed"].as_bool(), removed["count"].as_u64()), (Some(true), Some(0)), "the count is of what lies inside the roots");
     let state = call(&mut w, &tx, "ui.inspect", json!({})).unwrap();
     let state_text = state.to_string();
-    assert!(!state_text.contains("private"), "no path of the list in the window's state");
+    assert!(!state_text.contains("withheld"), "no path of the list in the window's state");
     assert_eq!(w.state().window_state()["recentCount"], 1);
 }
 

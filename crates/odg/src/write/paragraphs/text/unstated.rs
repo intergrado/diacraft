@@ -4,6 +4,8 @@
 //! the root give, so where a style under the run states that attribute, a style of the row's attributes alone would show the run as that style says and not as the model does. The run's style then
 //! states the value the model shows.
 
+mod paragraph;
+
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -21,6 +23,7 @@ use crate::read::values::names::Ns;
 use crate::write::WriteError;
 use crate::write::elements::frame::Editor;
 use crate::write::markup::scan::Fam;
+use crate::write::paragraphs::zero::Zero;
 use crate::write::splice::attrs::TagEdit;
 
 /// The groups of a run's attributes ([`runs::owned`]), each with the cells of its row that feed it.
@@ -69,6 +72,8 @@ pub(super) struct Ground {
 #[derive(Default)]
 pub(crate) struct Unstated {
     stated: HashMap<(Fam, String), Stated>,
+    /// What each paragraph style and its parents state of its lines.
+    paragraphs: HashMap<String, Option<paragraph::Chain>>,
     common: Option<CommonStyles>,
     /// The shape the rows of `rows` are of.
     at: Option<ShapeRef>,
@@ -168,13 +173,7 @@ impl Editor<'_, '_> {
     fn common_style(&mut self, family: Fam, name: &str) -> Result<Option<(Groups, Option<String>)>, WriteError> {
         let doc = self.doc;
         let kept = doc.ext.get().map(|ext| ext.odf.styles.as_slice()).unwrap_or_default();
-        if self.texts.unstated.common.is_none() {
-            self.work.charge_steps(doc.styles.len().saturating_add(kept.len()))?;
-            self.texts.unstated.common = Some(common_styles(doc, kept));
-        }
-        let Some(at) = self.texts.unstated.common.as_ref().and_then(|common| common.get(&(family, name.to_owned()))).copied() else {
-            return Ok(None);
-        };
+        let Some(at) = self.common_place(family, name)? else { return Ok(None) };
         if family == Fam::Paragraph {
             let Some(style) = doc.styles.get(at) else { return Ok(None) };
             let row = style.sheet.section(&SectionKey::new("Character", None)).and_then(|section| section.row(&RowKey::Ix(0)));
@@ -184,6 +183,17 @@ impl Editor<'_, '_> {
         let Some(style) = kept.get(at) else { return Ok(None) };
         self.work.charge_steps(attributes_of(&style.element))?;
         Ok(Some((stated_whole(&style.element), parent_of(&style.element))))
+    }
+
+    /// The place of the common style `name` of `family` in its list ([`CommonStyles`]), the lists made once.
+    fn common_place(&mut self, family: Fam, name: &str) -> Result<Option<usize>, WriteError> {
+        if self.texts.unstated.common.is_none() {
+            let doc = self.doc;
+            let kept = doc.ext.get().map(|ext| ext.odf.styles.as_slice()).unwrap_or_default();
+            self.work.charge_steps(doc.styles.len().saturating_add(kept.len()))?;
+            self.texts.unstated.common = Some(common_styles(doc, kept));
+        }
+        Ok(self.texts.unstated.common.as_ref().and_then(|common| common.get(&(family, name.to_owned()))).copied())
     }
 
     /// What the runs of a paragraph read from its style, `name`: nothing for a paragraph that names none.
@@ -198,9 +208,8 @@ impl Editor<'_, '_> {
     pub(super) fn ground_of(&mut self, at: &ParaAt, old: &View, new: &View) -> Result<Ground, WriteError> {
         let name = self.style_name_of(at)?;
         let under = self.under_paragraph(name.as_deref())?;
-        let plain = |view: &View| view.pp.as_deref().is_none_or(|props| !props.bullet);
         let of_the_part = |name: &str| self.book.as_ref().is_some_and(|book| book.find_def(name, Fam::Paragraph).is_some());
-        let stays = old.pp_same(new) || (new.pp.is_some() && plain(new) && plain(old) && name.as_deref().is_some_and(of_the_part));
+        let stays = old.pp_same(new) || (new.pp.is_some() && name.as_deref().is_some_and(of_the_part));
         Ok(if stays { Ground { under, leaves: false } } else { Ground { under: Groups::NONE, leaves: !under.is_empty() } })
     }
 
@@ -208,11 +217,12 @@ impl Editor<'_, '_> {
     /// any of them. A run whose style is one the file has for its row (`reuse`) is as the file has it. One made from the style of a run of the file (`base`) reads what that style's parents state,
     /// which its style then says too **when it is on another row or its row says more than it did**: a row that only lost cells takes theirs out of the style, and what the parents state shows
     /// again.
-    /// The runs given are held until [`Editor::release_runs`].
+    /// **A run on the row that the style of an empty paragraph gives (`beside`, the paragraph of the file whose style this one is written in) has no span of its own**: the style says all of it.
+    /// The runs given are held until [`Editor::release_runs`]. The letters that an element of a field among `zeros` holds are no letters of its run.
     pub(super) fn whole_runs(
         &mut self,
         view: &View,
-        (at, under): (Option<&ShapeRef>, Groups),
+        (at, under, beside, zeros): (Option<&ShapeRef>, Groups, Option<&View>, &[Zero]),
         reuse: &[&HashMap<String, String>],
         base: Option<&Base<'_>>,
     ) -> Result<Option<Vec<Run>>, WriteError> {
@@ -221,11 +231,17 @@ impl Editor<'_, '_> {
         let runs: &[Run] = if view.runs.is_empty() { &unstyled } else { &view.runs };
         let mut out: Option<Vec<Run>> = None;
         let mut chars = view.chars.chars();
+        let (fields, mut next) = (field_places(zeros), 0);
         for (k, run) in runs.iter().enumerate() {
             self.work.order_steps = self.work.order_steps.saturating_add(1);
-            let mut letters = Letters::default();
-            chars.by_ref().take(run.end.saturating_sub(run.start)).for_each(|c| letters.add_char(c));
+            let letters = own_letters(&mut chars, (run.start, run.end), (&fields, &mut next));
             let props = run.props.as_deref();
+            if let Some(typed_on) = beside.and_then(|old| old.typed_on.as_deref())
+                && props.is_some_and(|p| p.key == typed_on.key)
+            {
+                self.put_run(&mut out, (runs, k), None)?;
+                continue;
+            }
             let as_the_file_has_it = |name: &String| self.book.as_ref().is_some_and(|book| book.find_def(name, Fam::Text).is_some());
             if props.is_some_and(|p| reuse.iter().filter_map(|names| names.get(&p.key)).any(as_the_file_has_it)) {
                 continue;
@@ -242,14 +258,20 @@ impl Editor<'_, '_> {
                 continue;
             }
             let Some(whole) = self.row_with(at, run, letters.slot(), unsaid)? else { continue };
-            if out.is_none() {
-                self.work.hold((runs.len() as u64).saturating_mul(RUN_BYTES), MEMORY_WORDS)?;
-            }
-            if let Some(slot) = out.get_or_insert_with(|| runs.to_vec()).get_mut(k) {
-                slot.props = Some(whole);
-            }
+            self.put_run(&mut out, (runs, k), Some(whole))?;
         }
         Ok(out)
+    }
+
+    /// Gives the run at `k` of `runs` the row `props` in `out`, the runs made again: held once the first of them is.
+    fn put_run(&mut self, out: &mut Option<Vec<Run>>, (runs, k): (&[Run], usize), props: Option<Arc<Props>>) -> Result<(), WriteError> {
+        if out.is_none() {
+            self.work.hold((runs.len() as u64).saturating_mul(RUN_BYTES), MEMORY_WORDS)?;
+        }
+        if let Some(slot) = out.get_or_insert_with(|| runs.to_vec()).get_mut(k) {
+            slot.props = props;
+        }
+        Ok(())
     }
 
     /// Gives back the room of the runs [`Editor::whole_runs`] made, once the paragraph is written.
@@ -277,14 +299,16 @@ impl Editor<'_, '_> {
         for (id, cells) in unsaid.iter() {
             let mut row = Row::default();
             for cell in *cells {
-                if let Some(value) = self.shown_value(&sheet, run.row, cell) {
-                    row.cells.insert(CellName::new(cell), Cell::constant(value));
+                if let Some(shown) = self.shown_cell(&sheet, "Character", run.row, cell) {
+                    row.cells.insert(CellName::new(cell), shown);
                 }
             }
             let tables = self.texts.tables.as_ref();
             let palette = |index: i64| tables.and_then(|tables| tables.palette.get(&index).cloned());
             // A value that no attribute says is left to what is under the run.
             let Ok(Some(props)) = runs::shown_props(&row, &palette, slot) else { continue };
+            // A style under the run states the group, so an automatic colour is said over it.
+            let props = if runs::is_automatic(&props) { runs::said_in_full(&props) } else { props };
             said.extend(props.parts.iter().filter(|part| part.id == *id && !(part.ops.is_empty() && part.faces.is_empty())).cloned());
         }
         let made = (!said.is_empty()).then(|| runs::with_groups(run.props.as_deref(), said));
@@ -294,15 +318,44 @@ impl Editor<'_, '_> {
         Ok(made)
     }
 
-    /// The value a run on row `ix` of the shape `sheet` shows for `cell`, which the row does not hold: what the shape's master, its style sheet or the root gives, else the one every reader takes
-    /// ([`root_text::CELLS`]).
-    fn shown_value(&self, sheet: &SheetRef, ix: u32, cell: &str) -> Option<Value> {
-        let found = self.resolver.resolve_or_root(sheet, &CellAddr::in_row("Character", None, RowKey::Ix(ix), cell))?;
+    /// What row `ix` of the `section` of the shape `sheet` shows for `cell`, which the row does not hold, as a cell of its own ([`Editor::shown_value`]).
+    fn shown_cell(&self, sheet: &SheetRef, section: &str, ix: u32, cell: &str) -> Option<Cell> {
+        let found = self.resolver.resolve_or_root(sheet, &CellAddr::in_row(section, None, RowKey::Ix(ix), cell))?;
+        found.value.cell.and_then(Cell::as_shown).or_else(|| self.shown_value(sheet, section, ix, cell).map(Cell::constant))
+    }
+
+    /// The value row `ix` of the `section` of the shape `sheet` shows for `cell`, which the row does not hold: what the shape's master, its style sheet or the root gives, else the one every reader
+    /// takes ([`root_text::CELLS`]).
+    fn shown_value(&self, sheet: &SheetRef, section: &str, ix: u32, cell: &str) -> Option<Value> {
+        let ix = crate::ext::hidden_runs::row_of(ix);
+        let found = self.resolver.resolve_or_root(sheet, &CellAddr::in_row(section, None, RowKey::Ix(ix), cell))?;
         found.value.cell.and_then(|cell| cell.value.clone()).or_else(|| {
-            let assumed = root_text::CELLS.iter().find(|c| c.section == Some("Character") && c.name == cell)?;
+            let assumed = root_text::CELLS.iter().find(|c| c.section == Some(section) && c.name == cell)?;
             Some(Value::from_text(assumed.value))
         })
     }
+}
+
+/// The places of the characters that the elements of fields among `zeros` hold, in order.
+fn field_places(zeros: &[Zero]) -> Vec<(usize, usize)> {
+    let fields = zeros.iter().filter(|zero| zero.field.is_some() && zero.len > 0);
+    let mut places: Vec<(usize, usize)> = fields.map(|zero| (zero.at, zero.at.saturating_add(zero.len))).collect();
+    places.sort_unstable();
+    places
+}
+
+/// The letters of the characters `start..end`, which `chars` stands at the start of, that are no field's: those in none of the places `fields`, from the one at `next`.
+fn own_letters(chars: &mut std::str::Chars<'_>, (start, end): (usize, usize), (fields, next): (&[(usize, usize)], &mut usize)) -> Letters {
+    let mut letters = Letters::default();
+    for (at, c) in (start..).zip(chars.take(end.saturating_sub(start))) {
+        while fields.get(*next).is_some_and(|&(_, to)| to <= at) {
+            *next = next.saturating_add(1);
+        }
+        if !fields.get(*next).is_some_and(|&(from, _)| from <= at) {
+            letters.add_char(c);
+        }
+    }
+    letters
 }
 
 /// The places of the common styles of the paragraph and the text family, the first of a name standing for it.

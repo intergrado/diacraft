@@ -7,6 +7,7 @@
 //! the original's (the copy of the container), and the directory is written anew.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use diacraft_container::zip::{ArchiveWriter, Method};
 use diacraft_sort::SharedSort as _;
@@ -26,7 +27,10 @@ pub(crate) struct Changes {
     /// Entries to add: name, bytes and method.
     pub add: Vec<(String, Vec<u8>, Method)>,
     /// The entries of new pictures (`picture.rs`), added before every other: the bytes are the model's own, shared, and nothing is copied until the archive takes them.
-    pub pictures: Vec<(String, std::sync::Arc<[u8]>, Method)>,
+    pub pictures: Vec<(String, Arc<[u8]>, Method)>,
+    /// The entries that the file had and has again, after an undo (`bookkeeping/follow.rs`), and those of copies of an object, added after the pictures. **Their bytes are the file's and not the
+    /// writer's**, whatever they hold: they go in as they were, and no part of them is looked at. One that deflate would shrink past the ratio the package layer reads is stored.
+    pub back: Vec<(String, Arc<[u8]>)>,
     /// A regular `mimetype` to write first, with this media type, in place of any other.
     pub mimetype: Option<String>,
     /// What the save writes of the kind of the package: `mimetype`, and the manifest's root row when it is to say another text.
@@ -69,6 +73,10 @@ pub(crate) fn assemble(opened: &Opened<'_>, changes: &Changes, limits: &Limits, 
         for (name, bytes, method) in &changes.pictures {
             work.charge_copy(bytes.len(), limits)?;
             writer.add(name, bytes, *method).map_err(package_error)?;
+        }
+        for (name, bytes) in &changes.back {
+            work.charge_copy(bytes.len(), limits)?;
+            writer.add_smallest(name, bytes).map_err(package_error)?;
         }
         for (name, bytes, method) in &changes.add {
             work.charge_copy(bytes.len(), limits)?;

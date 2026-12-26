@@ -16,15 +16,15 @@ use super::super::{
     SnapSettings, Snapped, Subject, Target, Use,
 };
 use super::{
-    Opts, OutlineMode, PRIORITY_ALIGNMENT, PRIORITY_CONNECTION_POINT, PRIORITY_GRID, PRIORITY_GUIDE, PRIORITY_HANDLE, PRIORITY_INTERSECTION,
-    PRIORITY_OUTLINE, PRIORITY_RULER, PRIORITY_VERTEX, Policy, Rect, Spent, axis_of, marks_of, normal_of, page_axis, room, target_of,
+    Opts, PRIORITY_ALIGNMENT, PRIORITY_CONNECTION_POINT, PRIORITY_GRID, PRIORITY_GUIDE, PRIORITY_HANDLE, PRIORITY_INTERSECTION, PRIORITY_OUTLINE,
+    PRIORITY_RULER, PRIORITY_VERTEX, Part, Policy, Rect, Spent, axis_of, guide_point, marks_of, normal_of, page_axis, room, target_of,
 };
 
 use self::map_phases::map_sizes;
 use self::run_phases::{drop_barred_glue, nudge_fallback};
 
-/// How near a part of the box must come to a guide point, in paper inches, to be on it: the snap puts it there exactly, but for the arithmetic.
-const ON_POINT: f64 = 1.0e-6;
+/// How near a part of the box must come to a guide point or a handle, in paper inches, to be on it: the snap puts it there exactly, but for the arithmetic.
+pub(super) const ON_POINT: f64 = 1.0e-6;
 
 /// One call of [`snap`](crate::snap::snap): what it is asked by, and what it has spent.
 pub(super) struct Call<'a> {
@@ -36,6 +36,8 @@ pub(super) struct Call<'a> {
     pub(super) spent: Spent,
     /// The room of the container the subject would join, once asked for (`room.rs`): the outer `None` is not asked yet.
     pub(super) room: Option<Option<Arc<room::RoomCall>>>,
+    /// The nearest line guide of each axis to the box being placed, once asked for (`guide_point.rs`): the box is the same in each query a call makes.
+    pub(super) pulls: Option<guide_point::Pulls>,
 }
 
 impl Call<'_> {
@@ -100,15 +102,19 @@ impl Call<'_> {
     /// for the page's two square axes that is a round reach where the engine's is square. So when the answer holds a line on one axis only, the other axis is
     /// asked alone, with the move locked to it: its own best target is what that axis snapped to.
     fn each_axis_alone(&mut self, query: &Query<'_>) -> Snapped {
-        // The outlines are asked apart when the moving shapes have places of their own (see `OutlineMode::Alone`): a place of another kind beats an outline.
+        // A guide in reach of a box goes before the places of other shapes, which the library puts before every line.
+        if let Some(out) = self.guides_first(query, cs::Constraint::None) {
+            return out;
+        }
+        // The outlines are asked apart when the moving shapes have places of their own (see `Part::Outlines`): a place of another kind beats an outline.
         let own = matches!(query.subject, Subject::Box(_)) && query.own_points.iter().any(|p| p.0.is_finite() && p.1.is_finite());
         let split = own && self.settings.snap && !self.page.inhibit && query.using == Use::Place && self.settings.snap_geometry;
         let mut out = if split {
-            let without = self.run(query, Opts { outline: OutlineMode::Without, ..Opts::new() });
+            let without = self.run(query, Opts { part: Part::WithoutOutlines, ..Opts::new() });
             if without.hits.iter().any(Hit::is_place) {
                 return without;
             }
-            let alone = self.run(query, Opts { outline: OutlineMode::Alone, ..Opts::new() });
+            let alone = self.run(query, Opts { part: Part::Outlines, ..Opts::new() });
             if alone.hits.iter().any(Hit::is_place) {
                 return Snapped { truncated: alone.truncated || without.truncated, ..alone };
             }
@@ -129,21 +135,10 @@ impl Call<'_> {
             if lines.contains(&axis) || !self.queries_left() {
                 continue;
             }
-            let outline = if split { OutlineMode::Without } else { OutlineMode::Normal };
-            let alone = self.run(query, Opts { constraint: cs::Constraint::Axis(axis_of(axis)), outline, nudge: None });
+            let part = if split { Part::WithoutOutlines } else { Part::All };
+            let alone = self.run(query, Opts { constraint: cs::Constraint::Axis(axis_of(axis)), part, nudge: None });
             out.truncated |= alone.truncated;
-            let found = alone.hits.iter().filter(|h| h.axis == Some(axis)).count();
-            for h in alone.hits.iter().filter(|h| h.axis == Some(axis)) {
-                out.hits.push(*h);
-                match axis {
-                    Axis::X => out.dx = alone.dx,
-                    Axis::Y => out.dy = alone.dy,
-                }
-            }
-            // The lines and gaps drawn on that axis are those of the query that found them: the first query's box had not moved along it.
-            if found > 0 {
-                out.marks = with_marks_of(std::mem::take(&mut out.marks), &alone.marks, axis);
-            }
+            take_axis(&mut out, &alone, axis);
         }
         out.hits.sort_by_key(|h| h.axis == Some(Axis::Y));
         out.holds = holds_of(&out.hits, (out.dx, out.dy), self.settings, self.page, query);
@@ -204,7 +199,7 @@ impl Call<'_> {
     }
 
     /// One query of the library, charged to the call.
-    fn run(&mut self, query: &Query<'_>, opts: Opts) -> Snapped {
+    pub(super) fn run(&mut self, query: &Query<'_>, opts: Opts) -> Snapped {
         let settings = self.settings;
         let zoom = if super::super::takes_zoom(query.zoom) { query.zoom } else { DEFAULT_ZOOM };
         let query = Query { zoom, ..*query };
@@ -226,7 +221,7 @@ impl Call<'_> {
         self.spent.add(&res.work);
         self.mark_cut(&setup, &targets, &res, &mut out);
         self.map_result(&query, &res, gluing, &mut out);
-        drop_barred_glue(&targets, &mut out);
+        drop_barred_glue(self.doc, self.page, &targets, &mut out);
         nudge_fallback(opts, &res, &mut out);
         out = self.pull_guide_points(&query, opts, &targets, out);
         self.pull_room_lines(&query, opts, &aligned, out)
@@ -244,7 +239,8 @@ impl Call<'_> {
             // A move that keeps to an axis is one query with the move bound to it: the library solves inside the lock (a place pulls it where it lies on a line the box travels
             // along, under `locked_places`), so what is drawn is where the box lands.
             (Subject::Box(_) | Subject::Point(_), Some(axis)) => {
-                self.run(query, Opts { constraint: cs::Constraint::Axis(axis_of(axis)), ..Opts::new() })
+                let constraint = cs::Constraint::Axis(axis_of(axis));
+                self.guides_first(query, constraint).unwrap_or_else(|| self.run(query, Opts { constraint, ..Opts::new() }))
             }
             (subject, _) => self.free(subject, query),
         }
@@ -359,7 +355,7 @@ fn subject_rect(subject: &Subject) -> Rect {
 }
 
 /// The library's box of an own frame.
-fn to_turned(f: OwnFrame) -> cs::TurnedBox {
+pub(super) fn to_turned(f: OwnFrame) -> cs::TurnedBox {
     cs::TurnedBox { centre: Point::new(f.centre.0, f.centre.1), size: kurbo::Size::new(f.width, f.height), angle: f.angle }
 }
 
@@ -368,7 +364,7 @@ fn from_turned(b: &cs::TurnedBox) -> OwnFrame {
     OwnFrame { centre: (b.centre.x, b.centre.y), width: b.size.width, height: b.size.height, angle: b.angle }
 }
 
-fn to_frame(r: &Rect) -> cs::TurnedBox {
+pub(super) fn to_frame(r: &Rect) -> cs::TurnedBox {
     cs::TurnedBox::from_rect(KRect::new(r.x0, r.y0, r.x1, r.y1))
 }
 
@@ -383,7 +379,7 @@ fn lattice(x: Option<super::super::Marks>, y: Option<super::super::Marks>, kind:
 }
 
 /// The page axis a mark of a line or a gap runs along; `None` for a mark of another kind.
-fn mark_axis(m: &SnapMark) -> Option<Axis> {
+pub(super) fn mark_axis(m: &SnapMark) -> Option<Axis> {
     match m {
         SnapMark::Line { axis, normal: None, .. } | SnapMark::Gap { axis, normal: None, .. } => Some(*axis),
         _ => None,
@@ -395,6 +391,22 @@ pub(super) fn with_marks_of(first: Vec<SnapMark>, from: &[SnapMark], axis: Axis)
     let mut marks: Vec<SnapMark> = first.into_iter().filter(|m| mark_axis(m) != Some(axis)).collect();
     marks.extend(from.iter().filter(|m| mark_axis(m) == Some(axis)).cloned());
     marks
+}
+
+/// Takes into `out` what `from` found on `axis`, and leaves `out` as it is where that is nothing: the hits there, how far they take the subject, and the lines and gaps drawn there,
+/// which are those of the query that found the hits (the box of any other had not moved along the axis).
+pub(super) fn take_axis(out: &mut Snapped, from: &Snapped, axis: Axis) {
+    let found: Vec<Hit> = from.hits.iter().filter(|h| h.axis == Some(axis)).copied().collect();
+    if found.is_empty() {
+        return;
+    }
+    out.hits.retain(|h| h.axis != Some(axis));
+    out.hits.extend(found);
+    match axis {
+        Axis::X => out.dx = from.dx,
+        Axis::Y => out.dy = from.dy,
+    }
+    out.marks = with_marks_of(std::mem::take(&mut out.marks), &from.marks, axis);
 }
 
 /// As a number: the lower wins, whatever the strengths are (a strength is how far a kind reaches, never where it stands).
@@ -424,14 +436,14 @@ fn anchor_of(side: Option<(cs::Side, cs::OwnOrBounds)>, subject: &Subject) -> An
     }
 }
 
-fn along(r: &Rect, axis: Axis) -> (f64, f64) {
+pub(super) fn along(r: &Rect, axis: Axis) -> (f64, f64) {
     match axis {
         Axis::X => (r.x0, r.x1),
         Axis::Y => (r.y0, r.y1),
     }
 }
 
-fn other(axis: Axis) -> Axis {
+pub(super) fn other(axis: Axis) -> Axis {
     match axis {
         Axis::X => Axis::Y,
         Axis::Y => Axis::X,
@@ -538,14 +550,16 @@ fn line_of_hit(res: &cs::Snapped, h: &cs::Hit, direction: cs::Direction) -> Opti
     marks().find(|(_, first, kinds)| *first == h.id && kinds.contains(&h.kind)).or_else(|| marks().next()).map(|(offset, ..)| offset)
 }
 
-/// A box placed onto a guide is held to it when the Glue switch and glue to guides are on. A box placed so that a part of it is on a guide point is
-/// held to that point on both axes. Any other place pulls both axes and holds nothing. `moved` is how far the snap takes the box.
+/// A box placed onto a guide by an edge or its middle is held to it when the Glue switch and glue to guides are on; one placed by a connection point of its own snaps
+/// and is not held. A box placed so that a part of it is on a guide point is held to that point on both axes. Any other place pulls both axes and
+/// holds nothing. `moved` is how far the snap takes the box.
 pub(super) fn holds_of(hits: &[Hit], moved: (f64, f64), settings: &SnapSettings, page: &SnapPage, query: &Query<'_>) -> Vec<Hold> {
     if !(query.using == Use::Place && !matches!(query.subject, Subject::Point(_)) && settings.glue && settings.glue_guides && !page.inhibit) {
         return Vec::new();
     }
     hits.iter()
         .flat_map(|h| match (h.target, h.axis, h.shape, h.at) {
+            (Target::Guide, Some(_), _, _) if h.anchor == Anchor::Point => [None, None],
             (Target::Guide, Some(axis), Some(guide), _) => [Some(Hold { guide, axis, anchor: h.anchor, line: h.line }), None],
             (Target::Guide, None, Some(guide), Some(at)) if h.is_place() => point_holds(guide, at, &query.subject, moved),
             _ => [None, None],

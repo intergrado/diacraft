@@ -41,8 +41,9 @@ impl LayerTable {
             };
             let cell = |name: &str| CellAddr { section: Some(key.clone()), row: Some(row.key.clone()), cell: CellName::new(name) };
             // `Visible` is tested against 0, as truth is, and a missing cell reads shown.
-            let visible = cx.flag_at(at, &cell("Visible"), true);
             let print = cx.flag_at(at, &cell("Print"), true);
+            // A file that is published shows what prints (`Renderer::set_layers_by_print`).
+            let visible = if cx.layers_by_print { print } else { cx.flag_at(at, &cell("Visible"), true) };
             let colour = match cx.val(at, &cell("Color")) {
                 // 255 says the layer has no colour.
                 Val::Num(255.0) => None,

@@ -19,16 +19,17 @@ use diacraft_calc::{Budget, EvalResult, Value as Calc, evaluate_text};
 use diacraft_doc::{Cell, CellAddr, CellEdit, Connect, Connects, Document, Row, RowKey, ShapeRef, SheetRef, Value};
 use diacraft_geom::kurbo::Point;
 
-use super::edges::{Edge, MAX_EDGES_PER_SHAPE, PointRow, SectionCost};
+use super::edges::{Edge, PointRow, SectionCost};
 use super::ends::Section as GeomSection;
 use super::layout::{
-    Blended, Candidate, blend, close_gaps, common_kind, common_way_out, halving_picks, millimetres, new_places, newest_generation, next_generation,
-    outward, successor,
+    Blended, Candidate, blend, close_gaps, common_direction, common_kind, halving_picks, millimetres, new_direction, new_places, newest_generation,
+    next_generation, outward, successor,
 };
 use super::local::{self, Inherited};
+use super::words;
 use super::{
-    Action, Answer, EdgeChange, EdgeSkipped, EndReglued, Loaded, MAX_FOLLOW_COST, MAX_FOLLOW_STEPS, MAX_MIN_GAP, MAX_POINTS_PER_SHAPE,
-    MAX_REGLUED_ENDS, MAX_ROWS_WRITTEN, MAX_SHAPES_PER_CALL, MIN_MIN_GAP, Query, Request, ShapeChange, fits,
+    Action, Answer, EdgeChange, EdgeSkipped, EndReglued, Loaded, MAX_FOLLOW_COST, MAX_FOLLOW_STEPS, MAX_MIN_GAP, MAX_REGLUED_ENDS, MAX_ROWS_WRITTEN,
+    MAX_SHAPES_PER_CALL, MIN_MIN_GAP, Query, Request, ShapeChange, fits,
 };
 use crate::draw::conn_marker::{self, Marker, Term};
 use crate::draw::conn_refs::{Fate, MAX_SCAN_BYTES, MAX_SCAN_CELLS, Place, RowEntry, RowMap, ScanWork, renumber_connects, renumber_page};
@@ -353,9 +354,7 @@ fn path_point(
     place: Point,
     ctx: &mut Ctx,
 ) -> Result<(Blended, Blended), String> {
-    let words = || {
-        format!("shape {}: a point of its curve cannot be written as a formula that calc places where the curve is: it was left as it was", loaded.id)
-    };
+    let words = || words::no_formula(loaded.id);
     let Some(section) = edge.section_ix else { return Err(words()) };
     let Some((segment, share)) = edge.segment_place(along) else { return Err(words()) };
     let call = format!("POINTALONGPATH(Geometry{}.Path,{},0,{segment})", u64::from(section) + 1, number_text(share));
@@ -396,7 +395,7 @@ fn straight_point(q: &mut Query<'_>, loaded: &Loaded, edge: &Edge, along: f64, p
     Ok((x, y))
 }
 
-/// One doubling's points on one edge: each with its formulas, its way out and its type.
+/// One doubling's points on one edge: each with its formulas, its direction and its type.
 fn points_on_edge(
     q: &mut Query<'_>,
     loaded: &Loaded,
@@ -406,7 +405,7 @@ fn points_on_edge(
 ) -> Result<Result<Vec<NewPoint>, String>, Problem> {
     let edge = d.edge;
     let kind = common_kind(&d.kinds);
-    let way = common_way_out(&d.ways);
+    let shared = common_direction(&d.ways);
     let mut points = Vec::with_capacity(keys.len());
     for (along, key) in new_places(edge.length, edge.is_closed(), &d.alongs).into_iter().zip(keys) {
         let place = edge.place_at(along, &mut q.work).map_err(|skip| skip_problem(&skip, loaded.id))?;
@@ -422,7 +421,7 @@ fn points_on_edge(
             (Some(t), Some(area)) => outward((t.x, t.y), area),
             _ => (0.0, 0.0),
         };
-        let dir = way.unwrap_or(normal);
+        let dir = new_direction(shared, normal, kind);
         points.push(NewPoint { x, y, dir: (rounded(dir.0), rounded(dir.1)), kind });
     }
     Ok(Ok(points))
@@ -489,7 +488,7 @@ fn plan_double(q: &mut Query<'_>, loaded: &Loaded, targets: &Targets) -> Result<
     let id = loaded.id;
     let mut change = base_change(loaded);
     if loaded.outline.truncated && targets.all {
-        return Ok(skipped(change, format!("shape {id} has more than {MAX_EDGES_PER_SHAPE} edges: a call on every edge skips it: name an edge")));
+        return Ok(skipped(change, words::too_many_edges(id)));
     }
     let (doublings, skipped_edges) = doublings_of(q, loaded, targets);
     change.skipped_edges = skipped_edges;
@@ -501,23 +500,20 @@ fn plan_double(q: &mut Query<'_>, loaded: &Loaded, targets: &Targets) -> Result<
     let adds = doublings.iter().fold(0_u32, |t, d| t.saturating_add(d.adds));
     if !fits(total, adds) {
         let after = total.saturating_add(adds);
-        return Ok(skipped(
-            change,
-            format!("shape {id} would have {after} connection points, past the {MAX_POINTS_PER_SHAPE} a connector looks at: it was left as it was"),
-        ));
+        return Ok(skipped(change, words::too_many_points(id, after)));
     }
     let follow = match follow_cost(loaded, &doublings) {
         Ok(cost) => cost,
         Err(words) => return Ok(skipped(change, words)),
     };
     let Some(keys) = new_keys(loaded, usize::try_from(adds).unwrap_or(usize::MAX)) else {
-        return Ok(skipped(change, format!("shape {id}: its connection points are numbered past what a row can hold")));
+        return Ok(skipped(change, words::numbered_past(id)));
     };
     let mut ctx = Ctx { sections: HashMap::new(), steps: MAX_FOLLOW_COST };
     let (mut rows_new, mut terms, mut next) = (Vec::new(), loaded.marker.terms().to_vec(), 0_usize);
     for d in &doublings {
         let Some(generation) = next_generation(newest_generation(&d.generations).unwrap_or(0)) else {
-            return Ok(skipped(change, format!("shape {id}: an edge's points are already of the newest generation a marker can hold")));
+            return Ok(skipped(change, words::no_generation_left(id)));
         };
         let count = usize::try_from(d.adds).unwrap_or(usize::MAX);
         let own = keys.get(next..next.saturating_add(count)).unwrap_or_default();
@@ -665,11 +661,11 @@ fn plan_halve(q: &Query<'_>, loaded: &Loaded, targets: &Targets, connectors: &Co
     let mut change = base_change(loaded);
     let (removed, edges) = taken_from(loaded, targets);
     if removed.is_empty() {
-        change.skipped = Some(format!("shape {id}: nothing to halve: it has no points a doubling made"));
+        change.skipped = Some(words::nothing_made(id));
         return Ok((change, Outcome::Nothing));
     }
     if let Some(row) = loaded.rows.iter().find(|r| removed.contains(&r.index) && r.guarded) {
-        return Ok(skipped(change, format!("connection point {} of shape {id} is guarded (GUARD) and was not changed", row.index)));
+        return Ok(skipped(change, words::guarded(row.index, id)));
     }
     let gone: Vec<u32> = removed.iter().copied().collect();
     let (mut map, choices) = map_of(q, loaded, &removed, connectors, glue)?;
@@ -717,14 +713,8 @@ fn refusal(shapes: &[(ShapeChange, Outcome)], request: &Request) -> Problem {
         }
     }
     let least = gaps.iter().copied().fold(f64::INFINITY, f64::min);
-    let no_room = || {
-        format!(
-            "no edge has room: a doubling would put points {} mm apart, under the minimum of {} mm (Options)",
-            millimetres(least),
-            millimetres(request.min_gap)
-        )
-    };
-    let none_to_take = "nothing to halve: the edge has no points a doubling made".to_owned();
+    let no_room = || words::no_room(millimetres(least), millimetres(request.min_gap));
+    let none_to_take = words::nothing_to_halve();
     match (reasons.is_empty(), gaps.is_empty(), nothing) {
         (true, false, 0) => Problem::failed(no_room()),
         (true, true, n) if n > 0 => Problem::failed(none_to_take),

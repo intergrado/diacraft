@@ -1,5 +1,6 @@
 //! The rows of one section of a sheet by `IX`, and what each comes to once asked.
 
+use crate::ext::hidden_runs;
 use crate::write::paragraphs::runs::Props;
 use crate::write::paragraphs::runs::row_props_with;
 use crate::write::paragraphs::runs::slot_number;
@@ -54,10 +55,11 @@ impl<'a> Rows<'a> {
         if let Some(done) = self.done.get(&at) {
             return Ok(done.clone());
         }
-        let made = match self.rows.get(&ix) {
+        let made = match self.rows.get(&hidden_runs::row_of(ix)) {
             Some(row) => row_props_with(row, self.paragraph, self.palette, Some(slot), self.formulas_as_values)?,
             None => None,
         };
+        let made = hidden_runs::said(ix, made);
         self.done.insert(at, made.clone());
         Ok(made)
     }

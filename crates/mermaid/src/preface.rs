@@ -19,12 +19,14 @@ pub(crate) struct Preface<'a> {
     keys: Vec<&'a str>,
     /// The first word of each directive.
     directives: Vec<&'a str>,
+    /// The value of the front matter's `title`, when it is one line of text.
+    title: Option<&'a str>,
 }
 
 impl<'a> Preface<'a> {
     pub(crate) fn new(text: &'a str) -> Preface<'a> {
         let lines = Lines { rest: Some(text.strip_prefix('\u{feff}').unwrap_or(text)), number: 0 };
-        Preface { lines, is_begun: false, keys: Vec::new(), directives: Vec::new() }
+        Preface { lines, is_begun: false, keys: Vec::new(), directives: Vec::new(), title: None }
     }
 
     /// The next line that is not taken away, and its number from 1.
@@ -47,16 +49,20 @@ impl<'a> Preface<'a> {
         }
     }
 
-    /// Passes front matter whose first line was taken, and keeps its top-level keys. Its YAML is not read.
+    /// Passes front matter whose first line was taken, and keeps its top-level keys and the line of its title. Its YAML is not read otherwise.
     fn front_matter(&mut self) -> Result<(), Error> {
         let opened = self.lines.number;
         for line in self.lines.by_ref() {
             if is_fence(line) {
                 return Ok(());
             }
-            let key = line.split_once(':').map(|(key, _)| key.trim_end());
-            if let Some(key) = key.filter(|key| !key.is_empty() && !key.starts_with([' ', '\t', '#', '-'])) {
+            let Some((key, value)) = line.split_once(':') else { continue };
+            let key = key.trim_end();
+            if !key.is_empty() && !key.starts_with([' ', '\t', '#', '-']) {
                 self.keys.push(key);
+                if key == "title" {
+                    self.title = scalar(value);
+                }
             }
         }
         Err(refused(opened, "the front matter that starts with three dashes is not closed by another line of three dashes"))
@@ -79,6 +85,16 @@ impl<'a> Preface<'a> {
             line = self.lines.next().ok_or_else(|| refused(opened, "a directive that starts with %%{ is not closed by }%%"))?;
         }
     }
+}
+
+/// The text of a value of the front matter that is one line, in quotes or plain: `None` for a list, a map, a block or nothing.
+fn scalar(value: &str) -> Option<&str> {
+    let value = value.trim();
+    if let Some(quote) = value.chars().next().filter(|c| matches!(c, '"' | '\'')) {
+        return value.get(1..)?.split(quote).next().filter(|text| !text.is_empty());
+    }
+    let value = value.split(" #").next()?.trim_end();
+    (!value.is_empty() && !value.starts_with(['|', '>', '[', '{', '&', '*', '!', '#'])).then_some(value)
 }
 
 /// The line that opens front matter, and the one that closes it.

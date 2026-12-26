@@ -14,7 +14,7 @@ use super::Map;
 use super::clips::Region;
 use super::notes::{Notes, Said};
 use crate::draw::pictures::{self, Format, Info};
-use crate::external::bitmap::{Decoded, decoded_tiff, png_bytes};
+use crate::external::bitmap::png_bytes;
 use crate::stencil::{number_text, picture_shape, plain, share};
 
 /// How far from square the box of a bitmap may be and still be one, as the share its corners are off.
@@ -109,7 +109,7 @@ fn held(format: Format, bytes: Arc<[u8]>, size: (f64, f64)) -> Made {
     Made { media: Arc::new(Media { part, content_type: Arc::from(format.content_type()), bytes }), size }
 }
 
-fn png(decoded: &Decoded) -> Option<Made> {
+fn png(decoded: &diacraft_render::Raw) -> Option<Made> {
     let bytes = png_bytes(decoded.width, decoded.height, &decoded.rgba).ok()?;
     Some(held(Format::Png, Arc::from(bytes), (f64::from(decoded.width), f64::from(decoded.height))))
 }
@@ -127,7 +127,7 @@ fn make(image: &mf::Image) -> Option<Made> {
             match info.format {
                 Format::Png | Format::Jpeg | Format::Bmp if diacraft_render::pixels_decode(data, size) => {}
                 Format::Gif => {}
-                Format::Tiff => return png(&decoded_tiff(data, Some(size))?),
+                Format::Tiff => return png(&diacraft_render::tiff_pixels(data, Some(size))?),
                 _ => return None,
             }
             Some(held(info.format, Arc::from(data.as_slice()), (f64::from(size.0), f64::from(size.1))))

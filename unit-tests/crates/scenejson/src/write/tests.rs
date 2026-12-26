@@ -16,7 +16,7 @@ fn at(x: f64, y: f64, width: f64, height: f64) -> Place {
     Place { x, y, width, height, angle: 0. }
 }
 fn plain() -> Look {
-    Look { line: ink(Rgba::BLACK, 0.), fill: ink(Rgba::rgb(0xa5, 0xd8, 0xff), 0.), width: 2., dash: Dash::Solid }
+    Look { line: ink(Rgba::BLACK, 0.), fill: ink(Rgba::rgb(0xa5, 0xd8, 0xff), 0.), width: 2., dash: Dash::Solid, ..Look::default() }
 }
 fn words(text: &str, face: &str, width: f64) -> Words {
     Words {
@@ -57,6 +57,33 @@ fn an_empty_page_is_the_whole_envelope() {
     assert_eq!(String::from_utf8(text.clone()).unwrap(), wanted);
     let read = crate::read(&text, &limits).unwrap();
     assert!(read.report.notes.is_empty(), "{:?}", read.report.notes);
+}
+
+/// The strength of the hand-drawn look, from how far a sketch moves its line and fill, and the hatch of a fill pattern.
+#[test]
+fn a_sketch_and_a_pattern_give_the_words_of_the_look() {
+    for (line, fill, rough) in [
+        (0.2, 0.2, 1),
+        (0.274, 0., 1),
+        (0.275, 0., 2),
+        (1., 0., 2),
+        (7., 0., 2),
+        (0., 0.2, 1),
+        (0., 0., 0),
+        (-1., -1., 0),
+        (f64::NAN, f64::NAN, 0),
+        (f64::NAN, 0.1, 1),
+    ] {
+        assert_eq!(roughness(line, fill), rough, "{line} {fill}");
+    }
+    let near = [(6., true), (7., true), (13., true), (14., true)];
+    for (pattern, near) in [(2., false), (5., false), (15., false), (16., false)].into_iter().chain(near) {
+        assert_eq!(hatch(pattern), Some((FillStyle::Hachure, near)), "{pattern}");
+    }
+    assert_eq!((hatch(3.), hatch(4.)), (Some((FillStyle::CrossHatch, false)), Some((FillStyle::CrossHatch, false))));
+    for pattern in [0., 1., 8., 12., 17., 24., 25., 2.5, f64::NAN, f64::INFINITY] {
+        assert_eq!(hatch(pattern), None, "{pattern}");
+    }
 }
 
 /// Every field of a plain rectangle.
@@ -348,12 +375,12 @@ fn ids_and_seeds_are_the_same_at_every_save() {
 #[test]
 fn kept_ids_and_seeds_are_checked() {
     let limits = Limits::default();
-    let kept = |id: Option<&str>, seed: Option<f64>| Kept { id: id.map(str::to_owned), seed };
+    let kept = |id: Option<&str>, seed: Option<f64>| Kept { id: id.map(str::to_owned), seed, ..Kept::default() };
     let long = "x".repeat(300);
     let all_of = |kept: Vec<Kept>| {
         let mut w = Writer::new(&limits);
         for (n, kept) in kept.into_iter().enumerate() {
-            w.shape(BoxKind::Rectangle, at(0., 0., 10., 10.), &plain(), None, Of { kept, ..of(n as u32) }).unwrap();
+            w.shape(BoxKind::Rectangle, at(0., 0., 10., 10.), &plain(), None, Of { kept, ..of(u32::try_from(n).unwrap_or(u32::MAX)) }).unwrap();
         }
         elements(w)
     };
@@ -393,7 +420,7 @@ fn a_png_carries_its_scene_in_its_first_text_chunk() {
         encoder.write_header().unwrap().write_image_data(&[1, 2, 3, 4]).unwrap();
     }
     // Every byte there is, so that the packed text holds them too.
-    let scene: Vec<u8> = (0..20_000u32).map(|n| diacraft_doc::splitmix64(u64::from(n)) as u8).collect();
+    let scene: Vec<u8> = (0..20_000u32).map(|n| u8::try_from(diacraft_doc::splitmix64(u64::from(n)) & 0xFF).unwrap_or(0)).collect();
     let made = carrier::png(&picture, &scene).unwrap();
     assert_eq!(&made[12..16], b"IHDR");
     assert_eq!(&made[33 + 4..33 + 8], b"tEXt");

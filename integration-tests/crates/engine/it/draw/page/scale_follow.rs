@@ -8,6 +8,7 @@
 //!    that names the master's group (`Sheet.5!DropOnPageScale`, `Sheet.5!Prop.BpmnLoopType`, `Sheet.5!Prop.Abstract`) names a shape of the master's part, not of the page: read again it named the
 //!    page's shape 5, so after a resize the factor read 1 and the markers followed another shape.
 
+mod connectors;
 use std::collections::{BTreeMap, BTreeSet};
 
 use diacraft_doc::{CellAddr, Document, Member, Owner, Resolved, Resolver, RowKey, ShapeRef, SheetRef};
@@ -28,12 +29,12 @@ macro_rules! sweep_per_stencil {
         $(
             #[test]
             fn $test() {
-                sweep($stencil);
+                sweep($stencil, &connectors::SCALES);
             }
         )*
 
         /// The stencils the sweep covers: today's shipped catalogue that holds a one-dimensional master, one line (and one test) each.
-        const SWEPT_STENCILS: &[&str] = &[$($stencil),*];
+        const SWEPT_STENCILS: &[&str] = &[$($stencil),*, connectors::STENCIL];
 
         #[test]
         fn the_scale_follow_sweep_covers_every_shipped_stencil_with_a_one_dimensional_master() {
@@ -68,7 +69,6 @@ sweep_per_stencil! {
     sweep_computers => "computers",
     sweep_computers_3d => "computers-3d",
     sweep_conceptual_web_site => "conceptual-web-site",
-    sweep_connectors => "connectors",
     sweep_crime_scene_indoor => "crime-scene-indoor",
     sweep_crime_scene_outdoor => "crime-scene-outdoor",
     sweep_crows_foot => "crows-foot",
@@ -77,6 +77,7 @@ sweep_per_stencil! {
     sweep_data_flow => "data-flow",
     sweep_detailed_network_3d => "detailed-network-3d",
     sweep_drill_down => "drill-down",
+    sweep_dwv_fittings => "dwv-fittings",
     sweep_ee_ic_components => "ee-ic-components",
     sweep_ee_maps_charts => "ee-maps-charts",
     sweep_ee_qualifying_symbols_classic => "ee-qualifying-symbols-classic",
@@ -157,7 +158,6 @@ sweep_per_stencil! {
     sweep_workflow_departments_3d => "workflow-departments-3d",
     sweep_workflow_objects_3d => "workflow-objects-3d",
     sweep_workflow_steps_3d => "workflow-steps-3d",
-    // The Drawing Aids stencils with one-dimensional masters.
     sweep_annotations => "annotations",
     sweep_dimensioning_engineering => "dimensioning-engineering",
     sweep_drawing_tools => "drawing-tools",
@@ -335,12 +335,12 @@ fn one_d_masters(stencil: &str) -> Vec<&'static str> {
 
 /// **The first bug, one stencil.** A line dropped at 1:100 holds its text block in drawing units (`TxtWidth` 150 for a line 150 long); read from an `.odg` it held the master's numbers (1.5).
 /// Every line master of the stencil, dropped at 1:100, 1:20, 1:8 and 1:2, has the same text block after a save as `.odg` and a read, and the same lengths in every other cell.
-fn sweep(stencil: &str) {
+fn sweep(stencil: &str, scales: &[f64]) {
     let lines = one_d_masters(stencil);
     assert!(!lines.is_empty(), "{stencil}: the sweep covers the stencil: {} one-dimensional masters", lines.len());
     let mut failed: Vec<String> = Vec::new();
     let mut counted = 0;
-    for k in [100.0, 20.0, 8.0, 2.0, 0.05] {
+    for &k in scales {
         for (id, (mut s, shape)) in one_d_lengths(stencil, k) {
             counted += 1;
             let before = lengths_of(doc(&s), shape);

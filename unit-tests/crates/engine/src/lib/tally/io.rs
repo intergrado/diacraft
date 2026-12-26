@@ -16,6 +16,12 @@ thread_local! {
     static TILES_DRAWN: Cell<u64> = const { Cell::new(0) };
     /// The models this thread has looked through for the parts their file holds as embeddings.
     static NATIVELY_LOOKED_FOR: Cell<u64> = const { Cell::new(0) };
+    /// The ids that a drawing keeps which this thread has looked at to say which of them a BPMN file has another one for.
+    static KEPT_IDS_LOOKED_AT: Cell<u64> = const { Cell::new(0) };
+    /// The shapes of a page that the saves of BPMN files in this thread have looked up by their `ID`s.
+    static PROCESS_SHAPES_LOOKED_UP: Cell<u64> = const { Cell::new(0) };
+    /// The picture files of a folder that this thread has looked at for the names of people.
+    static PHOTO_FILES_LOOKED_AT: Cell<u64> = const { Cell::new(0) };
     /// The peaks of the draw.io finish in this thread, while a test measures it.
     static PEAKS: Cell<Option<Peaks>> = const { Cell::new(None) };
     /// The memory a save may hold in this thread, when a test overrides it.
@@ -43,6 +49,19 @@ pub(crate) fn reset() {
     ROWS_LOOKED_AT.with(|c| c.set(0));
     TILES_DRAWN.with(|c| c.set(0));
     NATIVELY_LOOKED_FOR.with(|c| c.set(0));
+    KEPT_IDS_LOOKED_AT.with(|c| c.set(0));
+    PROCESS_SHAPES_LOOKED_UP.with(|c| c.set(0));
+    PHOTO_FILES_LOOKED_AT.with(|c| c.set(0));
+}
+
+/// Counts a picture file of a folder looked at for the name of a person.
+pub(crate) fn photo_file_looked_at() {
+    PHOTO_FILES_LOOKED_AT.with(|c| c.set(c.get().saturating_add(1)));
+}
+
+/// The picture files that this thread has looked at so.
+pub(crate) fn photo_files_looked_at() -> u64 {
+    PHOTO_FILES_LOOKED_AT.with(Cell::get)
 }
 
 /// Counts `n` faces looked at by a face table's lookup.
@@ -93,6 +112,26 @@ pub(crate) fn natively_looked_for() {
 /// The models that this thread has looked through for the parts their file holds as embeddings.
 pub(crate) fn natively_looks() -> u64 {
     NATIVELY_LOOKED_FOR.with(Cell::get)
+}
+
+/// Counts an id that a drawing keeps, looked at to say which of them the BPMN file has another one for.
+pub(crate) fn kept_id_looked_at() {
+    KEPT_IDS_LOOKED_AT.with(|c| c.set(c.get().saturating_add(1)));
+}
+
+/// The ids that a drawing keeps which this thread has looked at so.
+pub(crate) fn kept_ids_looked_at() -> u64 {
+    KEPT_IDS_LOOKED_AT.with(Cell::get)
+}
+
+/// Counts a shape of a page that the save of a BPMN file looks up by its `ID`.
+pub(crate) fn process_shape_looked_up() {
+    PROCESS_SHAPES_LOOKED_UP.with(|c| c.set(c.get().saturating_add(1)));
+}
+
+/// The shapes that the saves of BPMN files in this thread have looked up so.
+pub(crate) fn process_shapes_looked_up() -> u64 {
+    PROCESS_SHAPES_LOOKED_UP.with(Cell::get)
 }
 
 /// Starts measuring the peaks of a draw.io finish in this thread.

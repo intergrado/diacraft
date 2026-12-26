@@ -286,7 +286,7 @@ fn the_result_lines_are_connectors_that_drop_as_their_blocks_give_and_take_every
             .filter_map(|ix| layers["layers"].as_array().unwrap().iter().find(|l| l["id"] == ix)?["name"].as_str())
             .collect();
         assert_eq!(named, ["Connector"], "{master}");
-        for (style, cells) in [("straight", (2.0, 1.0)), ("curved", (1.0, 2.0)), ("right_angle", (1.0, 1.0))] {
+        for (style, cells) in [("straight", (16.0, 1.0)), ("curved", (1.0, 2.0)), ("right_angle", (1.0, 1.0))] {
             let answer = run(&mut s, "connector.style", json!({"style": style, "ids": [id]}));
             assert_eq!(answer["styled"], 1, "{master}: {style}");
             assert_eq!((cell(&s, id, "ShapeRouteStyle"), cell(&s, id, "ConLineRouteExt")), cells, "{master}: {style}");

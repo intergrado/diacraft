@@ -7,15 +7,23 @@
 //! attributes and elements a model keeps beside its fields, the pictures and themes, the colours and the fonts. The walk keeps a stack of the lists
 //! still to walk, touches each shape, cell, row and node once, and is counted ([`Figures::steps`]).
 
+mod held;
 mod records;
+mod report;
+mod rest;
+mod weight;
 
 use std::collections::HashSet;
 use std::sync::Arc;
 
 use diacraft_doc::{
-    Cell, Cells, Connects, Document, Ext, Held, Kept, Master, OdfDoc, OdfPage, OdfRow, OdfShape, OdfStyle, OdfText, OdfTextStyle, Passthrough,
-    Placed, RawAttrs, RawElement, RawNode, Shape, ShapeList, Sheet, Style, TextPart,
+    Cell, Cells, Connects, Document, Ext, ForeignData, Held, Kept, Master, OdfDoc, OdfPage, OdfRow, OdfShape, OdfStyle, OdfText, OdfTextStyle,
+    Passthrough, RawAttrs, RawElement, RawNode, Shape, ShapeList, Sheet, Style, TextPart,
 };
+
+pub(crate) use held::held_bytes;
+pub(crate) use report::held_by_a_report;
+pub(crate) use weight::Weight;
 
 /// The most levels of nested shape lists the walk follows: the model's own cap is 200 ([`diacraft_doc::MAX_SHAPE_DEPTH`]); past this the
 /// document is one the walk will not count, and says so by saturating.
@@ -146,6 +154,12 @@ impl Figures {
 
     fn odf_text(&mut self, text: &OdfText) {
         self.kept(&text.kept);
+        if let Some(links) = &text.links {
+            // (A place is smaller than a node.)
+            let places = (links.places.len() as u64).saturating_add(1);
+            self.nodes = self.nodes.saturating_add(places);
+            self.steps = self.steps.saturating_add(places);
+        }
         for paragraph in &text.paragraphs {
             self.text_style(&paragraph.style);
             if let Some(element) = &paragraph.element {
@@ -251,7 +265,7 @@ impl Figures {
     fn text_part(&mut self, part: &TextPart) {
         self.steps = self.steps.saturating_add(1);
         match part {
-            TextPart::Chars(chars) => self.text_bytes = self.text_bytes.saturating_add(chars.len() as u64),
+            TextPart::Chars(chars) | TextPart::Hidden(chars) => self.text_bytes = self.text_bytes.saturating_add(chars.len() as u64),
             TextPart::Fld { text, .. } => self.text_bytes = self.text_bytes.saturating_add(text.len() as u64),
             TextPart::Raw(node) => self.nodes(std::iter::once(node)),
             TextPart::OdfRaw(node) | TextPart::NativeRaw(node) => self.nodes(std::iter::once(&**node)),
@@ -268,7 +282,9 @@ impl Figures {
             + cell.error.as_deref().map_or(0, str::len)
             + cell.text().map_or(0, str::len);
         self.text_bytes = self.text_bytes.saturating_add(held as u64);
-        self.raw(&cell.raw);
+        if cell.carries_attributes() {
+            self.raw(&cell.raw);
+        }
         if let Some(extra) = &cell.extra {
             self.passthrough(&extra.passthrough);
             self.kept_slot(&extra.ext);
@@ -317,6 +333,22 @@ impl Figures {
         }
     }
 
+    fn foreign(&mut self, foreign: &ForeignData, pictures: &mut HashSet<usize>) {
+        self.node();
+        self.raw(&foreign.attrs);
+        self.opt(foreign.rel_id.as_ref());
+        self.opt(foreign.text.as_ref());
+        self.passthrough(&foreign.passthrough);
+        self.kept_slot(&foreign.ext);
+        if let Some(picture) = &foreign.picture
+            && pictures.insert(Arc::as_ptr(picture) as usize)
+        {
+            self.text(&picture.part);
+            self.text(&picture.content_type);
+            self.media_bytes = self.media_bytes.saturating_add(picture.bytes.len() as u64);
+        }
+    }
+
     fn shape(&mut self, shape: &Shape, pictures: &mut HashSet<usize>) {
         self.shapes = self.shapes.saturating_add(1);
         self.steps = self.steps.saturating_add(1);
@@ -330,19 +362,7 @@ impl Figures {
         self.passthrough(&shape.passthrough);
         self.slot(&shape.ext, |f, odf| f.odf_shape(odf));
         if let Some(foreign) = &shape.foreign {
-            self.node();
-            self.raw(&foreign.attrs);
-            self.opt(foreign.rel_id.as_ref());
-            self.opt(foreign.text.as_ref());
-            self.passthrough(&foreign.passthrough);
-            self.kept_slot(&foreign.ext);
-            if let Some(picture) = &foreign.picture
-                && pictures.insert(Arc::as_ptr(picture) as usize)
-            {
-                self.text(&picture.part);
-                self.text(&picture.content_type);
-                self.media_bytes = self.media_bytes.saturating_add(picture.bytes.len() as u64);
-            }
+            self.foreign(foreign, pictures);
         }
         if let Some(text) = &shape.text {
             for part in &text.parts {
@@ -392,116 +412,6 @@ impl Figures {
         self.kept_slot(&master.ext);
         self.opt(master.part_name.as_ref());
         self.shapes_of(&master.shapes, pictures)
-    }
-
-    fn document_tables(&mut self, doc: &Document) {
-        self.sheet(&doc.sheet);
-        self.text(&doc.title);
-        let p = &*doc.props;
-        for t in [
-            &p.subject,
-            &p.creator,
-            &p.last_modified_by,
-            &p.keywords,
-            &p.description,
-            &p.category,
-            &p.company,
-            &p.manager,
-            &p.hyperlink_base,
-            &p.app_version,
-            &p.created,
-            &p.modified,
-            &p.last_printed,
-            &p.language,
-        ] {
-            self.opt(t.as_ref());
-        }
-    }
-
-    fn document_styles(&mut self, doc: &Document, pictures: &mut HashSet<usize>) {
-        for style in doc.styles.iter() {
-            self.style(style);
-        }
-        for theme in doc.themes.iter() {
-            self.node();
-            self.text(&theme.part);
-            self.media_bytes = self.media_bytes.saturating_add(theme.bytes.len() as u64);
-        }
-        for colour in doc.colors.iter() {
-            self.node();
-            self.text(&colour.rgb);
-        }
-        for face in doc.fonts.iter() {
-            self.node();
-            self.text(&face.name_u);
-            self.raw(&face.raw);
-            self.kept_slot(&face.ext);
-        }
-        for prop in &doc.props.custom {
-            self.node();
-            self.text(&prop.name);
-            self.text(&prop.value_type);
-            self.text(&prop.value);
-            self.raw(&prop.raw);
-        }
-        self.slot(&doc.ext, |f, odf| f.odf_doc(odf, pictures));
-    }
-
-    fn document_parts(&mut self, doc: &Document, pictures: &mut HashSet<usize>) {
-        for part in doc.parts.iter() {
-            self.node();
-            self.text(&part.name);
-            self.text(&part.media_type);
-            self.raw(&part.manifest);
-            for rel in part.rels.iter() {
-                self.node();
-                for t in [&rel.source, &rel.id, &rel.kind, &rel.target] {
-                    self.text(t);
-                }
-            }
-            if pictures.insert(Arc::as_ptr(&part.bytes).cast::<u8>() as usize) {
-                self.media_bytes = self.media_bytes.saturating_add(part.bytes.len() as u64);
-            }
-        }
-    }
-
-    fn document_vsdx(&mut self, doc: &Document) {
-        if let Some(held) = &doc.vsdx {
-            for rel in &held.rels {
-                self.node();
-                for t in [&rel.source, &rel.id, &rel.kind, &rel.target] {
-                    self.text(t);
-                }
-            }
-            for row in &held.content_types {
-                self.node();
-                match row {
-                    diacraft_doc::ContentTypeRow::Default { extension, content_type } => {
-                        self.text(extension);
-                        self.text(content_type);
-                    }
-                    diacraft_doc::ContentTypeRow::Override { part, content_type } => {
-                        self.text(part);
-                        self.text(content_type);
-                    }
-                }
-            }
-            for (name, kept) in &held.props_rest {
-                self.node();
-                self.text(name);
-                self.kept(kept);
-            }
-            if let Some(windows) = &held.windows {
-                self.element(windows);
-            }
-        }
-    }
-
-    fn document_kept(&mut self, doc: &Document) {
-        self.passthrough(&doc.passthrough);
-        if let Some(kept) = &doc.diacraft {
-            self.passthrough(&Passthrough::from_nodes(vec![Placed { after: 0, node: RawNode::Element((**kept).clone()) }]));
-        }
     }
 
     fn document_masters(&mut self, doc: &Document, pictures: &mut HashSet<usize>) -> bool {
@@ -575,12 +485,11 @@ pub(crate) fn of_sheet(sheet: &Sheet) -> Figures {
 pub fn of(doc: &Document) -> Figures {
     let mut figures = Figures::default();
     let mut pictures: HashSet<usize> = HashSet::new();
-    figures.document_tables(doc);
-    figures.document_styles(doc, &mut pictures);
-    figures.document_parts(doc, &mut pictures);
-    figures.document_vsdx(doc);
-    figures.document_kept(doc);
-    figures.document_records(doc, &mut pictures);
+    figures.sheet(&doc.sheet);
+    for style in doc.styles.iter() {
+        figures.style(style);
+    }
+    figures.document_rest(doc, &mut pictures);
     if !figures.document_masters(doc, &mut pictures) || !figures.document_pages(doc, &mut pictures) {
         return Figures::saturated();
     }

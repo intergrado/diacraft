@@ -333,3 +333,21 @@ fn the_copy_of_a_copy_that_says_no_part_has_the_documents_that_the_file_gives_th
     assert_eq!(leads(&again.bytes, "Copy of the copy"), wanted);
     assert_eq!(leads(&again.bytes, "Copy"), wanted);
 }
+
+#[test]
+fn a_picture_that_the_drawing_holds_whole_is_not_taken_for_the_object_whose_row_has_its_id() {
+    let file = file_of(&two_documents());
+    // Shape 6 shows a picture that was read under the `Id` that the row of the first document has now.
+    let whole = with_shapes(&file.document, 0, |shapes| {
+        let at = shapes.iter().position(|shape| shape.id == 6).unwrap();
+        let media = Media { part: Arc::from(format!("{DIR}/media/new.png")), content_type: Arc::from("image/png"), bytes: Arc::from(NEW) };
+        let (attrs, rel_id) = (RawAttrs::from_pairs([("ForeignType", "Bitmap")]), Some(Arc::from("rId1")));
+        let mut shape = Shape::clone(shapes.get(at).unwrap());
+        shape.foreign = Some(Arc::new(ForeignData { attrs, rel_id, picture: Some(Arc::new(media)), ..ForeignData::default() }));
+        shapes.set(at, Arc::new(shape)).unwrap();
+    });
+    let mut gone = whole.clone();
+    gone.pages.remove(0).unwrap();
+    let wanted: BTreeMap<u32, String> = [(5, "package FIRST-SECRET".to_owned()), (6, "image the new picture".to_owned())].into();
+    assert_eq!(leads(&file.save(&gone).save(&whole).bytes, "First"), wanted);
+}

@@ -1,6 +1,7 @@
 //! The plan of the background pages of a save: which master page each page names, and the names already used.
 mod place;
 mod reuse;
+mod taken_over;
 
 use super::super::super::super::changes::compare::PageDiff;
 
@@ -55,6 +56,8 @@ pub(super) struct Planner<'a, 'w> {
     pub(super) copies: Vec<CopyMade>,
     /// The master pages with no shapes the plan makes.
     pub(super) blanks: Vec<(LayoutSize, String)>,
+    /// The names that a background page's new master page takes over from a master page with no shapes, each with that master page's place.
+    pub(super) taken_over: HashMap<String, usize>,
     /// The next free number for a copy of each name.
     pub(super) next_number: HashMap<String, u64>,
     pub(super) out: BackPlan,
@@ -188,7 +191,6 @@ impl Planner<'_, '_> {
         self.write_backgrounds(&backgrounds)?;
         self.entries(&backgrounds)?;
         self.out.removed = self.removed.iter().copied().collect();
-        self.out.gone = self.gone.iter().copied().collect();
         Ok(())
     }
 
@@ -285,6 +287,7 @@ impl Planner<'_, '_> {
         // The package made for a drawing that holds no page but background pages has a master page that is none of the drawing's.
         if used || (self.work.model_path && self.i.doc.pages.iter().all(|page| page.background)) {
             self.free_name(m);
+            self.taken_over.insert(wanted.to_owned(), m);
         }
         Ok(())
     }
@@ -315,8 +318,16 @@ impl Planner<'_, '_> {
         let layout = self.layout_for(size, &page)?;
         let display = format!("{} {}", self.page(t)?.name, name.rsplit_once('_').map_or("2", |(_, n)| n));
         let contents = Some(self.contents(t, size.height, &page, true)?);
-        let style = self.style_of(self.held_master(t));
-        let kept = self.kept_markup(t)?;
+        // A copy holds what the background page's own master page holds: a new one, what that is written with.
+        let held = self.held_master(t);
+        let style = match held {
+            Some(m) => self.style_of(Some(m)),
+            None => self.fill_of(t, &own),
+        };
+        let mut kept = self.kept_markup(t)?;
+        if held.is_none() {
+            self.keep_taken_over(&own, &mut kept)?;
+        }
         self.out.masters.push(NewMaster { name: name.clone(), display: Some(display), layout, style, page_at: None, contents, kept, before: None });
         Ok(name)
     }
@@ -446,8 +457,9 @@ impl Planner<'_, '_> {
             // A new page's master page goes before the next background page of the file after it, so that the file reads the background pages in the order the model has them.
             let before = backgrounds.iter().skip(order + 1).find_map(|&n| self.held_master(n));
             let name = self.name_of(at)?;
-            let style = self.style_of(None);
-            let kept = self.kept_markup(at)?;
+            let style = self.fill_of(at, &name);
+            let mut kept = self.kept_markup(at)?;
+            self.keep_taken_over(&name, &mut kept)?;
             let display = crate::page_one::display_of(&name, &page.name);
             self.out.masters.push(NewMaster { name, display, layout, style, page_at: Some(at), contents, kept, before });
         }

@@ -12,6 +12,7 @@
 pub use diacraft_render::print::{DEFAULT_PAPER, Orientation, PAPERS, Paper, listed_papers, paper};
 
 use Unit::{Foot as Ft, Inch as In, Millimetre as Mm};
+use diacraft_i18n::nc_;
 use diacraft_units::Unit;
 
 /// The page sizes the Size gallery offers, in its order.
@@ -99,6 +100,20 @@ pub const SCALES: &[ScalePreset] = &[
     scale("mech_6_1", "6 : 1", 5, (6.0, In), (1.0, In)),
     scale("mech_8_1", "8 : 1", 5, (8.0, In), (1.0, In)),
     scale("mech_10_1", "10 : 1", 5, (10.0, In), (1.0, In)),
+];
+
+/// The families of Page Size and of Drawing Scale as a person reads them, for the list of translated words: the `group` of [`SIZES`] and the family of each scale with a
+/// capital on each word.
+pub const FAMILY_WORDS: [&str; 9] = [
+    nc_!("paper.family", "Standard"),
+    nc_!("paper.family", "Metric (ISO)"),
+    nc_!("paper.family", "JIS"),
+    nc_!("paper.family", "ANSI Engineering"),
+    nc_!("paper.family", "ANSI Architectural"),
+    nc_!("paper.family", "Architectural"),
+    nc_!("paper.family", "Civil Engineering"),
+    nc_!("paper.family", "Metric"),
+    nc_!("paper.family", "Mechanical Engineering"),
 ];
 
 /// A named page size of the Size gallery.

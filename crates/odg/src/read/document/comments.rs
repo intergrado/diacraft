@@ -154,14 +154,14 @@ pub(crate) fn take<'t>(r: &mut Reader, names: &mut Names<'t>, el: &'t El, page: 
     let room = MAX_COMMENTS_TEXT_BYTES.saturating_sub(g.text_bytes);
     if g.comments >= MAX_COMMENTS || room == 0 {
         r.warn_counted("annotation_kept", 1, || {
-            "a comment of the page is past what the model holds (100,000 comments, 10,000 authors, 32 MiB of text) and stays in the page's markup"
+            "a comment of the page is past what DiaCraft holds (100,000 comments, 10,000 authors, 32 MiB of text) and stays in the file as it was"
                 .to_owned()
         });
         return Ok(false);
     }
     let Some(read) = parse(r, names, el, room.min(MAX_COMMENT_TEXT_BYTES))? else {
         r.warn_counted("annotation_kept", 1, || {
-            "a comment of the page holds more than the model keeps of one (formatting, a list, a style, a second author or a text past the cap), and stays in the page's markup".to_owned()
+            "a comment of the page holds more than DiaCraft keeps of one (formatting, a list, a style, a second author or a very long text), and stays in the file as it was".to_owned()
         });
         return Ok(false);
     };
@@ -172,7 +172,7 @@ pub(crate) fn take<'t>(r: &mut Reader, names: &mut Names<'t>, el: &'t El, page: 
     let over = (new_author && g.authors.len() >= MAX_COMMENT_AUTHORS) || g.text_bytes.saturating_add(read.text.len()) > MAX_COMMENTS_TEXT_BYTES;
     if over {
         r.warn_counted("annotation_kept", 1, || {
-            "a comment of the page is past what the model holds (100,000 comments, 10,000 authors, 32 MiB of text) and stays in the page's markup"
+            "a comment of the page is past what DiaCraft holds (100,000 comments, 10,000 authors, 32 MiB of text) and stays in the file as it was"
                 .to_owned()
         });
         return Ok(false);

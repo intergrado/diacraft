@@ -133,3 +133,29 @@ fn results_with_a_mistake_exits_2_and_one_that_cannot_be_written_exits_1() {
     assert!(run_cli.stdout.is_empty(), "no line");
     assert!(!nowhere.exists());
 }
+
+/// Neither drawing is changed: a drawing read by its contents may have a name that ends in `.csv`, and the results are never written over it.
+#[test]
+fn the_results_are_never_written_over_a_drawing_that_is_compared() {
+    let dir = TempDir::new("changes-results-own");
+    let (a, b) = drawings(&dir);
+    let named = |drawing: &std::path::Path, name: &str| {
+        let diagram = dir.path("made.drawio");
+        let ran = cli(&["convert", s(drawing), "--out", s(&diagram)], None);
+        assert!(ran.status.success(), "{}", text(&ran.stderr));
+        let path = dir.path(name);
+        std::fs::rename(diagram, &path).unwrap();
+        path
+    };
+    let (older, newer) = (named(&a, "older.csv"), named(&b, "newer.csv"));
+    for own in [&older, &newer] {
+        let bytes = std::fs::read(own).unwrap();
+        let ran = cli(&["compare", "--changes", "--results", s(own), s(&older), s(&newer)], None);
+        assert_eq!(ran.status.code(), Some(1), "{}", text(&ran.stdout));
+        assert!(text(&ran.stderr).contains("--results is one of the drawings compared"), "{}", text(&ran.stderr));
+        assert!(ran.stdout.is_empty(), "no line");
+        assert_eq!(std::fs::read(own).unwrap(), bytes);
+    }
+    let ran = cli(&["compare", "--changes", "--results", s(&dir.path("changes.csv")), s(&older), s(&newer)], None);
+    assert!(ran.status.success(), "{}", text(&ran.stderr));
+}

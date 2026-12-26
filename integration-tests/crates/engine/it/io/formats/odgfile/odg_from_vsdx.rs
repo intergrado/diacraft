@@ -5,6 +5,7 @@
 
 mod alt_text;
 mod backward_groups;
+mod blank_ends;
 mod boxes_of_lines;
 mod constructs;
 mod deletions;
@@ -137,6 +138,7 @@ impl Trip {
     pub fn holds_after(&self, command: &str, params: Value) -> Document {
         let bytes = self.dir.read("b.odg");
         let mut s = self.open();
+        let opened = s.document().unwrap().clone();
         run(&mut s, command, params.clone());
         let edited = s.document().unwrap().clone();
         let said = run(&mut s, "file.save", json!({}));
@@ -150,12 +152,28 @@ impl Trip {
         let earlier = |line: &str| params.get("text").is_some() && line.contains("the text held the formatting of");
         // DiaCraft names a gradient by what it draws, so an edit of one puts another definition in its place.
         let of_gradient = |line: &str| line.contains("the definition Gradient \"DiaCraft_20_gradient_20_");
-        let found: Vec<String> =
-            differences(&edited, &after).into_iter().filter(|line| !chosen(line) && !earlier(line) && !of_gradient(line)).collect();
+        // A resize writes the path of an outline of plain lengths again, and the session keeps the element that the file had: the rows of the outline are compared.
+        let is_resize = sizes(&opened) != sizes(&edited);
+        let of_outline = |line: &str| is_resize && line.contains("the shape's kept markup: attributes [], elements [] ");
+        let found: Vec<String> = differences(&edited, &after)
+            .into_iter()
+            .filter(|line| !chosen(line) && !earlier(line) && !of_gradient(line) && !of_outline(line))
+            .collect();
         assert_eq!(found, Vec::<String>::new(), "{command} {params}");
         self.dir.write("b.odg", &bytes);
         after
     }
+}
+
+/// The width and the height of each shape of the drawing, the members of groups among them.
+fn sizes(doc: &Document) -> Vec<Option<f64>> {
+    let mut left: Vec<&diacraft_doc::Shape> = doc.pages.iter().flat_map(|page| page.shapes.iter().map(|shape| &**shape)).collect();
+    let mut sizes = Vec::new();
+    while let Some(shape) = left.pop() {
+        sizes.extend(["Width", "Height"].map(|name| shape.sheet.cell(name)?.value.as_ref()?.number()));
+        left.extend(shape.children.iter().map(|child| &**child));
+    }
+    sizes
 }
 
 /// What the drawing `before` has that `after` has another way. Two things are none: the markup that spells a route or the cells of a member is written again after an edit, so what it held is another
@@ -301,6 +319,47 @@ fn a_root_style_with_a_gradient_before_its_paragraph_is_saved() {
     ] {
         let bytes = VsdxBuilder::new().styles(&root_style(&sections.concat())).page(page("", &rect(1, 3.0, 5.0))).build();
         Trip::of(&bytes).same();
+    }
+}
+
+/// **A cell of a style sheet that stands after a section**, as a VSDX file may hold it: a theme's number after a gradient, and a rounding after the rows of the text. An event handler of the style sheet is
+/// data beside its cells too, and it stays after the cell it followed. The style sheet is the root, and one that a shape stands on. The drawing is saved again in the session that made the file, with no change and after an edit.
+#[test]
+fn a_style_sheet_with_a_cell_after_a_section_is_saved() {
+    let stop = |ix: u32| {
+        format!(
+            r##"<Row IX="{ix}"><Cell N="GradientStopColor" V="#33669{ix}"/><Cell N="GradientStopColorTrans" V="0"/><Cell N="GradientStopPosition" V="{ix}"/></Row>"##
+        )
+    };
+    let gradient = format!(r#"<Section N="FillGradient">{}{}</Section>"#, stop(0), stop(1));
+    let theme = r#"<Cell N="ThemeIndex" V="33"/>"#;
+    let rows = r#"<Section N="Character"><Row IX="0"><Cell N="Size" V="0.25"/></Row></Section>"#;
+    let corner = r#"<Cell N="Rounding" V="0.02"/>"#;
+    let handler = r#"<Trigger N="RecalcColor"><RefBy T="Page" ID="1"/></Trigger>"#;
+    for inner in [
+        [gradient.as_str(), theme, "", ""],
+        [rows, corner, "", ""],
+        [rows, corner, gradient.as_str(), theme],
+        [corner, handler, rows, ""],
+        [theme, handler, corner, rows],
+    ]
+    .map(|parts| parts.concat())
+    {
+        let own = format!(r#"<StyleSheet ID="1" NameU="Own" Name="Own" LineStyle="0" FillStyle="0" TextStyle="0">{inner}</StyleSheet>"#);
+        for (styles, on) in [(root_style("") + &own, 1), (root_style(&inner), 0)] {
+            let shape = rect(1, 3.0, 5.0)
+                .replace(r#"LineStyle="0" FillStyle="0" TextStyle="0""#, &format!(r#"LineStyle="{on}" FillStyle="{on}" TextStyle="{on}""#));
+            let trip = Trip::of(&VsdxBuilder::new().styles(&styles).page(page("", &shape)).build());
+            trip.same();
+            let mut session = trip.first();
+            run(&mut session, "file.save_as", json!({ "path": trip.beside("c.odg") }));
+            let made = trip.dir.read("c.odg");
+            run(&mut session, "file.save", json!({}));
+            assert!(trip.dir.read("c.odg") == made, "a second save in the session leaves the file as it is: {inner}");
+            run(&mut session, "shape.move", json!({ "ids": [1], "dx": 0.5, "dy": 0.25 }));
+            let said = run(&mut session, "file.save", json!({}));
+            assert_eq!(said["checked"]["classes"], json!([]), "{inner}: {said}");
+        }
     }
 }
 

@@ -102,7 +102,9 @@ impl Plan<'_> {
                         self.set_part(&part, out, None);
                     }
                 }
-                None => self.add_property_part("custom", &rel_type(OD, "custom-properties"), CT_CUSTOM, props::new_custom(true))?,
+                None => {
+                    self.add_property_part("custom", &rel_type(OD, "custom-properties"), CT_CUSTOM, props::new_custom(true, self.doc.is_metric()))?
+                }
             }
         }
         Ok(())

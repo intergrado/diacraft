@@ -1,8 +1,9 @@
 //! The keyboard in the Shapes window (to -17 and -27).
 //!
 //! F6 goes into the pane and out of it. In the pane, Tab and Shift+Tab go through its parts from the top (the minimise arrow, the search
-//! box, More Shapes, the title list and the gallery, then each More results of the search results, which Enter or
-//! Space presses). In the title list the arrows move between rows, Enter or Space shows one and Shift+F10 opens its menu. In the gallery
+//! box, More Shapes, the title list and the gallery; in search results also each heading's Open Stencil and More
+//! results, from the top, which Enter or Space presses; a part that is not drawn, as More Shapes and the titles during a search, is passed
+//! over. In the minimised strip, after its tiles, each heading button of the results). In the title list the arrows move between rows, Enter or Space shows one and Shift+F10 opens its menu. In the gallery
 //! the arrows, Home, End, Page Up and Page Down move between masters, Shift+Enter selects or deselects, Ctrl+A selects all, Esc cancels,
 //! Ctrl+Enter inserts the selected masters and Enter adds nothing. Alt+Spacebar opens the pane's own menu (Float Window). The keys the
 //! pane takes are taken out of the frame before the shortcuts and the drawing's keys read it, so that Right, Delete or Ctrl+A in the
@@ -32,6 +33,10 @@ pub enum Part {
     Tile(String),
     /// **More results** under the heading of the stencil with this id in the search results.
     Results(String),
+    /// The button of the heading of the stencil with this id in the minimised strip during a search.
+    Heading(String),
+    /// **Open Stencil** on the heading of the stencil with this id in the search results.
+    OpenStencil(String),
 }
 
 /// A menu the keyboard or a second right click asked for.
@@ -47,8 +52,8 @@ pub struct Drawn {
 }
 
 impl Part {
-    /// What the window's state says has the keyboard: `collapse`, `expand`, `search`, `more`, `title:<stencil id>`, `tile:<master id>` or
-    /// `moreResults:<stencil id>`.
+    /// What the window's state says has the keyboard: `collapse`, `expand`, `search`, `more`, `title:<stencil id>`, `tile:<master id>`,
+    /// `moreResults:<stencil id>`, `openStencil:<stencil id>` or `expandShapes:<stencil id>`.
     pub fn word(&self) -> String {
         match self {
             Part::Collapse => "collapse".to_owned(),
@@ -58,6 +63,8 @@ impl Part {
             Part::Title(id) => format!("title:{id}"),
             Part::Tile(key) => format!("tile:{}", super::master_of_key(key)),
             Part::Results(id) => format!("moreResults:{id}"),
+            Part::Heading(id) => format!("expandShapes:{id}"),
+            Part::OpenStencil(id) => format!("openStencil:{id}"),
         }
     }
 
@@ -65,7 +72,7 @@ impl Part {
     fn filter(&self) -> Option<EventFilter> {
         let (arrows, escape) = match self {
             Part::Search => return None,
-            Part::Collapse | Part::Expand | Part::More | Part::Results(_) => (false, false),
+            Part::Collapse | Part::Expand | Part::More | Part::Results(_) | Part::Heading(_) | Part::OpenStencil(_) => (false, false),
             Part::Title(_) => (true, false),
             Part::Tile(_) => (true, true),
         };
@@ -134,12 +141,13 @@ impl DiacraftApp {
         match &here.part {
             Part::Title(_) => self.title_keys(ctx, &here),
             Part::Tile(key) => self.tile_keys(ctx, &here, key),
-            Part::Collapse | Part::Expand | Part::Search | Part::More | Part::Results(_) => {}
+            Part::OpenStencil(_) => self.heading_keys(ctx, &here),
+            Part::Collapse | Part::Expand | Part::Search | Part::More | Part::Results(_) | Part::Heading(_) => {}
         }
     }
 
-    /// Where Tab goes from the top: the first drawn part of each kind, with the row of the stencil on view and the gallery's tile the keyboard was
-    /// last on, and then every More results of the search results.
+    /// Where Tab goes from the top: the first drawn part of each kind, with the row of the stencil on view; then the gallery's parts as they are drawn (the tile the keyboard was
+    /// last on, and in search results every Open Stencil and More results); in the strip then every heading button.
     fn stops(&mut self) -> Vec<Drawn> {
         let current = self.current_stencil();
         let pane = &self.ui.stencils.pane;
@@ -147,12 +155,19 @@ impl DiacraftApp {
         let title = of(3).find(|d| matches!(&d.part, Part::Title(id) if Some(id) == current.as_ref())).or_else(|| of(3).next());
         let wanted = pane.roving.as_ref().into_iter().chain(pane.selection.keys().first());
         let tile = wanted.filter_map(|key| of(4).find(|d| matches!(&d.part, Part::Tile(k) if k == key))).next().or_else(|| of(4).next());
-        [of(0).next(), of(1).next(), of(2).next(), title, tile].into_iter().flatten().chain(of(5)).cloned().collect()
+        let gallery = pane.parts.iter().filter(|d| match &d.part {
+            Part::Tile(_) => tile.is_some_and(|tile| tile.id == d.id),
+            Part::Results(_) | Part::OpenStencil(_) => true,
+            _ => false,
+        });
+        [of(0).next(), of(1).next(), of(2).next(), title].into_iter().flatten().chain(gallery).chain(of(6)).cloned().collect()
     }
 
-    /// F6: into the Shapes pane at its top, on to the menu button of each pane in turn (the floating ones too), and back to the drawing after the last.
+    /// F6: into the Shapes pane at its top, on to the menu button of each pane in turn (the floating ones too), on to the table of a simulation's results, and back to the
+    /// drawing after the last.
     fn toggle_pane_focus(&mut self, ctx: &Context, here: Option<&Drawn>) {
-        let buttons: Vec<Id> = self.ui.panes.buttons.iter().map(|(_, id)| *id).collect();
+        let panes = self.ui.panes.buttons.iter().map(|(_, id)| *id);
+        let buttons: Vec<Id> = panes.chain(self.simulation_results_stop()).collect();
         let at = ctx.memory(|m| m.focused()).and_then(|id| buttons.iter().position(|b| *b == id));
         let next = match (here, at) {
             // On a pane's button: the next pane's, or the drawing after the last.
@@ -225,6 +240,13 @@ impl DiacraftApp {
         }
     }
 
+    /// Open Stencil of a heading: Shift+F10 and the Menu key open its menu (Enter and Space are egui's click).
+    fn heading_keys(&mut self, ctx: &Context, here: &Drawn) {
+        if take(ctx, Modifiers::SHIFT, Key::F10) || take(ctx, Modifiers::NONE, Key::Menu) {
+            self.ask_menu(ctx, here);
+        }
+    }
+
     /// The gallery (and -16).
     fn tile_keys(&mut self, ctx: &Context, here: &Drawn, key: &str) {
         const MOVES: [(Key, Move); 8] = [
@@ -241,7 +263,7 @@ impl DiacraftApp {
         let copy = ctx.input(|i| i.events.contains(&Event::Copy));
         ctx.input_mut(|i| i.events.retain(|e| !matches!(e, Event::Text(_) | Event::Copy | Event::Cut | Event::Paste(_))));
         if copy && let Err(e) = self.execute("shapes.copy", &serde_json::json!({})) {
-            self.set_notice(&e.to_string());
+            self.say_failure(&e);
         }
         for gone in [Key::Delete, Key::Backspace, Key::F2] {
             take(ctx, Modifiers::NONE, gone);
@@ -263,7 +285,7 @@ impl DiacraftApp {
         }
         if take(ctx, Modifiers::COMMAND, Key::Enter) {
             if let Err(e) = self.execute("shapes.insertSelected", &serde_json::json!({})) {
-                self.set_notice(&e.to_string());
+                self.say_failure(&e);
             }
         } else if take(ctx, Modifiers::SHIFT, Key::Enter) {
             self.ui.stencils.pane.selection.toggle(key);
@@ -274,7 +296,12 @@ impl DiacraftApp {
             self.ui.stencils.pane.selection.all(keys);
         }
         if take(ctx, Modifiers::NONE, Key::Escape) {
-            self.ui.stencils.pane.selection.clear();
+            // The tile that is dragged has the keyboard: Escape ends the drag first, and leaves the selection of the pane.
+            if self.ui.edit.dragging() {
+                self.ui.edit.call_off_drag();
+            } else {
+                self.ui.stencils.pane.selection.clear();
+            }
         }
     }
 }
@@ -287,7 +314,8 @@ fn stop(part: &Part) -> u8 {
         Part::More => 2,
         Part::Title(_) => 3,
         Part::Tile(_) => 4,
-        Part::Results(_) => 5,
+        Part::Results(_) | Part::OpenStencil(_) => 5,
+        Part::Heading(_) => 6,
     }
 }
 

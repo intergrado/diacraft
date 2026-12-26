@@ -11,23 +11,23 @@ mod background;
 mod builder;
 mod char_look;
 mod outside;
+mod place;
 
 use std::collections::{HashMap, HashSet};
 
-use diacraft_doc::{CellAddr, RowKey, SectionKey, ShapeRef, SheetRef, TextPart, lang};
-use diacraft_mxfile::PaperScale;
-use diacraft_mxfile::write_html::{Align, Paragraph, Run, Script, html_label, placeholder_text};
-use diacraft_render::with_face_reader;
-
 use super::data::PropNames;
 use super::shape::{Mapper, Node, case_name, paint_at};
-use super::{MAX_ROWS, PX, lane, unseen};
-use crate::draw::read::{Pose, Reader};
-use crate::draw::{shown_parts_with, text_block_in_frame};
+use super::{MAX_ROWS, lane, unseen};
+use crate::draw::hidden_letters::draws_nothing;
+use crate::draw::read::Reader;
+use crate::draw::shown_parts_with;
 use background::{background_of, with_border};
 use builder::Builder;
-use char_look::CharLook;
-use outside::outside;
+use char_look::{CharLook, char_looks};
+use diacraft_doc::{CellAddr, RowKey, SectionKey, ShapeRef, SheetRef, TextPart};
+use diacraft_mxfile::PaperScale;
+use diacraft_mxfile::write_html::{Align, Paragraph, Run, Script, html_label, placeholder_text};
+use place::place;
 
 /// The hanging form a bulleted paragraph is given (`IndLeft`, `IndFirst`, in inches): the bullet's own, which draw.io's list has of its own.
 const BULLET_HANG: (f64, f64) = (0.25, -0.25);
@@ -105,7 +105,7 @@ pub(super) struct Block {
     pub(super) quarter: bool,
     /// The block is somewhere, or of a size, the file cannot say.
     pub(super) moved: bool,
-    /// How far inside the box each side of a block that stands elsewhere in it is, left, right, top and bottom in px (negative past the box).
+    /// How far inside the box, or the part of it draw.io lays the label out in, each side of a block that stands elsewhere in it is, left, right, top and bottom in px (negative past it).
     pub(super) inset: Option<[f64; 4]>,
     hidden: bool,
     /// The block is a lane's heading with a text: `fontStyle` is said, 0 too, since draw.io's `swimlane` is bold.
@@ -152,8 +152,17 @@ impl Parsed {
         self.lines.iter().map(|line| (line.pp, line.tp)).filter(|key| seen.insert(*key)).collect()
     }
 
-    /// Whether the label is plain: one paragraph in one format, no bullet, no script, no justified line and no field that is not a placeholder.
-    fn is_plain(&self, looks: &HashMap<u32, CharLook>, paras: &HashMap<(u32, u32), ParaLook>, cell_align: &str) -> bool {
+    /// The look of the cell: that of its first letters that show, else of row 0 where it shows, and as see-through as the most opaque letters that show.
+    fn cell_look(&self, looks: &HashMap<u32, CharLook>) -> CharLook {
+        let shown = |cp: u32| looks.get(&cp).filter(|look| !look.hidden());
+        let used = || self.lines.iter().flat_map(|line| line.segments.iter()).filter_map(|segment| shown(segment.cp));
+        let mut cell = used().next().or_else(|| shown(0)).or_else(|| looks.get(&self.first_char_row())).cloned().unwrap_or_default();
+        cell.trans = used().map(|look| look.trans).fold(cell.trans, f64::min);
+        cell
+    }
+
+    /// Whether the label is plain: one paragraph in the cell's format, no bullet, no script, no justified line and no field that is not a placeholder.
+    fn is_plain(&self, looks: &HashMap<u32, CharLook>, paras: &HashMap<(u32, u32), ParaLook>, cell: &CharLook, cell_align: &str) -> bool {
         let [line] = self.lines.as_slice() else { return false };
         if self.fields_as_text > 0 {
             return false;
@@ -162,11 +171,9 @@ impl Parsed {
         if para.is_some_and(|para| para.bullet || paragraph_align(para.halign, cell_align).is_some()) {
             return false;
         }
-        let mut first: Option<&CharLook> = None;
         line.segments.iter().all(|segment| {
             let Some(look) = looks.get(&segment.cp) else { return true };
-            let held = first.get_or_insert(look);
-            look.script == Script::Normal && look.same_written(held)
+            look.script == Script::Normal && look.same_written(cell)
         })
     }
 
@@ -195,19 +202,27 @@ impl Parsed {
     }
 
     /// Whether a run or a paragraph has a format the file has no place for.
-    fn lost_formats(&self, looks: &HashMap<u32, CharLook>, paras: &HashMap<(u32, u32), ParaLook>, cell: &CharLook) -> bool {
+    fn lost_formats(&self, looks: &HashMap<u32, CharLook>, paras: &HashMap<(u32, u32), ParaLook>) -> bool {
         let first_flags = self.lines.first().and_then(|line| paras.get(&(line.pp, line.tp))).map_or(0, |para| para.flags);
         self.lines.iter().any(|line| {
             let para = paras.get(&(line.pp, line.tp));
             para.is_some_and(|para| para.lost || (!line.segments.is_empty() && para.flags != first_flags))
-                || line.segments.iter().any(|segment| looks.get(&segment.cp).is_some_and(|look| look.lost || look.opacity != cell.opacity))
+                || line.segments.iter().any(|segment| looks.get(&segment.cp).is_some_and(|look| look.lost))
         })
     }
 }
 
 /// The label of the shape of `node` and its keys. `props` is the name each `Prop` row was written under, for the placeholders; `None` writes every field as the
-/// text it shows, for a cell that draw.io fills no placeholder of.
-pub(super) fn label(mapper: &mut Mapper<'_, '_>, node: &Node, props: Option<&PropNames>, one_d: bool, hidden: bool) -> Label {
+/// text it shows, for a cell that draw.io fills no placeholder of. `bounds` is how far in from the left, the right, the top and the bottom of the cell's box, in inches, draw.io lays
+/// out the label of the shape the cell is written as: none for the whole box.
+pub(super) fn label(
+    mapper: &mut Mapper<'_, '_>,
+    node: &Node,
+    props: Option<&PropNames>,
+    one_d: bool,
+    hidden: bool,
+    bounds: Option<[f64; 4]>,
+) -> Label {
     let (reader, paper, written) = (mapper.reader, mapper.page.paper, &mut mapper.written);
     let at = node.at();
     let sheet = node.sheet();
@@ -217,11 +232,13 @@ pub(super) fn label(mapper: &mut Mapper<'_, '_>, node: &Node, props: Option<&Pro
         let case = case.clone();
         written.note("drawio_write_field_as_text", || case);
     }
-    // The format of each row the text names, read once.
-    let char_rows: Vec<u32> = text.char_rows();
+    // The format of each row the text names, and of row 0, read once.
+    let mut char_rows: Vec<u32> = text.char_rows();
+    if !char_rows.contains(&0) {
+        char_rows.push(0);
+    }
     let looks = char_looks(reader, at, &char_rows, paper);
-    let first_char = text.first_char_row();
-    let cell_look = looks.get(&first_char).cloned().unwrap_or_default();
+    let cell_look = text.cell_look(&looks);
     let stops = rows_with_stops(reader, &sheet);
     let paras: HashMap<(u32, u32), ParaLook> =
         text.paragraph_keys().into_iter().map(|(pp, tp)| ((pp, tp), para_look(reader, &sheet, pp, stops.contains(&tp)))).collect();
@@ -237,7 +254,7 @@ pub(super) fn label(mapper: &mut Mapper<'_, '_>, node: &Node, props: Option<&Pro
         .fold(None, |all: Option<u32>, bits| Some(all.map_or(bits, |all| all & bits)))
         .unwrap_or(cell_look.bits);
 
-    let mut block = block_of(reader, node, &sheet, one_d, paper);
+    let mut block = block_of(reader, node, &sheet, one_d, (paper, bounds));
     if !one_d {
         lane::title(reader, node, &sheet, hidden, text.is_blank(), &mut block);
     }
@@ -245,7 +262,7 @@ pub(super) fn label(mapper: &mut Mapper<'_, '_>, node: &Node, props: Option<&Pro
     // Line breaks with no characters are text, written; but nothing shows, so nothing of it is counted as lost.
     let empty = text.is_empty();
     let blank = text.is_blank();
-    let plain = !empty && text.is_plain(&looks, &paras, cell_align);
+    let plain = !empty && text.is_plain(&looks, &paras, &cell_look, cell_align);
     let value = if empty {
         String::new()
     } else if plain {
@@ -259,7 +276,7 @@ pub(super) fn label(mapper: &mut Mapper<'_, '_>, node: &Node, props: Option<&Pro
     if blank {
         block.inset = None;
     }
-    if !blank && (block.lost || text.lost_formats(&looks, &paras, &cell_look)) {
+    if !blank && (block.lost || text.lost_formats(&looks, &paras)) {
         let case = case.clone();
         written.note("drawio_write_text_format_dropped", || case);
     }
@@ -277,7 +294,7 @@ pub(super) fn label(mapper: &mut Mapper<'_, '_>, node: &Node, props: Option<&Pro
 
 /// Whether the label of the shape at `at` has a field that is written as a placeholder: the wrapper's `placeholders="1"`.
 pub(super) fn has_placeholders(reader: &Reader<'_>, at: &ShapeRef, props: &PropNames) -> bool {
-    shown_parts_with(reader.resolver(), at)
+    shown_parts_with(reader.worked(), at)
         .iter()
         .any(|part| matches!(part, TextPart::Fld { ix, .. } if placeholder_of(reader, &SheetRef::Shape(at.clone()), *ix, props).is_some()))
 }
@@ -290,7 +307,7 @@ pub(super) fn case_of(reader: &Reader<'_>, at: &ShapeRef) -> String {
 /// The parts of a shape's text, as paragraphs.
 fn read_text(reader: &Reader<'_>, at: &ShapeRef, props: Option<&PropNames>) -> Parsed {
     let sheet = SheetRef::Shape(at.clone());
-    let parts = shown_parts_with(reader.resolver(), at);
+    let parts = shown_parts_with(reader.worked(), at);
     let mut names: HashMap<u32, Option<String>> = HashMap::new();
     let (mut cp, mut pp, mut tp) = (0u32, 0u32, 0u32);
     let mut builder = Builder { lines: Vec::new(), segments: Vec::new(), rows: None };
@@ -302,6 +319,8 @@ fn read_text(reader: &Reader<'_>, at: &ShapeRef, props: Option<&PropNames>) -> P
             TextPart::Pp(ix) => pp = *ix,
             TextPart::Tp(ix) => tp = *ix,
             TextPart::Chars(chars) => builder.chars(chars, cp, (pp, tp)),
+            // The hidden letters of a draw.io label go back as they stood. Words that another program hid in another way are not in the file, which says so.
+            TextPart::Hidden(words) if draws_nothing(reader.resolver(), &sheet, cp) => builder.chars(words, cp, (pp, tp)),
             TextPart::Fld { ix, text } => {
                 let name = names.entry(*ix).or_insert_with(|| placeholder_of(reader, &sheet, *ix, props?)).clone();
                 match name {
@@ -355,52 +374,6 @@ pub(super) fn number_at(reader: &Reader<'_>, sheet: &SheetRef, addr: &CellAddr) 
 
 fn row_addr(section: &str, ix: u32, name: &str) -> CellAddr {
     CellAddr::in_row(section, None, RowKey::Ix(ix), name)
-}
-
-/// The looks of the `Character` rows `rows` of the shape at `at`.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "the style is filtered to 0 to 255, a position casts toward zero, and the opacity is clamped to 0 to 100"
-)]
-fn char_looks(reader: &Reader<'_>, at: &ShapeRef, rows: &[u32], paper: PaperScale) -> HashMap<u32, CharLook> {
-    let sheet = SheetRef::Shape(at.clone());
-    // The face is read by the renderer's own function, as the window's Font box does.
-    let fonts: Vec<Option<String>> = with_face_reader(reader.doc(), |faces| rows.iter().map(|ix| faces.named_font(at, *ix)).collect());
-    let mut document_language = None;
-    rows.iter()
-        .zip(fonts)
-        .map(|(ix, font)| {
-            let ix = *ix;
-            // A `Font` of 0 or empty names no face: the run is drawn in the default face, so the file says that face.
-            let font = font.or_else(|| Some(DEFAULT_FACE.to_owned()));
-            let n = |name: &str| number_at(reader, &sheet, &row_addr("Character", ix, name));
-            let px = n("Size").filter(|size| *size > 0.0).map(|size| paper.number(paper.letters(paper.px(size))));
-            let style = n("Style").filter(|v| (0.0..256.0).contains(v)).map_or(0, |v| v as u32);
-            let strike = n("Strikethru").is_some_and(|v| v != 0.0);
-            let bits = (style & 7) | if strike { 8 } else { 0 };
-            let script = match n("Pos").map(|v| v as i64) {
-                Some(1) => Script::Super,
-                Some(2) => Script::Sub,
-                _ => Script::Normal,
-            };
-            let trans = n("ColorTrans").unwrap_or(0.0).clamp(0.0, 1.0);
-            let opacity = (100.0 * (1.0 - trans)).round() as u32;
-            let language = lang::saved_value(reader.resolver(), &sheet, &row_addr("Character", ix, "LangID")).is_some_and(|value| {
-                let document = document_language.get_or_insert_with(|| lang::document_language(reader.doc(), None));
-                let run = lang::shaping_tag(Some(value), document);
-                !run.is_empty() && run != lang::shaping_tag(None, document)
-            });
-            let lost = language
-                || style & 8 != 0
-                || n("Case").is_some_and(|v| v != 0.0)
-                || n("Letterspace").is_some_and(|v| v != 0.0)
-                || n("FontScale").is_some_and(|v| v != 0.0 && (v - 1.0).abs() > 1e-9)
-                || ["DblUnderline", "Overline", "DoubleStrikethrough"].iter().any(|name| n(name).is_some_and(|v| v != 0.0));
-            let colour = colour_of(reader, &sheet, &row_addr("Character", ix, "Color"));
-            (ix, CharLook { font, px, colour, opacity, bits, script, lost })
-        })
-        .collect()
 }
 
 /// The colour a cell holds as `#RRGGBB`, a theme's too, and the root style's for a shape that finds none.
@@ -493,11 +466,13 @@ fn paragraphs(
             for segment in &line.segments {
                 let look = looks.get(&segment.cp).cloned().unwrap_or_default();
                 let has = |bit: u32| look.bits & bit != 0 && bits & bit == 0;
+                let (size_px, zero_size) = look.run_size(cell);
                 let run = Run {
                     text: text.run_text(&segment.piece),
                     font: look.font.clone().filter(|font| Some(font) != cell.font.as_ref()),
-                    size_px: look.px.as_ref().filter(|px| Some(*px) != cell.px.as_ref()).and_then(|px| px.parse().ok()),
-                    colour: look.colour.clone().filter(|colour| Some(colour) != cell.colour.as_ref()),
+                    size_px,
+                    zero_size,
+                    colour: look.run_colour(cell),
                     bold: has(1),
                     italic: has(2),
                     underline: has(4),
@@ -515,12 +490,12 @@ fn paragraphs(
 }
 
 fn same_format(a: &Run, b: &Run) -> bool {
-    (&a.font, a.size_px, &a.colour, a.bold, a.italic, a.underline, a.strike, a.script)
-        == (&b.font, b.size_px, &b.colour, b.bold, b.italic, b.underline, b.strike, b.script)
+    (&a.font, a.size_px, a.zero_size, &a.colour, a.bold, a.italic, a.underline, a.strike, a.script)
+        == (&b.font, b.size_px, b.zero_size, &b.colour, b.bold, b.italic, b.underline, b.strike, b.script)
 }
 
 #[expect(clippy::cast_possible_truncation, reason = "the vertical alignment cell is cast toward zero, saturating at i64's range")]
-fn block_of(reader: &Reader<'_>, node: &Node, sheet: &SheetRef, one_d: bool, paper: PaperScale) -> Block {
+fn block_of(reader: &Reader<'_>, node: &Node, sheet: &SheetRef, one_d: bool, (paper, bounds): (PaperScale, Option<[f64; 4]>)) -> Block {
     let n = |name: &str| number_at(reader, sheet, &CellAddr::direct(name));
     let valign = match n("VerticalAlign").map_or(1, |v| v as i64) {
         1 => "middle",
@@ -546,54 +521,12 @@ fn block_of(reader: &Reader<'_>, node: &Node, sheet: &SheetRef, one_d: bool, pap
     };
     if !one_d {
         if level || quarter {
-            place(reader, node, sheet, &mut block, upward);
+            place(reader, node, sheet, bounds, &mut block, upward);
         } else {
             block.moved = true;
         }
     }
     block
-}
-
-/// Where the block of a two-dimensional shape is: in the box, in one of the four places outside it (as high as the box and as wide as it, or wider: a label as wide as its text that the
-/// reader put there, which is written with no wrap), level in the box somewhere else or of another size (the margins say it), or anywhere else, which is counted. The block is looked at as the cell's box stands on the page, turned back by the shape's turn: the box a draw.io cell's label is laid out in, which a
-/// flip does not mirror.
-fn place(reader: &Reader<'_>, node: &Node, sheet: &SheetRef, block: &mut Block, upward: bool) {
-    let (w, h) = (reader.number(sheet, "Width"), reader.number(sheet, "Height"));
-    // The block's frame takes the flips of the shape and its groups together, as the picture's text does.
-    let (flip_x, flip_y) = node.frame_flips(reader);
-    let frame = Pose { pin: (0.0, 0.0), loc: (0.0, 0.0), angle: 0.0, flip_x, flip_y };
-    let centre = node.to_page(reader, (w / 2.0, h / 2.0));
-    let (sin, cos) = node.turn(reader).sin_cos();
-    let corners = text_block_in_frame(reader.resolver(), reader.worked(), sheet, &frame, (false, false)).map(|p| {
-        let (x, y) = node.to_page(reader, p);
-        let (dx, dy) = (x - centre.0, y - centre.1);
-        (dx * cos + dy * sin, dy * cos - dx * sin)
-    });
-    // The block stands level in the box or on its side, so its corners are its edges.
-    let (x0, y0, x1, y1) = crate::draw::route_clear::extent(&corners);
-    // The cell's box is the frame's with its sides swapped when `direction` turns it a quarter.
-    let (w, h) = if node.swaps_sides() { (h.abs(), w.abs()) } else { (w.abs(), h.abs()) };
-    let tol = 1e-4 + 1e-9 * w.max(h);
-    let near = |a: f64, b: f64| (a - b).abs() <= tol;
-    let (across, down) = (x1 - x0, y1 - y0);
-    if !(across.is_finite() && down.is_finite() && across > tol && down > tol) {
-        block.moved = true;
-        return;
-    }
-    // A block that fills the box needs no key; one outside it, of its size or longer, says where it is.
-    if near(down, h) && near(across, w) && near(x0 + x1, 0.0) && near(y0 + y1, 0.0) {
-        return;
-    }
-    if let Some(found) = outside((w, h), [x0, y0, x1, y1], (block.quarter, upward), tol) {
-        (block.outside, block.unwrapped, block.aligned) = (Some(found.keys), found.unwrapped, found.aligned);
-        return;
-    }
-    // A block turned a quarter is written only where it fills the box or one of those places: how an editor takes margins of a turned label is not said.
-    if block.quarter {
-        block.moved = true;
-        return;
-    }
-    block.inset = Some([x0 + w / 2.0, w / 2.0 - x1, h / 2.0 - y1, y0 + h / 2.0].map(|side| side * PX));
 }
 
 /// The keys of the cell, in the order.
@@ -607,8 +540,8 @@ fn cell_keys(style: &mut Vec<(&'static str, String)>, look: &CharLook, bits: u32
     if let Some(colour) = &look.colour {
         style.push(("fontColor", colour.clone()));
     }
-    if look.opacity < 100 {
-        style.push(("textOpacity", look.opacity.to_string()));
+    if look.opacity() < 100 {
+        style.push(("textOpacity", look.opacity().to_string()));
     }
     if bits != 0 || block.heading {
         style.push(("fontStyle", bits.to_string()));

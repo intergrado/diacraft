@@ -7,7 +7,7 @@ use std::path::Path;
 use std::process::{Command, Output};
 
 use crate::TempDir;
-use crate::ci::packaging::say;
+use crate::ci::packaging::{say, write_script};
 
 /// An unpacked download in `dir/unpacked/package`: the five licence files (the real ones: the script holds the third-party list to its size and words) and two stand-in
 /// programs.
@@ -37,6 +37,59 @@ fn smoke(cwd: &Path, bin: &str, package_dir: Option<&str>) -> Output {
         command.env("SMOKE_PACKAGE_DIR", folder);
     }
     command.output().unwrap()
+}
+
+#[test]
+fn the_scripts_read_bytes_with_the_systems_own_od() {
+    for script in ["smoke.sh", "common.sh", "mcp-bundle-check.sh"] {
+        let text = std::fs::read_to_string(xtask::root().join("packaging").join(script)).unwrap();
+        let lines: Vec<&str> = text.lines().filter(|line| !line.trim_start().starts_with('#') && line.contains("od -An")).collect();
+        assert_eq!(lines.len(), 1, "{script}: {lines:?}");
+        assert!(lines[0].contains("PATH=\"/usr/bin:$PATH\" od -An"), "{script}: {}", lines[0]);
+    }
+}
+
+fn pwsh_block() -> String {
+    let text = std::fs::read_to_string(xtask::root().join("packaging/smoke.sh")).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    let start = lines.iter().position(|line| line.starts_with("if command -v pwsh")).unwrap();
+    let end = start + lines[start..].iter().position(|line| *line == "fi").unwrap();
+    lines[start..=end].join("\n")
+}
+
+fn run_pwsh_block(pwsh: &str, ci: Option<&str>) -> Output {
+    let dir = TempDir::new("smoke-pwsh");
+    write_script(&dir, "tools/pwsh", &format!("#!/bin/sh\n{pwsh}\n"));
+    let script = format!(
+        "set -euo pipefail; die() {{ echo \"smoke: FAILED: $*\" >&2; exit 1; }}; native() {{ printf '%s\\n' \"$1\"; }}; work=/nowhere;\n{}",
+        pwsh_block()
+    );
+    let mut command = Command::new("bash");
+    command.env("PATH", format!("{}:/usr/bin:/bin", dir.path().join("tools").display())).env_remove("CI").arg("-c").arg(script);
+    if let Some(ci) = ci {
+        command.env("CI", ci);
+    }
+    command.output().unwrap()
+}
+
+#[test]
+fn a_pwsh_that_does_not_start_leaves_the_completions_unparsed_until_ci_makes_it_a_fault() {
+    // A run of the workflows has a pwsh that starts: its not starting is a fault there.
+    let out = run_pwsh_block("exit 150", None);
+    assert!(out.status.success(), "{}", say(&out));
+    let said = say(&out);
+    assert!(said.contains("the PowerShell completions are not parsed") && !said.contains("do not parse"), "{said}");
+    let out = run_pwsh_block("exit 150", Some("true"));
+    assert!(!out.status.success(), "{}", say(&out));
+    assert!(say(&out).contains("smoke: FAILED: pwsh does not start"), "{}", say(&out));
+    // A pwsh that starts and refuses the completions is a fault everywhere.
+    let out = run_pwsh_block("case \"$*\" in *ParseFile*) exit 1 ;; esac", None);
+    assert!(!out.status.success(), "{}", say(&out));
+    assert!(say(&out).contains("smoke: FAILED: the PowerShell completions do not parse"), "{}", say(&out));
+    // A pwsh that starts and parses them says nothing.
+    let out = run_pwsh_block("exit 0", None);
+    assert!(out.status.success(), "{}", say(&out));
+    assert_eq!(say(&out), "");
 }
 
 #[test]

@@ -6,6 +6,7 @@ use diacraft_doc::{OdfRun, RawElement, RawNode, Row, Stamp};
 use diacraft_fonts::script::FontSlot;
 
 use super::inside::Inside;
+use super::link_runs::cut_at_links;
 use super::new_look::new_field_kind;
 use super::{Cover, Ctx, Facts, FieldAt, FieldKind};
 use crate::write::WriteError;
@@ -33,6 +34,8 @@ pub(super) struct ParagraphParts<'a> {
     pub(super) own_orphan: bool,
     pub(super) seen_spans: HashSet<(usize, usize)>,
     pub(super) fields: Vec<FieldAt>,
+    /// Where the links stand that an edit put where they are, in order: a span of the model's that ends inside one is two spans.
+    pub(super) links: Vec<(usize, usize)>,
 }
 
 impl Editor<'_, '_> {
@@ -148,6 +151,8 @@ impl Editor<'_, '_> {
         // over it was no span of the file's, so the row was "not confirmed" and the text rode in DiaCraft's data whole (a paragraph the reader then read back with the markup's runs
         // forgotten: the hyperlinks among them, and a check that found one run where it had three).
         let stretches = self.split_at_held_runs(stretches, (&parts.span_by, &parts.elem_by), char_rows)?;
+        let stretches = cut_at_links(stretches, &parts.links);
+        self.work.charge_steps(parts.links.len().saturating_mul(2))?;
         // The row the paragraph's own text is on, when the file's paragraph says it (the text properties of its style): its stamp is the whole row's.
         // A style whose parent the package does not hold may say it no longer: the text is given a style of its own, from its cells, where they say more than the style ([`Editor::says_all`]).
         let said = cx.held.filter(|h| h.row_holds).map(|h| &h.para.style);
@@ -170,12 +175,14 @@ impl Editor<'_, '_> {
         cx: &Ctx<'_, '_>,
         pfx: &Pfx,
         char_rows: &mut ModelRows<'_>,
+        field_rows: &HashMap<u32, &Row>,
         facts: &mut Facts,
         parts: &mut ParagraphParts<'_>,
     ) -> Result<(), WriteError> {
         let stretches = std::mem::take(&mut parts.stretches);
         let own_stamp = parts.own_stamp;
-        let mut cursor = SlotCursor::new(&cx.para.chars);
+        let fields = self.element_fields(cx, field_rows);
+        let mut cursor = SlotCursor::new(&cx.para.chars).leaving_out(&fields);
         for &(start, end, row) in &stretches {
             facts.used_char.insert(row);
             // Only a row that holds a language is written into a triplet: the letters of the others are not counted.
@@ -189,13 +196,17 @@ impl Editor<'_, '_> {
             };
             let Some((props, lossy)) = char_rows.props_in(row, slot) else { continue };
             facts.native &= !lossy;
-            if !props.writes() {
-                continue;
-            }
             // A row no held span says is not confirmed: the file would number it again, and give it the cells of its chain.
             let held_run = parts.span_by.get(&(start, end)).copied();
             let row_stamp = char_rows.stamp(row);
             let confirmed = held_run.is_some_and(|r| super::stands_for_row(r, row_stamp, parts.elem_by.contains_key(&(start, end))));
+            if !props.writes() {
+                // (A row that the file's own text or span stands for was read through the style of the paragraph.)
+                if facts.native && !confirmed && own_stamp != Some(row_stamp) {
+                    facts.native = !self.keeps_a_face_over(cx, char_rows.row(row))?;
+                }
+                continue;
+            }
             // (A span of no style is written by [`Editor::held_spans`], when it has an attribute of its own.)
             if confirmed && held_run.is_some_and(|run| run.style.name.is_some()) {
                 parts.seen_spans.insert((start, end));
@@ -239,6 +250,22 @@ impl Editor<'_, '_> {
         Ok(())
     }
 
+    /// The element the field of row `ix` that shows `shown` is written as: `None` for one written as its text.
+    fn field_element_of(&self, field_rows: &HashMap<u32, &Row>, ix: u32, shown: &str) -> Option<FieldKind> {
+        let kind = if self.work.model_path { super::field_kind } else { new_field_kind };
+        kind(field_rows, ix, shown)
+    }
+
+    /// The bytes of the characters of the paragraph's fields that are written as elements, in order: a field written as its text is letters like any other.
+    fn element_fields(&self, cx: &Ctx<'_, '_>, field_rows: &HashMap<u32, &Row>) -> Vec<(usize, usize)> {
+        let element = |inline: &Inline<'_>| {
+            let Inline::Field { ix, bytes, .. } = inline else { return None };
+            let shown = cx.para.chars.get(bytes.0..bytes.1).unwrap_or_default();
+            self.field_element_of(field_rows, *ix, shown).map(|_| *bytes)
+        };
+        cx.para.inlines.iter().filter_map(element).collect()
+    }
+
     /// The fields and marks, and the check of what the bytes made read.
     pub(super) fn fields_and_marks(
         &mut self,
@@ -252,8 +279,7 @@ impl Editor<'_, '_> {
             match inline {
                 Inline::Field { at, len, ix, bytes } => {
                     let shown = cx.para.chars.get(bytes.0..bytes.1).unwrap_or_default();
-                    let kind = if self.work.model_path { super::field_kind } else { new_field_kind };
-                    match kind(field_rows, *ix, shown) {
+                    match self.field_element_of(field_rows, *ix, shown) {
                         Some(FieldKind { local, whole }) => {
                             facts.used_field.insert(*ix);
                             // The element is written whatever the row says; a row that says more than it reads back as is carried.
@@ -300,7 +326,7 @@ impl Editor<'_, '_> {
 
     /// The markup of the mark `el`. One that is not written, and that the save says so of, is empty: it keeps its place, as the elements round it count it.
     fn mark_text(&mut self, el: &RawElement, cx: &Ctx<'_, '_>, facts: &mut Facts) -> Result<String, WriteError> {
-        let Some(el) = self.copied_mark(el, cx.page, cx.pfx) else {
+        let Some(el) = self.copied_mark(el, cx.page, cx.pfx)? else {
             facts.crossing = facts.crossing.saturating_add(1);
             facts.native = false;
             return Ok(String::new());

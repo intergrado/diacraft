@@ -18,7 +18,7 @@ use diacraft_prefs::words::commas;
 use diacraft_sort::SharedSort as _;
 use serde_json::{Value, json};
 
-use super::cell::{self, CellView, Ctx};
+use super::cell::{self, CellView, Ctx, Reading};
 use super::outline::{Counts, Outline, SectionInfo, Slot};
 use super::{MAX_ANSWER_BYTES, MAX_FORMULA_CHARS};
 
@@ -91,8 +91,8 @@ fn column_places(section: &SectionInfo) -> HashMap<&str, usize> {
 pub fn read_lines(res: &Resolver<'_>, sheet: &SheetRef, outline: &Outline, from: u64, count: usize) -> (Lines, Counts) {
     let mut counts = Counts::default();
     let mut out = Lines::default();
-    let mut eval = super::read_eval_ctx();
-    let ctx = Ctx::new(res, sheet, &mut eval);
+    let mut reading = Reading::new(res.document());
+    let ctx = Ctx::new(res, sheet, &mut reading);
     let local = res.sheet(sheet);
     let mut places: HashMap<usize, HashMap<&str, usize>> = HashMap::new();
     let mut line = from;

@@ -2,13 +2,15 @@
 
 use std::sync::Arc;
 
-use diacraft_doc::{Cell, CellName, FormulaSlot, Row, Section, SectionKey, Shape, Sheet};
+use diacraft_doc::{Cell, CellName, FormulaSlot, Row, Section, SectionKey, Shape, Sheet, empty_text_as_read};
 
 use super::{
-    Frame, Native, SEGMENT_MADE, constant_near, expected_pin, formula_is, markup_says_all, plain_number, put_display, put_route, to_nine_places,
-    unlike, unlike_section, zero_rides,
+    Frame, Native, SEGMENT_MADE, constant_near, expected_pin, formula_is, markup_says_all, plain_number, put_display, unlike, unlike_section,
+    zero_rides,
 };
 use crate::ext::connects::EndGlue;
+use crate::ext::line_cells::{FROM_THE_ENDS, is_from_the_ends};
+use crate::read::styling::words::is_given;
 use crate::write::markup;
 
 /// A cell of the frame's builder: the model's own where the reader gives it, and one unlike the model's where the reader gives another.
@@ -73,20 +75,10 @@ pub(super) fn put_frame(shape: &Shape, m: &Sheet, n: &Native<'_>, p: &mut Sheet)
             keep_cell(m, p, "BeginY", end("BeginY", n.glued[0]));
             keep_cell(m, p, "EndX", end("EndX", n.glued[1]));
             keep_cell(m, p, "EndY", end("EndY", n.glued[1]));
-            keep_cell(m, p, "Width", formula_is(pin("Width"), "SQRT((EndX-BeginX)^2+(EndY-BeginY)^2)"));
-            keep_cell(m, p, "Height", constant_near(pin("Height"), 0.0));
-            keep_cell(m, p, "Angle", formula_is(pin("Angle"), "ATAN2(EndY-BeginY,EndX-BeginX)"));
-            keep_cell(m, p, "PinX", formula_is(pin("PinX"), "(BeginX+EndX)/2"));
-            keep_cell(m, p, "PinY", formula_is(pin("PinY"), "(BeginY+EndY)/2"));
-            // The local pin is the reader's only with the value the reader gives it too, half the length and 0: a shape whose own `Width` or `Height` is another (a figure with a frame of its
-            // own) holds another value under the same formula, which is carried.
-            let at = |name: &str| pin(name).and_then(|c| c.value.as_ref()?.number());
-            // (An end of no number is written at the 0 it counts for.)
-            let to = |name: &str| crate::write::elements::own::frame_number(m, name);
-            let length = to("BeginX").zip(to("BeginY")).zip(to("EndX").zip(to("EndY"))).map(|((bx, by), (ex, ey))| (ex - bx).hypot(ey - by));
-            let holds = |name: &str, want: f64| at(name).is_some_and(|v| to_nine_places(v, want));
-            keep_cell(m, p, "LocPinX", formula_is(pin("LocPinX"), "Width*0.5") && length.is_none_or(|l| holds("LocPinX", l * 0.5)));
-            keep_cell(m, p, "LocPinY", formula_is(pin("LocPinY"), "Height*0.5") && holds("LocPinY", 0.0));
+            // The rest of the frame is the reader's where the ends say it. A shape whose own `Width` or `Height` is another holds another local pin under the reader's formula, which is carried.
+            for name in FROM_THE_ENDS {
+                keep_cell(m, p, name, is_from_the_ends(m, name));
+            }
         }
         Frame::Segment => {
             // Every frame cell of the model is carried, and none is the reader's: a cell the reader makes of the polyline's box and the model lacks is said gone, and a cell the reader does not
@@ -101,9 +93,9 @@ pub(super) fn put_frame(shape: &Shape, m: &Sheet, n: &Native<'_>, p: &mut Sheet)
 }
 
 /// The style cells written natively: each reads back as written, and **one with a formula, or an inherited one (`F="Inh"`), as the constant it was worked out to** (its attribute says the value, so
-/// what the cell holds beside it is carried).
+/// what the cell holds beside it is carried). One that the reader leaves out is none of them, and the shape's is carried.
 pub(super) fn put_style_cells(m: &Sheet, n: &Native<'_>, p: &mut Sheet) {
-    for name in n.style {
+    for name in n.style.iter().filter(|name| n.display.is_none_or(|display| !display.left_out.contains(name))) {
         if let Some(c) = m.cells.get(*name) {
             let read = if matches!(c.formula, FormulaSlot::Local(_) | FormulaSlot::Inherit) {
                 Cell { value: c.value.clone(), unit: c.unit.clone(), ..Cell::default() }
@@ -120,6 +112,7 @@ pub(super) fn put_style_cells(m: &Sheet, n: &Native<'_>, p: &mut Sheet) {
 pub(super) fn put_display_forms(m: &Sheet, n: &Native<'_>, p: &mut Sheet) {
     if let Some(display) = n.display {
         put_display(p, display);
+        put_block(p, m, &display.given);
         // A colour written natively that the reader gives back in another form (`fx::display_of`) is the reader's cell here, so that the model's is carried against it.
         for (name, read) in &display.native {
             if matches!(*name, "FillForegnd" | "LineColor" | "ShdwForegnd")
@@ -136,6 +129,37 @@ pub(super) fn put_display_forms(m: &Sheet, n: &Native<'_>, p: &mut Sheet) {
     }
 }
 
+/// The route kind cells of a connector the reader rebuilds from the `draw:type` written (`route`, the numbers the type gives them, `None` when the cells are taken as the
+/// model holds them): a cell of the model that is another number is carried against the reader's. The reader gives a connector both cells, so a cell the model lacks is carried as gone: a
+/// model may hold one of the two, or neither, as a drawn line that is glued does.
+fn put_route(p: &mut Sheet, m: &Sheet, route: Option<(f64, f64)>) {
+    let kinds = [("ShapeRouteStyle", route.map(|r| r.0)), ("ConLineRouteExt", route.map(|r| r.1))];
+    for (name, written) in kinds {
+        match (m.cells.get(name), written) {
+            (Some(c), _) => {
+                let reproduced = written.is_none_or(|w| constant_near(Some(c), w));
+                p.cells.insert(CellName::new(name), if reproduced { c.clone() } else { unlike(name) });
+            }
+            (None, Some(w)) => {
+                if let Some(value) = diacraft_doc::Value::from_number(w) {
+                    p.cells.insert(CellName::new(name), Cell::constant(value));
+                }
+            }
+            (None, None) => {}
+        }
+    }
+}
+
+/// The cells of the block of the shape's words that the reader makes of the markup, whose formulas tell them from others: the model's own where it holds that formula.
+fn put_block(p: &mut Sheet, m: &Sheet, given: &[(&'static str, String)]) {
+    for (name, text) in given {
+        let held = m.cells.get(*name).filter(|cell| is_given(Some(cell), Some(text)));
+        if !p.cells.contains_key(*name) {
+            p.cells.insert(CellName::new(name), held.cloned().unwrap_or_else(|| unlike(name)));
+        }
+    }
+}
+
 /// The layer: what the reader makes of the `draw:layer` written (a row of the page's layers, as text), which the model's `LayerMember` is when it says the same.
 pub(super) fn put_layer(n: &Native<'_>, p: &mut Sheet) {
     if let Some(row) = n.layer {
@@ -145,10 +169,17 @@ pub(super) fn put_layer(n: &Native<'_>, p: &mut Sheet) {
 }
 
 /// A text the file says whole: its rows are what the reader gives back (modulo the `IX`es it numbers anew). A size of 0 is written as the least the file takes, which the
-/// reader gives back: the `Character` rows ride in tier 2, with the 0.
-pub(super) fn put_text_rows(m: &Sheet, n: &Native<'_>, p: &mut Sheet) {
+/// reader gives back: the `Character` rows ride in tier 2, with the 0. **A shape with no text whose kept empty paragraph says its rows** has them back as they are, and no field. Once they are edited
+/// the reader still makes that paragraph's, so each of the two sections is carried, or said to be gone.
+pub(super) fn put_text_rows(shape: &Shape, n: &Native<'_>, p: &mut Sheet) {
+    if !n.text_native && empty_text_as_read(shape) == Some(false) {
+        for name in ["Character", "Paragraph"] {
+            p.sections.push(Arc::new(unlike_section(&SectionKey::new(name, None))));
+        }
+    }
     if n.text_native {
-        for s in m.sections.iter().filter(|s| matches!(s.name.as_str(), "Paragraph" | "Character" | "Field")) {
+        let given = |name: &str| matches!(name, "Paragraph" | "Character") || (name == "Field" && shape.text.is_some());
+        for s in shape.sheet.sections.iter().filter(|s| given(s.name.as_str())) {
             if crate::write::paragraphs::runs::zero_size_in(s) {
                 p.sections.push(Arc::new(unlike_section(&SectionKey::new(s.name.as_str(), s.ix))));
             } else {

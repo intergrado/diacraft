@@ -2,10 +2,11 @@
 
 use std::collections::HashSet;
 
-use diacraft_doc::Document;
+use diacraft_doc::{Document, ShapeRef};
 
 use super::{Lock, Passed, Why, name_of};
-use crate::draw::{Problem, layers};
+use crate::draw::connect::path_label;
+use crate::draw::{Problem, attached, layers};
 
 /// What a delete or a cut of the shapes named takes, and what the locks keep ([`deletable`](crate::draw::protect::deletable())).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -15,7 +16,8 @@ pub struct Deletable {
     /// The shapes that go that were not named and that a container or a list that stays gave up, with what those hold: one kept by its own `LockDelete`, and
     /// a list that a locked item keeps.
     pub given_up: Vec<u32>,
-    /// The shapes that go that were not named because a container or a list that goes holds them, at any depth, with the frames of `frames` and what they hold.
+    /// The shapes that go that were not named because a container or a list that goes holds them, at any depth, with the frames of `frames` and what they hold, and the events attached to an activity
+    /// that goes.
     pub held: Vec<u32>,
     /// The frames that a list of lanes selected takes with it (`frame_along`), also in `held`: a cut copies each with all it holds (`draw::cut_copy`), or
     /// the frame and the phases would be lost.
@@ -38,25 +40,60 @@ impl Deletable {
 }
 
 impl Deletable {
-    /// The callouts that stay when the shapes this takes go, locked against deletion as they are, named with the shapes passed over. A move takes them along.
-    fn with_staying_callouts(mut self, doc: &Document, page: u32, what: &str) -> Result<Deletable, Problem> {
-        if what == "moved" || !self.tied {
+    /// The callouts and the labels of connectors that stay when the shapes this takes go, locked against deletion as they are, named with the shapes passed
+    /// over. A move takes them along.
+    fn with_staying(mut self, doc: &Document, page: u32, what: &str) -> Result<Deletable, Problem> {
+        if what == "moved" {
             return Ok(self);
         }
-        let listed: HashSet<u32> = self.passed.iter().map(|p| p.id).collect();
-        for (id, at) in crate::draw::callouts::staying::staying(doc, page, &self.taken())? {
-            if !listed.contains(&id) {
-                self.passed.push(Passed { id, name: name_of(doc, &at, id), why: Why::Own(Lock::Delete) });
-            }
+        let taken = self.taken();
+        let mut staying = path_label::staying(doc, page, &taken)?;
+        if self.tied {
+            staying.extend(crate::draw::callouts::staying::staying(doc, page, &taken)?);
         }
+        let listed: HashSet<u32> = self.passed.iter().map(|p| p.id).collect();
+        self.passed.extend(staying.into_iter().filter(|(id, _)| !listed.contains(id)).map(|(id, at)| own_delete(doc, &at, id)));
         Ok(self)
     }
+}
+
+impl Deletable {
+    /// The events attached to an activity that goes go with it, as the members of a container do: one that its own `LockDelete` keeps is passed over by a delete and a cut, and one on a
+    /// locked layer refuses in the words.
+    fn with_events(mut self, doc: &Document, page: u32, what: &str) -> Result<Deletable, Problem> {
+        let events = attached::events_along(doc, page, &self.taken())?;
+        if events.is_empty() {
+            return Ok(self);
+        }
+        if let Some((id, layer)) = layers::first_locked(doc, page, &events)? {
+            return Err(Problem::bad(layers::follower_words(id, &layer, what)));
+        }
+        let (free, kept) = super::split_own(doc, page, &events, Lock::Delete)?;
+        self.tied |= !free.is_empty();
+        self.held.extend(free);
+        let listed: HashSet<u32> = self.passed.iter().map(|p| p.id).collect();
+        self.passed.extend(kept.into_iter().filter(|p| !listed.contains(&p.id)));
+        Ok(self)
+    }
+}
+
+/// The connectors a delete takes along, split by their own `LockDelete` as [`split_own`](super::split_own) does: those that go, and those passed over, with the labels of those
+/// that go that their own lock keeps.
+pub(crate) fn split_along(doc: &Document, page: u32, connectors: &[u32]) -> Result<(Vec<u32>, Vec<Passed>), Problem> {
+    let (free, mut passed) = super::split_own(doc, page, connectors, Lock::Delete)?;
+    passed.extend(path_label::staying(doc, page, &free)?.into_iter().map(|(id, at)| own_delete(doc, &at, id)));
+    Ok((free, passed))
+}
+
+/// The shape passed over for its own `LockDelete`.
+fn own_delete(doc: &Document, at: &ShapeRef, id: u32) -> Passed {
+    Passed { id, name: name_of(doc, at, id), why: Why::Own(Lock::Delete) }
 }
 
 /// [`deletable()`](crate::draw::protect::deletable()) as a delete or a cut asks it: a shape given up that is on a locked layer refuses in the words
 /// (`what`: "deleted", "cut"), as it would for a container deleted that holds it.
 pub(crate) fn deletable_for(doc: &Document, page: u32, ids: &[u32], what: &str) -> Result<Deletable, Problem> {
-    let split = super::deletable(doc, page, ids)?.with_staying_callouts(doc, page, what)?;
+    let split = super::deletable(doc, page, ids)?.with_events(doc, page, what)?.with_staying(doc, page, what)?;
     if !split.given_up.is_empty()
         && let Some((id, layer)) = layers::first_locked(doc, page, &split.given_up)?
     {

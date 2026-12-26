@@ -103,6 +103,12 @@ impl Extent {
         self.to_px().transform_rect_bbox(path.bounding_box())
     }
 
+    /// The box of what was painted in paper inches, `[left, bottom, right, top]`, with no margin. `None` when nothing was painted.
+    pub(super) fn exact(&self) -> Option<[f64; 4]> {
+        let ink = self.ink?;
+        Some([(ink.x0 - HALF) / PICTURE_PPI, (HALF - ink.y1) / PICTURE_PPI, (ink.x1 - HALF) / PICTURE_PPI, (HALF - ink.y0) / PICTURE_PPI])
+    }
+
     /// The box in whole pixels from the page's corner, x to the right and y down (negative above it): `[left, top, right, bottom]`, a pixel of margin on each
     /// side. `None` when nothing was painted.
     pub(super) fn whole_pixels(&self) -> Option<[f64; 4]> {
@@ -137,7 +143,7 @@ impl Target for Extent {
         self.fill(path, paint, even_odd);
     }
 
-    fn stroke(&mut self, path: &BezPath, stroke: &Stroke, paint: &Paint) {
+    fn stroke_with_paint_transform(&mut self, path: &BezPath, stroke: &Stroke, paint: &Paint, _paint_transform: Affine) {
         if !visible(paint) || path.is_empty() {
             return;
         }
@@ -194,6 +200,10 @@ impl Target for Extent {
         let size = Rect::new(0.0, 0.0, f64::from(image.width()), f64::from(image.height()));
         let px = (self.to_px() * place).transform_rect_bbox(size);
         self.add(px);
+    }
+
+    fn shares_images(&self) -> bool {
+        true
     }
 
     fn mark(&self) -> usize {

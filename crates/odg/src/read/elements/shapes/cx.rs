@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use super::{ShapeStyle, Shared};
+use super::{ShapeStyle, Shared, Turns};
 use crate::package::Package;
 use crate::read::styling::sheets::Sheets;
 use crate::read::styling::styles::{File, Resolver, StyleSet};
@@ -19,8 +19,8 @@ pub(crate) struct Cx<'a> {
     /// inline or linked.
     pub package: Option<&'a Package>,
     pub file: File,
-    /// Each shape style worked out, by its graphic and paragraph style.
-    pub styles: HashMap<(Option<usize>, Option<usize>, bool), Rc<ShapeStyle>>,
+    /// Each shape style worked out, by what it is made from.
+    pub styles: HashMap<StyleKey, Rc<ShapeStyle>>,
     /// Sections that are the same for many shapes, built once and shared (the model's sections are behind `Arc`): a rectangle's geometry,
     /// and the connection rows of each size (at most [`super::MOST_SHARED`] sizes).
     pub shared: &'a mut Shared,
@@ -31,6 +31,9 @@ pub(crate) struct Cx<'a> {
     /// visited did).
     pub legacy: bool,
 }
+
+/// What a shape style is made from: its graphic and paragraph styles, whether the shape carries data of its own, and how far the words turn.
+type StyleKey = (Option<usize>, Option<usize>, bool, Turns);
 
 impl<'a> Cx<'a> {
     pub(crate) fn new(

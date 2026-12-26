@@ -6,11 +6,13 @@
 //!
 //! A record type outside is not guessed at: a record the crate has no reading for would draw wrongly, and R5 exists for it.
 
+mod brush;
 mod cursor;
 mod gradient;
 mod state;
 mod stroke;
 
+use brush::Brush;
 use cursor::Cursor;
 use state::State;
 use stroke::stroke_of;
@@ -26,9 +28,7 @@ use crate::limits::{
     Budget, MAX_BITMAP_PIXELS, MAX_BITMAP_SIDE, MAX_CLIP_POINTS, MAX_NESTING, MAX_PLUS_OBJECT_BYTES, MAX_PLUS_OBJECTS, MAX_REGION_DEPTH,
     MAX_SAVE_DEPTH,
 };
-use crate::model::{
-    BitmapItem, Cap, Detail, Drawn, Fill, Font, HAlign, Image, Join, LinearPaint, Paint, PathItem, Placement, RadialPaint, Stroke, TextItem, VAlign,
-};
+use crate::model::{BitmapItem, Cap, Detail, Drawn, Fill, Font, HAlign, Image, Join, Paint, PathItem, Placement, Stroke, TextItem, VAlign};
 use crate::nest;
 use crate::xf::Xf;
 
@@ -37,28 +37,6 @@ pub(crate) enum PlusOutcome {
     Fine,
     /// A record or an object could not be played; the words say which.
     Unplayable(String),
-}
-
-/// A brush.
-#[derive(Clone)]
-enum Brush {
-    Solid([u8; 4]),
-    Linear {
-        rect: [f64; 4],
-        stops: Arc<[(f64, [u8; 4])]>,
-        transform: Xf,
-        /// Part of what the brush asks for is not drawn.
-        left_out: bool,
-    },
-    Path {
-        center: P,
-        radii: P,
-        stops: Arc<[(f64, [u8; 4])]>,
-        transform: Xf,
-        left_out: bool,
-    },
-    /// A brush of a kind this crate does not play (hatch, texture).
-    Other,
 }
 
 #[derive(Clone)]
@@ -148,7 +126,6 @@ struct RegionWalk {
     count: usize,
     /// The nodes and the points of their paths: charged as work each time the region is used.
     cost: u64,
-    limit: u64,
 }
 
 /// Where the pixels of a raw bitmap lie, as the guard of [`raw_bitmap`] finds them.
@@ -164,11 +141,6 @@ struct RawLayout {
     /// The bytes from the start of a row to the start of the next.
     stride: usize,
 }
-
-// ---- reading objects ----
-
-/// Colour stops: an offset and a colour each.
-type Stops = Arc<[(f64, [u8; 4])]>;
 
 impl Plus {
     pub fn new(depth: u32, dual: bool, origin: P) -> Plus {
@@ -368,12 +340,10 @@ impl Plus {
         if !cv.budget.work(copied.saturating_add(new.points()).saturating_add(1)) {
             return;
         }
-        let answer = clip::combine(cv.budget, &self.state.clip, &new, mode);
+        let answer = clip::combine(cv.budget, &self.state.clip, &new, mode).and_then(|c| self.state.cut_with(&c).map(|cut| (c, cut)));
         match clip::capped(cv, answer) {
-            Ok(c) => {
-                if let Ok((effective, made)) = clip::capped(cv, self.state.cut_with(&c))
-                    && cv.budget.points(c.points().saturating_add(made))
-                {
+            Ok((c, (effective, made))) => {
+                if cv.budget.points(c.points().saturating_add(made)) {
                     (self.state.clip, self.state.effective) = (c, effective);
                 }
             }
@@ -458,11 +428,19 @@ impl Plus {
             return;
         }
         // No path, in any object, may have more points than are left to keep: it is refused before a vector is made of it.
-        let limit = cv.budget.points_left();
         let obj = match kind {
-            1 => parse_brush(b, 0, limit).map(|br| Object::Brush(Rc::new(br))).unwrap_or(Object::Bad("a brush that does not parse")),
-            2 => parse_pen(b, limit).map(|p| Object::Pen(Rc::new(p))).unwrap_or(Object::Bad("a pen that does not parse")),
-            3 => match parse_path(b, limit) {
+            1 => match Brush::parse(b, 0, cv.budget) {
+                // The boundary of a gradient is held as a path is: its points are charged.
+                Some(brush) if cv.budget.points(brush.points()) => Object::Brush(Rc::new(brush)),
+                Some(_) => Object::Bad("a brush past the points left"),
+                None => Object::Bad("a brush that does not parse"),
+            },
+            2 => match parse_pen(b, cv.budget) {
+                Some(pen) if cv.budget.points(pen.brush.points()) => Object::Pen(Rc::new(pen)),
+                Some(_) => Object::Bad("a pen past the points left"),
+                None => Object::Bad("a pen that does not parse"),
+            },
+            3 => match parse_path(b, cv.budget) {
                 // A path object is held until another takes its place: its points are charged.
                 Some(p) if cv.budget.points(geom::point_count(&p)) => {
                     crate::work::object_points(geom::point_count(&p));
@@ -471,7 +449,7 @@ impl Plus {
                 Some(_) => Object::Bad("a path past the points left"),
                 None => Object::Bad("a path that does not parse"),
             },
-            4 => match parse_region(b, limit) {
+            4 => match parse_region(b, cv.budget) {
                 Some((n, cost)) if cv.budget.points(cost) => Object::Region(Rc::new(n), cost),
                 Some(_) => Object::Bad("a region past the points left"),
                 None => Object::Bad("a region that does not parse"),
@@ -515,33 +493,10 @@ impl Plus {
 
     /// Says, once for a picture, that a gradient is drawn without a part of what its brush asks for.
     fn tell(&mut self, brush: &Brush, cv: &mut Canvas) {
-        if let Brush::Linear { left_out: true, .. } | Brush::Path { left_out: true, .. } = brush
+        if let Some(what) = brush.left_out()
             && !std::mem::replace(&mut self.told, true)
         {
-            cv.note(Detail::RecordSkipped, || "the focus scales or the vertical blend factors of a gradient".to_owned());
-        }
-    }
-
-    fn paint(brush: &Brush, xf: &Xf) -> Option<Paint> {
-        match brush {
-            Brush::Solid(c) => Some(Paint::Solid(*c)),
-            Brush::Linear { rect, stops, transform, .. } => {
-                // The gradient runs across the rectangle's width in brush space.
-                let to = transform.then(*xf);
-                let line = LinearPaint { start: [rect[0], rect[1]], end: [rect[0] + rect[2], rect[1]], stops: stops.clone() };
-                if rect[2] <= 0.0 {
-                    return stops.first().map(|s| Paint::Solid(s.1));
-                }
-                Some(nest::paint(&to, &Paint::Linear(Arc::new(line))))
-            }
-            Brush::Path { center, radii, stops, transform, .. } => {
-                let to = transform.then(*xf);
-                let c = to.apply(*center);
-                let right = to.apply_vector([radii[0], 0.0]);
-                let up = to.apply_vector([0.0, radii[1]]);
-                Some(Paint::Radial(Arc::new(RadialPaint { center: c, basis: [right[0], right[1], up[0], up[1]], stops: stops.clone() })))
-            }
-            Brush::Other => None,
+            cv.note(Detail::RecordSkipped, || what.to_owned());
         }
     }
 
@@ -557,10 +512,12 @@ impl Plus {
             return Some(());
         }
         let xf = self.to_frame();
-        let paint = Self::paint(&brush, &xf)?;
+        let paint = brush.paint(&xf)?;
         if !cv.budget.work(n as u64 + 1) {
             return Some(());
         }
+        // A gradient by a boundary is a picture cut to its path, which goes by the odd crossings: each rectangle is filled by itself.
+        let apart = matches!(paint, Paint::Boundary(_));
         let mut ops = Vec::with_capacity(n * 5);
         for c in raw.chunks_exact(each) {
             let r = Bytes(c);
@@ -570,8 +527,13 @@ impl Plus {
                 rect_ltrb(r.rect_f(0)?)
             };
             ops.extend(geom::transformed(&geom::rect(rect[0], rect[1], rect[2], rect[3]), &xf));
+            if apart {
+                self.emit(cv, std::mem::take(&mut ops), Some(Fill { paint: paint.clone(), even_odd: false }), None);
+            }
         }
-        self.emit(cv, ops, Some(Fill { paint, even_odd: false }), None);
+        if !apart {
+            self.emit(cv, ops, Some(Fill { paint, even_odd: false }), None);
+        }
         Some(())
     }
 
@@ -579,7 +541,7 @@ impl Plus {
         let brush = self.brush(flags, d.u32(0)?, cv)?;
         let ops = self.path_object(usize::from(flags & 0xFF))?;
         let xf = self.to_frame();
-        let paint = Self::paint(&brush, &xf)?;
+        let paint = brush.paint(&xf)?;
         if !cv.budget.work(ops.len() as u64 + 1) || !cv.budget.has_points(ops.len() as u64) {
             return Some(());
         }
@@ -641,13 +603,13 @@ impl Plus {
             Placement::Origins(at)
         } else {
             // A surrogate pair is two codes and one character: the positions of the second are dropped.
-            let keep: Vec<P> = merge_positions(&units, &at);
-            Placement::Origins(keep)
+            Placement::Origins(merge_positions(&units, &at))
         };
-        let color = match Self::paint(&brush, &xf)? {
+        let color = match brush.paint(&xf)? {
             Paint::Solid(c) => c,
             Paint::Linear(l) => l.stops.first().map_or([0, 0, 0, 255], |s| s.1),
             Paint::Radial(r) => r.stops.first().map_or([0, 0, 0, 255], |s| s.1),
+            Paint::Boundary(b) => b.boundary.nearest.stops.first().map_or([0, 0, 0, 255], |s| s.1),
         };
         // The world y runs down, so the letters' up is -y; the frame vectors follow the whole transform.
         let right = xf.apply_vector([1.0, 0.0]);
@@ -669,6 +631,7 @@ impl Plus {
             placement,
             v_align: VAlign::Baseline,
             background: None,
+            underline_color: None,
         };
         cv.emit(&self.state.effective, Drawn::Text(Box::new(item)), chars.len() as u64);
         Some(())
@@ -770,20 +733,7 @@ fn rect_ltrb(r: [f64; 4]) -> [f64; 4] {
     [r[0], r[1], r[0] + r[2], r[1] + r[3]]
 }
 
-/// A brush object. `at` is where it starts in `b`.
-fn parse_brush(b: Bytes, at: usize, limit: u64) -> Option<Brush> {
-    let kind = b.u32(at + 4)?;
-    let d = at + 8;
-    match kind {
-        0 => Some(Brush::Solid(argb(b.u32(d)?))),
-        1 | 2 => Some(Brush::Other),
-        3 => gradient::path(b, d, limit),
-        4 => gradient::linear(b, d),
-        _ => None,
-    }
-}
-
-fn parse_pen(b: Bytes, limit: u64) -> Option<Pen> {
+fn parse_pen(b: Bytes, budget: &mut Budget) -> Option<Pen> {
     if b.u32(4)? != 0 {
         return None;
     }
@@ -818,7 +768,7 @@ fn parse_pen(b: Bytes, limit: u64) -> Option<Pen> {
             cur.take(n)?;
         }
     }
-    let brush = parse_brush(b, cur.at, limit)?;
+    let brush = Brush::parse(b, cur.at, budget)?;
     // The dash data is read whenever the pen carries it, whatever its `LineStyle`: the reference app's dashed pen has no style.
     let dashes = if flags & 0x100 != 0 {
         custom
@@ -847,18 +797,18 @@ fn parse_pen(b: Bytes, limit: u64) -> Option<Pen> {
 
 /// A path object: float points, or 16-bit points when flag `0x4000` is set; a type for each point; fits the object's bytes under
 /// that reading or is skipped.
-fn parse_path(b: Bytes, limit: u64) -> Option<Vec<Op>> {
+fn parse_path(b: Bytes, budget: &mut Budget) -> Option<Vec<Op>> {
     let n = b.count(4)?;
-    // A path of more points than are left to keep is not made; the count is checked before the vector for it is.
-    if n as u64 > limit {
-        return None;
-    }
     let flags = b.u32(8)?;
     let small = flags & 0x4000 != 0;
     let each = if small { 4 } else { 8 };
     let pts_len = n.checked_mul(each)?;
     let raw = b.slice(12, pts_len)?;
     let types = b.slice(12 + pts_len, n)?;
+    // A path of more points than are left to keep is not made, and that is a cap reached: asked before the vector for it is made.
+    if !budget.has_points(n as u64) {
+        return None;
+    }
     let point = |i: usize| -> Option<P> {
         let c = raw.get(i * each..(i + 1) * each)?;
         if small {
@@ -891,7 +841,7 @@ fn parse_path(b: Bytes, limit: u64) -> Option<Vec<Op>> {
     Some(ops)
 }
 
-fn parse_region(b: Bytes, limit: u64) -> Option<(Node, u64)> {
+fn parse_region(b: Bytes, budget: &mut Budget) -> Option<(Node, u64)> {
     // `RegionNodeCount` counts the child nodes (MS-EMFPLUS §2.2.1.8): the region holds that many and its root, so a region of one node has
     // count 0. A file that counts the root as well reads too: the count is only the most nodes the tree may have.
     let count = b.count(4)?.checked_add(1)?;
@@ -899,12 +849,12 @@ fn parse_region(b: Bytes, limit: u64) -> Option<(Node, u64)> {
     if count.checked_mul(4)? > b.len() {
         return None;
     }
-    let mut walk = RegionWalk { at: 8, seen: 0, count, cost: 0, limit };
-    let node = read_node(b, &mut walk, 0)?;
+    let mut walk = RegionWalk { at: 8, seen: 0, count, cost: 0 };
+    let node = read_node(b, &mut walk, budget, 0)?;
     Some((node, walk.cost))
 }
 
-fn read_node(b: Bytes, w: &mut RegionWalk, depth: usize) -> Option<Node> {
+fn read_node(b: Bytes, w: &mut RegionWalk, budget: &mut Budget, depth: usize) -> Option<Node> {
     if depth > MAX_REGION_DEPTH {
         return None;
     }
@@ -924,8 +874,8 @@ fn read_node(b: Bytes, w: &mut RegionWalk, depth: usize) -> Option<Node> {
         _ => None,
     };
     if let Some(mode) = mode {
-        let left = read_node(b, w, depth + 1)?;
-        let right = read_node(b, w, depth + 1)?;
+        let left = read_node(b, w, budget, depth + 1)?;
+        let right = read_node(b, w, budget, depth + 1)?;
         return Some(Node::Combine(mode, Box::new(left), Box::new(right)));
     }
     match kind {
@@ -936,7 +886,7 @@ fn read_node(b: Bytes, w: &mut RegionWalk, depth: usize) -> Option<Node> {
         }
         0x1000_0001 => {
             let size = b.count(w.at)?;
-            let ops = parse_path(b.sub(w.at + 4, size)?, w.limit)?;
+            let ops = parse_path(b.sub(w.at + 4, size)?, budget)?;
             w.at = w.at.checked_add(4)?.checked_add(size)?;
             w.cost = w.cost.saturating_add(ops.len() as u64);
             Some(Node::Path(Rc::new(ops)))

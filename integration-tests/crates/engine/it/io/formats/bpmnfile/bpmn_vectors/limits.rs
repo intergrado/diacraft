@@ -81,7 +81,7 @@ fn v30_a_text_past_the_limit_is_cut_and_counted() {
     let documentation = format!(r#"name="Check"><bpmn:documentation>{}</bpmn:documentation></bpmn:task>"#, "x".repeat(100_000));
     let o = open(&defs(&V1.replace(r#"name="Check"/>"#, &documentation)));
     let held = o.rows("t", ["BpmnDocumentation"]);
-    assert!(held[0].len() == 16_384 && held[0].bytes().all(|b| b == b'x'), "{}", held[0].len());
+    assert!(held[0].len() == 32_768 && held[0].bytes().all(|b| b == b'x'), "{}", held[0].len());
     o.assert_noted("bpmn_text_cut", 1, &["t"]);
 }
 
