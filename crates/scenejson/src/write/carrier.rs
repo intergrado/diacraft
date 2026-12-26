@@ -7,7 +7,7 @@ use flate2::{Compression, write::ZlibEncoder};
 use super::{WriteError, grouped};
 
 /// The media type of a scene: the keyword of the PNG's chunk, and the type the SVG's metadata names.
-const SCENE_TYPE: &str = "application/vnd.excalidraw+json";
+pub(crate) const SCENE_TYPE: &str = "application/vnd.excalidraw+json";
 /// The most bytes of a picture with its scene.
 pub const MAX_PICTURE_BYTES: usize = 256 << 20;
 

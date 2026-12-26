@@ -23,7 +23,7 @@ DiaCraft opens and saves Visio drawings, stencils and templates (`.vsdx`, `.vsdm
 OpenDocument drawings and templates (`.odg`, `.otg`, `.fodg`) and `.diacraft` files ([public specification](docs/diacraft-format.md)). It also:
 
 - opens draw.io diagrams (`.drawio`, `.dio`, and diagrams inside `.drawio.svg` and `.drawio.png` images) as new drawings, and saves them as `.drawio` files or images again;
-- opens Excalidraw drawings (`.excalidraw`, and scene and clipboard `.json`) as editable shapes ([mapping](docs/scene-json-import.md));
+- opens Excalidraw drawings (`.excalidraw`, scene and clipboard `.json`, and scenes inside PNG or SVG pictures) as editable shapes ([mapping](docs/scene-json-import.md));
 - pastes a scene copied in Excalidraw, and saves a page as an Excalidraw scene, alone or inside a PNG or SVG picture;
 - opens legacy XML drawings, stencils and templates (`.vdx`, `.vsx`, `.vtx`) as new drawings and stencils;
 - opens Graphviz DOT (`.dot`, `.gv`), GraphML (`.graphml`), BPMN 2.0 (`.bpmn`) and Mermaid flowcharts (`.mmd`, `.mermaid`) as new drawings, and pastes Mermaid text as shapes;

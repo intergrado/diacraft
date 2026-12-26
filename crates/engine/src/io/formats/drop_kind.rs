@@ -2,7 +2,7 @@
 //! `insert.picture` takes. **The bytes decide**, from the first [`HEAD`] of them, and in the order of `file.open`: a drawing first, then a picture. Any other file is `file.open`'s, which
 //! refuses it in its words.
 //!
-//! **An SVG or a PNG that holds a draw.io diagram is a drawing**: the draw.io reader is asked before the picture test, and its answer takes
+//! **An SVG or a PNG that holds a draw.io diagram or a scene is a drawing**: the draw.io reader is asked before the picture test, and its answer takes
 //! the whole file, since the diagram may begin past the first bytes.
 
 use std::path::Path;
@@ -61,5 +61,5 @@ fn holds_a_diagram(path: &Path) -> Result<bool, FileError> {
         return Ok(false);
     }
     let bytes = crate::file::read_head(path, usize::try_from(length).unwrap_or(usize::MAX))?;
-    Ok(diacraft_mxfile::embed::holds_drawing(&bytes, &limits))
+    Ok(diacraft_mxfile::embed::holds_drawing(&bytes, &limits) || diacraft_scenejson::picture::find(&bytes).is_some())
 }

@@ -2,17 +2,21 @@
 id: open-scene-json
 title: Open an Excalidraw drawing
 summary: Open an Excalidraw scene as an editable drawing, read its import notes and save a DiaCraft file.
-keywords: excalidraw, scene, json, open, import, drawing, clipboard
+keywords: excalidraw, scene, json, open, import, drawing, clipboard, png, svg
 site: no
 ---
 An Excalidraw scene opens as a new drawing on the desktop or in the browser. Its rectangles, ellipses, diamonds and text become editable shapes. The file you open stays as it was.
 
 A `.json` file that holds shapes copied in Excalidraw opens the same way. To add shapes to the drawing that is open, copy them in Excalidraw and [paste them](topic:copy-and-paste#excalidraw).
 
+A PNG or SVG picture can hold the scene that made it. Open the picture to edit the shapes.
+If the scene is damaged, DiaCraft tells you and shows the picture if it can. Save As then offers a `.diacraft` file to keep that picture.
+To keep the picture as one shape, use **Insert** > **Pictures**.
+
 ## Open the file
 
 1. Choose [Open](cmd:file.open) from the File view.
-2. On the desktop, choose **Excalidraw scenes** (`.excalidraw` and `.json`), or **All files** for another name. In the browser, choose Drawings, stencils and templates; some browser choosers show no named filter.
+2. On the desktop, choose **Excalidraw scenes** for `.excalidraw`, `.json` or `.png`, or **SVG drawings** for `.svg`. In the browser, choose Drawings, stencils and templates; some browser choosers show no named filter.
 3. Read the card over the drawing. It lists appearances that were approximated or left out, with counts.
 
 ## How shapes and text look {#look}

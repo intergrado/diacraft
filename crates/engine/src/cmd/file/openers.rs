@@ -82,7 +82,7 @@ fn sniff_mxfile(_: &str, bytes: &[u8]) -> bool {
 }
 
 fn sniff_scenejson(_: &str, bytes: &[u8]) -> bool {
-    diacraft_scenejson::sniff(bytes).is_some()
+    crate::scenejsonfile::recognises(bytes)
 }
 
 fn sniff_legacyxml(path: &str, bytes: &[u8]) -> bool {

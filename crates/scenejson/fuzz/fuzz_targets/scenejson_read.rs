@@ -1,4 +1,4 @@
-//! Arbitrary JSON and mutations of an original valid scene.
+//! Arbitrary JSON, embedded PNG and SVG scenes, and mutations of an original valid scene.
 #![no_main]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]

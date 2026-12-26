@@ -264,6 +264,7 @@ a web page, slides or a draw.io copy, never the drawing's own file. `file.print`
 | `.odg`, `.otg` | `variant: "odg"`. An `.otg` opens as a drawing made from it, unless `edit_template: true`. | A save to an `.odg` or `.otg` splices the edit into the file's own bytes. |
 | `.fodg` | `file.form: "flat"`. | `file.save` writes it back as a flat file, in place. `file.save_as` writes another type and refuses a `.fodg`. |
 | draw.io (`.drawio`, `.dio`, `.xml`) | A drawing with no file, `file.variant: "drawio"` and an `imported` report. | `file.save` is refused, as for any drawing with no file. |
+| Excalidraw scene, saved clipboard or picture with a scene | An untitled drawing with `file.variant` set to `excalidraw`. The form is `scene`, `clipboard`, `png` or `svg`. | Use `file.save_as` to keep the drawing. The original picture stays unchanged. |
 
 A save to another of these types writes the file from the drawing: what the target cannot say rides inside it, and
 `carried` says what. `drop_macros` and `drop_objects` leave the macro project and the objects out, but a `.diacraft` file

@@ -74,6 +74,14 @@ pub(super) fn from_report(name: &str, r: &Report) -> Imported {
 pub(crate) fn sentence(n: &Note) -> Option<String> {
     // What follows a count of one, and what follows any other count.
     let (one, more) = match n.class.strip_prefix("scenejson_")? {
+        "picture_only" => {
+            let mut words = "DiaCraft could not read the embedded scene and opened the picture instead.".to_owned();
+            if let Some(why) = n.cases.first() {
+                words.push(' ');
+                words.push_str(&crate::shown(why, 240));
+            }
+            return Some(words);
+        }
         "sketch_approximated" => ("sketch appearance drawn with clean geometry", "sketch appearances drawn with clean geometry"),
         "fill_approximated" => ("patterned fill drawn with a solid background colour", "patterned fills drawn with a solid background colour"),
         "style_defaulted" => ("invalid appearance value replaced with the default", "invalid appearance values replaced with defaults"),

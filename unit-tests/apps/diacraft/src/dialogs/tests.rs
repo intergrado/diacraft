@@ -49,7 +49,7 @@ fn the_open_filter_lists_diacraft_drawings_first() {
     // The label and its two types, between the other formats and "All files".
     assert_eq!(filters.get(2), Some(&("draw.io diagrams (*.drawio, *.dio)", &["drawio", "dio"][..])), "draw.io diagrams: those two types only");
     assert_eq!(filters.get(3), Some(&("SVG drawings (*.svg, *.svgz)", &["svg", "svgz"][..])), "SVG in a filter of its own");
-    assert_eq!(filters.get(4), Some(&("Excalidraw scenes (*.excalidraw, *.json)", &["excalidraw", "json"][..])));
+    assert_eq!(filters.get(4), Some(&("Excalidraw scenes (*.excalidraw, *.json, *.png)", &["excalidraw", "json", "png"][..])));
     assert_eq!(filters.get(5), Some(&("DOT graphs (*.dot, *.gv)", &["dot", "gv"][..])), "DOT in a filter of its own");
     assert_eq!(filters.get(6), Some(&("GraphML graphs (*.graphml)", &["graphml"][..])), "GraphML in a filter of its own");
     assert_eq!(filters.get(7), Some(&("BPMN process models (*.bpmn)", &["bpmn"][..])), "BPMN in a filter of its own");
@@ -65,7 +65,7 @@ fn the_open_filter_lists_diacraft_drawings_first() {
     listed.sort_unstable();
     listed.dedup();
     assert_eq!(listed.len(), count, "no type is in two filters");
-    assert_eq!(count, 27, "every extension the chooser names is unique");
+    assert_eq!(count, 28, "every extension the chooser names is unique");
 }
 
 /// The Open Stencil dialog takes DiaCraft's stencil beside the VSDX ones, and these are exactly the types `stencil.open` takes.

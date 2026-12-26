@@ -8,6 +8,7 @@
     reason = "the writer's numbers, colour channels and seeds are bounded"
 )]
 
+pub mod picture;
 pub mod write;
 
 mod error;

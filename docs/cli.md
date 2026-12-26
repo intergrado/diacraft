@@ -516,7 +516,7 @@ The status is 0 when both files open, whether or not they differ, and 1 when a f
 | draw.io | `.drawio`, `.dio`, `.xml`, `.drawio.svg` and `.drawio.png` | An untitled drawing. A library shape opens as a DiaCraft master, or as a rectangle. [Opening a draw.io file](commands/file.md#opening-a-drawio-file) says more. |
 | SVG | `.svg` and `.svgz` | An untitled drawing that holds the SVG as one picture. An SVG that DiaCraft keeps but does not draw shows as a placeholder, and `imported` counts it (`svg_picture_placeholder`). |
 | Legacy XML | `.vdx`, `.vsx` and `.vtx` | An untitled drawing or stencil. `report` reads them too. `roundtrip` does not take them, because no type writes them. |
-| Scene JSON | Excalidraw scenes and their saved clipboard | An untitled drawing of editable shapes, groups, connected labels, freehand and pictures. [The mapping](scene-json-import.md) lists what differs. |
+| Scene JSON | Excalidraw scenes, including scenes inside PNG or SVG pictures, and saved clipboard data | An untitled drawing of editable shapes, groups, connected labels, freehand and pictures. [The mapping](scene-json-import.md) lists what differs. |
 | Graphviz DOT | `.dot` and `.gv` | Editable shapes and glued connectors, laid out when the file gives no layout. |
 | GraphML | `.graphml` | Editable shapes, containers and glued connectors, with the graph's data as Shape Data. A compressed `.graphmlz` file is refused. |
 | BPMN 2.0 | `.bpmn` | BPMN shapes, pools and glued connectors, with a page for each diagram. |

@@ -37,7 +37,7 @@ The Open dialog lists the types in this order:
 | A stencil: `.diacraft-stencil`, `.vssx` or `.vssm` | The stencil file itself. To use its shapes in a drawing, open it in the Shapes window instead. |
 | A diagram: `.drawio`, `.dio`, `.drawio.svg` or `.drawio.png` | A new drawing, with a card that says what was left out. |
 | An SVG picture: `.svg` or `.svgz` | A new drawing with the picture in the middle of its page. |
-| An Excalidraw scene: `.excalidraw` or `.json` | A new drawing of editable shapes, with a card. See [Open an Excalidraw drawing](topic:open-scene-json). |
+| An Excalidraw scene in `.excalidraw`, `.json`, PNG or SVG | A new drawing of editable shapes, with a card. See [Open an Excalidraw drawing](topic:open-scene-json). |
 | A DOT graph: `.dot` or `.gv` | A new drawing of editable shapes and glued connectors, with a card. See [DOT graphs](topic:open-graph-files#dot). |
 | A GraphML graph: `.graphml` | A new drawing of editable shapes, containers and glued connectors, with a card. See [GraphML files](topic:open-graph-files#graphml). |
 | A BPMN 2.0 process model: `.bpmn` | A new drawing of BPMN shapes, pools and glued connectors, with a card. See [BPMN models](topic:open-graph-files#bpmn). |

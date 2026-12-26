@@ -143,3 +143,26 @@ fn the_menu_of_empty_paper_has_the_copy_of_the_page_greyed_while_it_shows_nothin
     assert!(!enabled(&w, "menu.CanvasCopyPageExcalidraw"), "there is nothing on the page");
     assert_eq!(w.state().command_enabled("clipboard.copyPageExcalidraw"), Err("the page has no shapes to copy".to_owned()));
 }
+
+/// The image still opens when its scene is damaged. A native save keeps the
+/// entire picture, even for a source whose stem already ends in .excalidraw.
+#[test]
+fn a_picture_without_a_readable_scene_is_offered_a_native_save() {
+    let dir = TempDir::new("scene-fallback");
+    let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">
+        <metadata><!-- payload-type:application/vnd.excalidraw+json --><!-- payload-version:2 --><!-- payload-start -->e30=<!-- payload-end --></metadata>
+        <rect width="16" height="16"/></svg>"#;
+    let png =
+        diacraft_container::png_text::insert(&diacraft_testkit::scenejson_media::png(), b"application/vnd.excalidraw+json", b"{}", 65536).unwrap();
+    for (name, bytes) in [("logo.excalidraw.svg", svg.as_slice()), ("photo.png", png.as_slice())] {
+        let source = fixture::write(dir.path(), name, bytes);
+        let asked = Asked::default();
+        let mut w = window_with(vec![source.clone()], vec![None], &asked);
+        open_with_the_dialog(&mut w);
+        save_as(&mut w);
+        let request = last(&asked);
+        assert_eq!(extensions(&request)[0], "diacraft");
+        assert!(request.name.ends_with(".diacraft"), "{}", request.name);
+        assert_eq!(std::fs::read(source).unwrap(), bytes);
+    }
+}

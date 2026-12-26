@@ -30,7 +30,7 @@ pub const COMMANDS: [&str; 11] = ["mcp", "run", "commands", "oracle", "export", 
 pub const SHELLS: [&str; 5] = ["bash", "zsh", "fish", "powershell", "elvish"];
 
 /// The types of drawing, stencil and template that `file.open` reads.
-pub const DRAWINGS: [&str; 27] = [
+pub const DRAWINGS: [&str; 28] = [
     "diacraft",
     "diacraft-stencil",
     "diacraft-template",
@@ -49,6 +49,7 @@ pub const DRAWINGS: [&str; 27] = [
     "svgz",
     "excalidraw",
     "json",
+    "png",
     "dot",
     "gv",
     "graphml",

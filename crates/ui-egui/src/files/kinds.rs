@@ -27,8 +27,8 @@ pub const BPMN_EXTENSIONS: [&str; 1] = ["bpmn"];
 /// The extensions of Mermaid flowcharts.
 pub const MERMAID_EXTENSIONS: [&str; 2] = ["mmd", "mermaid"];
 
-/// Scene drawings and saved clipboard payloads, recognized by their JSON contents.
-pub const SCENE_EXTENSIONS: [&str; 2] = ["excalidraw", "json"];
+/// Scenes, saved clipboard data and pictures with scenes. SVG has its own group.
+pub const SCENE_EXTENSIONS: [&str; 3] = ["excalidraw", "json", "png"];
 
 /// The legacy XML drawing format's drawing, which opens as a new drawing.
 pub const LEGACY_DRAWING_EXTENSIONS: [&str; 1] = ["vdx"];
@@ -72,7 +72,7 @@ pub const OPEN_GROUPS: [(&str, &[&str]); 12] = [
     ("Visio and OpenDocument drawings, stencils and templates", &OTHER_EXTENSIONS),
     ("draw.io diagrams (*.drawio, *.dio)", &DRAWIO_EXTENSIONS),
     ("SVG drawings (*.svg, *.svgz)", &SVG_EXTENSIONS),
-    ("Excalidraw scenes (*.excalidraw, *.json)", &SCENE_EXTENSIONS),
+    ("Excalidraw scenes (*.excalidraw, *.json, *.png)", &SCENE_EXTENSIONS),
     ("DOT graphs (*.dot, *.gv)", &DOT_EXTENSIONS),
     ("GraphML graphs (*.graphml)", &GRAPHML_EXTENSIONS),
     ("BPMN process models (*.bpmn)", &BPMN_EXTENSIONS),

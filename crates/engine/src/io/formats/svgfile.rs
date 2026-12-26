@@ -48,7 +48,7 @@ fn stem_of(name: &str) -> &str {
     NAME_ENDS.iter().find(|end| lower.ends_with(*end)).and_then(|end| name.get(..name.len().saturating_sub(end.len()))).unwrap_or(name)
 }
 
-/// The new drawing holding the SVG in `bytes`, the file at `path`, as one picture, with its stand-in drawn.
+/// The new drawing holding the SVG or fallback picture of an unreadable scene in `bytes`, the file at `path`, as one picture, with its stand-in drawn.
 ///
 /// # Errors
 /// What refuses, in its words; a drawing that could not be made.
@@ -66,7 +66,8 @@ pub(crate) fn drawing(bytes: Vec<u8>, path: &str) -> Result<std::result::Result<
     let drawn = media.and_then(|media| picture_standin::fill_one(&mut doc, page, &media, picture_standin::OPEN));
     let note = pictures::note_of(&taken, drawn);
     let name = Path::new(path).file_name().and_then(|n| n.to_str()).unwrap_or_default();
-    let stem = stem_of(name);
+    let stem =
+        if taken.info.format == pictures::Format::Png { Path::new(name).file_stem().and_then(|s| s.to_str()).unwrap_or(name) } else { stem_of(name) };
     if !stem.is_empty() {
         doc.title = Arc::from(crate::text::shown(stem, NAME_CHARS));
     }

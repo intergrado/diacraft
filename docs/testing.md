@@ -144,7 +144,7 @@ Each target's file says what its input is and what it holds, and most crates kee
 | `crates/prefs/fuzz` | `prefs_load` | The person's settings, a word list, a language tag and file names. |
 | `crates/proof/fuzz` | `custom_dictionary`, `dictionary_pair`, `check_text`, `add_dictionary_archive` | A word list, an `.aff` and `.dic` pair, any text with spans of language, and an archive of dictionaries. |
 | `crates/route/fuzz` | `route_scene` | Obstacles, wires, settings and a request, routed within a work budget. |
-| `crates/scenejson/fuzz` | `scenejson_read`, `scenejson_relationships` | Any JSON and mutations of a valid scene, and generated groups, frames, bindings and labels. |
+| `crates/scenejson/fuzz` | `scenejson_read`, `scenejson_relationships` | Any JSON, embedded scenes in PNG and SVG pictures, mutations of a valid scene, and generated groups, frames, bindings and labels. |
 | `crates/sheetxml/fuzz` | `sheetxml_read`, `model_decode` | The sheet codec and the whole-model decoder on any part. |
 | `crates/svg/fuzz` | `svg_read` | An SVG document, the body of one, or elements that collide on purpose. |
 | `crates/vdx/fuzz` | `legacy_xml` | Any bytes, and any markup inside a shape, through the legacy XML drawing reader. |

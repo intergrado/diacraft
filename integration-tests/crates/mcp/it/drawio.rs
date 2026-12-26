@@ -176,3 +176,22 @@ fn scenejson_open_is_the_engine_open() {
     assert_eq!(std::fs::read(path).unwrap(), bytes);
     assert!(server.run("file.save", json!({})).unwrap_err().contains("file.save_as"));
 }
+
+#[test]
+fn scenejson_pictures_reopen_through_the_same_command() {
+    use diacraft_testkit::scenejson::{encoded, rect};
+
+    let folder = Folder::new();
+    let input = folder.write("scene.json", &encoded(&[rect("a", 0., 0., 96., 48.)]));
+    let mut server = Server::new();
+    for form in ["png", "svg"] {
+        server.run("file.open", json!({"path":input})).unwrap();
+        let path = folder.path().join(format!("drawing.excalidraw.{form}"));
+        server.run("file.export", json!({"path":path})).unwrap();
+        let opened = server.run("file.open", json!({"path":path})).unwrap();
+        assert_eq!(opened["file"]["variant"], "excalidraw");
+        assert_eq!(opened["file"]["form"], form);
+        assert_eq!(opened["file"]["new_from_import"], true);
+        assert!(server.run("file.save", json!({})).unwrap_err().contains("file.save_as"));
+    }
+}

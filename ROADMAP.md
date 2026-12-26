@@ -120,7 +120,7 @@ The [changelog](https://diacraft.dev/changelog#release-0-3-0) has the whole list
 
 - **DXF.** DXF drawings open, and a page is saved as a DXF drawing.
 - **Older binary files.** Drawings, stencils and templates of the reference app's editions 2000 to 2010 (`.vsd`, `.vss` and `.vst`) open as new drawings, with their pictures. The format has no public description, so the reader is worked out from public sample files.
-- **Excalidraw.** Libraries open as stencils ([#62](https://github.com/intergrado/diacraft/issues/62)), and a PNG or SVG picture opens as the scene it holds ([#64](https://github.com/intergrado/diacraft/issues/64)). Contributors are working on both.
+- **Excalidraw.** A PNG or SVG opens as the scene it holds ([#64](https://github.com/intergrado/diacraft/issues/64)). A contributor is working on opening libraries as stencils ([#62](https://github.com/intergrado/diacraft/issues/62)).
 - **Damaged files.** A damaged file opens as a repaired copy.
 - **Links.** A link can hold a drawing.
 
