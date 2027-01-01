@@ -3048,6 +3048,10 @@ file in the package, which DiaCraft reads back and other programs ignore.
     program that opens the file draws the table from its cells. An undo that gives the table every word it was opened with
     puts the picture back at the next save. A change of the table's size writes the frame's width and height as the table is
     drawn, and the picture stays.
+  - A field put into a cell, such as a page number, a date or a shape's data, is saved in an `.odg` as the characters it shows.
+    The save says that DiaCraft keeps the field in its own data in the file, as it does for a shape. In a cell
+    that is not so, and the field is plain text when the file is opened again ([gaps](../gaps.md) F524). A `.diacraft` file keeps
+    the field. A field that the file itself has in a cell stays.
   - A save writes the heights of the rows when a word or the size of the table changed and one of these holds. A row grew
     by its words. A change of size was laid out from rows as they were drawn. The size changed and the file states no height
     for one of its rows. The file, with its changed words, its earlier heights and the height of the frame that the save

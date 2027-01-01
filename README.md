@@ -52,7 +52,7 @@ Each release on the [GitHub releases page](https://github.com/intergrado/diacraf
 
 The [download section of the site](https://diacraft.dev/#download) says what each one needs. Each download holds the app (`diacraft`) and the command line (`diacraft-cli`).
 
-The downloads are not signed. Windows may say "Windows protected your PC": choose **More info**, then **Run anyway**. macOS blocks the first start: choose **Done**, not Move to Trash. Then choose **Open Anyway** twice, in System Settings, Privacy & Security, and in the window that follows ([how](docs/releasing.md#opening-an-unsigned-download)).
+The downloads are not signed. Windows may say "Windows protected your PC": choose **More info**, then **Run anyway**. macOS blocks the first start: choose **Done**, not Move to Trash or Move to Bin. Then choose **Open Anyway** twice, in System Settings, Privacy & Security, and in the window that follows ([how](docs/releasing.md#opening-an-unsigned-download)).
 
 Each release also has MCP bundles (`.mcpb`) for an app that installs MCP servers ([`docs/mcp.md`](docs/mcp.md)). To build from source, see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 

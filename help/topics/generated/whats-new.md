@@ -387,6 +387,7 @@ Plumbing fittings, AutoCorrect, a hand-drawn button, tables in `.odg` files, six
 ### Known issues {#v0-3-1-known-issues}
 
 - **Tables and numbered lists in `.odg` files.** You cannot add rows or columns to a table. DiaCraft shows no numbers for a numbered list, but the file keeps the list.
+- **Fields in tables of `.odg` files.** A field that you insert into a cell, such as a page number or a date, is saved as plain text. A `.diacraft` file keeps the field.
 - **Page backgrounds in `.odg` files** of other programs are not drawn, but stay in the file. White words on a dark page cannot be read.
 - **Large drawings.** An `.odg` file holds about 5,000 BPMN tasks, and some drawings of tens of thousands of other shapes do not fit either. From about 58,000 plain shapes, a drawing does not fit in a `.diacraft` file. Save such drawings as `.vsdx`.
 - **Older drawings.** Shapes that are already in a drawing stay as they were. When you drop the same shape again, the new one is added beside it. Choose the theme again to color older cubes, containers and lanes.
