@@ -33,7 +33,7 @@
 	The documentation read does not mention the group. That says it was not found, not that the tool lacks it.	Die gelesene Dokumentation erwähnt die Gruppe nicht. Das heißt nur, dass sie dort nicht gefunden wurde, und nicht, dass sie dem Programm fehlt.
 	Unknown	Unbekannt
 	Unknown: no public source settles it.	Unbekannt: Keine öffentliche Quelle klärt es.
-	{strong1}As of 31 October 2026 and 26 November 2026.{/strong1} Every cell comes from public documentation or, for some of LibreOffice Draw's, from a copy of it run as a black box: the pages of Visio were read on 31 October 2026, and those of draw.io and LibreOffice Draw on 26 November 2026. The DiaCraft column is computed from its parity checklist, whose scores were last reviewed on 29 December 2026, for release 0.3.1. {a1}Report a correction{/a1} on GitHub with the row, the cell and a public source.	{strong1}Stand: 31.10.2026 und 26.11.2026.{/strong1} Jede Zelle stammt aus öffentlicher Dokumentation oder, bei einigen Zellen von LibreOffice Draw, aus einer Kopie des Programms, die als Blackbox lief: Die Seiten zu Visio wurden am 31.10.2026 gelesen, die zu draw.io und LibreOffice Draw am 26.11.2026. Die Spalte von DiaCraft wird aus der Funktionscheckliste des Projekts berechnet, deren Bewertungen zuletzt am 29.12.2026 für die Version 0.3.1 geprüft wurden. {a1}Melden Sie eine Korrektur{/a1} auf GitHub mit der Zeile, der Zelle und einer öffentlichen Quelle.
+	{strong1}As of 31 October 2026 and 26 November 2026.{/strong1} Every cell comes from public documentation or, for some of LibreOffice Draw's, from a copy of it run as a black box: the pages of Visio were read on 31 October 2026, and those of draw.io and LibreOffice Draw on 26 November 2026. The DiaCraft column is computed from its parity checklist, whose scores were last reviewed on 1 January 2027, for release 0.3.1. {a1}Report a correction{/a1} on GitHub with the row, the cell and a public source.	{strong1}Stand: 31.10.2026 und 26.11.2026.{/strong1} Jede Zelle stammt aus öffentlicher Dokumentation oder, bei einigen Zellen von LibreOffice Draw, aus einer Kopie des Programms, die als Blackbox lief: Die Seiten zu Visio wurden am 31.10.2026 gelesen, die zu draw.io und LibreOffice Draw am 26.11.2026. Die Spalte von DiaCraft wird aus der Funktionscheckliste des Projekts berechnet, deren Bewertungen zuletzt am 01.01.2027 für die Version 0.3.1 geprüft wurden. {a1}Melden Sie eine Korrektur{/a1} auf GitHub mit der Zeile, der Zelle und einer öffentlichen Quelle.
 	Where each column comes from	Woher jede Spalte stammt
 	{strong1}Visio.{/strong1} The rows are the features of its desktop edition, taken from the vendor’s public support pages, so this column is Full unless those pages or the vendor’s comparison of its plans say otherwise. A caption names the plans when only some have a feature. No cell of this column is a measurement of Visio. In its notes, “the vendor” is the company that sells it.	{strong1}Visio.{/strong1} Die Zeilen sind die Funktionen der Desktop-Ausgabe, entnommen aus den öffentlichen Supportseiten des Herstellers. Deshalb steht in dieser Spalte „Vollständig“, sofern diese Seiten oder der Vergleich der Abonnements („Pläne“) des Herstellers nichts anderes sagen. Ein Zusatz nennt die Pläne, wenn nur einige davon eine Funktion haben. Keine Zelle dieser Spalte ist eine Messung an Visio. In den Anmerkungen ist „der Hersteller“ das Unternehmen, das Visio verkauft.
 	{strong1}Plans 1 and 2:{/strong1} the vendor's plan comparison puts the feature in Plan 1 and in Plan 2.	{strong1}Plan 1 und 2:{/strong1} Der Planvergleich des Herstellers führt die Funktion in Plan 1 und in Plan 2.
@@ -310,7 +310,7 @@
 	help.libreoffice.org/…/09070000.html	help.libreoffice.org/…/09070000.html
 	help.libreoffice.org/…/06070000.html	help.libreoffice.org/…/06070000.html
 	5 of 6 done	5 von 6 fertig
-	5 done, 0 in part and 1 not yet, of the 6 checklist rows this row covers.	Zu dieser Zeile gehören 6 Zeilen der Checkliste: 5 fertig, 0 teilweise, 1 noch nicht.
+	0 done, 0 in part and 9 not yet, of the 9 checklist rows this row covers.	Zu dieser Zeile gehören 9 Zeilen der Checkliste: 0 fertig, 0 teilweise, 9 noch nicht.
 	Row id shapes-hyperlinks	Zeilenkennung shapes-hyperlinks
 	Insert pictures	Bilder einfügen
 	Insert JPEG, PNG and SVG images and format them	Bilder in JPEG, PNG und SVG einfügen und formatieren
@@ -366,8 +366,8 @@
 	drawio.com/…/shape-perimeter-change	drawio.com/…/shape-perimeter-change
 	Ends attach to glue points and stay attached when shapes move; dragging an end detaches it; no glue to a connector or to the whole outline documented	Enden haften an Klebepunkten und bleiben haften, wenn Formen verschoben werden; das Ziehen eines Endes löst es; Kleben an einen Verbinder oder an den ganzen Umriss nicht dokumentiert
 	help.libreoffice.org/…/gluepoints.html	help.libreoffice.org/…/gluepoints.html
-	6 of 10 done	6 von 10 fertig
-	6 done, 2 in part and 2 not yet, of the 10 checklist rows this row covers.	Zu dieser Zeile gehören 10 Zeilen der Checkliste: 6 fertig, 2 teilweise, 2 noch nicht.
+	1 of 5 done	1 von 5 fertig
+	0 done, 1 in part and 2 not yet, of the 3 checklist rows this row covers.	Zu dieser Zeile gehören 3 Zeilen der Checkliste: 0 fertig, 1 teilweise, 2 noch nicht.
 	Row id connectors-glue	Zeilenkennung connectors-glue
 	Connection points	Verbindungspunkte
 	Connection points shown, hidden and edited in a dialog; no inward and outward point types	Verbindungspunkte zum Ein- und Ausblenden, in einem Dialog zu bearbeiten; keine Punktarten „nach innen“ und „nach außen“
@@ -565,8 +565,8 @@
 	drawio.com/…/container-shapes	drawio.com/…/container-shapes
 	drawio.com/…/list-shapes	drawio.com/…/list-shapes
 	No container shapes; groups are the nearest thing	Keine Containerformen; Gruppen kommen dem am nächsten
-	8 of 12 done	8 von 12 fertig
-	8 done, 4 in part and 0 not yet, of the 12 checklist rows this row covers.	Zu dieser Zeile gehören 12 Zeilen der Checkliste: 8 fertig, 4 teilweise, 0 noch nicht.
+	1 of 8 done	1 von 8 fertig
+	1 done, 1 in part and 6 not yet, of the 8 checklist rows this row covers.	Zu dieser Zeile gehören 8 Zeilen der Checkliste: 1 fertig, 1 teilweise, 6 noch nicht.
 	Row id containers-members	Zeilenkennung containers-members
 	Callouts that follow their shape	Hinweise, die ihrer Form folgen
 	Callout shapes in the libraries; they do not follow a shape	Hinweisformen in den Bibliotheken; sie folgen keiner Form
@@ -585,7 +585,7 @@
 	No variants or swapped parts of a scheme documented	Varianten und getauschte Teile eines Schemas nicht dokumentiert
 	See the row Apply and remove themes	Siehe Zeile Designs anwenden und entfernen
 	5 of 8 done	5 von 8 fertig
-	5 done, 1 in part and 2 not yet, of the 8 checklist rows this row covers.	Zu dieser Zeile gehören 8 Zeilen der Checkliste: 5 fertig, 1 teilweise, 2 noch nicht.
+	1 done, 3 in part and 1 not yet, of the 5 checklist rows this row covers.	Zu dieser Zeile gehören 5 Zeilen der Checkliste: 1 fertig, 3 teilweise, 1 noch nicht.
 	Row id themes-variants	Zeilenkennung themes-variants
 	Quick Styles, named styles and Format Painter	Schnellstile, benannte Stile und „Format übertragen“
 	Style presets in the format panel, copy and paste of styles, a default style; no named styles	Stilvorgaben im Formatbereich, Kopieren und Einfügen von Stilen, ein Standardstil; keine benannten Stile
@@ -706,7 +706,7 @@
 	Templates by category and subcategory with search and preview, and example diagrams; no partner gallery	Vorlagen nach Kategorie und Unterkategorie mit Suche und Vorschau und Beispieldiagramme; kein Partnerkatalog
 	drawio.com/…/template-diagrams-on-github	drawio.com/…/template-diagrams-on-github
 	The Templates dialog organizes and edits templates and saves a document as one; no starter or sample diagrams for diagram kinds	Der Dialog „Templates“ verwaltet und bearbeitet Vorlagen und speichert ein Dokument als Vorlage; keine Start- oder Beispieldiagramme für einzelne Diagrammarten
-	2 done, 2 in part and 1 not yet, of the 5 checklist rows this row covers.	Zu dieser Zeile gehören 5 Zeilen der Checkliste: 2 fertig, 2 teilweise, 1 noch nicht.
+	1 done, 5 in part and 0 not yet, of the 6 checklist rows this row covers.	Zu dieser Zeile gehören 6 Zeilen der Checkliste: 1 fertig, 5 teilweise, 0 noch nicht.
 	Row id templates-gallery	Zeilenkennung templates-gallery
 	Flowchart library, numbered shapes and links to other pages; no off-page reference shape that keeps two pages paired	Bibliothek für Flussdiagramme, nummerierte Formen und Links auf andere Seiten; keine Form „Verweis auf andere Seite“, die zwei Seiten als Paar zusammenhält
 	drawio.com/…/number-shapes	drawio.com/…/number-shapes
@@ -738,8 +738,8 @@
 	Check a diagram against rules	Diagramm nach Regeln prüfen
 	No checking of a diagram against rules in the docs or the editor's strings	Keine Prüfung eines Diagramms nach Regeln in der Dokumentation oder in den Texten des Editors
 	No rule checking of a diagram in the Draw help	Keine Prüfung eines Diagramms nach Regeln in der Hilfe zu Draw
-	12 of 13 done	12 von 13 fertig
-	12 done, 1 in part and 0 not yet, of the 13 checklist rows this row covers.	Zu dieser Zeile gehören 13 Zeilen der Checkliste: 12 fertig, 1 teilweise, 0 noch nicht.
+	3 of 9 done	3 von 9 fertig
+	2 done, 1 in part and 4 not yet, of the 7 checklist rows this row covers.	Zu dieser Zeile gehören 7 Zeilen der Checkliste: 2 fertig, 1 teilweise, 4 noch nicht.
 	Row id diagrams-validation	Zeilenkennung diagrams-validation
 	Subprocess pages linked to a shape	Seiten für Teilprozesse, mit einer Form verknüpft
 	A shape can link to another page of the diagram; no command makes a subprocess page from shapes	Eine Form kann auf eine andere Seite des Diagramms verweisen; kein Befehl macht aus Formen eine Seite für einen Teilprozess
@@ -772,7 +772,7 @@
 	drawio.com/…/org-chart-layout	drawio.com/…/org-chart-layout
 	No org chart shapes or layout in the Draw help	Keine Formen und kein Layout für Organigramme in der Hilfe zu Draw
 	10 of 20 done	10 von 20 fertig
-	10 done, 1 in part and 9 not yet, of the 20 checklist rows this row covers.	Zu dieser Zeile gehören 20 Zeilen der Checkliste: 10 fertig, 1 teilweise, 9 noch nicht.
+	2 done, 2 in part and 0 not yet, of the 4 checklist rows this row covers.	Zu dieser Zeile gehören 4 Zeilen der Checkliste: 2 fertig, 2 teilweise, 0 noch nicht.
 	Row id diagrams-orgchart	Zeilenkennung diagrams-orgchart
 	Organization charts built from data	Organigramme aus Daten
 	An org chart built from CSV data through the CSV import; no refresh, comparison or export of the chart's data	Ein Organigramm aus CSV-Daten über den CSV-Import; kein Aktualisieren, kein Vergleichen und kein Exportieren der Daten des Organigramms
@@ -807,7 +807,7 @@
 	PivotDiagrams	Pivot-Diagramme
 	No PivotDiagram-like breakdown of data	Keine Aufschlüsselung von Daten in der Art eines Pivot-Diagramms
 	0 of 9 done	0 von 9 fertig
-	0 done, 1 in part and 8 not yet, of the 9 checklist rows this row covers.	Zu dieser Zeile gehören 9 Zeilen der Checkliste: 0 fertig, 1 teilweise, 8 noch nicht.
+	2 done, 6 in part and 0 not yet, of the 8 checklist rows this row covers.	Zu dieser Zeile gehören 8 Zeilen der Checkliste: 2 fertig, 6 teilweise, 0 noch nicht.
 	Row id diagrams-pivot	Zeilenkennung diagrams-pivot
 	Education templates	Vorlagen für den Unterricht
 	Diagrams for teachers and chemical structural formulas; not the range of math, science and sports templates	Diagramme für Lehrkräfte und chemische Strukturformeln; nicht die ganze Auswahl an Vorlagen für Mathematik, Naturwissenschaften und Sport
@@ -824,19 +824,19 @@
 	drawio.com/…/rack-diagrams	drawio.com/…/rack-diagrams
 	drawio.com/…/azure-diagrams	drawio.com/…/azure-diagrams
 	A Network theme of 57 objects in the Gallery; no rack, cloud or directory shapes	Ein Netzwerkthema mit 57 Objekten in der „Gallery“; keine Formen für Gestellschränke, Cloud oder Verzeichnisse
-	4 of 13 done	4 von 13 fertig
-	4 done, 7 in part and 2 not yet, of the 13 checklist rows this row covers.	Zu dieser Zeile gehören 13 Zeilen der Checkliste: 4 fertig, 7 teilweise, 2 noch nicht.
+	4 of 10 done	4 von 10 fertig
+	3 done, 2 in part and 1 not yet, of the 6 checklist rows this row covers.	Zu dieser Zeile gehören 6 Zeilen der Checkliste: 3 fertig, 2 teilweise, 1 noch nicht.
 	Row id diagrams-network	Zeilenkennung diagrams-network
 	Floor plans and office layouts	Grundrisse und Bürolayouts
 	A floorplan library of walls, doors, windows and furniture; walls do not join and clean up by themselves	Eine Grundrissbibliothek mit Wänden, Türen, Fenstern und Möbeln; Wände verbinden und bereinigen sich nicht von selbst
 	drawio.com/…/floorplans	drawio.com/…/floorplans
-	3 of 10 done	3 von 10 fertig
-	3 done, 7 in part and 0 not yet, of the 10 checklist rows this row covers.	Zu dieser Zeile gehören 10 Zeilen der Checkliste: 3 fertig, 7 teilweise, 0 noch nicht.
+	6 of 13 done	6 von 13 fertig
+	3 done, 6 in part and 0 not yet, of the 9 checklist rows this row covers.	Zu dieser Zeile gehören 9 Zeilen der Checkliste: 3 fertig, 6 teilweise, 0 noch nicht.
 	Row id diagrams-floorplan	Zeilenkennung diagrams-floorplan
 	Space plans, site plans, building services plans and maps	Raumpläne, Geländepläne, Pläne der Gebäudetechnik und Karten
 	No space plan, site plan, building services or directional map content documented	Inhalte für Raumpläne, Geländepläne, Gebäudetechnik und Wegekarten nicht dokumentiert
-	11 of 21 done	11 von 21 fertig
-	11 done, 6 in part and 4 not yet, of the 21 checklist rows this row covers.	Zu dieser Zeile gehören 21 Zeilen der Checkliste: 11 fertig, 6 teilweise, 4 noch nicht.
+	9 of 10 done	9 von 10 fertig
+	4 done, 6 in part and 0 not yet, of the 10 checklist rows this row covers.	Zu dieser Zeile gehören 10 Zeilen der Checkliste: 4 fertig, 6 teilweise, 0 noch nicht.
 	Row id diagrams-space-site	Zeilenkennung diagrams-space-site
 	Electrical, logic, control and mechanical drawings	Elektro-, Logik-, Steuerungs- und Maschinenbauzeichnungen
 	An electrical library; no mechanical drawing content	Eine Elektrobibliothek; keine Inhalte für Zeichnungen im Maschinenbau
@@ -854,7 +854,7 @@
 	drawio.com/…/component-diagrams	drawio.com/…/component-diagrams
 	drawio.com/…/uml	drawio.com/…/uml
 	0 of 8 done	0 von 8 fertig
-	0 done, 7 in part and 1 not yet, of the 8 checklist rows this row covers.	Zu dieser Zeile gehören 8 Zeilen der Checkliste: 0 fertig, 7 teilweise, 1 noch nicht.
+	5 done, 1 in part and 0 not yet, of the 6 checklist rows this row covers.	Zu dieser Zeile gehören 6 Zeilen der Checkliste: 5 fertig, 1 teilweise, 0 noch nicht.
 	Row id diagrams-uml-structure	Zeilenkennung diagrams-uml-structure
 	UML sequence, use case, activity, state and communication diagrams	UML-Sequenz-, Anwendungsfall-, Aktivitäts-, Zustands- und Kommunikationsdiagramme
 	Sequence, use case, activity, state and communication diagrams, each with its own page	Diagramme für Sequenz, Anwendungsfall, Aktivität, Zustand und Kommunikation, jedes mit eigener Seite
@@ -870,7 +870,7 @@
 	drawio.com/…/crows-foot-notation	drawio.com/…/crows-foot-notation
 	Crow's foot arrow endings, per The Document Foundation's comparison; no entity shapes or ER templates	Pfeilenden als Krähenfuß, laut dem Vergleich der Document Foundation; keine Entitätsformen, keine ER-Vorlagen
 	1 of 6 done	1 von 6 fertig
-	1 done, 4 in part and 1 not yet, of the 6 checklist rows this row covers.	Zu dieser Zeile gehören 6 Zeilen der Checkliste: 1 fertig, 4 teilweise, 1 noch nicht.
+	5 done, 2 in part and 1 not yet, of the 8 checklist rows this row covers.	Zu dieser Zeile gehören 8 Zeilen der Checkliste: 5 fertig, 2 teilweise, 1 noch nicht.
 	Row id diagrams-er	Zeilenkennung diagrams-er
 	Database models with tables and keys, and reverse engineering	Datenbankmodelle mit Tabellen und Schlüsseln und Reverse Engineering
 	Entity tables generated from SQL; no keys, types or integrity rules as a model	Entitätstabellen, aus SQL erzeugt; keine Schlüssel, Typen oder Integritätsregeln als Modell
@@ -896,14 +896,14 @@
 	drawio.com/…/placeholders	drawio.com/…/placeholders
 	Draw objects take a name, a title and a description, not data fields linked to a source	Objekte in Draw erhalten einen Namen, einen Titel und eine Beschreibung, keine Datenfelder mit Verknüpfung zu einer Quelle
 	help.libreoffice.org/…/05190100.html	help.libreoffice.org/…/05190100.html
-	10 of 13 done	10 von 13 fertig
-	10 done, 3 in part and 0 not yet, of the 13 checklist rows this row covers.	Zu dieser Zeile gehören 13 Zeilen der Checkliste: 10 fertig, 3 teilweise, 0 noch nicht.
+	9 of 12 done	9 von 12 fertig
+	6 done, 5 in part and 2 not yet, of the 13 checklist rows this row covers.	Zu dieser Zeile gehören 13 Zeilen der Checkliste: 6 fertig, 5 teilweise, 2 noch nicht.
 	Row id data-shape-data	Zeilenkennung data-shape-data
 	Import data from spreadsheets, databases and text files	Daten aus Tabellen, Datenbanken und Textdateien importieren
 	Data sources from a Google Sheet or a CSV file with a key column; no database or spreadsheet file import	Datenquellen aus Google Sheets oder einer CSV-Datei mit einer Schlüsselspalte; kein Import von Datenbanken oder Tabellendateien
 	drawio.com/…/data-sources	drawio.com/…/data-sources
-	10 of 17 done	10 von 17 fertig
-	10 done, 1 in part and 6 not yet, of the 17 checklist rows this row covers.	Zu dieser Zeile gehören 17 Zeilen der Checkliste: 10 fertig, 1 teilweise, 6 noch nicht.
+	9 of 13 done	9 von 13 fertig
+	9 done, 1 in part and 0 not yet, of the 10 checklist rows this row covers.	Zu dieser Zeile gehören 10 Zeilen der Checkliste: 9 fertig, 1 teilweise, 0 noch nicht.
 	Row id data-import	Zeilenkennung data-import
 	Link data rows to shapes	Datenzeilen mit Formen verknüpfen
 	A data source fills the data of shapes on a page by key, or makes a shape for each row	Eine Datenquelle füllt die Daten von Formen einer Seite anhand eines Schlüssels oder erstellt eine Form für jede Zeile
@@ -963,7 +963,7 @@
 	Document properties and a preview image saved in the file; no reduce-file-size command for a drawing	Dokumenteigenschaften und ein Vorschaubild, das in der Datei gespeichert wird; kein Befehl, der eine Zeichnung verkleinert
 	help.libreoffice.org/…/01100000.html	help.libreoffice.org/…/01100000.html
 	help.libreoffice.org/…/viewing_file_properties.html	help.libreoffice.org/…/viewing_file_properties.html
-	0 done, 2 in part and 6 not yet, of the 8 checklist rows this row covers.	Zu dieser Zeile gehören 8 Zeilen der Checkliste: 0 fertig, 2 teilweise, 6 noch nicht.
+	9 done, 2 in part and 6 not yet, of the 17 checklist rows this row covers.	Zu dieser Zeile gehören 17 Zeilen der Checkliste: 9 fertig, 2 teilweise, 6 noch nicht.
 	Row id files-properties	Zeilenkennung files-properties
 	VSDX drawings, stencils and templates (.vsdx, .vssx, .vstx and their macro-enabled types)	VSDX-Zeichnungen, -Schablonen und -Vorlagen (.vsdx, .vssx, .vstx und ihre Typen mit Makros)
 	Its own formats, which the Open and Save rows of the checklist cover	Seine eigenen Formate, die in der Checkliste zu den Zeilen „Öffnen“ und „Speichern“ gehören
@@ -996,7 +996,7 @@
 	Its own format	Sein eigenes Format
 	drawio.com/…/file-format	drawio.com/…/file-format
 	No filter opens or saves draw.io files	Kein Filter öffnet oder speichert draw.io-Dateien
-	The draw.io row: .drawio and .dio files, plain or compressed, open as new drawings with their pages, layers, shapes, connectors, text and data, and DiaCraft says what it drew plainly or left out; connectors keep the routes of the diagram, the shapes of draw.io's flowchart, basic, block arrow, BPMN, C4, cloud and Kubernetes libraries open as DiaCraft's own, 65 more shapes such as the cloud, the UML lifeline and the walls and doors of a floor plan keep their outline, and other library shapes become rectangles; pictures and page colors open, inline stencils open as outlines with their connection points, and a diagram inside a .drawio.svg or .drawio.png image opens and is saved back; every page is saved or exported as a .drawio file, plain or compressed, and DiaCraft says what the file could not keep	Die draw.io-Zeile: .drawio- und .dio-Dateien, unkomprimiert oder komprimiert, öffnen sich als neue Zeichnungen mit ihren Seiten, Ebenen, Formen, Verbindern, Texten und Daten, und DiaCraft sagt, was es vereinfacht gezeichnet oder weggelassen hat; Verbinder behalten die Verläufe des Diagramms, die Formen der draw.io-Bibliotheken für Flussdiagramme, Grundformen, Blockpfeile, BPMN, C4, Cloud und Kubernetes öffnen sich als DiaCrafts eigene, 65 weitere Formen wie die Wolke, die UML-Lebenslinie und die Wände und Türen eines Grundrisses behalten ihren Umriss, und andere Bibliotheksformen werden zu Rechtecken; Bilder und Seitenfarben öffnen sich, eingebettete Schablonen öffnen sich als Umrisse mit ihren Verbindungspunkten, und ein Diagramm in einem .drawio.svg- oder .drawio.png-Bild öffnet sich und wird darin gespeichert; jede Seite wird als .drawio-Datei gespeichert oder exportiert, unkomprimiert oder komprimiert, und DiaCraft sagt, was die Datei nicht aufnehmen konnte
+	The draw.io row: .drawio and .dio files, plain or compressed, open as new drawings with their pages, layers, shapes, connectors, text and data, and DiaCraft says what it drew plainly or left out; connectors keep the routes of the diagram, the shapes of draw.io's flowchart, basic, block arrow, BPMN, C4, cloud and Kubernetes libraries open as DiaCraft's own, 68 more shapes such as the cloud, the UML lifeline and the walls and doors of a floor plan keep their outline, and other library shapes become rectangles; pictures and page colors open, inline stencils open as outlines with their connection points, and a diagram inside a .drawio.svg or .drawio.png image opens and is saved back; every page is saved or exported as a .drawio file, plain or compressed, and DiaCraft says what the file could not keep	Die draw.io-Zeile: .drawio- und .dio-Dateien, unkomprimiert oder komprimiert, öffnen sich als neue Zeichnungen mit ihren Seiten, Ebenen, Formen, Verbindern, Texten und Daten, und DiaCraft sagt, was es vereinfacht gezeichnet oder weggelassen hat; Verbinder behalten die Verläufe des Diagramms, die Formen der draw.io-Bibliotheken für Flussdiagramme, Grundformen, Blockpfeile, BPMN, C4, Cloud und Kubernetes öffnen sich als DiaCrafts eigene, 68 weitere Formen wie die Wolke, die UML-Lebenslinie und die Wände und Türen eines Grundrisses behalten ihren Umriss, und andere Bibliotheksformen werden zu Rechtecken; Bilder und Seitenfarben öffnen sich, eingebettete Schablonen öffnen sich als Umrisse mit ihren Verbindungspunkten, und ein Diagramm in einem .drawio.svg- oder .drawio.png-Bild öffnet sich und wird darin gespeichert; jede Seite wird als .drawio-Datei gespeichert oder exportiert, unkomprimiert oder komprimiert, und DiaCraft sagt, was die Datei nicht aufnehmen konnte
 	Row id format-drawio	Zeilenkennung format-drawio
 	CAD drawings (DWG and DXF)	CAD-Zeichnungen (DWG und DXF)
 	DXF and DWG are not among the import formats	DXF und DWG gehören nicht zu den Importformaten
@@ -1168,7 +1168,7 @@
 	The UNO API gives programs documents, pages and shapes, commands and events	Die UNO-API gibt Programmen Zugriff auf Dokumente, Seiten und Formen, Befehle und Ereignisse
 	help.libreoffice.org/…/integratinguno.html	help.libreoffice.org/…/integratinguno.html
 	2 of 7 done	2 von 7 fertig
-	2 done, 0 in part and 5 not yet, of the 7 checklist rows this row covers.	Zu dieser Zeile gehören 7 Zeilen der Checkliste: 2 fertig, 0 teilweise, 5 noch nicht.
+	9 done, 3 in part and 0 not yet, of the 12 checklist rows this row covers.	Zu dieser Zeile gehören 12 Zeilen der Checkliste: 9 fertig, 3 teilweise, 0 noch nicht.
 	Row id automation-object-model	Zeilenkennung automation-object-model
 	Developer tab and tools	Registerkarte „Entwickler“ und Entwicklertools
 	The diagram's XML edited directly and plugins	Direktes Bearbeiten des XML-Codes eines Diagramms und Plug-Ins
@@ -1204,7 +1204,7 @@
 	The online editor in the browser, which also works offline	Der Online-Editor im Browser, der auch offline funktioniert
 	drawio.com/docs/features	drawio.com/docs/features
 	For the browser The Document Foundation's comparison points to a LibreOffice-based online suite from another vendor; no browser edition of LibreOffice Draw itself was found	Für den Browser verweist der Vergleich der Document Foundation auf eine Online-Suite eines anderen Herstellers, die auf LibreOffice beruht; eine Browser-Ausgabe von LibreOffice Draw selbst wurde nicht gefunden
-	The web app runs in the browser; it cannot print on a printer, and it has a few built-in typefaces	Die Web-App läuft im Browser; sie kann nicht auf einem Drucker drucken und hat nur wenige eingebaute Schriftarten
+	The web app runs in the browser with fewer features than the desktop app: no printer, few built-in typefaces, spelling in English only, and smaller drawings	Die Web-App läuft im Browser mit weniger Funktionen als die Desktop-App: kein Drucker, wenige eingebaute Schriftarten, Rechtschreibprüfung nur für Englisch und kleinere Zeichnungen
 	Row id platform-web	Zeilenkennung platform-web
 	Ribbon, Quick Access Toolbar and command search	Befehlsleiste, Schnellzugriffsleiste und Befehlssuche
 	Command search (Tell Me) is marked for Plan 2 only	Die Befehlssuche („Tell Me“) ist nur für Plan 2 gekennzeichnet
@@ -1222,6 +1222,9 @@
 	help.libreoffice.org/…/main0206.html	help.libreoffice.org/…/main0206.html
 	help.libreoffice.org/…/configure_overview.html	help.libreoffice.org/…/configure_overview.html
 	5 of 11 done	5 von 11 fertig
+	9 of 17 done	9 von 17 fertig
+	11 of 13 done	11 von 13 fertig
+	12 of 21 done	12 von 21 fertig
 	5 done, 1 in part and 5 not yet, of the 11 checklist rows this row covers.	Zu dieser Zeile gehören 11 Zeilen der Checkliste: 5 fertig, 1 teilweise, 5 noch nicht.
 	Row id platform-settings	Zeilenkennung platform-settings
 	Help, updates and account	Hilfe, Updates und Konto
@@ -1231,6 +1234,10 @@
 	help.libreoffice.org/…/main0108.html	help.libreoffice.org/…/main0108.html
 	help.libreoffice.org/…/new_help.html	help.libreoffice.org/…/new_help.html
 	4 done, 0 in part and 3 not yet, of the 7 checklist rows this row covers.	Zu dieser Zeile gehören 7 Zeilen der Checkliste: 4 fertig, 0 teilweise, 3 noch nicht.
+	9 done, 4 in part and 0 not yet, of the 13 checklist rows this row covers.	Zu dieser Zeile gehören 13 Zeilen der Checkliste: 9 fertig, 4 teilweise, 0 noch nicht.
+	10 done, 2 in part and 8 not yet, of the 20 checklist rows this row covers.	Zu dieser Zeile gehören 20 Zeilen der Checkliste: 10 fertig, 2 teilweise, 8 noch nicht.
+	11 done, 2 in part and 0 not yet, of the 13 checklist rows this row covers.	Zu dieser Zeile gehören 13 Zeilen der Checkliste: 11 fertig, 2 teilweise, 0 noch nicht.
+	12 done, 5 in part and 4 not yet, of the 21 checklist rows this row covers.	Zu dieser Zeile gehören 21 Zeilen der Checkliste: 12 fertig, 5 teilweise, 4 noch nicht.
 	Row id platform-help	Zeilenkennung platform-help
 	These are features that DiaCraft has and that, in the documentation read, none of the other three tools has. A feature is listed only when every tool in the table lacks it, so the list is short on purpose. Each one shows what the others’ documentation says.	Diese Funktionen hat DiaCraft und, nach der gelesenen Dokumentation, keines der drei anderen Programme. Eine Funktion steht hier nur, wenn sie jedem anderen Programm der Tabelle fehlt. Die Liste ist deshalb mit Absicht kurz. Zu jeder Funktion steht, was die Dokumentation der anderen sagt.
 	Opens and saves both VSDX drawings (.vsdx) and OpenDocument drawings (.odg) in their own formats, and Save As converts between them, saying what the target cannot hold	Öffnet und speichert sowohl VSDX-Zeichnungen (.vsdx) als auch OpenDocument-Zeichnungen (.odg) jeweils in ihrem eigenen Format, und „Speichern unter“ wandelt die einen in die anderen um und sagt, was das Ziel nicht aufnehmen kann
@@ -1244,7 +1251,7 @@
 	Its own format is documented; VSDX import lists differences and OpenDocument is not supported.	Sein eigenes Format ist dokumentiert; der VSDX-Import listet Unterschiede auf, und OpenDocument wird nicht unterstützt.
 	Its own format is OpenDocument; it cannot save VSDX.	Sein eigenes Format ist OpenDocument; VSDX kann es nicht speichern.
 	In DiaCraft: {a1}diacraft-format.md{/a1}	In DiaCraft: {a1}diacraft-format.md{/a1}
-	A browser version that works with no connection once it has loaded (it asks for a few files of its own the first time they are shown), PDF and picture export included, and keeps files on the device	Eine Browserversion, die nach dem Laden ohne Verbindung arbeitet (einige eigene Dateien ruft sie ab, wenn sie zum ersten Mal gezeigt werden), auch beim Export als PDF und Bild, und Dateien auf dem Gerät behält
+	A browser version that works with no connection once it has loaded (a stencil other than the two basic ones is fetched the first time it is opened), PDF and picture export included, and keeps files on the device	Eine Browserversion, die nach dem Laden ohne Verbindung arbeitet (eine Schablone außer den beiden einfachen ruft sie ab, wenn sie zum ersten Mal geöffnet wird), auch beim Export als PDF und Bild, und Dateien auf dem Gerät behält
 	The vendor's plan comparison lists offline work among the desktop plan's capabilities, not the web plans'.	Der Planvergleich des Herstellers führt das Arbeiten ohne Verbindung unter den Fähigkeiten des Desktop-Plans, nicht der Web-Pläne.
 	The offline web app cannot convert diagrams to PDF or image files without a connection.	Die Offline-Web-App kann Diagramme ohne Verbindung nicht in PDF- oder Bilddateien umwandeln.
 	No browser edition of LibreOffice Draw itself was found.	Eine Browser-Ausgabe von LibreOffice Draw selbst wurde nicht gefunden.

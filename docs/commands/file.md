@@ -3088,6 +3088,7 @@ file in the package, which DiaCraft reads back and other programs ignore.
   - a dimension line of the file glued to a shape, and an end glued or unglued on a line that the file holds as an outline;
   - a formula typed on the end of a connector that is glued to a connection point its shape does not have. The words say to pull
     the end off the shape and glue it again;
+  - a comment on a background page, and a background page that was renamed;
   - the flips refuses, and a carriage return in a comment.
 - **A refusal for something of one shape names it.** Examples are an outline no path can say and a text cell whose formula has
   no value. A second sentence names the shape and its page, counted from 1 ("It is shape 3 on page 2"). Where one cell is the
@@ -4677,7 +4678,7 @@ neither changes the drawing.
   - The grey is the luma `0.299 R + 0.587 G + 0.114 B`, the weights of ITU-R BT.601 on the sRGB-encoded values, as the theme
     transform `Gray` uses. It is in thousandths, rounded half up, with alpha kept.
   - It covers fills, lines, gradients, patterns, shadows, text, pictures (pixel by pixel) and the colours a theme gives. It is a
-    plain grayscale, not pure black on white. The PDF options' **Color as black** is another setting, not built.
+    plain grayscale, not pure black on white. The PDF options' **Color as black** is another setting.
   - The preview draws the sheet again in greys the moment the choice changes. The PDF a printer is given, and the one Save as
     PDF writes, have the same greys. A job to a printer also asks the spooler for monochrome. In the PDF, a blur and a masked
     layer are made of the greys.

@@ -782,7 +782,7 @@ prompt is invented for a master whose stencil has not been specified.
   - The radius of the parking islands, the curbs, the rounded driveway and the curved road is in whole feet there: 5 feet for
     1500 mm, 2 feet for 600 mm and 15 feet for 5000 mm. Their figures follow the radius on both pages.
   - The width of a line in the table is the distance between its ends, so a callout and a grid line are as long as they were read.
-  - About 350 masters keep their metric size on a US page, and the table says why in a word. `code`: the size stands in the
+  - About 340 masters keep their metric size on a US page, and the table says why in a word. `code`: the size stands in the
     figure's code. `figure`: the figure is drawn for other proportions. `reading`: what was read is no size on paper.
 * A drop uses the size of the units of **the page it is dropped on**. That is metric when the unit the page's
   drawing scale shows (`DrawingScale`'s `U`) is `MM`, `CM`, `M` or `KM`, else the unit its page scale shows, else US. A drawing

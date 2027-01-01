@@ -200,7 +200,7 @@ locked drawing greys it. Lane, phase, connector, open-text and empty-page menus 
   masters and the one current).
 * `ui.elements` names `autoconnect.arrow.<side>`, `autoconnect.flyout` and `autoconnect.flyout.<n>`.
 * The delays, 250 and 400 ms, and the exact blues are DiaCraft's own, and so are the strip and the keys.
-* **Not built:** reordering stencils, which reorders their Quick Shapes, and the arrows on a touch tap.
+* **Not built:** the arrows on a touch tap.
 
 ## The shape between two others goes
 
@@ -2547,4 +2547,4 @@ vertical_size, vertical_size.box, horizontal_size, horizontal_size.box, plow, sp
 * The rows of an open list are `<list>.<word>`.
 * The Spacing dialog's are `routingspacing.{between_shapes, connector_to_connector, shape_size, connector_to_shape}.{x, y}`,
   `routingspacing.defaults`, `.ok` and `.cancel`.
-* **Not built:** the Behavior dialog's Connector tab, and moving shapes away on drop.
+* **Not built:** moving shapes away on drop.

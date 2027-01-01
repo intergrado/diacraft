@@ -4174,7 +4174,7 @@ area = "files"
 id = "format-drawio"
 feature = "draw.io diagrams (.drawio)"
 checklist = []
-diacraft = { rule = "manual", value = "Partial", source = "docs/file-format-parity.md", note = "the draw.io row: .drawio and .dio files, plain or compressed, open as new drawings with their pages, layers, shapes, connectors, text and data, and DiaCraft says what it drew plainly or left out; connectors keep the routes of the diagram, the shapes of draw.io's flowchart, basic, block arrow, BPMN, C4, cloud and Kubernetes libraries open as DiaCraft's own, 65 more shapes such as the cloud, the UML lifeline and the walls and doors of a floor plan keep their outline, and other library shapes become rectangles; pictures and page colors open, inline stencils open as outlines with their connection points, and a diagram inside a .drawio.svg or .drawio.png image opens and is saved back; every page is saved or exported as a .drawio file, plain or compressed, and DiaCraft says what the file could not keep" }
+diacraft = { rule = "manual", value = "Partial", source = "docs/file-format-parity.md", note = "the draw.io row: .drawio and .dio files, plain or compressed, open as new drawings with their pages, layers, shapes, connectors, text and data, and DiaCraft says what it drew plainly or left out; connectors keep the routes of the diagram, the shapes of draw.io's flowchart, basic, block arrow, BPMN, C4, cloud and Kubernetes libraries open as DiaCraft's own, 68 more shapes such as the cloud, the UML lifeline and the walls and doors of a floor plan keep their outline, and other library shapes become rectangles; pictures and page colors open, inline stencils open as outlines with their connection points, and a diagram inside a .drawio.svg or .drawio.png image opens and is saved back; every page is saved or exported as a .drawio file, plain or compressed, and DiaCraft says what the file could not keep" }
 reference = { value = "Not yet", edition = "none", source = "absent", note = "no vendor page read lists draw.io files among the formats that the program opens or saves" }
 [row.libreoffice]
 value = "Not yet"
@@ -5085,7 +5085,7 @@ area = "platforms"
 id = "platform-web"
 feature = "Runs in a web browser"
 checklist = []
-diacraft = { rule = "manual", value = "Full", source = "docs/hardware-parity.md", note = "the web app runs in the browser; it cannot print on a printer, and it has a few built-in typefaces" }
+diacraft = { rule = "manual", value = "Partial", source = "docs/web-app.md", note = "the web app runs in the browser with fewer features than the desktop app: no printer, few built-in typefaces, spelling in English only, and smaller drawings" }
 reference = { value = "Partial", edition = "web", source = "compare-plans", note = "the web app in every plan, with fewer features than the desktop app" }
 [row.libreoffice]
 value = "unknown"
@@ -5263,7 +5263,7 @@ note = "its own format is documented; VSDX import lists differences and OpenDocu
 
 [[only]]
 id = "only-offline-browser"
-feature = "A browser version that works with no connection once it has loaded (it asks for a few files of its own the first time they are shown), PDF and picture export included, and keeps files on the device"
+feature = "A browser version that works with no connection once it has loaded (a stencil other than the two basic ones is fetched the first time it is opened), PDF and picture export included, and keeps files on the device"
 ships = true
 diacraft_sources = ["docs/hardware-parity.md", "docs/web-app.md"]
 [only.reference]

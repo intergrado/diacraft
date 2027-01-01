@@ -1,6 +1,6 @@
 # DiaCraft roadmap
 
-> **Last reviewed:** 2026-12-17
+> **Last reviewed:** 2027-01-01
 
 DiaCraft aims to do what the reference app does: the desktop diagramming application whose files DiaCraft opens and saves. It also adds what that app lacks: Linux, macOS and browser builds, control by agents through a command line and an MCP server, and a free licence.
 
@@ -12,10 +12,10 @@ DiaCraft 0.3.1 is an early release. A drawing can be drawn, formatted, arranged,
 
 | Area | Where it stands | Details |
 |---|---|---|
-| Features | 70% weighted feature breadth over 979 rows: 100% of P0, 89% of P1 and 44% of P2, measured by `cargo xtask parity`. | [Parity checklist](docs/parity-checklist.md) |
+| Features | 70% weighted feature breadth over 979 rows: 100% of P0, 90% of P1 and 44% of P2, measured by `cargo xtask parity`. | [Parity checklist](docs/parity-checklist.md) |
 | Window | One window holds several drawings in tabs. Formatting, arranging, drawing, page setup, themes, containers, comments and the panes work. Many other controls do nothing yet. | [UI parity](docs/ui-parity.md) |
 | File formats | VSDX, OpenDocument, draw.io, Excalidraw, BPMN and `.diacraft` files open and save. DOT, GraphML, Mermaid, XPDL and older XML files open; `.vsd` files do not. | [File format parity](docs/file-format-parity.md) |
-| Platforms | Run on Linux, on two Macs and on one Windows 11 machine. The browser version runs in headless Chrome and Firefox. | [Hardware parity](docs/hardware-parity.md) |
+| Platforms | Run on Linux, two Macs and one Windows 11 machine. The browser version runs in Chrome and Firefox; part was tried in Safari. | [Hardware parity](docs/hardware-parity.md) |
 | Languages | The whole window comes in nine more languages, and Help and the website in four of them. Spelling is checked as you type. | [Localization parity](docs/localization-parity.md) |
 | Automation | The command line, the MCP server and the window run the same commands. An agent's files can be kept to the folders a person grants. | [Command line](docs/cli.md), [MCP server](docs/mcp.md) |
 
@@ -36,6 +36,7 @@ DiaCraft 0.3.1 is an early release. A drawing can be drawn, formatted, arranged,
 - **SVG text.** The text of an exported SVG picture stays on its line when another program moves it ([#111](https://github.com/intergrado/diacraft/issues/111); contributed by sribalan98, [pull request 121](https://github.com/intergrado/diacraft/pull/121)).
 - **Masters with a picture.** A master that holds a picture can be dropped from a stencil ([#119](https://github.com/intergrado/diacraft/issues/119)).
 - **draw.io shapes.** Ten more of draw.io's built-in shapes open with their own outlines (contributed by foah, [pull request 115](https://github.com/intergrado/diacraft/pull/115)).
+- **Excalidraw pictures.** A PNG or SVG that holds a scene opens as editable shapes ([#64](https://github.com/intergrado/diacraft/issues/64)).
 - **Older XML drawings.** A drawing that gives no page size gets one when it opens (contributed by Djelli96, [pull request 54](https://github.com/intergrado/diacraft/pull/54)).
 - **Smaller fixes** in formulas, data, graphs, pictures and file names came from Djelli96, pull requests [122](https://github.com/intergrado/diacraft/pull/122) to [140](https://github.com/intergrado/diacraft/pull/140).
 
@@ -52,6 +53,7 @@ DiaCraft 0.3.1 is an early release. A drawing can be drawn, formatted, arranged,
 
 - **Off-page references.** Dropping an Off-Page Reference links two pages ([#88](https://github.com/intergrado/diacraft/issues/88)).
 - **Better shapes.** More than 500 built-in shapes have a new drawing. More than 600 have a body, which hides what lies behind and takes a click.
+- **Masters and stencils.** A master is edited in a window of its own. You make and edit stencils, and the Shapes window shows the Document Stencil and My Shapes.
 - **Themes** color containers, lanes, pools, cubes and the cards of org charts.
 - **Swimlanes.** A bar shows where a dragged lane will land ([#93](https://github.com/intergrado/diacraft/issues/93)).
 - **Layers.** Shapes bring their layers with them to another page ([#107](https://github.com/intergrado/diacraft/issues/107)).
@@ -108,7 +110,6 @@ DiaCraft 0.3.1 is an early release. A drawing can be drawn, formatted, arranged,
 
 #### Masters, stencils and mind maps
 
-- **Masters and stencils.** The Shapes window edits masters and stencils, shows the Document Stencil and keeps My Shapes. In 0.3.1 only commands do this.
 - **Masters from SVG files.** An SVG file becomes a master.
 - **Mind maps.** They have a tab and an outline of their own.
 - **Layouts.** Re-Layout Page has two more layouts, network and mind map.
@@ -117,7 +118,7 @@ DiaCraft 0.3.1 is an early release. A drawing can be drawn, formatted, arranged,
 
 - **DXF.** DXF drawings open, and a page is saved as a DXF drawing.
 - **Older binary files.** Drawings, stencils and templates of the reference app's editions 2000 to 2010 (`.vsd`, `.vss` and `.vst`) open as new drawings, with their pictures. The format has no public description, so the reader is worked out from public sample files.
-- **Excalidraw.** A PNG or SVG opens as the scene it holds ([#64](https://github.com/intergrado/diacraft/issues/64)). A contributor is working on opening libraries as stencils ([#62](https://github.com/intergrado/diacraft/issues/62)).
+- **Excalidraw.** A contributor is working on opening libraries as stencils ([#62](https://github.com/intergrado/diacraft/issues/62)).
 - **Damaged files.** A damaged file opens as a repaired copy.
 - **Links.** A link can hold a drawing.
 

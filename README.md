@@ -27,7 +27,7 @@ OpenDocument drawings and templates (`.odg`, `.otg`, `.fodg`) and `.diacraft` fi
 - pastes a scene copied in Excalidraw, and saves a page as an Excalidraw scene, alone or inside a PNG or SVG picture;
 - opens legacy XML drawings, stencils and templates (`.vdx`, `.vsx`, `.vtx`) as new drawings and stencils;
 - opens Graphviz DOT (`.dot`, `.gv`), GraphML (`.graphml`), BPMN 2.0 (`.bpmn`) and XPDL (`.xpdl`) files as drawings;
-- opens Mermaid flowcharts, sequence diagrams and class diagrams (`.mmd`, `.mermaid`) as drawings, and pastes Mermaid text as shapes;
+- opens Mermaid flowcharts, sequence diagrams and class diagrams (`.mmd`, `.mermaid`) as drawings, pastes Mermaid text as shapes, and exports or copies a page as a Mermaid flowchart;
 - saves a drawing's BPMN shapes and flows as a BPMN 2.0 process model (`.bpmn`), and asks before it removes what another tool put into one;
 - opens an SVG or SVGZ file as a new drawing that holds one picture, or adds it to a drawing by Insert, a drop or a copied file;
 - turns such a picture, or an EMF, WMF or StarView picture, into a group of shapes with Convert to Group;

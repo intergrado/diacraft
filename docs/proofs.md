@@ -2,7 +2,7 @@
 
 DiaCraft proves parts of its code with [Kani](https://model-checking.github.io/kani/) 0.68.0, with CBMC 6.11, a bounded model checker for Rust. A **harness** is a function marked `#[kani::proof]`. It draws its inputs with `kani::any()` and asserts a property, and Kani either proves the property for every input of those types or gives a counterexample. A unit test names a few inputs. A harness covers NaN, the infinities, zero and the ends of a range without naming them.
 
-The table lists the crates with Kani harnesses and the `#[kani::proof]` attributes in each. A macro that writes one attribute makes a harness for each use, so Kani may list more. `cargo xtask kani --list --write` writes the table, and `cargo xtask docs` fails when it is out of date. The front pages round its total down.
+The table lists the crates with Kani harnesses and the `#[kani::proof]` attributes in each. A macro that writes one attribute makes a harness for each use, so Kani lists more: more than 1,590 harnesses in these crates. `cargo xtask kani --list --write` writes the table, and `cargo xtask docs` fails when it is out of date. The front pages round its total down.
 
 <!-- generated: proofs -->
 | Crate | Harnesses |

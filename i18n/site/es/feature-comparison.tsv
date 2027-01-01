@@ -32,7 +32,7 @@
 	The documentation read does not mention the group. That says it was not found, not that the tool lacks it.	La documentación leída no menciona el grupo. Eso dice que no se encontró, no que la herramienta no lo tenga.
 	Unknown	Desconocido
 	Unknown: no public source settles it.	Desconocido: ninguna fuente pública lo aclara.
-	{strong1}As of 31 October 2026 and 26 November 2026.{/strong1} Every cell comes from public documentation or, for some of LibreOffice Draw's, from a copy of it run as a black box: the pages of Visio were read on 31 October 2026, and those of draw.io and LibreOffice Draw on 26 November 2026. The DiaCraft column is computed from its parity checklist, whose scores were last reviewed on 29 December 2026, for release 0.3.1. {a1}Report a correction{/a1} on GitHub with the row, the cell and a public source.	{strong1}Situación a 31 de octubre de 2026 y a 26 de noviembre de 2026.{/strong1} Todas las celdas salen de documentación pública o, en algunas de LibreOffice Draw, de una copia del programa ejecutada como caja negra: las páginas de Visio se leyeron el 31 de octubre de 2026, y las de draw.io y LibreOffice Draw, el 26 de noviembre de 2026. La columna de DiaCraft se calcula a partir de su lista de comprobación de paridad, cuyas puntuaciones se revisaron por última vez el 29 de diciembre de 2026, para la versión 0.3.1. {a1}Envíe una corrección{/a1} en GitHub con la fila, la celda y una fuente pública.
+	{strong1}As of 31 October 2026 and 26 November 2026.{/strong1} Every cell comes from public documentation or, for some of LibreOffice Draw's, from a copy of it run as a black box: the pages of Visio were read on 31 October 2026, and those of draw.io and LibreOffice Draw on 26 November 2026. The DiaCraft column is computed from its parity checklist, whose scores were last reviewed on 1 January 2027, for release 0.3.1. {a1}Report a correction{/a1} on GitHub with the row, the cell and a public source.	{strong1}Situación a 31 de octubre de 2026 y a 26 de noviembre de 2026.{/strong1} Todas las celdas salen de documentación pública o, en algunas de LibreOffice Draw, de una copia del programa ejecutada como caja negra: las páginas de Visio se leyeron el 31 de octubre de 2026, y las de draw.io y LibreOffice Draw, el 26 de noviembre de 2026. La columna de DiaCraft se calcula a partir de su lista de comprobación de paridad, cuyas puntuaciones se revisaron por última vez el 1 de enero de 2027, para la versión 0.3.1. {a1}Envíe una corrección{/a1} en GitHub con la fila, la celda y una fuente pública.
 	Where each column comes from	De dónde sale cada columna
 	{strong1}Visio.{/strong1} The rows are the features of its desktop edition, taken from the vendor’s public support pages, so this column is Full unless those pages or the vendor’s comparison of its plans say otherwise. A caption names the plans when only some have a feature. No cell of this column is a measurement of Visio. In its notes, “the vendor” is the company that sells it.	{strong1}Visio.{/strong1} Las filas son las funciones de su edición de escritorio, tomadas de las páginas públicas de soporte del proveedor, así que esta columna dice Completo salvo que esas páginas o la comparación de planes del proveedor digan otra cosa. Un rótulo nombra los planes cuando solo algunos tienen una función. Ninguna celda de esta columna es una medición de Visio. En sus notas, «el proveedor» es la empresa que lo vende.
 	{strong1}Plans 1 and 2:{/strong1} the vendor's plan comparison puts the feature in Plan 1 and in Plan 2.	{strong1}Planes 1 y 2:{/strong1} la comparación de planes del proveedor sitúa la función en el Plan 1 y en el Plan 2.
@@ -309,7 +309,7 @@
 	help.libreoffice.org/…/09070000.html	help.libreoffice.org/…/09070000.html
 	help.libreoffice.org/…/06070000.html	help.libreoffice.org/…/06070000.html
 	5 of 6 done	5 de 6 hechas
-	5 done, 0 in part and 1 not yet, of the 6 checklist rows this row covers.	De las 6 filas de la lista de comprobación que abarca esta fila: 5 hechas, 0 en parte y 1 aún no.
+	0 done, 0 in part and 9 not yet, of the 9 checklist rows this row covers.	De las 9 filas de la lista de comprobación que abarca esta fila: 0 hechas, 0 en parte y 9 aún no.
 	Row id shapes-hyperlinks	Identificador de la fila: shapes-hyperlinks
 	Insert pictures	Insertar imágenes
 	Insert JPEG, PNG and SVG images and format them	Insertar imágenes JPEG, PNG y SVG y darles formato
@@ -365,8 +365,8 @@
 	drawio.com/…/shape-perimeter-change	drawio.com/…/shape-perimeter-change
 	Ends attach to glue points and stay attached when shapes move; dragging an end detaches it; no glue to a connector or to the whole outline documented	Los extremos se fijan a los puntos de adherencia y siguen fijos cuando las formas se mueven; al arrastrar un extremo se suelta; no se documenta la adherencia a un conector ni al contorno entero
 	help.libreoffice.org/…/gluepoints.html	help.libreoffice.org/…/gluepoints.html
-	6 of 10 done	6 de 10 hechas
-	6 done, 2 in part and 2 not yet, of the 10 checklist rows this row covers.	De las 10 filas de la lista de comprobación que abarca esta fila: 6 hechas, 2 en parte y 2 aún no.
+	1 of 5 done	1 de 5 hechas
+	0 done, 1 in part and 2 not yet, of the 3 checklist rows this row covers.	De las 3 filas de la lista de comprobación que abarca esta fila: 0 hechas, 1 en parte y 2 aún no.
 	Row id connectors-glue	Identificador de la fila: connectors-glue
 	Connection points	Puntos de conexión
 	Connection points shown, hidden and edited in a dialog; no inward and outward point types	Puntos de conexión que se muestran, se ocultan y se editan en un cuadro de diálogo; sin tipos de punto de entrada y de salida
@@ -564,8 +564,8 @@
 	drawio.com/…/container-shapes	drawio.com/…/container-shapes
 	drawio.com/…/list-shapes	drawio.com/…/list-shapes
 	No container shapes; groups are the nearest thing	Sin formas de contenedor; lo más parecido son los grupos
-	8 of 12 done	8 de 12 hechas
-	8 done, 4 in part and 0 not yet, of the 12 checklist rows this row covers.	De las 12 filas de la lista de comprobación que abarca esta fila: 8 hechas, 4 en parte y 0 aún no.
+	1 of 8 done	1 de 8 hechas
+	1 done, 1 in part and 6 not yet, of the 8 checklist rows this row covers.	De las 8 filas de la lista de comprobación que abarca esta fila: 1 hecha, 1 en parte y 6 aún no.
 	Row id containers-members	Identificador de la fila: containers-members
 	Callouts that follow their shape	Llamadas que siguen a su forma
 	Callout shapes in the libraries; they do not follow a shape	Formas de llamada en las bibliotecas; no siguen a ninguna forma
@@ -584,7 +584,7 @@
 	No variants or swapped parts of a scheme documented	No se documentan variantes ni partes intercambiables de un esquema
 	See the row Apply and remove themes	Vea la fila Aplicar y quitar temas
 	5 of 8 done	5 de 8 hechas
-	5 done, 1 in part and 2 not yet, of the 8 checklist rows this row covers.	De las 8 filas de la lista de comprobación que abarca esta fila: 5 hechas, 1 en parte y 2 aún no.
+	1 done, 3 in part and 1 not yet, of the 5 checklist rows this row covers.	De las 5 filas de la lista de comprobación que abarca esta fila: 1 hecha, 3 en parte y 1 aún no.
 	Row id themes-variants	Identificador de la fila: themes-variants
 	Quick Styles, named styles and Format Painter	Estilos rápidos, estilos con nombre y pincel de formato
 	Style presets in the format panel, copy and paste of styles, a default style; no named styles	Estilos predefinidos en el panel de formato, copiar y pegar estilos, y un estilo predeterminado; sin estilos con nombre
@@ -705,7 +705,7 @@
 	Templates by category and subcategory with search and preview, and example diagrams; no partner gallery	Plantillas por categoría y subcategoría, con búsqueda y vista previa, y diagramas de ejemplo; sin galería de socios
 	drawio.com/…/template-diagrams-on-github	drawio.com/…/template-diagrams-on-github
 	The Templates dialog organizes and edits templates and saves a document as one; no starter or sample diagrams for diagram kinds	El cuadro de diálogo Templates organiza y edita plantillas y guarda un documento como plantilla; sin diagramas para empezar ni de muestra para los tipos de diagrama
-	2 done, 2 in part and 1 not yet, of the 5 checklist rows this row covers.	De las 5 filas de la lista de comprobación que abarca esta fila: 2 hechas, 2 en parte y 1 aún no.
+	1 done, 5 in part and 0 not yet, of the 6 checklist rows this row covers.	De las 6 filas de la lista de comprobación que abarca esta fila: 1 hecha, 5 en parte y 0 aún no.
 	Row id templates-gallery	Identificador de la fila: templates-gallery
 	Flowchart library, numbered shapes and links to other pages; no off-page reference shape that keeps two pages paired	Biblioteca de diagramas de flujo, formas numeradas y vínculos a otras páginas; sin una forma de referencia a otra página que mantenga dos páginas enlazadas
 	drawio.com/…/number-shapes	drawio.com/…/number-shapes
@@ -737,8 +737,8 @@
 	Check a diagram against rules	Comprobar un diagrama según reglas
 	No checking of a diagram against rules in the docs or the editor's strings	Ninguna comprobación de un diagrama según reglas en la documentación ni en los textos del editor
 	No rule checking of a diagram in the Draw help	Ninguna comprobación de un diagrama según reglas en la ayuda de Draw
-	12 of 13 done	12 de 13 hechas
-	12 done, 1 in part and 0 not yet, of the 13 checklist rows this row covers.	De las 13 filas de la lista de comprobación que abarca esta fila: 12 hechas, 1 en parte y 0 aún no.
+	3 of 9 done	3 de 9 hechas
+	2 done, 1 in part and 4 not yet, of the 7 checklist rows this row covers.	De las 7 filas de la lista de comprobación que abarca esta fila: 2 hechas, 1 en parte y 4 aún no.
 	Row id diagrams-validation	Identificador de la fila: diagrams-validation
 	Subprocess pages linked to a shape	Páginas de subproceso vinculadas a una forma
 	A shape can link to another page of the diagram; no command makes a subprocess page from shapes	Una forma se puede vincular a otra página del diagrama; ningún comando crea una página de subproceso a partir de formas
@@ -771,7 +771,7 @@
 	drawio.com/…/org-chart-layout	drawio.com/…/org-chart-layout
 	No org chart shapes or layout in the Draw help	La ayuda de Draw no tiene formas ni distribución de organigrama
 	10 of 20 done	10 de 20 hechas
-	10 done, 1 in part and 9 not yet, of the 20 checklist rows this row covers.	De las 20 filas de la lista de comprobación que abarca esta fila: 10 hechas, 1 en parte y 9 aún no.
+	2 done, 2 in part and 0 not yet, of the 4 checklist rows this row covers.	De las 4 filas de la lista de comprobación que abarca esta fila: 2 hechas, 2 en parte y 0 aún no.
 	Row id diagrams-orgchart	Identificador de la fila: diagrams-orgchart
 	Organization charts built from data	Organigramas creados a partir de datos
 	An org chart built from CSV data through the CSV import; no refresh, comparison or export of the chart's data	Un organigrama creado con datos CSV mediante la importación de CSV; sin actualizar, comparar ni exportar los datos del organigrama
@@ -806,7 +806,7 @@
 	PivotDiagrams	Diagramas PivotDiagram
 	No PivotDiagram-like breakdown of data	Sin un desglose de datos como el de PivotDiagram
 	0 of 9 done	0 de 9 hechas
-	0 done, 1 in part and 8 not yet, of the 9 checklist rows this row covers.	De las 9 filas de la lista de comprobación que abarca esta fila: 0 hechas, 1 en parte y 8 aún no.
+	2 done, 6 in part and 0 not yet, of the 8 checklist rows this row covers.	De las 8 filas de la lista de comprobación que abarca esta fila: 2 hechas, 6 en parte y 0 aún no.
 	Row id diagrams-pivot	Identificador de la fila: diagrams-pivot
 	Education templates	Plantillas de educación
 	Diagrams for teachers and chemical structural formulas; not the range of math, science and sports templates	Diagramas para docentes y fórmulas estructurales de química; no toda la gama de plantillas de matemáticas, ciencias y deportes
@@ -823,19 +823,19 @@
 	drawio.com/…/rack-diagrams	drawio.com/…/rack-diagrams
 	drawio.com/…/azure-diagrams	drawio.com/…/azure-diagrams
 	A Network theme of 57 objects in the Gallery; no rack, cloud or directory shapes	Un tema Network de 57 objetos en la galería; sin formas de bastidor, nube ni directorio
-	4 of 13 done	4 de 13 hechas
-	4 done, 7 in part and 2 not yet, of the 13 checklist rows this row covers.	De las 13 filas de la lista de comprobación que abarca esta fila: 4 hechas, 7 en parte y 2 aún no.
+	4 of 10 done	4 de 10 hechas
+	3 done, 2 in part and 1 not yet, of the 6 checklist rows this row covers.	De las 6 filas de la lista de comprobación que abarca esta fila: 3 hechas, 2 en parte y 1 aún no.
 	Row id diagrams-network	Identificador de la fila: diagrams-network
 	Floor plans and office layouts	Planos de planta y distribuciones de oficina
 	A floorplan library of walls, doors, windows and furniture; walls do not join and clean up by themselves	Una biblioteca de planos de planta con paredes, puertas, ventanas y muebles; las paredes no se unen ni se limpian solas
 	drawio.com/…/floorplans	drawio.com/…/floorplans
-	3 of 10 done	3 de 10 hechas
-	3 done, 7 in part and 0 not yet, of the 10 checklist rows this row covers.	De las 10 filas de la lista de comprobación que abarca esta fila: 3 hechas, 7 en parte y 0 aún no.
+	6 of 13 done	6 de 13 hechas
+	3 done, 6 in part and 0 not yet, of the 9 checklist rows this row covers.	De las 9 filas de la lista de comprobación que abarca esta fila: 3 hechas, 6 en parte y 0 aún no.
 	Row id diagrams-floorplan	Identificador de la fila: diagrams-floorplan
 	Space plans, site plans, building services plans and maps	Planos de espacios, planos del terreno, planos de instalaciones y mapas
 	No space plan, site plan, building services or directional map content documented	No se documenta contenido de planos de espacios, planos del terreno, instalaciones del edificio ni mapas de indicaciones
-	11 of 21 done	11 de 21 hechas
-	11 done, 6 in part and 4 not yet, of the 21 checklist rows this row covers.	De las 21 filas de la lista de comprobación que abarca esta fila: 11 hechas, 6 en parte y 4 aún no.
+	9 of 10 done	9 de 10 hechas
+	4 done, 6 in part and 0 not yet, of the 10 checklist rows this row covers.	De las 10 filas de la lista de comprobación que abarca esta fila: 4 hechas, 6 en parte y 0 aún no.
 	Row id diagrams-space-site	Identificador de la fila: diagrams-space-site
 	Electrical, logic, control and mechanical drawings	Dibujos eléctricos, de lógica, de control y mecánicos
 	An electrical library; no mechanical drawing content	Una biblioteca de electricidad; sin contenido de dibujo mecánico
@@ -853,7 +853,7 @@
 	drawio.com/…/component-diagrams	drawio.com/…/component-diagrams
 	drawio.com/…/uml	drawio.com/…/uml
 	0 of 8 done	0 de 8 hechas
-	0 done, 7 in part and 1 not yet, of the 8 checklist rows this row covers.	De las 8 filas de la lista de comprobación que abarca esta fila: 0 hechas, 7 en parte y 1 aún no.
+	5 done, 1 in part and 0 not yet, of the 6 checklist rows this row covers.	De las 6 filas de la lista de comprobación que abarca esta fila: 5 hechas, 1 en parte y 0 aún no.
 	Row id diagrams-uml-structure	Identificador de la fila: diagrams-uml-structure
 	UML sequence, use case, activity, state and communication diagrams	Diagramas UML de secuencia, casos de uso, actividad, estados y comunicación
 	Sequence, use case, activity, state and communication diagrams, each with its own page	Diagramas de secuencia, casos de uso, actividad, estados y comunicación, cada uno con su propia página
@@ -869,7 +869,7 @@
 	drawio.com/…/crows-foot-notation	drawio.com/…/crows-foot-notation
 	Crow's foot arrow endings, per The Document Foundation's comparison; no entity shapes or ER templates	Puntas de flecha en patas de gallo, según la comparación de The Document Foundation; sin formas de entidad ni plantillas entidad-relación
 	1 of 6 done	1 de 6 hechas
-	1 done, 4 in part and 1 not yet, of the 6 checklist rows this row covers.	De las 6 filas de la lista de comprobación que abarca esta fila: 1 hecha, 4 en parte y 1 aún no.
+	5 done, 2 in part and 1 not yet, of the 8 checklist rows this row covers.	De las 8 filas de la lista de comprobación que abarca esta fila: 5 hechas, 2 en parte y 1 aún no.
 	Row id diagrams-er	Identificador de la fila: diagrams-er
 	Database models with tables and keys, and reverse engineering	Modelos de base de datos con tablas y claves, e ingeniería inversa
 	Entity tables generated from SQL; no keys, types or integrity rules as a model	Tablas de entidad generadas a partir de SQL; sin claves, tipos ni reglas de integridad como modelo
@@ -895,14 +895,14 @@
 	drawio.com/…/placeholders	drawio.com/…/placeholders
 	Draw objects take a name, a title and a description, not data fields linked to a source	Los objetos de Draw tienen un nombre, un título y una descripción, no campos de datos vinculados a un origen
 	help.libreoffice.org/…/05190100.html	help.libreoffice.org/…/05190100.html
-	10 of 13 done	10 de 13 hechas
-	10 done, 3 in part and 0 not yet, of the 13 checklist rows this row covers.	De las 13 filas de la lista de comprobación que abarca esta fila: 10 hechas, 3 en parte y 0 aún no.
+	9 of 12 done	9 de 12 hechas
+	6 done, 5 in part and 2 not yet, of the 13 checklist rows this row covers.	De las 13 filas de la lista de comprobación que abarca esta fila: 6 hechas, 5 en parte y 2 aún no.
 	Row id data-shape-data	Identificador de la fila: data-shape-data
 	Import data from spreadsheets, databases and text files	Importar datos de hojas de cálculo, bases de datos y archivos de texto
 	Data sources from a Google Sheet or a CSV file with a key column; no database or spreadsheet file import	Orígenes de datos desde una hoja de Google Sheets o un archivo CSV con una columna de clave; sin importación desde bases de datos ni archivos de hoja de cálculo
 	drawio.com/…/data-sources	drawio.com/…/data-sources
-	10 of 17 done	10 de 17 hechas
-	10 done, 1 in part and 6 not yet, of the 17 checklist rows this row covers.	De las 17 filas de la lista de comprobación que abarca esta fila: 10 hechas, 1 en parte y 6 aún no.
+	9 of 13 done	9 de 13 hechas
+	9 done, 1 in part and 0 not yet, of the 10 checklist rows this row covers.	De las 10 filas de la lista de comprobación que abarca esta fila: 9 hechas, 1 en parte y 0 aún no.
 	Row id data-import	Identificador de la fila: data-import
 	Link data rows to shapes	Vincular filas de datos a formas
 	A data source fills the data of shapes on a page by key, or makes a shape for each row	Un origen de datos llena por clave los datos de las formas de una página, o crea una forma por cada fila
@@ -962,7 +962,7 @@
 	Document properties and a preview image saved in the file; no reduce-file-size command for a drawing	Propiedades del documento y una imagen de vista previa que se guarda en el archivo; sin un comando para reducir el tamaño del archivo de un dibujo
 	help.libreoffice.org/…/01100000.html	help.libreoffice.org/…/01100000.html
 	help.libreoffice.org/…/viewing_file_properties.html	help.libreoffice.org/…/viewing_file_properties.html
-	0 done, 2 in part and 6 not yet, of the 8 checklist rows this row covers.	De las 8 filas de la lista de comprobación que abarca esta fila: 0 hechas, 2 en parte y 6 aún no.
+	9 done, 2 in part and 6 not yet, of the 17 checklist rows this row covers.	De las 17 filas de la lista de comprobación que abarca esta fila: 9 hechas, 2 en parte y 6 aún no.
 	Row id files-properties	Identificador de la fila: files-properties
 	VSDX drawings, stencils and templates (.vsdx, .vssx, .vstx and their macro-enabled types)	Dibujos, catálogos de formas y plantillas VSDX (.vsdx, .vssx, .vstx y sus tipos con macros)
 	Its own formats, which the Open and Save rows of the checklist cover	Sus propios formatos, que ya cuentan en las filas Abrir y Guardar de la lista de comprobación
@@ -995,7 +995,7 @@
 	Its own format	Su propio formato
 	drawio.com/…/file-format	drawio.com/…/file-format
 	No filter opens or saves draw.io files	Ningún filtro abre ni guarda archivos de draw.io
-	The draw.io row: .drawio and .dio files, plain or compressed, open as new drawings with their pages, layers, shapes, connectors, text and data, and DiaCraft says what it drew plainly or left out; connectors keep the routes of the diagram, the shapes of draw.io's flowchart, basic, block arrow, BPMN, C4, cloud and Kubernetes libraries open as DiaCraft's own, 65 more shapes such as the cloud, the UML lifeline and the walls and doors of a floor plan keep their outline, and other library shapes become rectangles; pictures and page colors open, inline stencils open as outlines with their connection points, and a diagram inside a .drawio.svg or .drawio.png image opens and is saved back; every page is saved or exported as a .drawio file, plain or compressed, and DiaCraft says what the file could not keep	La fila draw.io: los archivos .drawio y .dio, comprimidos o sin comprimir, se abren como dibujos nuevos con sus páginas, capas, formas, conectores, texto y datos, y DiaCraft dice qué dibujó de forma simplificada o dejó fuera; los conectores conservan las rutas del diagrama, las formas de las bibliotecas de draw.io de diagramas de flujo, básicas, de flechas de bloque, BPMN, C4, nube y Kubernetes se abren como las propias de DiaCraft, otras 65 formas, como la nube, la línea de vida UML y las paredes y puertas de un plano de planta, conservan su contorno, y las demás formas de las bibliotecas se convierten en rectángulos; las imágenes y los colores de página se abren, los catálogos incluidos en el archivo se abren como contornos con sus puntos de conexión, y un diagrama que está dentro de una imagen .drawio.svg o .drawio.png se abre y se guarda de nuevo en ella; todas las páginas se guardan o se exportan como un archivo .drawio, comprimido o sin comprimir, y DiaCraft dice qué no pudo conservar el archivo
+	The draw.io row: .drawio and .dio files, plain or compressed, open as new drawings with their pages, layers, shapes, connectors, text and data, and DiaCraft says what it drew plainly or left out; connectors keep the routes of the diagram, the shapes of draw.io's flowchart, basic, block arrow, BPMN, C4, cloud and Kubernetes libraries open as DiaCraft's own, 68 more shapes such as the cloud, the UML lifeline and the walls and doors of a floor plan keep their outline, and other library shapes become rectangles; pictures and page colors open, inline stencils open as outlines with their connection points, and a diagram inside a .drawio.svg or .drawio.png image opens and is saved back; every page is saved or exported as a .drawio file, plain or compressed, and DiaCraft says what the file could not keep	La fila draw.io: los archivos .drawio y .dio, comprimidos o sin comprimir, se abren como dibujos nuevos con sus páginas, capas, formas, conectores, texto y datos, y DiaCraft dice qué dibujó de forma simplificada o dejó fuera; los conectores conservan las rutas del diagrama, las formas de las bibliotecas de draw.io de diagramas de flujo, básicas, de flechas de bloque, BPMN, C4, nube y Kubernetes se abren como las propias de DiaCraft, otras 68 formas, como la nube, la línea de vida UML y las paredes y puertas de un plano de planta, conservan su contorno, y las demás formas de las bibliotecas se convierten en rectángulos; las imágenes y los colores de página se abren, los catálogos incluidos en el archivo se abren como contornos con sus puntos de conexión, y un diagrama que está dentro de una imagen .drawio.svg o .drawio.png se abre y se guarda de nuevo en ella; todas las páginas se guardan o se exportan como un archivo .drawio, comprimido o sin comprimir, y DiaCraft dice qué no pudo conservar el archivo
 	Row id format-drawio	Identificador de la fila: format-drawio
 	CAD drawings (DWG and DXF)	Dibujos CAD (DWG y DXF)
 	DXF and DWG are not among the import formats	DXF y DWG no están entre los formatos de importación
@@ -1167,7 +1167,7 @@
 	The UNO API gives programs documents, pages and shapes, commands and events	La API UNO da a los programas documentos, páginas y formas, comandos y eventos
 	help.libreoffice.org/…/integratinguno.html	help.libreoffice.org/…/integratinguno.html
 	2 of 7 done	2 de 7 hechas
-	2 done, 0 in part and 5 not yet, of the 7 checklist rows this row covers.	De las 7 filas de la lista de comprobación que abarca esta fila: 2 hechas, 0 en parte y 5 aún no.
+	9 done, 3 in part and 0 not yet, of the 12 checklist rows this row covers.	De las 12 filas de la lista de comprobación que abarca esta fila: 9 hechas, 3 en parte y 0 aún no.
 	Row id automation-object-model	Identificador de la fila: automation-object-model
 	Developer tab and tools	Pestaña Desarrollo y sus herramientas
 	The diagram's XML edited directly and plugins	El XML del diagrama se edita directamente, y complementos
@@ -1203,7 +1203,7 @@
 	The online editor in the browser, which also works offline	El editor en línea en el navegador, que también funciona sin conexión
 	drawio.com/docs/features	drawio.com/docs/features
 	For the browser The Document Foundation's comparison points to a LibreOffice-based online suite from another vendor; no browser edition of LibreOffice Draw itself was found	Para el navegador, la comparación de The Document Foundation remite a una suite en línea basada en LibreOffice de otro proveedor; no se encontró ninguna edición de LibreOffice Draw para navegador
-	The web app runs in the browser; it cannot print on a printer, and it has a few built-in typefaces	La aplicación web funciona en el navegador; no puede imprimir en una impresora y trae pocos tipos de letra integrados
+	The web app runs in the browser with fewer features than the desktop app: no printer, few built-in typefaces, spelling in English only, and smaller drawings	La aplicación web funciona en el navegador con menos funciones que la de escritorio: sin impresora, pocos tipos de letra integrados, revisión ortográfica solo en inglés y dibujos más pequeños
 	Row id platform-web	Identificador de la fila: platform-web
 	Ribbon, Quick Access Toolbar and command search	Cinta, barra de acceso rápido y búsqueda de comandos
 	Command search (Tell Me) is marked for Plan 2 only	La búsqueda de comandos (Tell Me) está marcada solo para el Plan 2
@@ -1221,6 +1221,9 @@
 	help.libreoffice.org/…/main0206.html	help.libreoffice.org/…/main0206.html
 	help.libreoffice.org/…/configure_overview.html	help.libreoffice.org/…/configure_overview.html
 	5 of 11 done	5 de 11 hechas
+	9 of 17 done	9 de 17 hechas
+	11 of 13 done	11 de 13 hechas
+	12 of 21 done	12 de 21 hechas
 	5 done, 1 in part and 5 not yet, of the 11 checklist rows this row covers.	De las 11 filas de la lista de comprobación que abarca esta fila: 5 hechas, 1 en parte y 5 aún no.
 	Row id platform-settings	Identificador de la fila: platform-settings
 	Help, updates and account	Ayuda, actualizaciones y cuenta
@@ -1230,6 +1233,10 @@
 	help.libreoffice.org/…/main0108.html	help.libreoffice.org/…/main0108.html
 	help.libreoffice.org/…/new_help.html	help.libreoffice.org/…/new_help.html
 	4 done, 0 in part and 3 not yet, of the 7 checklist rows this row covers.	De las 7 filas de la lista de comprobación que abarca esta fila: 4 hechas, 0 en parte y 3 aún no.
+	9 done, 4 in part and 0 not yet, of the 13 checklist rows this row covers.	De las 13 filas de la lista de comprobación que abarca esta fila: 9 hechas, 4 en parte y 0 aún no.
+	10 done, 2 in part and 8 not yet, of the 20 checklist rows this row covers.	De las 20 filas de la lista de comprobación que abarca esta fila: 10 hechas, 2 en parte y 8 aún no.
+	11 done, 2 in part and 0 not yet, of the 13 checklist rows this row covers.	De las 13 filas de la lista de comprobación que abarca esta fila: 11 hechas, 2 en parte y 0 aún no.
+	12 done, 5 in part and 4 not yet, of the 21 checklist rows this row covers.	De las 21 filas de la lista de comprobación que abarca esta fila: 12 hechas, 5 en parte y 4 aún no.
 	Row id platform-help	Identificador de la fila: platform-help
 	These are features that DiaCraft has and that, in the documentation read, none of the other three tools has. A feature is listed only when every tool in the table lacks it, so the list is short on purpose. Each one shows what the others’ documentation says.	Estas son funciones que DiaCraft tiene y que, en la documentación leída, no tiene ninguna de las otras tres herramientas. Una función aparece aquí solo cuando les falta a todas las demás herramientas de la tabla, así que la lista es corta a propósito. Cada una muestra lo que dice la documentación de las demás.
 	Opens and saves both VSDX drawings (.vsdx) and OpenDocument drawings (.odg) in their own formats, and Save As converts between them, saying what the target cannot hold	Abre y guarda tanto dibujos VSDX (.vsdx) como dibujos OpenDocument (.odg) en sus propios formatos, y Guardar como convierte entre ellos y dice qué no puede contener el destino
@@ -1243,7 +1250,7 @@
 	Its own format is documented; VSDX import lists differences and OpenDocument is not supported.	Su propio formato está documentado; la importación de VSDX enumera las diferencias, y OpenDocument no se admite.
 	Its own format is OpenDocument; it cannot save VSDX.	Su propio formato es OpenDocument; no puede guardar VSDX.
 	In DiaCraft: {a1}diacraft-format.md{/a1}	En DiaCraft: {a1}diacraft-format.md{/a1}
-	A browser version that works with no connection once it has loaded (it asks for a few files of its own the first time they are shown), PDF and picture export included, and keeps files on the device	Una versión para navegador que funciona sin conexión una vez cargada (pide unos pocos archivos propios la primera vez que se muestran), incluida la exportación a PDF y a imágenes, y que guarda los archivos en el dispositivo
+	A browser version that works with no connection once it has loaded (a stencil other than the two basic ones is fetched the first time it is opened), PDF and picture export included, and keeps files on the device	Una versión para navegador que funciona sin conexión una vez cargada (pide los catálogos de formas, salvo los dos básicos, la primera vez que se abren), incluida la exportación a PDF y a imágenes, y que guarda los archivos en el dispositivo
 	The vendor's plan comparison lists offline work among the desktop plan's capabilities, not the web plans'.	La comparación de planes del proveedor menciona el trabajo sin conexión entre las capacidades del plan de escritorio, no entre las de los planes web.
 	The offline web app cannot convert diagrams to PDF or image files without a connection.	La aplicación web sin conexión no puede convertir diagramas en PDF ni en archivos de imagen sin una conexión.
 	No browser edition of LibreOffice Draw itself was found.	No se encontró ninguna edición de LibreOffice Draw para navegador.
